@@ -1,9 +1,14 @@
 import { ErrorToast } from '@/components/error-toast';
 import { Spinner } from '@origamix/ui';
 import { RuntimePreview } from '@/preview/runtime-preview';
-import { type PagePreviewSnapshot } from '@origamix/shared';
+import { LayoutEffect } from './layout-effect';
+import { PageNavigationProvider } from '@origamix/runtime';
 import { useEffect, useState, useRef } from 'react';
-import { isHostToPreviewMessage, type PreviewToHostMessage } from './protocol';
+import {
+  isHostToPreviewMessage,
+  type HostToPreviewMessage,
+  type PreviewToHostMessage,
+} from './protocol';
 
 const postToHost = (message: PreviewToHostMessage): void => {
   const target = location.protocol === 'file:' ? '*' : location.origin;
@@ -14,7 +19,8 @@ export const PreviewApp = (): React.JSX.Element => {
   const params = new URLSearchParams(window.location.search);
   const projectId = params.get('projectId') ?? '';
   const pageId = params.get('pageId') ?? '';
-  const [snapshot, setSnapshot] = useState<PagePreviewSnapshot | null>(null);
+  const application = params.get('application') === '1';
+  const [message, setMessage] = useState<HostToPreviewMessage>();
   const observationPort = useRef<MessagePort | null>(null);
   const reportSequence = useRef(0);
   useEffect(() => {
@@ -40,11 +46,18 @@ export const PreviewApp = (): React.JSX.Element => {
         return;
       }
       if (!isHostToPreviewMessage(event.data)) return;
-      if (event.data.projectId !== projectId || event.data.pageId !== pageId) return;
-      const next = event.data.snapshot;
-      currentSnapshotId = next.snapshotId;
-      setSnapshot((current) =>
-        current?.snapshotId === next.snapshotId ? { ...current, theme: next.theme } : next,
+      if (
+        event.data.projectId !== projectId ||
+        application !== Boolean(event.data.layout) ||
+        (!application && event.data.pageId !== pageId)
+      )
+        return;
+      const next = event.data;
+      currentSnapshotId = next.snapshot.snapshotId;
+      setMessage((current) =>
+        current?.snapshot.snapshotId === next.snapshot.snapshotId
+          ? { ...current, snapshot: { ...current.snapshot, theme: next.snapshot.theme } }
+          : next,
       );
       document.documentElement.dataset.theme = event.data.snapshot.theme;
       document.documentElement.classList.toggle('dark', event.data.snapshot.theme === 'dark');
@@ -57,49 +70,82 @@ export const PreviewApp = (): React.JSX.Element => {
       observationPort.current = null;
       channel.port1.close();
     };
-  }, [pageId, projectId]);
+  }, [application, pageId, projectId]);
 
   if (!projectId || !pageId) return <ErrorToast message='预览缺少项目或页面标识' />;
-  if (!snapshot)
+  if (!message)
     return (
       <div className='grid h-screen place-items-center'>
         <Spinner aria-label='读取页面' />
       </div>
     );
 
+  const { snapshot, layout } = message;
+  const runtime = (
+    <RuntimePreview
+      stack={snapshot.stack}
+      theme={snapshot.theme}
+      schema={snapshot.schema}
+      pageId={snapshot.pageId}
+      revisionId={`${snapshot.snapshotId}:${snapshot.pageId}`}
+      onObservation={
+        layout
+          ? undefined
+          : (record) =>
+              observationPort.current?.postMessage({
+                type: 'origamix.preview.observation',
+                snapshotId: snapshot.snapshotId,
+                record,
+              })
+      }
+      onOutcome={
+        layout
+          ? undefined
+          : ({ outcome, diagnostics }) =>
+              postToHost({
+                type: 'origamix.preview.outcome',
+                projectId,
+                pageId: snapshot.pageId,
+                report: {
+                  snapshotId: snapshot.snapshotId,
+                  pageId: snapshot.pageId,
+                  pageHash: snapshot.hash,
+                  reportSequence: ++reportSequence.current,
+                  outcome,
+                  diagnostics,
+                },
+              })
+      }
+    />
+  );
+  if (layout) {
+    const navigate = (targetPageId: string) =>
+      observationPort.current?.postMessage({
+        type: 'origamix.preview.navigate',
+        snapshotId: snapshot.snapshotId,
+        pageId: targetPageId,
+      });
+    return (
+      <div className='h-screen overflow-auto bg-background text-foreground'>
+        <PageNavigationProvider pages={layout.pages} onNavigate={navigate}>
+          <LayoutEffect
+            config={layout.shell}
+            title={layout.title}
+            enabled={layout.enabled && !layout.shell.standalonePageIds.includes(snapshot.pageId)}
+            variant={layout.variant}
+            pages={layout.pages}
+            currentPageId={snapshot.pageId}
+            onNavigate={navigate}
+          >
+            {runtime}
+          </LayoutEffect>
+        </PageNavigationProvider>
+      </div>
+    );
+  }
   return (
     <main className='flex h-screen flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'>
-      <div className='min-h-0 flex-1 overflow-auto'>
-        <RuntimePreview
-          stack={snapshot.stack}
-          theme={snapshot.theme}
-          schema={snapshot.schema}
-          pageId={pageId}
-          revisionId={`${snapshot.snapshotId}:${pageId}`}
-          onObservation={(record) =>
-            observationPort.current?.postMessage({
-              type: 'origamix.preview.observation',
-              snapshotId: snapshot.snapshotId,
-              record,
-            })
-          }
-          onOutcome={({ outcome, diagnostics }) =>
-            postToHost({
-              type: 'origamix.preview.outcome',
-              projectId,
-              pageId,
-              report: {
-                snapshotId: snapshot.snapshotId,
-                pageId,
-                pageHash: snapshot.hash,
-                reportSequence: ++reportSequence.current,
-                outcome,
-                diagnostics,
-              },
-            })
-          }
-        />
-      </div>
+      <div className='min-h-0 flex-1 overflow-auto'>{runtime}</div>
     </main>
   );
 };

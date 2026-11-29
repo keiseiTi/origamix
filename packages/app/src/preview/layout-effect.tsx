@@ -1,19 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@origamix/ui';
-import { isProjectLogo, type ProjectShell, type InitialLayoutVariant } from '@origamix/shared';
+import { isProjectLogo } from '@origamix/shared';
+import type { ApplicationLayoutProps } from '@/preview/application-layout';
 
-interface LayoutEffectProps {
-  config: ProjectShell;
-  title: string;
-  enabled: boolean;
-  variant: InitialLayoutVariant;
-  pages: readonly { pageId: string; name: string }[];
-  currentPageId?: string;
-  onNavigate: (pageId: string) => void;
-  children: ReactNode;
-}
-
-/** Interactive illustration of the draft project layout. */
+/** Layout shell shared by configuration feedback and application preview. */
 export const LayoutEffect = ({
   config,
   title,
@@ -23,9 +13,9 @@ export const LayoutEffect = ({
   currentPageId,
   onNavigate,
   children,
-}: LayoutEffectProps): React.JSX.Element => {
+}: ApplicationLayoutProps): React.JSX.Element => {
   const [collapsed, setCollapsed] = useState(false);
-  const [selectedGroup, setSelectedGroup] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<{ id: string; pageId?: string }>();
   const items = config.navigation ?? [];
   const roots = items.filter((item) => !item.parentId && !item.hidden);
   const activeItem = items.find((item) => item.pageId === currentPageId);
@@ -35,7 +25,12 @@ export const LayoutEffect = ({
     ancestors.add(activeRoot.id);
     activeRoot = items.find((item) => item.id === activeRoot?.parentId);
   }
-  const group = roots.find((item) => item.id === selectedGroup) ?? activeRoot ?? roots[0];
+  const group =
+    roots.find(
+      (item) => selectedGroup?.pageId === currentPageId && item.id === selectedGroup?.id,
+    ) ??
+    roots.find((item) => item.id === activeRoot?.id) ??
+    roots[0];
 
   const renderItems = (parentId?: string): ReactNode =>
     items
@@ -96,7 +91,7 @@ export const LayoutEffect = ({
       <ul className={variant === 'top' ? 'flex flex-wrap items-start gap-2' : 'grid gap-1'}>
         {renderItems(variant === 'mix' ? group?.id : undefined)}
       </ul>
-      {!items.length && (
+      {!roots.length && (
         <p className='px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400'>暂无菜单</p>
       )}
     </nav>
@@ -115,7 +110,7 @@ export const LayoutEffect = ({
                 type='button'
                 aria-pressed={group?.id === item.id}
                 onClick={() => {
-                  setSelectedGroup(item.id);
+                  setSelectedGroup({ id: item.id, pageId: item.pageId ?? currentPageId });
                   if (item.pageId) onNavigate(item.pageId);
                 }}
                 className={`rounded-md px-3 py-2 text-sm hover:bg-zinc-100 focus-visible:outline-2 dark:hover:bg-zinc-800 ${group?.id === item.id ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200' : ''}`}
@@ -148,7 +143,7 @@ export const LayoutEffect = ({
             {navigation}
           </aside>
         )}
-        <main className='min-w-0 flex-1'>{children}</main>
+        <main className='min-w-0 flex-1 overflow-auto'>{children}</main>
       </div>
     </div>
   );

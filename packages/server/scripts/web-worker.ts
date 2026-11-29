@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startMysqlWebServer } from '@origamix/server/web-runtime';
 import { loadWebServerConfig } from './config.ts';
 import { prepareWebTemplate } from './template-download.ts';
 import { loadWebTemplate } from './web-template-assets.ts';
@@ -21,6 +20,9 @@ const templateDownload = development
   ? await prepareDevelopmentTemplate()
   : await loadWebTemplate(templateDirectory);
 
+const { startMysqlWebServer } = await (development && process.env.ORIGAMIX_DEBUG_WEB_SOURCE === '1'
+  ? import('../src/hosts/mysql-web-server.ts')
+  : import('@origamix/server/web-runtime'));
 const server = await startMysqlWebServer({
   port,
   productionWeb,

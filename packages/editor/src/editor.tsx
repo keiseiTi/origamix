@@ -24,6 +24,7 @@ export const Editor = ({
   readOnlyMessage,
   targetSelection,
   validateSchema,
+  classNames,
 }: EditorProps): React.JSX.Element => {
   const [mountedSession, setMountedSession] = useState({ sessionKey, registration, editor });
   const switching =
@@ -79,7 +80,9 @@ export const Editor = ({
   );
 
   return (
-    <div className='relative border-t flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-950'>
+    <div
+      className={`relative border-t flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-950 ${classNames ?? ''}`}
+    >
       {switching ? (
         <div role='status' className='grid flex-1 place-items-center text-sm text-muted-foreground'>
           正在切换编辑会话…

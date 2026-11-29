@@ -75,4 +75,5 @@ export interface EditorProps {
   validateSchema?: (schema: OrigamixPageSchema) => void;
   readOnlyMessage?: string;
   targetSelection?: EditorTargetSelection;
+  classNames?: string;
 }

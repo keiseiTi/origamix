@@ -24,6 +24,29 @@
       "presentation": {
         "hidden": true
       }
+    },
+    {
+      "name": "Debug Web (Server + Browser)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--import", "tsx"],
+      "program": "${workspaceFolder}/scripts/web.ts",
+      "autoAttachChildProcesses": true,
+      "console": "internalConsole",
+      "outputCapture": "std",
+      "env": {
+        "NO_COLOR": "1",
+        "FORCE_COLOR": "0",
+        "ORIGAMIX_DEBUG_WEB_SOURCE": "1"
+      },
+      "serverReadyAction": {
+        "pattern": "Local:\\s+(https?://\\S+)",
+        "uriFormat": "%s",
+        "action": "debugWithChrome",
+        "webRoot": "${workspaceFolder}/packages/app"
+      }
     }
   ],
   "compounds": [

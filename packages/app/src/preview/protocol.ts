@@ -1,3 +1,4 @@
+import { isApplicationPreviewLayout, type ApplicationPreviewLayout } from './application-layout';
 import {
   isPagePreviewSnapshot,
   isPagePreviewReport,
@@ -17,6 +18,7 @@ export type PreviewToHostMessage =
 export type HostToPreviewMessage = {
   type: 'origamix.preview.snapshot';
   snapshot: PagePreviewSnapshot;
+  layout?: ApplicationPreviewLayout;
 } & PreviewIdentity;
 
 const hasIdentity = (value: unknown): value is Record<string, unknown> & PreviewIdentity =>
@@ -34,4 +36,7 @@ export const isHostToPreviewMessage = (value: unknown): value is HostToPreviewMe
   hasIdentity(value) &&
   value.type === 'origamix.preview.snapshot' &&
   isPagePreviewSnapshot(value.snapshot) &&
-  value.snapshot.pageId === value.pageId;
+  value.snapshot.pageId === value.pageId &&
+  (value.layout === undefined ||
+    (isApplicationPreviewLayout(value.layout) &&
+      value.layout.pages.some((page) => page.pageId === value.pageId)));

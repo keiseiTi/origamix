@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
-import { projectShellIssue, type ProjectSettings } from '@origamix/shared';
+import { equalJson, projectShellIssue, type ProjectSettings } from '@origamix/shared';
 import { projectsService } from '@/services/projects';
 import { ApiRequestError } from '@/services/request';
 import { useWorkspaceStore } from '@/store/workspace';
 import { reconcileProjectSettings } from './reconcile-project-settings';
+
+const hasChanges = ({ draft, baseline }: { draft: ProjectSettings; baseline: ProjectSettings }) =>
+  !equalJson(draft.shell, baseline.shell) ||
+  !equalJson(draft.layout, baseline.layout) ||
+  !equalJson(draft.routing, baseline.routing);
 
 /** One retained draft shared by the form and layout renderer. */
 export const useProjectSettingsSession = (projectId: string) => {
@@ -65,7 +70,7 @@ export const useProjectSettingsSession = (projectId: string) => {
   };
   const save = async () => {
     const form = readDraft();
-    if (!form) return;
+    if (!form || !hasChanges(form)) return;
     const snapshot = form.draft;
     const issue = projectShellIssue(snapshot.shell, snapshot.pages);
     if (issue) {
@@ -158,6 +163,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     error,
     busy,
     saved,
+    dirty: activeForm ? hasChanges(activeForm) : false,
     stale: Boolean(stale),
     reviewLatest,
     conflicts: review?.conflicts,

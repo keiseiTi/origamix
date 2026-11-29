@@ -102,6 +102,7 @@ export const PageEditor = ({
       <MaterialProvider mode={theme}>
         <EditorView
           {...viewProps}
+          classNames='border-none'
           schema={session.snapshot.schema}
           sessionKey={session.snapshot.sessionKey}
           registration={registration!}
