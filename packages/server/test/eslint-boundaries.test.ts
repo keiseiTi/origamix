@@ -83,10 +83,6 @@ for (const [file, code] of [
   ],
   ['schema/schema-service.ts', "import { RevisionCommit } from './revision-commit';"],
   ['schema/schema-service.ts', "import { WorkingSchemaStore } from './working-schema-store';"],
-  [
-    'projects/page-role-store.ts',
-    "import { writeJsonAtomically } from '../infrastructure/atomic-file';",
-  ],
   ['schema/project-apply-service.ts', "import { TargetSchemaStore } from './target-schema-store';"],
   [
     'schema/working-schema-store.ts',

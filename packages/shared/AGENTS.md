@@ -54,7 +54,7 @@ pnpm --filter @origamix/shared build
 
 - Page validation owns unique-parent layout semantics (including rejection of a parent for the root). Consumers reuse this rule; Runtime retains rendering-boundary checks. equalJson compares acyclic JSON values independently of object key order; compileJsonSchema caches strict property validators by schema identity.
 
-- `block/block.ts` defines serializable composition templates and a pure ID/reference expansion into ordinary Schema operations. IDs come from the caller; code is never evaluated or rewritten. Internal references use structured HyperValue bindings/function parameters. Project `page-role.ts` owns the fixed login/home/not-found roles and one-to-one assignments; roles have no implicit runtime/layout behavior.
+- `block/block.ts` defines serializable composition templates and a pure ID/reference expansion into ordinary Schema operations. IDs come from the caller; code is never evaluated or rewritten. Internal references use structured HyperValue bindings/function parameters.
 
 - project-routing.ts owns Browser/Hash deployment settings and initial side/top/mix selection. Manifest routing is project-level, independent of page Schema; layout (including initialVariant) and routing are required in every project manifest; missing fields are rejected, not defaulted on reads.
 

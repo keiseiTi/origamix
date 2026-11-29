@@ -20,6 +20,7 @@ export interface ProjectItem {
   pages: PageItem[];
   runtime?: 'origamix' | 'external';
   layoutEnabled?: boolean;
+  loginPageId?: string;
 }
 
 export interface OpenPageTab extends PageItem {

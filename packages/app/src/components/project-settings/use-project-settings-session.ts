@@ -100,6 +100,7 @@ export const useProjectSettingsSession = (projectId: string) => {
                 name: next.name,
                 runtime: 'origamix',
                 layoutEnabled: next.layout.enabled,
+                loginPageId: next.shell.loginPageId,
               }
             : project,
         ),

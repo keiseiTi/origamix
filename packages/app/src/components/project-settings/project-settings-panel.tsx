@@ -48,10 +48,11 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
   const { draft, setDraft, error, busy, saved, save } = session;
   const [previewPageId, setSelectedPage] = useState('');
   const [applicationPreviewPage, setApplicationPreviewPage] = useState<string>();
-  const pageItems = [
-    { value: '', label: '模板默认' },
-    ...(draft?.pages ?? []).map((page) => ({ value: page.pageId, label: page.name })),
-  ];
+  const pageOptions = (draft?.pages ?? []).map((page) => ({
+    value: page.pageId,
+    label: page.name,
+  }));
+  const pageItems = [{ value: '', label: '模板默认' }, ...pageOptions];
   const previewPages = draft
     ? [...draft.pages, ...(draft.shell.navigation === undefined ? examplePages : [])]
     : [];
@@ -303,6 +304,17 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
                       setDraft({
                         ...draft,
                         shell: { ...draft.shell, homePageId: homePageId || undefined },
+                      })
+                    }
+                  />
+                  <SettingsChoice
+                    label='登录页'
+                    value={draft.shell.loginPageId ?? ''}
+                    items={[{ value: '', label: '未设置' }, ...pageOptions]}
+                    onChange={(loginPageId) =>
+                      setDraft({
+                        ...draft,
+                        shell: { ...draft.shell, loginPageId: loginPageId || undefined },
                       })
                     }
                   />

@@ -1,7 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
 import {
   ProjectSettingsUpdateSchema,
-  UpdatePageRolesSchema,
   CreatePageSchema,
   CreateProjectSchema,
   OpenProjectSchema,
@@ -45,20 +44,6 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     { schema: { body: ProjectScopeSchema } },
     route<Static<typeof ProjectScopeSchema>>(({ body }) =>
       input.projectService.getNavigation(body.projectId),
-    ),
-  );
-  server.post(
-    '/api/v1/projects/page-roles/get',
-    { schema: { body: ProjectScopeSchema } },
-    route<Static<typeof ProjectScopeSchema>>((request) =>
-      input.projectService.getPageRoles(request.body.projectId),
-    ),
-  );
-  server.post(
-    '/api/v1/projects/page-roles/update',
-    { schema: { body: UpdatePageRolesSchema } },
-    route<Static<typeof UpdatePageRolesSchema>>((request) =>
-      input.projectService.updatePageRoles(request.body),
     ),
   );
   server.post(

@@ -41,8 +41,6 @@ type ProjectCommands = Pick<
   | 'getSettings'
   | 'updateSettings'
   | 'getNavigation'
-  | 'getPageRoles'
-  | 'updatePageRoles'
   | 'getStack'
   | 'deleteProject'
   | 'createPage'

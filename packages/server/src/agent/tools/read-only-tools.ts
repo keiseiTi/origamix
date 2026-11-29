@@ -60,7 +60,6 @@ export interface ReadOnlyToolScope {
 
 type ReadState = { schema: OrigamixPageSchema; revisionId: string | null; workingVersion: number };
 export interface ReadOnlyToolDependencies {
-  getProjectRoles?: (projectId: string) => Promise<import('@origamix/shared').PageRoleState>;
   loadMaterials: ProjectMaterialReader;
   projects: AgentProjects;
   resolvePage?: AgentSchemaPage;
@@ -251,20 +250,6 @@ export const createReadOnlyAgentTools = (
         );
       },
     },
-    ...(scope.pageId && dependencies.getProjectRoles
-      ? [
-          {
-            name: 'get_project_page_roles',
-            description: '读取项目页面目录及登录页标记。',
-            parameters: PageScopeInputSchema,
-            execute: async (raw: unknown, signal: AbortSignal) => {
-              assertInput<PageScopeInput>(PageScopeInputSchema, raw);
-              await load({}, signal);
-              return dependencies.getProjectRoles!(scope.projectId);
-            },
-          },
-        ]
-      : []),
     ...(scope.pageId
       ? [
           {

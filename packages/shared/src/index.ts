@@ -361,18 +361,6 @@ export { BlockDefinitionSchema, instantiateBlock } from './block/block.ts';
 export type { BlockDefinition } from './block/block.ts';
 
 export {
-  type PageRoleId,
-  SYSTEM_PAGE_ROLES,
-  PageRoleIdSchema,
-  ProjectPageRolesSchema,
-  emptyPageRoles,
-  arePageRolesValid,
-  PageRoleStateSchema,
-  UpdatePageRolesSchema,
-} from './project/page-role.ts';
-export type { ProjectPageRoles, PageRoleState, UpdatePageRoles } from './project/page-role.ts';
-
-export {
   ProjectRoutingSchema,
   isProjectRouting,
   InitialLayoutVariantSchema,

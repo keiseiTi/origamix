@@ -39,6 +39,12 @@ export const reconcileProjectSettings = (
           draft.shell.notFoundPageId,
           latest.shell.notFoundPageId,
         ),
+        loginPageId: merge(
+          '登录页',
+          base.shell.loginPageId,
+          draft.shell.loginPageId,
+          latest.shell.loginPageId,
+        ),
         standalonePageIds: merge(
           '独立页面',
           base.shell.standalonePageIds,

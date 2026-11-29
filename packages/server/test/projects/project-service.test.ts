@@ -67,56 +67,9 @@ it('preserves an external manifest edit made while saving project routing', asyn
 });
 
 describe('Project page persistence and recovery', () => {
-  it('preserves the login role and layout, and accepts a later page update after a manifest write', async () => {
-    const { database, project, page, service, projects } = await deletionFixture();
+  it('cleans up the page directory when the project manifest changes during page creation', async () => {
+    const { database, project, service, projects } = await deletionFixture();
     try {
-      const input = {
-        projectId: project.id,
-        page: { pageId: page.id, name: 'Login' },
-        roles: {
-          assignments: { login: page.id },
-        },
-      };
-      const write = ProjectManifestStore.prototype.writeManifest;
-      const injected = vi
-        .spyOn(ProjectManifestStore.prototype, 'writeManifest')
-        .mockImplementationOnce(async function (
-          this: ProjectManifestStore,
-          path,
-          manifest,
-          expectedSource,
-        ) {
-          await write.call(this, path, manifest, expectedSource);
-          throw new Error('interrupted after manifest write');
-        });
-      await expect(service.updatePageRoles(input)).rejects.toThrow('interrupted');
-      injected.mockRestore();
-      const reopened = new ProjectService(projects, templatePath);
-      expect((await reopened.getPageRoles(project.id)).roles).toEqual(input.roles);
-      await reopened.reconcile(project.path);
-      expect(projects.getPage(project.id, page.id)?.name).toBe('Login');
-      await reopened.updatePageRoles({ ...input, page: { pageId: page.id, name: 'New login' } });
-      expect(projects.getPage(project.id, page.id)?.name).toBe('New login');
-      const customRole = {
-        ...input,
-        roles: { assignments: { login: page.id, settings: page.id } },
-      };
-      await expect(reopened.updatePageRoles(customRole)).rejects.toThrow('配置无效');
-      await expect(
-        reopened.updatePageRoles({ ...input, projectId: 'project_other' }),
-      ).rejects.toThrow();
-      await reopened.renameProject(project.id, 'Renamed');
-      expect(projects.getProject(project.id)?.name).toBe('Renamed');
-      await reopened.deletePage(project.id, page.id);
-      expect((await reopened.getPageRoles(project.id)).roles.assignments).toEqual({});
-      const home = await reopened.createPage(project.id, {
-        name: 'Home',
-        slug: 'new-home',
-        role: 'login',
-      });
-      expect((await reopened.getPageRoles(project.id)).roles.assignments).toEqual({
-        login: home.id,
-      });
       const createEntry = ProjectSourceService.prototype.createPageEntry;
       vi.spyOn(ProjectSourceService.prototype, 'createPageEntry').mockImplementationOnce(
         async function (this: ProjectSourceService, ...args) {
@@ -125,15 +78,8 @@ describe('Project page persistence and recovery', () => {
         },
       );
       await expect(
-        reopened.createPage(project.id, {
-          name: 'Conflict',
-          slug: 'conflict',
-          role: 'login',
-        }),
+        service.createPage(project.id, { name: 'Conflict', slug: 'conflict' }),
       ).rejects.toThrow('已变化');
-      expect((await reopened.getPageRoles(project.id)).roles.assignments).toEqual({
-        login: home.id,
-      });
       await expect(access(join(project.path, 'src/pages/conflict'))).rejects.toThrow();
       expect(projects.listPages(project.id)).toHaveLength(1);
     } finally {
@@ -557,6 +503,7 @@ it('saves project settings without layout drafts and preserves configuration on 
         ...before.shell,
         homePageId: page.id,
         notFoundPageId: page.id,
+        loginPageId: page.id,
         navigation: [
           { id: 'group', title: '管理', hidden: false },
           { id: 'home', parentId: 'group', title: '', pageId: page.id, hidden: false },
@@ -575,6 +522,7 @@ it('saves project settings without layout drafts and preserves configuration on 
     const reopened = new ProjectService(projects, templatePath);
     const saved = await reopened.updateSettings(update);
     expect(saved.shell).toEqual(update.shell);
+    expect((await reopened.getNavigation(project.id)).loginPageId).toBe(page.id);
     expect(saved.name).toBe(update.name);
     expect(projects.listProjects().find((item) => item.id === project.id)?.name).toBe(update.name);
     await expect(access(join(project.path, '.origamix/layout/working.json'))).rejects.toThrow();
@@ -587,7 +535,7 @@ it('saves project settings without layout drafts and preserves configuration on 
     await expect(
       reopened.updateSettings({
         ...update,
-        shell: { ...update.shell, homePageId: 'page_missing' },
+        shell: { ...update.shell, loginPageId: 'page_missing' },
       }),
     ).rejects.toThrow('页面不存在');
     await expect(
@@ -602,7 +550,12 @@ it('saves project settings without layout drafts and preserves configuration on 
     await expect(
       reopened.updateSettings({ ...update, projectId: 'project_foreign' }),
     ).rejects.toThrow();
+    await reopened.updateSettings({
+      ...update,
+      shell: { ...before.shell, loginPageId: page.id },
+    });
     await expect(reopened.deletePage(project.id, page.id)).rejects.toThrow('项目设置引用');
+    await reopened.updateSettings(update);
     await reopened.renamePage(project.id, page.id, 'Renamed');
     const renamed = await reopened.getSettings(project.id);
     expect(renamed.shell.navigation?.[1]?.pageId).toBe(page.id);

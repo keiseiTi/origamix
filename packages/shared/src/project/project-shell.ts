@@ -22,6 +22,7 @@ export const ProjectShellSchema = Type.Object(
     navigation: Type.Optional(Type.Array(ProjectMenuItemSchema, { maxItems: 200 })),
     homePageId: Type.Optional(pageId),
     notFoundPageId: Type.Optional(pageId),
+    loginPageId: Type.Optional(pageId),
     standalonePageIds: Type.Array(pageId, { uniqueItems: true }),
   },
   { additionalProperties: false },
@@ -55,6 +56,7 @@ export const projectShellIssue = (
     [
       shell.homePageId,
       shell.notFoundPageId,
+      shell.loginPageId,
       ...shell.standalonePageIds,
       ...(shell.navigation ?? []).map((item) => item.pageId),
     ].some((id) => id !== undefined && !pageIds.has(id))

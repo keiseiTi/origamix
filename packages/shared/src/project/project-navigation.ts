@@ -4,4 +4,5 @@ export interface PageNavigationMetadata {
 export interface ProjectNavigationInfo extends PageNavigationMetadata {
   runtime: 'origamix' | 'external';
   layoutEnabled: boolean;
+  loginPageId?: string;
 }

@@ -8,7 +8,6 @@ import {
 import { nanoid } from 'nanoid';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
-  emptyPageRoles,
   isProjectManifest,
   resolveProjectStack,
   validateResolvedProjectStack,
@@ -17,8 +16,6 @@ import {
   type ProjectExportSnapshot,
   type ProjectRecord,
   type PageRecord,
-  type PageRoleId,
-  type UpdatePageRoles,
   type OrigamixPageSchema,
 } from '@origamix/shared';
 import { inWebTransaction } from '../database/mysql-web';
@@ -49,7 +46,7 @@ export interface CreateDatabaseProject {
   pageDirectory: string;
   layoutEnabled?: boolean;
 }
-type CreatePage = { name: string; slug: string; role?: PageRoleId };
+type CreatePage = { name: string; slug: string };
 
 const configuration = ({
   runtime,
@@ -60,7 +57,6 @@ const configuration = ({
   shell,
   layout,
   routing,
-  pageRoles,
 }: ProjectManifest) =>
   JSON.stringify({
     runtime,
@@ -71,7 +67,6 @@ const configuration = ({
     shell,
     layout,
     routing,
-    pageRoles,
   });
 
 const toProject = (row: ProjectRow, manifest: ProjectManifest): Omit<ProjectRecord, 'path'> => ({
@@ -132,11 +127,6 @@ const writeConfiguration = async (
   if (!isProjectManifest(manifest)) throw invalid('项目配置或页面关联无效');
   await repository.writeConfiguration(manifest.projectId, configuration(manifest));
 };
-
-const getRoles = (manifest: ProjectManifest) => ({
-  roles: manifest.pageRoles ?? emptyPageRoles(),
-  pages: manifest.pages.map(({ pageId, name }) => ({ pageId, name })),
-});
 
 export class MysqlProjectService {
   constructor(private readonly pool: Pool) {}
@@ -314,12 +304,6 @@ export class MysqlProjectService {
       ...project.manifest,
       pages: [...project.manifest.pages, { pageId: id, name, slug: input.slug }],
     };
-    if (input.role) {
-      manifest.pageRoles = {
-        assignments: { ...manifest.pageRoles?.assignments, [input.role]: id },
-      };
-      await writeConfiguration(repository, manifest);
-    }
     await repository.insertPage(page);
     await initializePageSchema(pageRef(connection, { ...project, manifest }, page), schema);
     return toPage(page, manifest);
@@ -371,26 +355,6 @@ export class MysqlProjectService {
       return projectSettings(next.manifest, hashJson(next.manifest));
     });
 
-  getPageRoles = (projectId: string) =>
-    this.withProject(projectId, (_repository, { manifest }) => getRoles(manifest));
-
-  updatePageRoles = (input: UpdatePageRoles) =>
-    this.withProject(input.projectId, async (repository, project) => {
-      const { manifest } = project;
-      const next = { ...manifest, pageRoles: input.roles };
-      if (input.page) {
-        const original = findPage(project, input.page.pageId);
-        const name = input.page.name.trim();
-        if (!name) throw invalid('页面名称无效');
-        next.pages = manifest.pages.map((page) =>
-          page.pageId === original.id ? { ...page, name } : page,
-        );
-        await repository.updatePageName(original, name);
-      }
-      await writeConfiguration(repository, next);
-      return getRoles(next);
-    });
-
   renameProject = (projectId: string, input: string) =>
     this.withProject(projectId, async (repository, { row, manifest }) => {
       const name = requireProjectName(input.trim());
@@ -418,17 +382,6 @@ export class MysqlProjectService {
       const next = {
         ...manifest,
         pages: pagesWithout(manifest, pageId, '请先移除布局与路由中的页面引用'),
-        ...(manifest.pageRoles
-          ? {
-              pageRoles: {
-                assignments: Object.fromEntries(
-                  Object.entries(manifest.pageRoles.assignments).filter(
-                    ([, assigned]) => assigned !== pageId,
-                  ),
-                ),
-              },
-            }
-          : {}),
       };
       await writeConfiguration(repository, next);
       await discardInitializedPageSchema(pageRef(connection, project, page));

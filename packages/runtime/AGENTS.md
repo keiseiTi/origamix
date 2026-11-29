@@ -25,7 +25,7 @@ Applies to `packages/runtime/`. Read the [root guide](../../AGENTS.md) first.
 
 - Runtime material metadata supplies role and valueProp. Portal actions and Form writes use these capabilities, never concrete Ant Design names; initial state and event projection remain component-owned. Runtime snapshots the first event callback argument as serializable event.payload, without per-material event converters. Components publish initial state and register actions before lifecycle init runs.
 
-- Common layoutPosition/layoutX/layoutY/layoutZIndex are consumed on the same MaterialView frame in design/run modes. Container owns its relative positioning context. Page roles are project metadata and do not alter public layout composition or navigation automatically.
+- Common layoutPosition/layoutX/layoutY/layoutZIndex are consumed on the same MaterialView frame in design/run modes. Container owns its relative positioning context.
 
 - MaterialView consumes validated layoutShrink alongside layoutGrow on the shared frame. Do not patch material DOM ancestors to force sizing.
 

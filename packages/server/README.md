@@ -310,13 +310,9 @@ ORIGAMIX_LOCAL_STATE_DIR 控制独立开发数据目录，ORIGAMIX_LOCAL_PROJECT
 
 物料协议与校验分工：Shared 检查页面结构及唯一父节点；Server 检查通用 Manifest 属性、层级和安全边界；Materials 的 React-free `antd/validation` 入口检查该物料族的字段与跨元素语义。Server 校验器单测使用固定测试清单，Materials 生成器检查真实默认值。
 
-### 登录页用途
-
-`/projects/page-roles/get` reads the role configuration and page names. `/projects/page-roles/update` applies the submitted role configuration and optional page name to the latest manifest. The project queue preserves unrelated layout and manifest settings.
-
 ## 项目设置
 
-`/projects/settings/get` 返回项目名、页面列表、shell/layout/routing 和 manifestHash；`/projects/settings/update` 在项目队列与独占租约中校验配置及页面引用，在最新清单上应用提交的配置。文件项目保存设置时会在写入前复核清单，Web 在 MySQL 事务中提交。已完成的相同更新可安全重试。被菜单、首页、404 或独立页面引用的页面需先解除关联才能删除。
+`/projects/settings/get` 返回项目名、页面列表、shell/layout/routing 和 manifestHash；`/projects/settings/update` 在项目队列与独占租约中校验配置及页面引用，在最新清单上应用提交的配置。文件项目保存设置时会在写入前复核清单，Web 在 MySQL 事务中提交。已完成的相同更新可安全重试。`shell.loginPageId` 记录登录页，导航接口返回该页面 ID。被菜单、首页、404、登录页或独立页面引用的页面需先解除关联才能删除。
 
 模板读取项目配置并渲染应用布局。
 

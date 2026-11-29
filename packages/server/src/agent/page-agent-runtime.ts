@@ -51,7 +51,7 @@ export const createPageAgentRuntime = (input: {
   getCurrentState: ConstructorParameters<typeof AgentService>[0]['getCurrentState'];
   getModelRef?: () => Promise<string>;
   loadMaterials?: typeof loadProjectMaterials;
-  getPageRoles: NonNullable<ConstructorParameters<typeof ContextAssembler>[4]>;
+  getNavigation: NonNullable<ConstructorParameters<typeof ContextAssembler>[4]>;
   recordReportedUsage: RunExecutorDependencies['recordReportedUsage'];
   audit: NonNullable<RunExecutorDependencies['audit']>;
 }) => {
@@ -89,7 +89,7 @@ export const createPageAgentRuntime = (input: {
     input.history,
     docs,
     {},
-    input.getPageRoles,
+    input.getNavigation,
     loadMaterials,
   );
   const executor = new RunExecutor({
@@ -114,7 +114,7 @@ export const createPageAgentRuntime = (input: {
             pageId: scope.pageId,
             workingVersion: scope.baseWorkingVersion,
           },
-          { projects, resolvePage, loadMaterials, getProjectRoles: input.getPageRoles },
+          { projects, resolvePage, loadMaterials },
           ids,
         ),
         ...createDomainAgentTools(scope, { projects, docs, diagnostics }),

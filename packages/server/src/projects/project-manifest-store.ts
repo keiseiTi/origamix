@@ -7,7 +7,6 @@ import {
   defaultProjectShell,
   type ProjectManifest,
   type ProjectPageManifest,
-  type PageRoleId,
   BUILTIN_PROJECT_STACK,
   resolveProjectStack,
   validateResolvedProjectStack,
@@ -121,7 +120,6 @@ export class ProjectManifestStore {
   async addPage(
     projectPath: string,
     page: ProjectPageManifest,
-    role?: PageRoleId,
     expectedSource?: string,
   ): Promise<void> {
     const source = await this.readSource(projectPath);
@@ -131,11 +129,6 @@ export class ProjectManifestStore {
     await this.writeManifest(projectPath, {
       ...manifest,
       pages: [...manifest.pages, page],
-      ...(role
-        ? {
-            pageRoles: { assignments: { ...manifest.pageRoles?.assignments, [role]: page.pageId } },
-          }
-        : {}),
     });
   }
 
@@ -155,20 +148,6 @@ export class ProjectManifestStore {
     const manifest = await this.readManifest(projectPath);
     const pages = manifest.pages.filter((item) => item.pageId !== pageId);
     if (pages.length === manifest.pages.length) throw notFound('页面注册信息不存在');
-    const pageRoles = manifest.pageRoles
-      ? {
-          ...manifest.pageRoles,
-          assignments: Object.fromEntries(
-            Object.entries(manifest.pageRoles.assignments).filter(
-              ([, assigned]) => assigned !== pageId,
-            ),
-          ),
-        }
-      : undefined;
-    await this.writeManifest(projectPath, {
-      ...manifest,
-      pages,
-      ...(pageRoles ? { pageRoles } : {}),
-    });
+    await this.writeManifest(projectPath, { ...manifest, pages });
   }
 }

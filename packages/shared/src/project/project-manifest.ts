@@ -1,7 +1,6 @@
 import { ProjectShellSchema, projectShellIssue } from './project-shell.ts';
 
 import { ProjectRoutingSchema, InitialLayoutVariantSchema } from './project-routing.ts';
-import { ProjectPageRolesSchema, arePageRolesValid } from './page-role.ts';
 import { Type } from '@sinclair/typebox';
 import type { Static } from '@sinclair/typebox';
 import { VersionedStackReferenceSchema } from './project-stack.ts';
@@ -33,7 +32,6 @@ export const ProjectManifestSchema = Type.Object(
     pages: Type.Array(ProjectPageManifestSchema),
     layout: ProjectLayoutConfigSchema,
     routing: ProjectRoutingSchema,
-    pageRoles: Type.Optional(ProjectPageRolesSchema),
   },
   { additionalProperties: false },
 );
@@ -43,11 +41,7 @@ export type ProjectPageManifest = Static<typeof ProjectPageManifestSchema>;
 export type ProjectManifest = Static<typeof ProjectManifestSchema>;
 
 export const isProjectManifest = (value: unknown): value is ProjectManifest => {
-  if (
-    !Value.Check(ProjectManifestSchema, value) ||
-    (value.pageRoles && !arePageRolesValid(value.pageRoles, value.pages))
-  )
-    return false;
+  if (!Value.Check(ProjectManifestSchema, value)) return false;
   try {
     if (projectShellIssue(value.shell, value.pages)) return false;
     return true;

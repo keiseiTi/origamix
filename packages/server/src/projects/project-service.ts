@@ -1,6 +1,7 @@
 import {
   pagesWithout,
   prepareProjectSettings,
+  manifestHash,
   projectNavigation,
   projectSettings,
   requireProjectName,
@@ -13,9 +14,6 @@ import {
 import { type ProjectNavigationInfo } from '@origamix/shared';
 import {} from '@origamix/shared';
 import { Check } from '@sinclair/typebox/value';
-import { PageRoleIdSchema, type PageRoleId } from '@origamix/shared';
-import { PageRoleStore, manifestHash } from './page-role-store';
-import type { UpdatePageRoles } from '@origamix/shared';
 import { withExclusiveProjectActivity, withProjectActivity } from './project-activity';
 import {
   normalizePageDirectory,
@@ -173,26 +171,6 @@ export class ProjectService {
     return resolveProjectStack(await this.manifest.requireEditable(project.path));
   }
 
-  getPageRoles = (projectId: string) =>
-    withProjectQueue(projectId, async () => {
-      const project = this.projects.getProject(projectId);
-      if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
-      return withProjectActivity(project.path, () =>
-        new PageRoleStore().read(project.path, projectId),
-      );
-    });
-
-  updatePageRoles = (input: UpdatePageRoles) =>
-    withProjectQueue(input.projectId, async () => {
-      const project = this.projects.getProject(input.projectId);
-      if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
-      return withExclusiveProjectActivity(project.path, async () => {
-        const result = await new PageRoleStore().update(project.path, input);
-        if (input.page) await this.reconcile(project.path);
-        return result;
-      });
-    });
-
   getSettings = (projectId: string): Promise<ProjectSettings> =>
     withProjectQueue(projectId, async () => {
       const project = this.projects.getProject(projectId);
@@ -239,16 +217,13 @@ export class ProjectService {
       });
     });
 
-  async createPage(
-    projectId: string,
-    input: { name: string; slug: string; role?: PageRoleId },
-  ): Promise<PageRecord> {
+  async createPage(projectId: string, input: { name: string; slug: string }): Promise<PageRecord> {
     return this.createPageWithSchema(projectId, input, createInitialPageSchema());
   }
 
   private async createPageWithSchema(
     projectId: string,
-    input: { name: string; slug: string; role?: PageRoleId },
+    input: { name: string; slug: string },
     schema: OrigamixPageSchema,
   ): Promise<PageRecord> {
     return withProjectQueue(projectId, () =>
@@ -258,7 +233,7 @@ export class ProjectService {
 
   private async createPageWithSchemaUnlocked(
     projectId: string,
-    input: { name: string; slug: string; role?: PageRoleId },
+    input: { name: string; slug: string },
     schema: OrigamixPageSchema,
   ): Promise<PageRecord> {
     const project = this.projects.getProject(projectId);
@@ -269,8 +244,6 @@ export class ProjectService {
     const manifest = this.manifest.parseManifest(manifestSource);
     if (manifest.projectId !== projectId) throw invalid('项目清单归属无效');
     await this.manifest.requireEditable(project.path);
-    if (input.role !== undefined && !Check(PageRoleIdSchema, input.role))
-      throw invalid('页面角色无效');
     const pages = manifest.pages;
     if (pages.some((item) => item.slug === input.slug)) throw conflict('页面标识已存在');
     const relativePath = join('src', manifest.pageDirectory, input.slug);
@@ -298,7 +271,7 @@ export class ProjectService {
       );
       await initializePageSchema(pageRef, schema);
       const nextPage = { pageId: id, name, slug: input.slug };
-      await this.manifest.addPage(project.path, nextPage, input.role, manifestSource);
+      await this.manifest.addPage(project.path, nextPage, manifestSource);
       manifestCommitted = true;
       await this.reconcile(project.path);
     } catch (error) {
@@ -383,7 +356,7 @@ export class ProjectService {
         pagesWithout(
           manifest,
           pageId,
-          '该页面被项目设置引用，请先移除菜单、首页、404 或独立页面配置中的关联',
+          '该页面被项目设置引用，请先移除菜单、首页、404、登录页或独立页面配置中的关联',
         );
         if (manifest.projectId !== projectId) throw invalid('项目清单归属不匹配');
         let deletion = await readPageDeletion(project.path, pageId);

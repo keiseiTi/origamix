@@ -2,9 +2,7 @@ import { ErrorToast } from '@/components/error-toast';
 import { useState } from 'react';
 import { projectsService } from '@/services/projects';
 import { useEffect } from 'react';
-import { usePageRoles } from '@/components/page-role/use-page-roles';
-import { SYSTEM_PAGE_ROLES } from '@origamix/shared';
-import { Folder, File, LogIn, House, FileQuestionMark, Plus, PanelsTopLeft } from 'lucide-react';
+import { Folder, File, LogIn, Plus, PanelsTopLeft } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@origamix/ui';
 import { useWorkspaceStore, projectSettingsTabId, type ProjectItem } from '@/store/workspace';
@@ -42,7 +40,12 @@ const ProjectNavigationRow = ({
         store.setProjects((projects) =>
           projects.map((item) =>
             item.id === project.id
-              ? { ...item, runtime: state.runtime, layoutEnabled: state.layoutEnabled }
+              ? {
+                  ...item,
+                  runtime: state.runtime,
+                  layoutEnabled: state.layoutEnabled,
+                  loginPageId: state.loginPageId,
+                }
               : item,
           ),
         );
@@ -56,7 +59,6 @@ const ProjectNavigationRow = ({
       current = false;
     };
   }, [project.id, metadataAttempt]);
-  const roles = usePageRoles(project.id);
   return (
     <section className='mb-1'>
       <div className='group flex h-8.5 items-center gap-2 rounded-lg px-2 text-zinc-700 hover:bg-white dark:text-zinc-300 dark:hover:bg-zinc-900'>
@@ -107,26 +109,10 @@ const ProjectNavigationRow = ({
           布局配置
         </Button>
       )}
-      {roles.error && (
-        <div className='px-3 py-1 text-xs text-destructive'>
-          <ErrorToast message={roles.error} />
-          <Button size='sm' variant='ghost' onClick={roles.refresh}>
-            重试读取角色
-          </Button>
-        </div>
-      )}
       {project.pages.map((page) => {
-        const role = SYSTEM_PAGE_ROLES.find(
-          (role) => roles.state?.roles.assignments[role.id] === page.id,
-        );
-        const Icon =
-          role?.id === 'login'
-            ? LogIn
-            : role?.id === 'home'
-              ? House
-              : role?.id === 'not-found'
-                ? FileQuestionMark
-                : File;
+        const isLoginPage = page.id === project.loginPageId;
+        const Icon = isLoginPage ? LogIn : File;
+        const pageType = isLoginPage ? '登录页' : '普通页面';
         return (
           <div
             key={page.id}
@@ -141,8 +127,8 @@ const ProjectNavigationRow = ({
               onClick={() => onSelectPage(page.id)}
               className='h-full min-w-0 flex-1 justify-start gap-2 bg-transparent px-4 text-left text-inherit hover:bg-transparent'
             >
-              <span title={role?.name ?? '普通页面'}>
-                <Icon size={13} aria-label={role?.name ?? '普通页面'} />
+              <span title={pageType}>
+                <Icon size={13} aria-label={pageType} />
               </span>
               <span className='truncate'>{page.name}</span>
             </Button>

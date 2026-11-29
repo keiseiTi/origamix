@@ -100,7 +100,7 @@ pnpm --filter @origamix/app build
 
 - Editor material loaders forward the family editorPlugins as registration.plugins; Editor combines them with workspace plugins in one session host. Do not create an App-only Form panel or install a second Form plugin manually.
 
-- `components/page-role/` owns the login-page purpose selector and projection. Sidebar forms commit page names and that purpose through ProjectService with stable request identity. Set home and not-found pages in the layout form.
+- Set the login page, home page and not-found page in the layout form. Sidebar page forms manage page names and creation.
 
 - Project settings uses a form and a layout illustration. `project-settings/use-project-settings-session.ts` holds the tab-local settings draft and saves it through ProjectService. Agent sessions target pages.
 

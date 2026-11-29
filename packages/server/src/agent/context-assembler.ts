@@ -51,7 +51,7 @@ export interface AssembledAgentContext {
   savedRevisionId: string | null;
   target?: AgentTarget;
   currentWorkingVersion: number;
-  projectRole?: string | null;
+  loginPageId?: string;
   systemPolicy: string;
   currentRequest: string;
   history: readonly Readonly<{
@@ -211,9 +211,9 @@ export class ContextAssembler {
     private readonly historyProvider: ContextHistoryProvider,
     private readonly docsProvider: ProductDocsProvider,
     budget: Partial<ContextBudget> = {},
-    private readonly readProjectRoles?: (
+    private readonly readProjectNavigation?: (
       projectId: string,
-    ) => Promise<import('@origamix/shared').PageRoleState>,
+    ) => Promise<import('@origamix/shared').ProjectNavigationInfo>,
     private readonly loadMaterials = loadProjectMaterials,
   ) {
     this.budget = { ...DEFAULT_BUDGET, ...budget };
@@ -252,21 +252,15 @@ export class ContextAssembler {
     }
 
     const materials = await this.loadMaterials(input.page!.projectPath);
-    const roleState =
-      input.target?.kind === 'page'
-        ? await this.readProjectRoles?.(input.target.projectId)
-        : undefined;
-    const projectRole = roleState
-      ? (Object.entries(roleState.roles.assignments).find(
-          ([, id]) => id === (input.target?.kind === 'page' ? input.target.pageId : undefined),
-        )?.[0] ?? null)
+    const navigation = input.target
+      ? await this.readProjectNavigation?.(input.target.projectId)
       : undefined;
     let materialCatalog = JSON.stringify(materials.agentCatalog);
     let context: Omit<AssembledAgentContext, 'sizeChars'> = {
       version: '1',
       savedRevisionId: current.revisionId,
       currentWorkingVersion: current.workingVersion,
-      ...(projectRole !== undefined ? { projectRole } : {}),
+      ...(navigation?.loginPageId ? { loginPageId: navigation.loginPageId } : {}),
       ...(input.target ? { target: input.target } : {}),
       systemPolicy: SYSTEM_POLICY,
       currentRequest: input.currentRequest,

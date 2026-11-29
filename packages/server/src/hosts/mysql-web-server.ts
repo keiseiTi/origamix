@@ -68,7 +68,7 @@ export const startMysqlWebServer = async (input: {
       history: conversations,
       diagnostics,
       loadMaterials,
-      getPageRoles: projects.getPageRoles,
+      getNavigation: projects.getNavigation,
       engine:
         input.agentEngine ??
         createPageAgentEngine(async (provider) =>

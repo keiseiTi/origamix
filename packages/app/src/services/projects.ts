@@ -1,11 +1,8 @@
 import { notifyProjectPagesChanged } from './project-page-events';
 import type { ProjectNavigationInfo } from '@origamix/shared';
 import {
-  type PageRoleState,
   type ProjectSettings,
   type ProjectSettingsUpdate,
-  type PageRoleId,
-  type UpdatePageRoles,
   type OpenProjectResult,
   type PageRecord,
   type ProjectRecord,
@@ -14,7 +11,6 @@ import {
   type ProjectStack,
 } from '@origamix/shared';
 
-import { notifyPageRolesChanged } from './page-role-events';
 import { request } from './request';
 
 type WorkbenchProject = Omit<ProjectRecord, 'path'> & { path?: string };
@@ -27,15 +23,6 @@ export const projectsService = {
     request('/projects/settings/update', input),
   navigation: (projectId: string): Promise<ProjectNavigationInfo> =>
     request('/projects/navigation/get', { projectId }),
-  pageRoles: (projectId: string): Promise<PageRoleState> =>
-    request('/projects/page-roles/get', { projectId }),
-  updatePageRoles: async (input: UpdatePageRoles): Promise<PageRoleState> => {
-    try {
-      return await request('/projects/page-roles/update', input);
-    } finally {
-      notifyPageRolesChanged(input.projectId);
-    }
-  },
   stack: async (projectId: string): Promise<ProjectStack> =>
     validateResolvedProjectStack(await request<unknown>('/projects/stack/get', { projectId })),
   list: (): Promise<WorkbenchProjectWithPages[]> =>
@@ -62,12 +49,11 @@ export const projectsService = {
     request<PageRecord[]>('/pages/list', { projectId }),
   createPage: async (
     projectId: string,
-    input: { name: string; slug: string; role?: PageRoleId },
+    input: { name: string; slug: string },
   ): Promise<PageRecord> => {
     try {
       return await request<PageRecord>('/pages/create', { projectId, ...input });
     } finally {
-      notifyPageRolesChanged(projectId);
       notifyProjectPagesChanged(projectId);
     }
   },
@@ -88,7 +74,6 @@ export const projectsService = {
         pageId,
       });
     } finally {
-      notifyPageRolesChanged(projectId);
       notifyProjectPagesChanged(projectId);
     }
   },

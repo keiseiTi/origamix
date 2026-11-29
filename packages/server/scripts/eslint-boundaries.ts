@@ -33,7 +33,6 @@ const owners = new Map([
       'projects/project-source',
       'projects/project-scaffold',
       'projects/page-deletion-store',
-      'projects/page-role-store',
       'schema/working-schema-store',
       'schema/target-schema-store',
       'schema/project-apply-service',

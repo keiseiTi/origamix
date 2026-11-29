@@ -83,7 +83,7 @@ export const startServer = async (input: {
       diagnostics: runtimeDiagnostics,
       budget: agentBudget,
       getModelRef,
-      getPageRoles: projectService.getPageRoles,
+      getNavigation: projectService.getNavigation,
       getCurrentState: (projectId, pageId) => {
         if (!pageId) throw new Error('页面 ID 缺失');
         return getCurrentRevision(projectId, pageId);

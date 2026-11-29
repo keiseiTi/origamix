@@ -1,6 +1,5 @@
 import { ErrorToast } from '@/components/error-toast';
-import { useEffect, useState } from 'react';
-import { SYSTEM_PAGE_ROLES, type PageRoleState } from '@origamix/shared';
+import { useState } from 'react';
 import {
   Button,
   Dialog,
@@ -15,7 +14,6 @@ import {
 } from '@origamix/ui';
 import { useWorkspaceStore, type PageItem } from '@/store/workspace';
 import { projectsService } from '@/services/projects';
-import { PageRoleField, type PageRoleSelection } from '@/components/page-role/page-role-field';
 
 export const PageFormModal = ({
   projectId,
@@ -29,60 +27,26 @@ export const PageFormModal = ({
   onCreated: (projectId: string, page: PageItem) => void;
 }): React.JSX.Element => {
   const setProjects = useWorkspaceStore((state) => state.setProjects);
-  const pageId = page?.id;
   const [name, setName] = useState(page?.name ?? '');
   const [slug, setSlug] = useState('');
-  const [role, setRole] = useState<PageRoleSelection>('none');
-  const [state, setState] = useState<PageRoleState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let current = true;
-    void projectsService
-      .pageRoles(projectId)
-      .then((value) => {
-        if (!current) return;
-        setState(value);
-        setRole(
-          (pageId
-            ? SYSTEM_PAGE_ROLES.find((role) => value.roles.assignments[role.id] === pageId)?.id
-            : undefined) ?? 'none',
-        );
-        setError(null);
-      })
-      .catch((reason: unknown) => {
-        if (current) setError(reason instanceof Error ? reason.message : '无法读取页面角色');
-      });
-    return () => {
-      current = false;
-    };
-  }, [projectId, pageId]);
-
   const submit = async () => {
-    if (!state || busy) return;
+    if (busy) return;
     if (!name.trim() || (!page && !slug.trim())) return setError('请填写页面名称和页面标识。');
     setBusy(true);
     setError(null);
     try {
       if (page) {
-        const assignments = Object.fromEntries(
-          Object.entries(state.roles.assignments).filter(([, id]) => id !== page.id),
-        );
-        if (role !== 'none') assignments[role] = page.id;
-        const result = await projectsService.updatePageRoles({
-          projectId,
-          roles: { assignments },
-          page: { pageId: page.id, name: name.trim() },
-        });
-        const saved = result.pages.find((item) => item.pageId === page.id);
+        const saved = await projectsService.renamePage(projectId, page.id, name.trim());
         setProjects((projects) =>
           projects.map((project) =>
             project.id === projectId
               ? {
                   ...project,
                   pages: project.pages.map((item) =>
-                    item.id === page.id ? { ...item, name: saved?.name ?? item.name } : item,
+                    item.id === page.id ? { ...item, name: saved.name } : item,
                   ),
                 }
               : project,
@@ -92,7 +56,6 @@ export const PageFormModal = ({
         const created = await projectsService.createPage(projectId, {
           name: name.trim(),
           slug: slug.trim(),
-          ...(role === 'none' ? {} : { role }),
         });
         onCreated(projectId, { id: created.id, name: created.name, fileName: created.slug });
       }
@@ -154,25 +117,12 @@ export const PageFormModal = ({
               />
             </Field>
           )}
-          {state ? (
-            <PageRoleField
-              value={role}
-              onChange={setRole}
-              state={state}
-              pageId={page?.id}
-              disabled={busy}
-            />
-          ) : (
-            <p className='text-sm text-muted-foreground'>
-              {error ? '无法读取页面角色' : '正在读取页面角色…'}
-            </p>
-          )}
           {error && <ErrorToast message={error} />}
           <DialogFooter>
             <Button type='button' variant='outline' disabled={busy} onClick={onClose}>
               取消
             </Button>
-            <Button type='submit' disabled={busy || !state}>
+            <Button type='submit' disabled={busy}>
               {busy ? '处理中…' : page ? '保存' : '创建页面'}
             </Button>
           </DialogFooter>

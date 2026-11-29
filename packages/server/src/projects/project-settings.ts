@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   equalJson,
   isProjectLayoutEnabled,
@@ -15,6 +16,9 @@ export const requireProjectName = (name: string): string => {
   return name;
 };
 
+export const manifestHash = (source: string): string =>
+  createHash('sha256').update(source).digest('hex');
+
 export const projectSettings = (
   manifest: ProjectManifest,
   manifestHash: string,
@@ -31,6 +35,7 @@ export const projectSettings = (
 export const projectNavigation = (manifest: ProjectManifest): ProjectNavigationInfo => ({
   runtime: manifest.runtime,
   layoutEnabled: isProjectLayoutEnabled(manifest),
+  loginPageId: manifest.shell.loginPageId,
   pages: manifest.pages.map(({ pageId, name }) => ({ pageId, name })),
 });
 
