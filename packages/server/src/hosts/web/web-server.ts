@@ -1,3 +1,5 @@
+import { createLayoutAssistant } from '../../agent/layout-assistant';
+import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/agent-engine';
 import { openWebModelSettings, webModelEncryptionKey } from './web-model-settings';
 import { createWebModelSettingsRepository } from './web-model-settings-repository';
 import { createProductionWeb, type ProductionWebOptions } from './production-web';
@@ -75,6 +77,15 @@ export const startWebServer = async (input: {
     const usageRepository = webAgentUsage(pool);
     const runs = new WebAgentRunRepository(pool);
     const conversations = new WebConversationService(pool, projects, runs);
+    const budget = resolveAgentRunBudget(
+      process.env.ORIGAMIX_AGENT_BUDGET_PROFILE,
+      process.env.ORIGAMIX_AGENT_BUDGET_JSON,
+    );
+    const injectedEngine = input.agentEngine;
+    const getRunModel = () =>
+      injectedEngine
+        ? { engine: injectedEngine, modelRef: DEEPSEEK_FLASH_MODEL_ID }
+        : modelSettings.getRunModel();
     const agent = createPageAgentRuntime({
       logger,
       projects: agentProjects,
@@ -89,10 +100,7 @@ export const startWebServer = async (input: {
       engine: input.agentEngine ?? modelSettings.getRunModel().engine,
       audit: (event) => runs.appendAudit(event),
       recordReportedUsage: usageRepository.record,
-      budget: resolveAgentRunBudget(
-        process.env.ORIGAMIX_AGENT_BUDGET_PROFILE,
-        process.env.ORIGAMIX_AGENT_BUDGET_JSON,
-      ),
+      budget,
     });
     const template = input.templateDownload && {
       version: input.templateDownload.version,
@@ -122,6 +130,11 @@ export const startWebServer = async (input: {
         ({ projectId, pageId }) => projects.agentProjects.hasPage(projectId, pageId),
       ),
       runtimeDiagnostics: diagnostics,
+      layoutAssistant: createLayoutAssistant({
+        getSettings: projects.getSettings,
+        getModel: async () => getRunModel(),
+        budget,
+      }),
       agent: agent.http,
     });
     const lifecycle = createServerLifecycle(server, {

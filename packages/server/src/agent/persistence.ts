@@ -5,7 +5,6 @@ import type {
   MessageContent,
   PageAgentOutcome,
   RunBudget,
-  AgentTarget,
 } from '@origamix/shared';
 import type { ConversationRecord, StoredMessage } from '../conversations/conversation-repository';
 import type { ProjectRepository } from '../projects/project-repository';
@@ -110,8 +109,7 @@ export interface AgentRunStore {
 
 export interface StartConversationRunInput {
   projectId: string;
-  pageId?: string;
-  target?: AgentTarget;
+  pageId: string;
   conversationId?: string;
   clientRequestId: string;
   baseWorkingVersion: number;

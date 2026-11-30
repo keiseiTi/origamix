@@ -52,3 +52,5 @@ pnpm --filter @origamix/server test:template
 - `application.tsx` consumes the required manifest shell through the template-owned Ant Design `application-shell.tsx`. Router owns home/404 and standalonePageIds policy, including unknown-route 404 page identity without redirect. No layout Schema projection, compatibility branch or project-preview transport.
 
 - The router loads managed page modules on demand. The configured 404 page uses the same lazy route contract.
+
+- When layout is disabled, generated projects use the first page as home, the default 404, and Browser routing at the root. Retain the saved settings in the manifest for re-enabling layout.

@@ -1,6 +1,5 @@
 import type { StartConversationRunInput } from '../agent/persistence';
 export type { StartConversationRunInput } from '../agent/persistence';
-import { requireAgentTarget } from '../agent/agent-target';
 import { nanoid } from 'nanoid';
 import { equalJson, type MessageContent } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
@@ -31,7 +30,7 @@ export const createQueuedRun = (
 ): AgentRunRecord => ({
   id: runId,
   projectId: input.projectId,
-  pageId: requireAgentTarget(input).pageId,
+  pageId: input.pageId,
   conversationId: conversationId,
   userMessageId: messageId,
   clientRequestId: input.clientRequestId,
@@ -97,7 +96,6 @@ export class ConversationService {
     run: AgentRunRecord;
     created: boolean;
   } {
-    requireAgentTarget(input);
     try {
       return this.database.transaction(() =>
         this.startRunInTransaction(input, this.projects, this.conversations, this.runs),
@@ -140,7 +138,7 @@ export class ConversationService {
       conversation = conversations.create({
         id: '',
         projectId: input.projectId,
-        pageId: requireAgentTarget(input).pageId,
+        pageId: input.pageId,
         title: conversationTitle(input.content),
         status: 'active',
         createdAt: timestamp,

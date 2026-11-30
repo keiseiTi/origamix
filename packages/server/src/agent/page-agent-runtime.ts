@@ -1,6 +1,5 @@
 import type { DiagnosticLogger } from '../logging/logger';
 import { AgentService } from './agent-service';
-import { agentTarget } from './agent-target';
 import { ContextAssembler } from './context-assembler';
 import { AgentEventBroker } from './event-broker';
 import type { AgentEngine } from './agent-engine';
@@ -78,7 +77,7 @@ export const createPageAgentRuntime = (input: {
         type: 'run.progress',
         runId: run.id,
         pageId: run.pageId,
-        target: agentTarget(run.projectId, run.pageId),
+        projectId: run.projectId,
         requestId: run.clientRequestId,
         payload,
       });
@@ -141,7 +140,7 @@ export const createPageAgentRuntime = (input: {
           type: 'tool.activity',
           runId: run.id,
           pageId: run.pageId,
-          target: agentTarget(run.projectId, run.pageId),
+          projectId: run.projectId,
           requestId: run.clientRequestId,
           payload: {
             toolName: audit.toolName,

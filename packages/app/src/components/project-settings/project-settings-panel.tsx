@@ -1,4 +1,5 @@
 import { ErrorToast } from '@/components/error-toast';
+import { LayoutAssistantPanel } from './layout-assistant-panel';
 import { useProjectSettingsSession } from './use-project-settings-session';
 import { useState } from 'react';
 import { EditorToolbar } from '@origamix/editor';
@@ -43,9 +44,17 @@ const exampleMenu: ProjectMenuItem[] = [
   },
 ];
 
-export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
+export const ProjectSettingsPanel = ({
+  projectId,
+  onConfigureModel,
+}: {
+  projectId: string;
+  onConfigureModel?: () => void;
+}) => {
   const session = useProjectSettingsSession(projectId);
   const { draft, setDraft, error, busy, saved, save } = session;
+  const [mode, setMode] = useState<'form' | 'assistant'>('form');
+  const locked = busy || session.assistantRunning;
   const [previewPageId, setSelectedPage] = useState('');
   const [applicationPreviewPage, setApplicationPreviewPage] = useState<string>();
   const pageOptions = (draft?.pages ?? []).map((page) => ({
@@ -59,20 +68,22 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
   const layoutPages = draft?.pages.filter(
     (page) => !draft.shell.standalonePageIds.includes(page.pageId),
   );
-  const selectedPage =
-    previewPages.find((page) => page.pageId === previewPageId) ??
-    layoutPages?.find((page) => page.pageId === draft?.shell.homePageId) ??
-    layoutPages?.[0] ??
-    previewPages.find((page) => page.pageId === draft?.shell.homePageId) ??
-    previewPages[0];
+  const selectedPage = draft?.layout.enabled
+    ? (previewPages.find((page) => page.pageId === previewPageId) ??
+      layoutPages?.find((page) => page.pageId === draft.shell.homePageId) ??
+      layoutPages?.[0] ??
+      previewPages.find((page) => page.pageId === draft.shell.homePageId) ??
+      previewPages[0])
+    : draft?.pages[0];
   const previewHasLayout = Boolean(
     draft?.layout.enabled && !draft.shell.standalonePageIds.includes(selectedPage?.pageId ?? ''),
   );
   const [section, setSection] = useState('appearance');
-  const initialPageId =
-    draft?.pages.find((page) => page.pageId === selectedPage?.pageId)?.pageId ??
-    draft?.shell.homePageId ??
-    draft?.pages[0]?.pageId;
+  const initialPageId = !draft?.layout.enabled
+    ? draft?.pages[0]?.pageId
+    : (draft.pages.find((page) => page.pageId === selectedPage?.pageId)?.pageId ??
+      draft?.shell.homePageId ??
+      draft?.pages[0]?.pageId);
 
   const showingPreview = Boolean(draft && applicationPreviewPage);
   return (
@@ -93,55 +104,83 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
         }
       >
         <EditorToolbar>
-          <span className='min-w-0 truncate text-sm font-medium text-zinc-600 dark:text-zinc-300'>
-            {draft ? `${draft.name} / 布局配置` : '布局配置'}
-          </span>
-          <div className='flex shrink-0 items-center gap-1'>
-            {session.dirty && !error && (
-              <span role='status' className='text-zinc-500 dark:text-zinc-400'>
-                有未保存的修改
-              </span>
+          <div className='flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1'>
+            <span className='min-w-0 truncate text-sm font-medium text-zinc-600 dark:text-zinc-300'>
+              {draft ? `${draft.name} / 布局配置` : '布局配置'}
+            </span>
+            {draft && (
+              <div
+                role='group'
+                aria-label='布局编辑模式'
+                className='flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5'
+              >
+                <Button
+                  size='sm'
+                  variant={mode === 'form' ? 'secondary' : 'ghost'}
+                  aria-pressed={mode === 'form'}
+                  disabled={locked}
+                  onClick={() => setMode('form')}
+                >
+                  表单
+                </Button>
+                <Button
+                  size='sm'
+                  variant={mode === 'assistant' ? 'secondary' : 'ghost'}
+                  aria-pressed={mode === 'assistant'}
+                  disabled={locked}
+                  onClick={() => setMode('assistant')}
+                >
+                  AI 助手
+                </Button>
+              </div>
             )}
-            {saved && !error && (
-              <span role='status' className='text-zinc-500 dark:text-zinc-400'>
-                配置已保存
-              </span>
-            )}
-            {draft && error && <ErrorToast message={error} />}
-            {draft && session.stale && (
+            <div className='flex shrink-0 items-center gap-1'>
+              {session.dirty && !error && (
+                <span role='status' className='text-zinc-500 dark:text-zinc-400'>
+                  有未保存的修改
+                </span>
+              )}
+              {saved && !error && (
+                <span role='status' className='text-zinc-500 dark:text-zinc-400'>
+                  配置已保存
+                </span>
+              )}
+              {draft && error && <ErrorToast message={error} />}
+              {draft && session.stale && (
+                <Button
+                  size='sm'
+                  variant='outline'
+                  disabled={locked}
+                  onClick={() => void session.reviewLatest()}
+                >
+                  读取最新配置并核对草稿
+                </Button>
+              )}
               <Button
                 size='sm'
-                variant='outline'
-                disabled={busy}
-                onClick={() => void session.reviewLatest()}
+                variant='ghost'
+                className='px-2 text-xs'
+                disabled={!initialPageId || locked}
+                onClick={() => setApplicationPreviewPage(initialPageId)}
               >
-                读取最新配置并核对草稿
+                <Eye size={15} />
+                预览应用
               </Button>
-            )}
-            <Button
-              size='sm'
-              variant='ghost'
-              className='px-2 text-xs'
-              disabled={!initialPageId || busy}
-              onClick={() => setApplicationPreviewPage(initialPageId)}
-            >
-              <Eye size={15} />
-              预览应用
-            </Button>
-            <Button
-              size='sm'
-              variant='secondary'
-              className='px-2 text-xs'
-              aria-busy={busy}
-              disabled={!session.dirty || busy || session.stale}
-              onClick={() => void save()}
-            >
-              <Save size={14} />
-              {busy ? '保存中…' : '保存配置'}
-            </Button>
+              <Button
+                size='sm'
+                variant='secondary'
+                className='px-2 text-xs'
+                aria-busy={busy}
+                disabled={!session.dirty || locked || session.stale}
+                onClick={() => void save()}
+              >
+                <Save size={14} />
+                {busy ? '保存中…' : '保存配置'}
+              </Button>
+            </div>
           </div>
         </EditorToolbar>
-        {session.latest && session.conflicts && draft && (
+        {session.latest && session.conflicts && draft && !session.assistantRunning && (
           <Dialog
             open
             onOpenChange={(open) => {
@@ -202,7 +241,7 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
           <div className='grid min-h-0 flex-1 gap-4 overflow-auto bg-muted/30 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)] lg:overflow-hidden'>
             <section
               aria-label='布局预览'
-              className='min-h-0 min-w-0 overflow-auto rounded-xl border border-border bg-card'
+              className='min-h-48 min-w-0 overflow-auto rounded-xl border border-border bg-card lg:min-h-0'
             >
               <LayoutEffect
                 config={{ ...draft.shell, navigation: draft.shell.navigation ?? exampleMenu }}
@@ -223,10 +262,40 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
                 </div>
               </LayoutEffect>
             </section>
+            <div className={mode === 'assistant' ? 'min-h-96 min-w-0 lg:min-h-0' : 'hidden'}>
+              <LayoutAssistantPanel session={session} onConfigureModel={onConfigureModel} />
+            </div>
+            {mode === 'form' && !draft.layout.enabled && (
+              <section className='grid content-start justify-items-start gap-3 rounded-xl border border-border bg-card p-4'>
+                <p className='text-sm text-muted-foreground'>
+                  保存后，首页、404 和部署路由将使用模板默认配置。
+                </p>
+                <Button
+                  size='sm'
+                  variant='outline'
+                  disabled={locked}
+                  onClick={() =>
+                    setDraft(
+                      (current) =>
+                        current && {
+                          ...current,
+                          layout: { ...current.layout, enabled: true },
+                        },
+                    )
+                  }
+                >
+                  恢复启用布局
+                </Button>
+              </section>
+            )}
             <Tabs
               value={draft.layout.enabled ? section : 'routing'}
               onValueChange={setSection}
-              className='min-h-0 min-w-0 gap-3 rounded-xl border border-border bg-card p-3 lg:overflow-hidden'
+              className={
+                mode === 'form' && draft.layout.enabled
+                  ? 'min-h-0 min-w-0 gap-3 rounded-xl border border-border bg-card p-3 lg:overflow-hidden'
+                  : 'hidden'
+              }
             >
               <TabsList aria-label='布局配置'>
                 {draft.layout.enabled && (
@@ -240,7 +309,7 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
               {draft.layout.enabled && (
                 <>
                   <TabsContent value='appearance' className='overflow-y-auto p-1'>
-                    <fieldset disabled={busy} className='grid min-w-0 gap-5 disabled:opacity-60'>
+                    <fieldset disabled={locked} className='grid min-w-0 gap-5 disabled:opacity-60'>
                       <LayoutOptions
                         value={draft.layout.initialVariant}
                         onChange={(initialVariant) =>
@@ -279,7 +348,7 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
                     </fieldset>
                   </TabsContent>
                   <TabsContent value='navigation' className='overflow-y-auto p-1'>
-                    <fieldset disabled={busy} className='min-w-0 disabled:opacity-60'>
+                    <fieldset disabled={locked} className='min-w-0 disabled:opacity-60'>
                       <SettingsMenu
                         navigation={draft.shell.navigation}
                         pages={draft.pages}
@@ -295,7 +364,7 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
                 </>
               )}
               <TabsContent value='routing' className='overflow-y-auto p-1'>
-                <fieldset disabled={busy} className='grid min-w-0 gap-4 disabled:opacity-60'>
+                <fieldset disabled={locked} className='grid min-w-0 gap-4 disabled:opacity-60'>
                   <SettingsChoice
                     label='首页'
                     value={draft.shell.homePageId ?? ''}
@@ -371,7 +440,7 @@ export const ProjectSettingsPanel = ({ projectId }: { projectId: string }) => {
                   <RoutingFields
                     value={draft.routing}
                     onChange={(routing) => setDraft({ ...draft, routing })}
-                    disabled={busy}
+                    disabled={locked}
                   />
                 </fieldset>
               </TabsContent>

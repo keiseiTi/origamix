@@ -2,7 +2,6 @@ import type { RuntimeRepairEvidence } from '@origamix/shared';
 import { requireFileSchemaPage } from '../schema/schema-service';
 import type { AgentUsageRepository, ReportedUsage } from './agent-usage-repository';
 import type { AgentModelUsageMetrics } from './agent-engine';
-import { agentTarget } from './agent-target';
 import type { MessageContent, PageAgentOutcome } from '@origamix/shared';
 import type {
   AgentConversations,
@@ -202,7 +201,8 @@ export class RunExecutor {
 
       await this.dependencies.runService.transition(runId, 'reasoning');
       const assembled = await this.dependencies.context.assemble({
-        target: agentTarget(input.projectId, input.pageId),
+        projectId: input.projectId,
+        pageId: input.pageId,
         ...(page
           ? {
               page:

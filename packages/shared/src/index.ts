@@ -353,7 +353,6 @@ export {
   isPagePreviewReport,
 } from './transport/page-preview.ts';
 export type { PagePreviewSnapshot, PagePreviewReport } from './transport/page-preview.ts';
-export { agentTargetFields, resolveAgentTarget } from './agent/agent-target.ts';
 
 export { ProjectLayoutConfigSchema, isProjectLayoutEnabled } from './project/project-manifest.ts';
 
@@ -371,6 +370,17 @@ export type { ProjectRouting, InitialLayoutVariant } from './project/project-rou
 export { applicationPages } from './project/application-pages.ts';
 
 export {
+  LayoutAssistantRequestSchema,
+  LayoutAssistantResultSchema,
+  applyLayoutOperations,
+  isLayoutAssistantResult,
+} from './project/layout-assistant.ts';
+export type {
+  LayoutAssistantRequest,
+  LayoutAssistantResult,
+  LayoutDraft,
+} from './project/layout-assistant.ts';
+export {
   ProjectShellSchema,
   ProjectMenuItemSchema,
   PROJECT_SETTINGS_AGENT_ACTIVE,
@@ -384,9 +394,6 @@ export type {
   ProjectSettings,
   ProjectSettingsUpdate,
 } from './project/project-shell.ts';
-
-export { AgentTargetSchema } from './agent/agent-target.ts';
-export type { AgentTarget } from './agent/agent-target.ts';
 
 export { isProjectLogo, readProjectShell } from './project/project-shell.ts';
 

@@ -4,7 +4,6 @@ import type { MessageContent } from '@origamix/shared';
 import { conflict, notFound } from '../errors';
 import type { WebProjectService } from '../projects/web-project-service';
 import { WebAgentRunRepository } from '../agent/web-agent-repository';
-import { requireAgentTarget } from '../agent/agent-target';
 import { getWorkingSchemaState } from '../schema/schema-service';
 import { inWebTransaction } from '../database/mysql-web';
 import type { AgentConversations } from '../agent/persistence';
@@ -43,7 +42,7 @@ export class WebConversationService implements AgentConversations {
   }
 
   async startRun(input: StartConversationRunInput) {
-    const { pageId } = requireAgentTarget(input);
+    const { pageId } = input;
     return this.projects.withAgentPage(input.projectId, pageId, async (connection, page) => {
       const conversations = new WebConversationRepository(connection);
       const runs = new WebAgentRunRepository(connection);

@@ -325,7 +325,7 @@ export const createReadOnlyAgentTools = (
           const materialTypes = Object.values(schema.elements).map(({ type }) => type);
           return boundedResult({
             projectId: scope.projectId,
-            target: { kind: 'page', pageId: scope.pageId },
+            pageId: scope.pageId,
             page: page ? { id: page.id, name: page.name, slug: page.slug } : undefined,
             revisionId,
             schemaVersion: schema.extensions.origamix.schemaVersion,

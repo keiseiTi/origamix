@@ -35,6 +35,7 @@ const event = (eventId: number, type: string, payload: unknown = {}): AgentEvent
   sequence: eventId,
   type,
   runId: run.runId,
+  projectId: run.projectId,
   pageId: run.pageId,
   requestId: run.requestId,
   occurredAt: '2026-01-01T00:00:00.000Z',

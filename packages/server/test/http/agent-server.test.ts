@@ -81,6 +81,7 @@ const setup = () => {
         events.publish({
           type: 'run.queued',
           runId: started.run.id,
+          projectId: started.run.projectId,
           pageId: started.run.pageId,
           requestId: started.run.clientRequestId,
           payload: { status: started.run.status },
@@ -262,6 +263,7 @@ describe('Agent HTTP API', () => {
       fixture.events.publish({
         type: 'tool.activity',
         runId,
+        projectId: 'project_a',
         pageId: 'page_a',
         requestId: 'request-1',
         payload: { toolName: 'complete_page_run', phase: 'completed' },
@@ -269,6 +271,7 @@ describe('Agent HTTP API', () => {
       fixture.events.publish({
         type: 'run.completed',
         runId,
+        projectId: 'project_a',
         pageId: 'page_a',
         requestId: 'request-1',
         payload: { status: 'completed', outcome: 'changed', response: '已加入输入框。' },

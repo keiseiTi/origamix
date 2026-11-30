@@ -121,11 +121,13 @@ const fetchWithConnection = async (
   current: ApiConnection,
   path: string,
   body: string,
+  signal?: AbortSignal,
 ): Promise<Response> =>
   fetch(`${current.baseUrl}${path}`, {
     method: 'POST',
     cache: 'no-store',
     body,
+    signal,
     headers: headersFor(current),
   });
 
@@ -133,17 +135,23 @@ export const request = async <T>(
   path: string,
   data: object = {},
   validate?: (value: unknown) => value is T,
+  signal?: AbortSignal,
 ): Promise<T> => {
   const body = JSON.stringify(data);
   const current = await getApiConnection();
+  signal?.throwIfAborted();
   let generation = connectionGeneration;
   let response: Response;
   try {
-    response = await fetchWithConnection(current, path, body);
+    response = await fetchWithConnection(current, path, body, signal);
   } catch (error) {
     // Do not replay a mutation after an ambiguous network failure. Clearing the
     // dead connection lets an explicit retry/SSE reconnect obtain fresh authority.
-    if (window.api?.backend?.getConnection && generation === connectionGeneration)
+    if (
+      !signal?.aborted &&
+      window.api?.backend?.getConnection &&
+      generation === connectionGeneration
+    )
       invalidateConnection();
     throw error;
   }
@@ -157,11 +165,12 @@ export const request = async <T>(
       refreshed.token !== current.token
     ) {
       generation = connectionGeneration;
-      response = await fetchWithConnection(refreshed, path, body);
+      response = await fetchWithConnection(refreshed, path, body, signal);
     }
   }
   observeWebSession(response);
   const result = await response.json();
+  signal?.throwIfAborted();
   if (generation !== connectionGeneration || !backendAvailable)
     throw new BackendConnectionChangedError();
   if (!isApiResultEnvelope(result))

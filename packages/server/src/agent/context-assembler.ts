@@ -1,7 +1,7 @@
 import { SYSTEM_POLICY } from './context/system-policy';
 import { AgentEngineError } from './agent-engine';
 import { loadProjectMaterials } from '../projects/project-materials';
-import { flowNodeManifests, type OrigamixPageSchema, type AgentTarget } from '@origamix/shared';
+import { flowNodeManifests, type OrigamixPageSchema } from '@origamix/shared';
 import { FLOW_GENERATION_GUIDE } from './flow-guidance';
 import { conflict } from '../errors';
 import type { StoredMessage } from '../conversations/conversation-repository';
@@ -34,7 +34,8 @@ export interface ContextBudget {
 
 export interface AssembleContextInput {
   page?: SchemaPageRef;
-  target?: AgentTarget;
+  projectId?: string;
+  pageId?: string;
   conversationId: string;
   currentRequest: string;
   beforeSequence: number;
@@ -48,7 +49,8 @@ export interface AssembleContextInput {
 export interface AssembledAgentContext {
   version: '1';
   savedRevisionId: string | null;
-  target?: AgentTarget;
+  projectId?: string;
+  pageId?: string;
   currentWorkingVersion: number;
   loginPageId?: string;
   systemPolicy: string;
@@ -245,8 +247,8 @@ export class ContextAssembler {
     const materials = isStandaloneQuestion
       ? undefined
       : await this.loadMaterials(page.projectPath ?? page.projectId);
-    const navigation = input.target
-      ? await this.readProjectNavigation?.(input.target.projectId)
+    const navigation = input.projectId
+      ? await this.readProjectNavigation?.(input.projectId)
       : undefined;
     let materialCatalog = materials && JSON.stringify(materials.agentCatalog);
     let context: Omit<AssembledAgentContext, 'sizeChars'> = {
@@ -254,7 +256,8 @@ export class ContextAssembler {
       savedRevisionId: current.revisionId,
       currentWorkingVersion: current.workingVersion,
       ...(navigation?.loginPageId ? { loginPageId: navigation.loginPageId } : {}),
-      ...(input.target ? { target: input.target } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      ...(input.pageId ? { pageId: input.pageId } : {}),
       systemPolicy: SYSTEM_POLICY,
       currentRequest: input.currentRequest,
       history: historyResult.selected,

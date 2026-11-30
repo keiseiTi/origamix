@@ -128,7 +128,8 @@ export const subscribeAgentEvents = (
         }
         if (!active() || !validateAgentEvent(value).valid) continue;
         const event = value as AgentEvent;
-        if (event.runId !== runId || event.eventId <= lastEventId) continue;
+        if (event.projectId !== projectId || event.runId !== runId || event.eventId <= lastEventId)
+          continue;
         lastEventId = event.eventId;
         options.onEvent(event);
       }

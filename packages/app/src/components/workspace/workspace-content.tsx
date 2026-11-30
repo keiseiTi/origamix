@@ -40,7 +40,7 @@ export const WorkspaceContent = ({
             inert={active ? undefined : true}
           >
             {tab?.kind === 'project-settings' ? (
-              <ProjectSettingsPanel projectId={tab.projectId} />
+              <ProjectSettingsPanel projectId={tab.projectId} onConfigureModel={onConfigureModel} />
             ) : (
               <PageSession
                 active={active}

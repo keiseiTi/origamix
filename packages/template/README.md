@@ -59,7 +59,7 @@ src/pages/<slug>/schema.json Origamix 初始化或 Apply 写入的页面数据
 
 菜单按数组顺序展示，以 id/parentId 表达层级；pageId 可省略，表示分组。标题留空跟随页面名称，hidden 隐藏整棵子树。缺少 navigation 表示尚未配置，运行项目不展示示例菜单；空数组表示主动清空。
 
-首页 pageId 映射到 `/`；未配置时使用 home slug 或第一个页面。未知路由保留原地址并渲染 notFoundPageId 对应页面，未指定时显示默认 404。standalonePageIds 中的页面不使用公共布局，包括被指定为 404 的页面。关闭布局不关闭路由规则。
+首页 pageId 映射到 `/`；未配置时使用 home slug 或第一个页面。未知路由保留原地址并渲染 notFoundPageId 对应页面，未指定时显示默认 404。standalonePageIds 中的页面不使用公共布局，包括被指定为 404 的页面。关闭布局后，根路径显示第一个可用页面，未知路径使用默认 404。
 
 Logo 支持 HTTP(S) 地址或项目根路径（如 `/logo.png`）；项目根路径的图片放到 public 目录，并自行确认部署路径可访问。设置界面不会读取项目任意资源。
 
@@ -71,7 +71,7 @@ Logo 支持 HTTP(S) 地址或项目根路径（如 `/logo.png`）；项目根路
 - npm 提示找不到指定版本：确认该版本已发布到所用 registry，并检查 registry 和网络配置；不要改成工作区路径。
 - 部署后刷新子路由返回 404：为静态服务器配置 SPA 回退到 `index.html`。例如 Nginx 根路径部署可使用 `try_files $uri $uri/ /index.html;`。
 
-项目清单必须配置 `routing: { "mode": "browser", "basePath": "/" }`。`mode` 支持 `browser`、`hash`，`basePath` 是以 `/` 开头并结尾的应用访问前缀，例如 `/admin/`；缺少路由或布局配置时直接拒绝，不提供旧格式兜底。Vite 资源基路径与运行路由读取同一份配置。Browser 下角色页形如 `/admin/role-manage`，服务器须回退到 `/admin/index.html`；Hash 下形如 `/admin/#/role-manage`，只需托管 `/admin/` 应用目录。修改配置后重启开发服务器或重新构建部署。路由模式与前缀不依赖是否开启布局。
+项目清单必须配置 `routing: { "mode": "browser", "basePath": "/" }`。`mode` 支持 `browser`、`hash`，`basePath` 是以 `/` 开头并结尾的应用访问前缀，例如 `/admin/`；缺少路由或布局配置时直接拒绝，不提供旧格式兜底。Vite 资源基路径与运行路由读取同一份配置。Browser 下角色页形如 `/admin/role-manage`，服务器须回退到 `/admin/index.html`；Hash 下形如 `/admin/#/role-manage`，只需托管 `/admin/` 应用目录。修改配置后重启开发服务器或重新构建部署。关闭布局时使用默认 Browser 路由和根前缀 `/`。重新启用布局后恢复清单中的路由配置。
 
 `.origamix/` 不参与部署，但包含尚未应用的草稿和历史，清理前确认是否仍需在 Origamix 中继续编辑。
 

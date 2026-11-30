@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { EditorToolbar } from '@origamix/editor';
 import { EyeOff } from 'lucide-react';
-import { isPagePreviewReport, projectShellIssue, type ProjectSettings } from '@origamix/shared';
+import {
+  defaultProjectShell,
+  isPagePreviewReport,
+  projectShellIssue,
+  type ProjectSettings,
+} from '@origamix/shared';
 import { loadPagePreviewSnapshot } from '@/preview/load-page-preview';
 import type { HostToPreviewMessage } from '@/preview/protocol';
 import {
@@ -107,7 +112,7 @@ export const ApplicationPreviewFrame = ({
           snapshot,
           layout: {
             title: settings.name,
-            shell,
+            shell: layout.enabled ? shell : defaultProjectShell(),
             enabled: layout.enabled,
             variant: layout.initialVariant,
             pages: pages.map(({ pageId, name }) => ({ pageId, name })),

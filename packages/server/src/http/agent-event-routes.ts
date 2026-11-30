@@ -1,4 +1,4 @@
-import { agentTargetFields, type AgentEvent } from '@origamix/shared';
+import type { AgentEvent } from '@origamix/shared';
 import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import type { AgentEventBroker, AgentEventSubscription } from '../agent/event-broker';
@@ -81,7 +81,8 @@ export const registerAgentEventRoutes = (
         sequence: after + 1,
         type: `run.${durable.status}`,
         runId,
-        ...agentTargetFields(durable.projectId, durable.pageId),
+        projectId: durable.projectId,
+        pageId: durable.pageId,
         requestId: durable.clientRequestId,
         occurredAt: durable.updatedAt,
         payload:

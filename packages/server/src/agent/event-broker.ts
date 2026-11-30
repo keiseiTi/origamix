@@ -5,16 +5,6 @@ type EventInput = Omit<AgentEvent, 'version' | 'eventId' | 'sequence' | 'occurre
   occurredAt?: string;
 };
 
-const eventScope = (input: EventInput) => {
-  const target = input.target;
-  if (input.pageId) {
-    if (target && (target.kind !== 'page' || target.pageId !== input.pageId))
-      throw new ApiError('Agent 事件目标无效', 500);
-    return { pageId: input.pageId, ...(target ? { target } : {}) };
-  }
-  throw new ApiError('Agent 页面事件缺少页面 ID', 500);
-};
-
 export interface AgentEventSubscription {
   replay: readonly AgentEvent[];
   close(): void;
@@ -48,7 +38,8 @@ export class AgentEventBroker {
       sequence: channel.nextEventId,
       type: input.type,
       runId: input.runId,
-      ...eventScope(input),
+      projectId: input.projectId,
+      pageId: input.pageId,
       requestId: input.requestId,
       occurredAt: input.occurredAt ?? new Date().toISOString(),
       ...(input.revisionId ? { revisionId: input.revisionId } : {}),

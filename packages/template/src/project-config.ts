@@ -3,7 +3,17 @@ import manifest from '../origamix.project.json';
 import { readLayoutVariant, readRoutingConfig } from './routing-config';
 
 const routing = readRoutingConfig(manifest);
-const shell = readProjectShell(manifest);
+const savedShell = readProjectShell(manifest);
+const pages: Parameters<typeof readProjectShell>[0]['pages'] = manifest.pages;
+const shell: ReturnType<typeof readProjectShell> = manifest.layout.enabled
+  ? savedShell
+  : {
+      title: '',
+      logo: '',
+      standalonePageIds: [],
+      homePageId: pages[0]?.pageId,
+      notFoundPageId: undefined,
+    };
 
 export const projectConfig = {
   routing,

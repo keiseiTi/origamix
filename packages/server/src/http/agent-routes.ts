@@ -1,7 +1,5 @@
 import {
   CancelAgentRunRequestSchema,
-  agentTargetFields,
-  resolveAgentTarget,
   ClarificationResultSchema,
   type AgentRun,
   CreateAgentRunRequestSchema,
@@ -12,7 +10,7 @@ import { Type, type Static } from '@sinclair/typebox';
 
 import { PageScopeSchema, ProjectIdSchema } from './body-schemas';
 import type { AgentRunRecord } from '../agent/run-repository';
-import { ApiError, notFound } from '../errors';
+import { notFound } from '../errors';
 import { registerAgentEventRoutes } from './agent-event-routes';
 import type { RouteRegistrationContext } from './types';
 
@@ -20,7 +18,7 @@ const publicRun = (run: AgentRunRecord): AgentRun => ({
   version: '1',
   runId: run.id,
   projectId: run.projectId,
-  ...agentTargetFields(run.projectId, run.pageId),
+  pageId: run.pageId,
   conversationId: run.conversationId,
   userMessageId: run.userMessageId,
   requestId: run.clientRequestId,
@@ -102,8 +100,7 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
           version: '1',
           conversationId: item.id,
           projectId: item.projectId,
-          ...(item.pageId ? { pageId: item.pageId } : {}),
-          target: agentTargetFields(item.projectId, item.pageId).target,
+          pageId: item.pageId,
           title: item.title,
           status: item.status === 'archived' ? ('archived' as const) : ('active' as const),
           createdAt: item.createdAt,
@@ -157,8 +154,6 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
     `/api/v1/agent/runs/create`,
     { schema: { body: CreateAgentRunRequestSchema } },
     route<Static<typeof CreateAgentRunRequestSchema>>(async (request) => {
-      const target = resolveAgentTarget(request.body);
-      if (!target || target.kind !== 'page') throw new ApiError('Agent 请求目标与接口不一致', 400);
       const started = await agent.service.start(request.body, request.requestId);
       return {
         version: '1',

@@ -1,4 +1,3 @@
-import { resolveAgentTarget } from '@/agent/agent-target';
 import { describe, expect, it } from 'vitest';
 import {
   validateAgentEvent,
@@ -99,13 +98,6 @@ describe('agent domain protocol', () => {
       updatedAt: timestamp,
     };
     expect(validateAgentRun(run).valid).toBe(true);
-    expect(
-      resolveAgentTarget({
-        projectId: 'project_other',
-        pageId: run.pageId,
-        target: { kind: 'page', projectId: run.projectId, pageId: run.pageId },
-      }),
-    ).toBeNull();
     expect(validateAgentRun({ ...run, status: 'done' }).valid).toBe(false);
     for (const status of [
       'preparing',
@@ -154,6 +146,7 @@ describe('agent domain protocol', () => {
       eventId: 4,
       sequence: 2,
       type: 'future.event',
+      projectId: 'project_one',
       runId: 'run_one',
       pageId: 'page_one',
       requestId: 'request-one',
@@ -189,17 +182,25 @@ describe('agent domain protocol', () => {
         safeMessage: '表格无法渲染',
       }).valid,
     ).toBe(true);
+    const createRequest = {
+      version: '1',
+      projectId: 'project_one',
+      pageId: 'page_one',
+      conversationId: 'conversation_one',
+      clientRequestId: 'request-one',
+      baseWorkingVersion: 1,
+      content,
+    };
+    expect(validateCreateAgentRunRequest(createRequest).valid).toBe(true);
+    expect(validateCreateAgentRunRequest({ ...createRequest, pageId: undefined }).valid).toBe(
+      false,
+    );
     expect(
       validateCreateAgentRunRequest({
-        version: '1',
-        projectId: 'project_one',
-        pageId: 'page_one',
-        conversationId: 'conversation_one',
-        clientRequestId: 'request-one',
-        baseWorkingVersion: 1,
-        content,
+        ...createRequest,
+        target: { kind: 'page', projectId: createRequest.projectId, pageId: createRequest.pageId },
       }).valid,
-    ).toBe(true);
+    ).toBe(false);
     expect(
       validateCreateAgentRunRequest({
         version: '1',

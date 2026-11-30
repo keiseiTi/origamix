@@ -275,6 +275,8 @@ curl --fail-with-body "$ORIGAMIX_API_URL/pages/working-state/get" \
 | 检查 Apply 状态、Apply、从项目重载    | [apply-routes.ts](src/http/apply-routes.ts)                                                                                                                     |
 | 创建/查询/取消 Run、会话及 SSE        | [agent-routes.ts](src/http/agent-routes.ts)、[agent-event-routes.ts](src/http/agent-event-routes.ts) 与 Shared [agent-api.ts](../shared/src/agent/agent-api.ts) |
 
+创建页面 Agent Run 时提交顶层 `projectId` 和 `pageId`。Run、对话和 SSE 事件都使用这两个字段标识页面归属。
+
 SSE 地址为 `/api/v1/projects/:projectId/agent/runs/:runId/events`，客户端必须发送认证头；不要把 token 放进 URL。断线后查询持久化 Run/消息和 Working，事件通道不是可恢复数据库。
 
 ## 错误与重试
@@ -368,3 +370,5 @@ Web 模型设置存入当前 MySQL 数据库的 `model_settings` 表，开发和
 开发启动器按依赖顺序构建 Shared、Runtime、Materials 和 Server，成功后重启 Server 进程。根 `pnpm dev:web` 在 Server 就绪后启动独立 App 开发进程。生产 `pnpm start:web` 只运行 Server。App 单独运行的配置见 [App README](../app/README.md#浏览器开发配置)。
 
 工作区通过 `/api/v1/projects/list` 同时获取项目、页面和可用的导航配置。Web 的页面 Agent 状态查询按项目与页面确认归属，无需获取项目写锁。
+
+布局助手通过 `POST /api/v1/projects/layout-assistant/propose` 读取授权项目和当前页面清单，基于 App 提供的布局草稿进行问答、澄清或校验结构化操作。提案与页面 Run 独立，正式提交使用 `/projects/settings/update`。

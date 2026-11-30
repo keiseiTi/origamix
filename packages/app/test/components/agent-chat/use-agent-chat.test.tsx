@@ -188,19 +188,21 @@ describe('Agent recovery', () => {
     await act(async () => submission);
     expect(hook.result.current.state.messages).toEqual([userMessage]);
     expect(hook.result.current.state.stage).toBe('queued');
-    act(() => {
-      onEvent!({
-        version: '1',
-        eventId: 1,
-        sequence: 1,
-        type: 'run.progress',
-        runId: 'run_fast',
-        pageId: 'page_a',
-        requestId: 'request_1',
-        occurredAt: '2026-09-24T00:00:00.000Z',
-        payload: { status: 'reasoning', phase: 'reasoning', message: '正在思考并规划页面修改' },
-      });
-    });
+    const progress = {
+      version: '1' as const,
+      eventId: 1,
+      sequence: 1,
+      type: 'run.progress',
+      runId: 'run_fast',
+      projectId: 'project_1',
+      pageId: 'page_a',
+      requestId: 'request_1',
+      occurredAt: '2026-09-24T00:00:00.000Z',
+      payload: { status: 'reasoning', phase: 'reasoning', message: '正在思考并规划页面修改' },
+    };
+    act(() => onEvent!({ ...progress, projectId: 'project_other' }));
+    expect(hook.result.current.state.stage).toBe('queued');
+    act(() => onEvent!(progress));
     expect(hook.result.current.state.stage).toBe('reasoning');
     act(() => {
       onEvent!({
@@ -209,6 +211,7 @@ describe('Agent recovery', () => {
         sequence: 2,
         type: 'run.completed',
         runId: 'run_fast',
+        projectId: 'project_1',
         pageId: 'page_a',
         requestId: 'request_1',
         occurredAt: '2026-09-24T00:00:00.000Z',
@@ -292,7 +295,7 @@ describe('Agent recovery', () => {
       await expect(first.result.current.send('hello')).rejects.toThrow();
     });
     const original = mocks.createAgentRun.mock.calls[0]![0];
-    expect(original.target.kind).toBe('page');
+    expect(original).not.toHaveProperty('target');
     expect(original).not.toHaveProperty('conversationId');
 
     first.unmount();

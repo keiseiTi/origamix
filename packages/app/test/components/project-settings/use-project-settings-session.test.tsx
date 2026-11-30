@@ -2,8 +2,12 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PROJECT_SETTINGS_AGENT_ACTIVE, type ProjectSettings } from '@origamix/shared';
-const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }));
+const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn(), request: vi.fn() }));
 vi.mock('@/services/projects', () => ({ projectsService: mocks }));
+vi.mock('@/services/request', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/request')>()),
+  request: mocks.request,
+}));
 import { ApiRequestError } from '@/services/request';
 import { useProjectSettingsSession } from '@/components/project-settings/use-project-settings-session';
 
@@ -67,4 +71,54 @@ it('retains local edits after a settings conflict and explicitly saves against t
       shell: expect.objectContaining({ title: '手工修改', logo: '/logo.svg' }),
     }),
   );
+});
+
+it('locks the layout draft during generation and commits it only on manual save', async () => {
+  const proposal = {
+    kind: 'proposal',
+    text: '改成顶部菜单',
+    operations: [{ kind: 'appearance', variant: 'top' }],
+  };
+  mocks.settings.mockResolvedValue(settings);
+  const hook = renderHook(() => useProjectSettingsSession(settings.projectId));
+  await act(async () => undefined);
+  let finish: (result: typeof proposal) => void = () => undefined;
+  mocks.request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  let pending: ReturnType<typeof hook.result.current.runAssistant>;
+  act(() => {
+    pending = hook.result.current.runAssistant('改成顶部菜单', []);
+    hook.result.current.setDraft({ ...settings, shell: { ...settings.shell, title: '不可写入' } });
+    void hook.result.current.save();
+  });
+  expect(hook.result.current.assistantRunning).toBe(true);
+  expect(hook.result.current.draft).toEqual(settings);
+  expect(mocks.updateSettings).not.toHaveBeenCalled();
+
+  act(() => hook.result.current.stopAssistant());
+  act(() =>
+    hook.result.current.setDraft({ ...settings, shell: { ...settings.shell, title: '手工标题' } }),
+  );
+  await act(async () => {
+    finish(proposal);
+    await pending;
+  });
+  expect(hook.result.current.draft?.layout.initialVariant).toBe('mix');
+  expect(hook.result.current.draft?.shell.title).toBe('手工标题');
+
+  mocks.request.mockResolvedValueOnce(proposal);
+  await act(async () => {
+    await hook.result.current.runAssistant('改成顶部菜单', []);
+  });
+  expect(hook.result.current.draft?.layout.initialVariant).toBe('top');
+  expect(hook.result.current.draft?.shell.title).toBe('手工标题');
+  expect(mocks.updateSettings).not.toHaveBeenCalled();
+
+  mocks.updateSettings.mockResolvedValueOnce(hook.result.current.draft);
+  await act(async () => hook.result.current.save());
+  expect(mocks.updateSettings).toHaveBeenCalledOnce();
+  expect(hook.result.current.saved).toBe(true);
 });

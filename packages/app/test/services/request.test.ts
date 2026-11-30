@@ -230,7 +230,7 @@ describe('renderer transport', () => {
     const onOpen = vi.fn();
     const onError = vi.fn();
     const stopStream = subscribeAgentEvents('project_one', 'run_one', { onOpen, onEvent, onError });
-    const event = (eventId: number) =>
+    const event = (eventId: number, projectId = 'project_one') =>
       new TextEncoder().encode(
         'data: ' +
           JSON.stringify({
@@ -239,6 +239,7 @@ describe('renderer transport', () => {
             sequence: eventId,
             type: 'run.progress',
             runId: 'run_one',
+            projectId,
             pageId: 'page_one',
             requestId: 'request-one',
             occurredAt: '2026-01-01T00:00:00.000Z',
@@ -247,6 +248,7 @@ describe('renderer transport', () => {
           '\n\n',
       );
     await vi.waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1));
+    oldStream.enqueue(event(10, 'project_other'));
     oldStream.enqueue(event(9));
     await vi.waitFor(() => expect(onEvent).toHaveBeenCalledTimes(1));
     notify('restarting');

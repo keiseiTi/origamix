@@ -258,7 +258,6 @@ export const useAgentChat = (
           version: '1',
           projectId,
           pageId,
-          target: { kind: 'page' as const, projectId, pageId },
           ...(intendedConversation ? { conversationId: intendedConversation } : {}),
           clientRequestId: requestId(),
           baseWorkingVersion,

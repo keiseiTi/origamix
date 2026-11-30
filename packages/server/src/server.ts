@@ -1,3 +1,4 @@
+import { createLayoutAssistant } from './agent/layout-assistant';
 import { createLogger } from './logging/logger';
 import type { DestinationStream } from 'pino';
 import { createPageAgentEngine, createPageAgentRuntime } from './agent/page-agent-runtime';
@@ -104,6 +105,11 @@ export const startServer = async (input: {
       ),
       runtimeDiagnostics,
       resolveSchemaPage,
+      layoutAssistant: createLayoutAssistant({
+        getSettings: projectService.getSettings,
+        getModel: async () => ({ engine, modelRef: await getModelRef() }),
+        budget: agentBudget,
+      }),
       agent: agent.http,
     });
     const lifecycle = createServerLifecycle(server, {

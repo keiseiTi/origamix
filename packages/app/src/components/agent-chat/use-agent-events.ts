@@ -53,8 +53,8 @@ export const useAgentEvents = ({
         if (
           disposed ||
           event.runId !== runId ||
-          event.pageId !== pageId ||
-          (event.target && (event.target.projectId !== projectId || event.target.pageId !== pageId))
+          event.projectId !== projectId ||
+          event.pageId !== pageId
         )
           return;
         dispatch({ type: 'event.received', event });

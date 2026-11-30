@@ -1,5 +1,3 @@
-import { withAgentTarget } from './agent-target.ts';
-import { AgentTargetSchema } from './agent-target.ts';
 import { Type } from '@sinclair/typebox';
 import type { Static } from '@sinclair/typebox';
 import {
@@ -53,35 +51,32 @@ export const ToolPolicySchema = strictObject({
   requiresConfirmation: Type.Boolean(),
 });
 
-export const AgentRunSchema = withAgentTarget(
-  strictObject({
-    version: AgentProtocolVersionSchema,
-    runId: AgentRunIdSchema,
-    projectId: Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' }),
-    pageId: Type.Optional(PageIdSchema),
-    target: Type.Optional(AgentTargetSchema),
-    conversationId: ConversationIdSchema,
-    userMessageId: MessageIdSchema,
-    requestId: RequestIdSchema,
-    baseWorkingVersion: Type.Integer({ minimum: 1 }),
-    runKind: AgentRunKindSchema,
-    status: AgentRunStatusSchema,
-    budget: RunBudgetSchema,
-    modelRef: Type.String({ minLength: 1 }),
-    promptVersion: Type.String({ minLength: 1 }),
-    policyVersion: Type.String({ minLength: 1 }),
-    toolsetVersion: Type.String({ minLength: 1 }),
-    materialManifestVersion: Type.String({ minLength: 1 }),
-    outcome: Type.Optional(PageAgentOutcomeSchema),
-    clarification: Type.Optional(ClarificationResultSchema),
-    repairAttempts: Type.Optional(Type.Integer({ minimum: 0 })),
-    resultWorkingVersion: Type.Optional(Type.Integer({ minimum: 1 })),
-    resultWorkingHash: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
-    retryOfRunId: Type.Optional(AgentRunIdSchema),
-    createdAt: IsoDateTimeSchema,
-    updatedAt: IsoDateTimeSchema,
-  }),
-);
+export const AgentRunSchema = strictObject({
+  version: AgentProtocolVersionSchema,
+  runId: AgentRunIdSchema,
+  projectId: Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' }),
+  pageId: PageIdSchema,
+  conversationId: ConversationIdSchema,
+  userMessageId: MessageIdSchema,
+  requestId: RequestIdSchema,
+  baseWorkingVersion: Type.Integer({ minimum: 1 }),
+  runKind: AgentRunKindSchema,
+  status: AgentRunStatusSchema,
+  budget: RunBudgetSchema,
+  modelRef: Type.String({ minLength: 1 }),
+  promptVersion: Type.String({ minLength: 1 }),
+  policyVersion: Type.String({ minLength: 1 }),
+  toolsetVersion: Type.String({ minLength: 1 }),
+  materialManifestVersion: Type.String({ minLength: 1 }),
+  outcome: Type.Optional(PageAgentOutcomeSchema),
+  clarification: Type.Optional(ClarificationResultSchema),
+  repairAttempts: Type.Optional(Type.Integer({ minimum: 0 })),
+  resultWorkingVersion: Type.Optional(Type.Integer({ minimum: 1 })),
+  resultWorkingHash: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
+  retryOfRunId: Type.Optional(AgentRunIdSchema),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
 
 export type AgentRunKind = Static<typeof AgentRunKindSchema>;
 

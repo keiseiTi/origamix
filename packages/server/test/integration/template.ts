@@ -241,6 +241,19 @@ try {
   assert.ok(
     (await readFile(join(project, 'dist/index.html'), 'utf8')).includes('/console/assets/'),
   );
+  routeManifest.layout.enabled = false;
+  await writeFile(routeManifestPath, JSON.stringify(routeManifest, null, 2));
+  const disabledBuild = spawnSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['build'], {
+    cwd: project,
+    stdio: 'inherit',
+    timeout: 120000,
+  });
+  if (disabledBuild.error || disabledBuild.status !== 0)
+    throw disabledBuild.error ?? new Error('Layout-disabled build failed');
+  const disabledHtml = await readFile(join(project, 'dist/index.html'), 'utf8');
+  assert.ok(disabledHtml.includes('"/assets/'));
+  assert.ok(!disabledHtml.includes('/console/assets/'));
+
   const installed = JSON.parse(
     await readFile(join(project, 'node_modules/@origamix/materials/package.json'), 'utf8'),
   );

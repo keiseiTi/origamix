@@ -4,6 +4,7 @@ import { AgentEventBroker } from '@/agent/event-broker';
 const input = (type: string) => ({
   type,
   runId: 'run_test',
+  projectId: 'project_test',
   pageId: 'page_test',
   requestId: 'request-test',
   payload: {},

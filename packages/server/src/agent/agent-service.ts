@@ -1,5 +1,4 @@
 import type { DiagnosticLogger } from '../logging/logger';
-import { agentTarget, requireAgentTarget } from './agent-target';
 import {
   type ClarificationResult,
   type CreateAgentRunRequest,
@@ -71,7 +70,7 @@ export class AgentService {
     if (this.closing) throw conflict('服务正在关闭，不能启动新的 Agent Run');
     const project = await this.dependencies.projects.getProject(request.projectId);
     if (!project) throw notFound('项目不存在');
-    const { pageId } = requireAgentTarget(request);
+    const { pageId } = request;
     const admit = () =>
       this.starts.run(`${request.projectId}\0${pageId}`, async () => {
         this.assertOpen();
@@ -138,7 +137,7 @@ export class AgentService {
             type: 'run.queued',
             runId: started.run.id,
             pageId: started.run.pageId,
-            target: agentTarget(started.run.projectId, started.run.pageId),
+            projectId: started.run.projectId,
             requestId: started.run.clientRequestId,
             payload: { status: started.run.status },
           });
@@ -272,7 +271,7 @@ export class AgentService {
         type: 'run.progress',
         runId,
         pageId: run.pageId,
-        target: agentTarget(run.projectId, run.pageId),
+        projectId: run.projectId,
         requestId,
         payload: progress,
       });
@@ -321,7 +320,7 @@ export class AgentService {
         type: 'working.committed',
         runId: settled.id,
         pageId: settled.pageId,
-        target: agentTarget(settled.projectId, settled.pageId),
+        projectId: settled.projectId,
         requestId: settled.clientRequestId,
         payload: {
           baseWorkingVersion: settled.baseWorkingVersion,
@@ -335,7 +334,7 @@ export class AgentService {
         type: 'clarification.available',
         runId: settled.id,
         pageId: settled.pageId,
-        target: agentTarget(settled.projectId, settled.pageId),
+        projectId: settled.projectId,
         requestId: settled.clientRequestId,
         payload: {
           status: 'completed',
@@ -365,7 +364,7 @@ export class AgentService {
       type: `run.${settled.status}`,
       runId: result.runId,
       pageId: started.run.pageId,
-      target: agentTarget(started.run.projectId, started.run.pageId),
+      projectId: started.run.projectId,
       requestId: started.run.clientRequestId,
       payload,
     });

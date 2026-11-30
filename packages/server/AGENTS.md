@@ -146,3 +146,5 @@ pnpm --filter @origamix/server gate:agent
 - Agent first-batch efficiency: `agent/run-budget.ts` owns validated host budget profiles/overrides, persisted only for new Runs. `get_capability_manifests` shares exact paginated reads; never compact contracts. `validate_page_operations` is read-only candidate preflight and shares `prepareWorkingOperations` with final commit, including Agent executable-flow checks. Do not restore a model-facing full-Schema preflight or add a write path. `agent.model_usage` logs contain numeric measurements and Run identity only; no prompt, arguments, private content or credentials.
 
 - Agent prompt policy lives in `src/agent/context/system-policy.ts`. Standalone questions may omit edit guidance from the initial context. Mixed requests and diagnostic repair keep the edit context.
+
+- `src/agent/layout-assistant.ts` validates project-scoped proposals with the shared layout operation contract. The layout assistant has no persistence capability and does not use page Runs. ProjectService owns saving layout settings.

@@ -1,5 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
 import {
+  LayoutAssistantRequestSchema,
   ProjectSettingsUpdateSchema,
   CreatePageSchema,
   CreateProjectSchema,
@@ -25,6 +26,28 @@ const CreatePageBodySchema = withProjectScope(CreatePageSchema);
 const RenamePageBodySchema = withPageScope(RenamePageSchema);
 
 export const registerProjectRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
+  const propose = input.layoutAssistant;
+  if (propose) {
+    const shutdown = new AbortController();
+    server.addHook('preClose', async () => shutdown.abort());
+    server.post(
+      '/api/v1/projects/layout-assistant/propose',
+      { schema: { body: LayoutAssistantRequestSchema } },
+      async (request, reply) => {
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        reply.raw.once('close', abort);
+        try {
+          const handle = route<Static<typeof LayoutAssistantRequestSchema>>(({ body }) =>
+            propose(body, AbortSignal.any([controller.signal, shutdown.signal])),
+          );
+          await handle(request, reply);
+        } finally {
+          reply.raw.removeListener('close', abort);
+        }
+      },
+    );
+  }
   server.post(
     '/api/v1/projects/settings/get',
     { schema: { body: ProjectScopeSchema } },
