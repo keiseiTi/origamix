@@ -1,8 +1,10 @@
-import { and, eq, gte } from 'drizzle-orm';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { and, eq, gte, sql } from 'drizzle-orm';
+import type { Pool } from 'mysql2/promise';
 import type { AgentUsageScope } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
 import { agentRuns, pages, projects } from '../database/schema';
+import { webQueries } from '../database/mysql-web';
+import { webAgentRuns } from '../database/mysql-schema';
 import { agentRunStatus } from '../database/status-codecs';
 
 export interface ReportedUsage {
@@ -64,50 +66,52 @@ interface MysqlUsageDocument extends Partial<ReportedUsage> {
   modelCalls: number;
 }
 
-export const mysqlAgentUsage = (pool: Pool): AgentUsageRepository => ({
-  record: async (runId, usage, modelCalls) => {
-    await pool.execute(
-      'UPDATE origamix_web_agent_runs SET document = JSON_MERGE_PATCH(document, ?) WHERE id = ?',
-      [JSON.stringify({ ...usage, modelCalls }), runId],
-    );
-  },
-  list: async (scope, earliest) => {
-    const conditions = [];
-    const values = [];
-    if (scope) {
-      conditions.push('project_id = ? AND page_id = ?');
-      values.push(scope.projectId, scope.pageId);
-    }
-    if (earliest) {
-      conditions.push("JSON_UNQUOTE(JSON_EXTRACT(document, '$.createdAt')) >= ?");
-      values.push(earliest);
-    }
-    const [rows] = await pool.execute<
-      (RowDataPacket & AgentUsageScope & { status: string; usage_document: string })[]
-    >(
-      `SELECT project_id AS projectId, page_id AS pageId, status,
-        JSON_OBJECT(
-          'createdAt', JSON_EXTRACT(document, '$.createdAt'),
-          'modelCalls', JSON_EXTRACT(document, '$.modelCalls'),
-          'reportedInputTokens', JSON_EXTRACT(document, '$.reportedInputTokens'),
-          'reportedOutputTokens', JSON_EXTRACT(document, '$.reportedOutputTokens'),
-          'fullyReportedCalls', JSON_EXTRACT(document, '$.fullyReportedCalls')
-        ) AS usage_document
-        FROM origamix_web_agent_runs WHERE ${conditions.join(' AND ') || '1 = 1'}`,
-      values,
-    );
-    return rows.map(({ projectId, pageId, status, usage_document }) => {
-      const document = JSON.parse(usage_document) as MysqlUsageDocument;
-      return {
-        projectId,
-        pageId,
-        interrupted: status === 'interrupted',
-        createdAt: document.createdAt,
-        modelCalls: document.modelCalls,
-        reportedInputTokens: document.reportedInputTokens ?? 0,
-        reportedOutputTokens: document.reportedOutputTokens ?? 0,
-        fullyReportedCalls: document.fullyReportedCalls ?? 0,
-      };
-    });
-  },
-});
+export const mysqlAgentUsage = (pool: Pool): AgentUsageRepository => {
+  const db = webQueries(pool);
+  const createdAt = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.createdAt'))`;
+  return {
+    record: async (runId, usage, modelCalls) => {
+      const document = JSON.stringify({ ...usage, modelCalls });
+      await db
+        .update(webAgentRuns)
+        .set({ document: sql`JSON_MERGE_PATCH(${webAgentRuns.document}, ${document})` })
+        .where(eq(webAgentRuns.id, runId));
+    },
+    list: async (scope, earliest) => {
+      const rows = await db
+        .select({
+          projectId: webAgentRuns.projectId,
+          pageId: webAgentRuns.pageId,
+          status: webAgentRuns.status,
+          usageDocument: sql<string>`CAST(JSON_OBJECT(
+          'createdAt', JSON_EXTRACT(${webAgentRuns.document}, '$.createdAt'),
+          'modelCalls', JSON_EXTRACT(${webAgentRuns.document}, '$.modelCalls'),
+          'reportedInputTokens', JSON_EXTRACT(${webAgentRuns.document}, '$.reportedInputTokens'),
+          'reportedOutputTokens', JSON_EXTRACT(${webAgentRuns.document}, '$.reportedOutputTokens'),
+          'fullyReportedCalls', JSON_EXTRACT(${webAgentRuns.document}, '$.fullyReportedCalls')
+        ) AS CHAR)`,
+        })
+        .from(webAgentRuns)
+        .where(
+          and(
+            scope ? eq(webAgentRuns.projectId, scope.projectId) : undefined,
+            scope ? eq(webAgentRuns.pageId, scope.pageId) : undefined,
+            earliest ? gte(createdAt, earliest) : undefined,
+          ),
+        );
+      return rows.map(({ projectId, pageId, status, usageDocument }) => {
+        const document = JSON.parse(usageDocument) as MysqlUsageDocument;
+        return {
+          projectId,
+          pageId,
+          interrupted: status === 'interrupted',
+          createdAt: document.createdAt,
+          modelCalls: document.modelCalls,
+          reportedInputTokens: document.reportedInputTokens ?? 0,
+          reportedOutputTokens: document.reportedOutputTokens ?? 0,
+          fullyReportedCalls: document.fullyReportedCalls ?? 0,
+        };
+      });
+    },
+  };
+};

@@ -1,109 +1,130 @@
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { and, desc, eq, gt, lt } from 'drizzle-orm';
+import type { Pool, PoolConnection } from 'mysql2/promise';
+import { webConversations, webMessages } from '../database/mysql-schema';
+import { webQueries } from '../database/mysql-web';
 import type { ConversationRecord, StoredMessage } from './conversation-repository';
 
-type DocumentRow = RowDataPacket & { document: string };
-const documents = <T>(rows: DocumentRow[]) => rows.map(({ document }) => JSON.parse(document) as T);
+const documents = <T>(rows: { document: unknown }[]) => rows.map(({ document }) => document as T);
 
 export class MysqlConversationRepository {
-  constructor(private readonly sql: Pool | PoolConnection) {}
+  private readonly db;
+  constructor(connection: Pool | PoolConnection) {
+    this.db = webQueries(connection);
+  }
 
   async list(projectId: string, pageId: string, limit: number, offset = 0) {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      'SELECT document FROM origamix_web_conversations WHERE project_id = ? AND page_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?',
-      [projectId, pageId, limit, offset],
+    return documents<ConversationRecord>(
+      await this.db
+        .select({ document: webConversations.document })
+        .from(webConversations)
+        .where(and(eq(webConversations.projectId, projectId), eq(webConversations.pageId, pageId)))
+        .orderBy(desc(webConversations.updatedAt), desc(webConversations.id))
+        .limit(limit)
+        .offset(offset),
     );
-    return documents<ConversationRecord>(rows);
   }
 
   async get(id: string, lock = false) {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      `SELECT document FROM origamix_web_conversations WHERE id = ?${lock ? ' FOR UPDATE' : ''}`,
-      [id],
-    );
-    return documents<ConversationRecord>(rows)[0];
+    const query = this.db
+      .select({ document: webConversations.document })
+      .from(webConversations)
+      .where(eq(webConversations.id, id));
+    return (await (lock ? query.for('update') : query))[0]?.document as
+      ConversationRecord | undefined;
   }
 
   async insert(conversation: ConversationRecord) {
-    await this.sql.execute(
-      'INSERT INTO origamix_web_conversations (id, project_id, page_id, updated_at, document) VALUES (?, ?, ?, ?, ?)',
-      [
-        conversation.id,
-        conversation.projectId,
-        conversation.pageId,
-        conversation.updatedAt,
-        JSON.stringify(conversation),
-      ],
-    );
+    await this.db.insert(webConversations).values({
+      id: conversation.id,
+      projectId: conversation.projectId,
+      pageId: conversation.pageId,
+      updatedAt: conversation.updatedAt,
+      document: conversation,
+    });
   }
 
   async touch(conversation: ConversationRecord) {
-    await this.sql.execute(
-      'UPDATE origamix_web_conversations SET updated_at = ?, document = ? WHERE id = ?',
-      [conversation.updatedAt, JSON.stringify(conversation), conversation.id],
-    );
+    await this.db
+      .update(webConversations)
+      .set({
+        updatedAt: conversation.updatedAt,
+        document: conversation,
+      })
+      .where(eq(webConversations.id, conversation.id));
   }
 
   async listMessages(id: string, after: number, limit: number) {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      'SELECT document FROM origamix_web_messages WHERE conversation_id = ? AND sequence_no > ? ORDER BY sequence_no ASC LIMIT ?',
-      [id, after, limit],
+    return documents<StoredMessage>(
+      await this.db
+        .select({ document: webMessages.document })
+        .from(webMessages)
+        .where(and(eq(webMessages.conversationId, id), gt(webMessages.sequence, after)))
+        .orderBy(webMessages.sequence)
+        .limit(limit),
     );
-    return documents<StoredMessage>(rows);
   }
 
   async listRecentMessages(id: string, limit: number, beforeSequence?: number) {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      `SELECT document FROM origamix_web_messages WHERE conversation_id = ?
-       ${beforeSequence === undefined ? '' : 'AND sequence_no < ?'} ORDER BY sequence_no DESC LIMIT ?`,
-      beforeSequence === undefined ? [id, limit] : [id, beforeSequence, limit],
-    );
-    return documents<StoredMessage>(rows).reverse();
+    return documents<StoredMessage>(
+      await this.db
+        .select({ document: webMessages.document })
+        .from(webMessages)
+        .where(
+          and(
+            eq(webMessages.conversationId, id),
+            beforeSequence === undefined ? undefined : lt(webMessages.sequence, beforeSequence),
+          ),
+        )
+        .orderBy(desc(webMessages.sequence))
+        .limit(limit),
+    ).reverse();
   }
 
   async findMessage(id: string) {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      'SELECT document FROM origamix_web_messages WHERE id = ?',
-      [id],
-    );
-    return documents<StoredMessage>(rows)[0];
+    return (
+      await this.db
+        .select({ document: webMessages.document })
+        .from(webMessages)
+        .where(eq(webMessages.id, id))
+    )[0]?.document as StoredMessage | undefined;
   }
 
   async findAssistant(runId: string) {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      "SELECT document FROM origamix_web_messages WHERE run_id = ? AND role = 'assistant'",
-      [runId],
-    );
-    return documents<StoredMessage>(rows)[0];
+    return (
+      await this.db
+        .select({ document: webMessages.document })
+        .from(webMessages)
+        .where(and(eq(webMessages.runId, runId), eq(webMessages.role, 'assistant')))
+    )[0]?.document as StoredMessage | undefined;
   }
 
   async nextSequence(id: string): Promise<number> {
-    const [rows] = await this.sql.execute<(RowDataPacket & { sequence_no: number })[]>(
-      'SELECT sequence_no FROM origamix_web_messages WHERE conversation_id = ? ORDER BY sequence_no DESC LIMIT 1',
-      [id],
-    );
-    return (rows[0]?.sequence_no ?? 0) + 1;
+    const [row] = await this.db
+      .select({ sequence: webMessages.sequence })
+      .from(webMessages)
+      .where(eq(webMessages.conversationId, id))
+      .orderBy(desc(webMessages.sequence))
+      .limit(1);
+    return (row?.sequence ?? 0) + 1;
   }
 
   async append(message: StoredMessage) {
-    await this.sql.execute(
-      'INSERT INTO origamix_web_messages (id, conversation_id, run_id, role, sequence_no, document) VALUES (?, ?, ?, ?, ?, ?)',
-      [
-        message.messageId,
-        message.conversationId,
-        message.runId ?? null,
-        message.role,
-        message.sequence,
-        JSON.stringify(message),
-      ],
-    );
+    await this.db.insert(webMessages).values({
+      id: message.messageId,
+      conversationId: message.conversationId,
+      runId: message.runId!,
+      role: message.role,
+      sequence: message.sequence,
+      document: message,
+    });
     return message;
   }
 
   async replace(message: StoredMessage) {
-    await this.sql.execute('UPDATE origamix_web_messages SET document = ? WHERE id = ?', [
-      JSON.stringify(message),
-      message.messageId,
-    ]);
+    await this.db
+      .update(webMessages)
+      .set({ document: message })
+      .where(eq(webMessages.id, message.messageId));
     return message;
   }
 }

@@ -4,7 +4,12 @@ import { cancelAgentRun, createAgentRun, getAgentRun, listConversations } from '
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
 import { isMutationRejected, subscribeBackendStatus } from '@/services/request';
 import { schemaService } from '@/services/schema';
-import { agentChatReducer, initialAgentChatState, isRunActive } from './agent-chat-state';
+import {
+  agentChatReducer,
+  initialAgentChatState,
+  isRunActive,
+  messageText,
+} from './agent-chat-state';
 import { uniqueId } from '@/utils';
 import { useWorkspaceStore } from '@/store/workspace';
 import { useConversationMessages } from './use-conversation-messages';
@@ -18,6 +23,7 @@ export type AgentChatSession = {
   activity: 'unknown' | 'idle' | 'running';
   pendingSubmission: boolean;
   canSend: boolean;
+  hasRetryableRun: boolean;
   committedWorkingVersion: number | null;
   hasOlderMessages: boolean;
   loadingOlderMessages: boolean;
@@ -43,7 +49,6 @@ export const useAgentChat = (
   const sessionToken = useRef<symbol | null>(null);
   const sending = useRef(false);
   const authorityRequest = useRef(0);
-  const lastSubmission = useRef<{ runId: string; text: string; repair: boolean } | null>(null);
   const pageKey = pageOperationKey(projectId, pageId);
   const pending = usePendingOperations((value) => value.agents[pageKey]);
   const preparing = usePendingOperations((value) => value.agentPreparations[pageKey]);
@@ -114,7 +119,6 @@ export const useAgentChat = (
   useEffect(() => {
     sessionToken.current = Symbol();
     selection.current = undefined;
-    lastSubmission.current = null;
     // Cancel the initial load when StrictMode immediately disposes the mount.
     const initial = window.setTimeout(() => {
       setConversationId(null);
@@ -274,11 +278,6 @@ export const useAgentChat = (
         accepted = true;
         operations.finishAgent(pageKey, input.clientRequestId, true);
         if (!isSessionCurrent()) return;
-        lastSubmission.current = {
-          runId: created.runId,
-          text: content,
-          repair: isRepair,
-        };
         useWorkspaceStore
           .getState()
           .settleConversationDraft(
@@ -386,6 +385,22 @@ export const useAgentChat = (
     if (isSessionCurrent()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
   }, [captureSession, loadAuthority, projectId, refreshPageActivity, state.run, state.stage]);
 
+  const failedRun = state.run;
+  const retryMessage =
+    failedRun &&
+    !failedRun.resultWorkingVersion &&
+    ['failed', 'cancelled', 'interrupted'].includes(failedRun.status)
+      ? state.messages.find(
+          (message) => message.role === 'user' && message.runId === failedRun.runId,
+        )
+      : undefined;
+  const retryText = retryMessage?.content.blocks.every((block) => block.type === 'text')
+    ? messageText(retryMessage).trim()
+    : '';
+  // Clarification and preview repair need fresh evidence from their original UI.
+  const retryRunId =
+    retryText && !retryText.startsWith('选择澄清项：') ? failedRun?.runId : undefined;
+
   const retry = useCallback(async (): Promise<void> => {
     const request = usePendingOperations.getState().agents[pageKey];
     if (request) {
@@ -396,17 +411,11 @@ export const useAgentChat = (
       await submit({ text }, request.input);
       return;
     }
-    const submitted = lastSubmission.current;
-    if (
-      canSend &&
-      state.run &&
-      submitted?.runId === state.run.runId &&
-      !submitted.repair &&
-      ['failed', 'cancelled', 'interrupted'].includes(state.run.status)
-    ) {
-      await submit({ text: submitted.text, retryOfRunId: state.run.runId });
+    if (retryRunId) {
+      if (!canSend) throw new Error('请等待页面运行状态确认后再重试');
+      await submit({ text: retryText, retryOfRunId: retryRunId });
     } else await Promise.all([loadAuthority(), refreshPageActivity(true)]);
-  }, [canSend, pageKey, loadAuthority, refreshPageActivity, state.run, submit]);
+  }, [canSend, pageKey, loadAuthority, refreshPageActivity, retryRunId, retryText, submit]);
 
   const selectConversation = (id: string | null): boolean => {
     const operations = usePendingOperations.getState();
@@ -431,6 +440,7 @@ export const useAgentChat = (
     state: pageActivity.error && !state.error ? { ...state, error: pageActivity.error } : state,
     activity,
     canSend,
+    hasRetryableRun: Boolean(retryRunId),
     committedWorkingVersion: pageActivity.committedWorkingVersion,
     hasOlderMessages,
     loadingOlderMessages,

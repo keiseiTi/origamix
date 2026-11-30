@@ -109,7 +109,11 @@ export const createCompletePageRunTool = (
             path: error.path || '/',
             message: error.message,
           })),
-          instruction: `${terminalToolName} 参数无效${detail ? `：${detail}` : ''}；保留其他操作，针对原始 baseWorkingVersion 重新提交完整 operations。`,
+          instruction: `${terminalToolName} 参数无效${detail ? `：${detail}` : ''}；${
+            outcome === 'apply_changes' || rejectedWrite
+              ? '保留其他操作，针对原始 baseWorkingVersion 重新提交完整 operations。'
+              : '修正参数并重新提交对应的 outcome；仅回答、无需修改、澄清或拒绝时无需提交 operations。'
+          }`,
         });
       }
       assertNotCancelled(signal);

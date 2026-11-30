@@ -61,6 +61,46 @@ describe('Agent recovery', () => {
     expect(hook.result.current.activity).toBe('idle');
   });
 
+  it('retries an interrupted Run from the saved conversation after reopening', async () => {
+    mocks.listConversations.mockResolvedValue({
+      conversations: [{ conversationId: 'conversation_1' }],
+    });
+    mocks.listMessages.mockResolvedValue({
+      messages: [
+        {
+          messageId: 'message_user',
+          runId: 'run_interrupted',
+          sequence: 1,
+          role: 'user',
+          content: { version: '1', blocks: [{ type: 'text', text: '添加表单' }] },
+        },
+      ],
+    });
+    mocks.getAgentRun.mockResolvedValue({
+      run: { runId: 'run_interrupted', status: 'interrupted' },
+    });
+    mocks.createAgentRun.mockResolvedValue({
+      conversationId: 'conversation_1',
+      runId: 'run_retry',
+      status: 'completed',
+      run: { runId: 'run_retry', status: 'completed' },
+    });
+
+    const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
+    await waitFor(() => expect(hook.result.current.hasRetryableRun).toBe(true));
+    await act(async () => hook.result.current.retry());
+
+    expect(mocks.createAgentRun).toHaveBeenCalledOnce();
+    expect(mocks.createAgentRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        conversationId: 'conversation_1',
+        retryOfRunId: 'run_interrupted',
+        baseWorkingVersion: 1,
+        content: { version: '1', blocks: [{ type: 'text', text: '添加表单' }] },
+      }),
+    );
+  });
+
   it('recovers Agent admission after rejecting stale preview evidence', async () => {
     const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
     await waitFor(() => expect(hook.result.current.activity).toBe('idle'));

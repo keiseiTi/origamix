@@ -1,20 +1,32 @@
+import { drizzle } from 'drizzle-orm/mysql2';
 import { createPool, type Pool, type PoolConnection, type RowDataPacket } from 'mysql2/promise';
 
 import { createHash } from 'node:crypto';
 
+// Bind Drizzle to the same mysql2 connection that owns any project row lock.
+export const webQueries = (client: Pool | PoolConnection) =>
+  drizzle({ client, paramsInErrors: false });
+
+export const isMysqlDuplicate = (error: unknown): boolean => {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    if ('code' in current && current.code === 'ER_DUP_ENTRY') return true;
+  }
+  return false;
+};
+
 const version = 2;
-const versionTable = 'origamix_web_version';
-const versionDdl = `CREATE TABLE ${versionTable} (
+const versionTable = 'version';
+const versionDdl = `CREATE TABLE \`${versionTable}\` (
   id TINYINT PRIMARY KEY, version INT NOT NULL, schema_digest CHAR(64) CHARACTER SET ascii NOT NULL
 ) ENGINE=InnoDB`;
 const tables = [
-  `CREATE TABLE origamix_web_projects (
+  `CREATE TABLE projects (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     code VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
     configuration JSON NOT NULL,
     created_at VARCHAR(24) NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE origamix_web_pages (
+  `CREATE TABLE pages (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     slug VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -23,7 +35,7 @@ const tables = [
     updated_at VARCHAR(24) NOT NULL,
     UNIQUE KEY project_slug (project_id, slug)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE origamix_web_schema_records (
+  `CREATE TABLE schema_records (
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     page_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     kind ENUM('working', 'revision', 'journal', 'agent_commit') NOT NULL,
@@ -31,7 +43,7 @@ const tables = [
     document JSON NOT NULL,
     PRIMARY KEY (project_id, page_id, kind, record_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE origamix_web_agent_runs (
+  `CREATE TABLE agent_runs (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     page_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -41,7 +53,7 @@ const tables = [
     UNIQUE KEY page_request (project_id, page_id, client_request_id),
     KEY run_status (status)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE origamix_web_conversations (
+  `CREATE TABLE conversations (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     page_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -49,7 +61,7 @@ const tables = [
     document JSON NOT NULL,
     KEY page_history (project_id, page_id, updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE origamix_web_messages (
+  `CREATE TABLE messages (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     conversation_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -59,7 +71,7 @@ const tables = [
     UNIQUE KEY conversation_sequence (conversation_id, sequence_no),
     UNIQUE KEY run_role (run_id, role)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE origamix_web_tool_audits (
+  `CREATE TABLE tool_audits (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     document JSON NOT NULL,
@@ -83,14 +95,14 @@ const schemaDigest = async (connection: PoolConnection): Promise<string> => {
 const initializeWebDatabase = async (connection: PoolConnection): Promise<void> => {
   const [found] = await connection.query<(RowDataPacket & { name: string })[]>(
     `SELECT TABLE_NAME AS name FROM INFORMATION_SCHEMA.TABLES
-     WHERE TABLE_SCHEMA = DATABASE() AND LEFT(TABLE_NAME, 13) = 'origamix_web_'`,
+     WHERE TABLE_SCHEMA = DATABASE()`,
   );
   const names = found.map(({ name }) => name).sort();
   if (!names.length) {
     await connection.query(versionDdl);
     for (const sql of tables) await connection.query(sql);
     await connection.execute(
-      'INSERT INTO origamix_web_version (id, version, schema_digest) VALUES (1, ?, ?)',
+      'INSERT INTO `version` (id, version, schema_digest) VALUES (1, ?, ?)',
       [version, await schemaDigest(connection)],
     );
     return;
@@ -98,14 +110,14 @@ const initializeWebDatabase = async (connection: PoolConnection): Promise<void> 
 
   if (!names.includes(versionTable)) throw new Error('Web MySQL 数据库缺少版本信息');
   const [versions] = await connection.query<(RowDataPacket & { version: number })[]>(
-    'SELECT version FROM origamix_web_version WHERE id = 1',
+    'SELECT version FROM `version` WHERE id = 1',
   );
   if (!versions.length) throw new Error('Web MySQL 数据库缺少版本信息');
   if (versions[0].version !== version) throw new Error('Web MySQL 数据库版本不受当前应用支持');
   if (JSON.stringify(names) !== JSON.stringify(tableNames))
     throw new Error('Web MySQL 数据库结构与当前版本不一致');
   const [markers] = await connection.query<(RowDataPacket & { schema_digest: string })[]>(
-    'SELECT schema_digest FROM origamix_web_version WHERE id = 1',
+    'SELECT schema_digest FROM `version` WHERE id = 1',
   );
   if (markers[0].schema_digest !== (await schemaDigest(connection)))
     throw new Error('Web MySQL 数据库结构与当前版本不一致');
@@ -128,7 +140,6 @@ export const openWebDatabase = async (uri: string): Promise<Pool> => {
   const pool = createPool({
     uri,
     charset: 'utf8mb4',
-    jsonStrings: true,
     connectionLimit: 8,
     connectTimeout: 5000,
   });

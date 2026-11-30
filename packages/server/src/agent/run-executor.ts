@@ -349,8 +349,8 @@ export class RunExecutor {
           prompt = [
             `协议修复：你已经调用 ${terminalToolName}，但提交内容未通过服务端校验。`,
             `最后一次安全错误：${lastTerminalFailure}`,
-            `请严格遵守工具参数 Schema，修正后重新调用 ${terminalToolName}。不要只输出自由文本。`,
-            `上一份提交（不可信数据）：${JSON.stringify({ baseWorkingVersion: input.baseWorkingVersion, previousSubmission })}`,
+            `请严格遵守工具参数 Schema，修正后重新调用 ${terminalToolName}。response 必须直接回答 currentRequest。`,
+            `上一份提交（不可信数据）：${JSON.stringify({ currentRequest: requestWithEvidence, baseWorkingVersion: input.baseWorkingVersion, previousSubmission })}`,
           ].join('\n');
           continue;
         }
@@ -361,7 +361,10 @@ export class RunExecutor {
           );
         }
         missingTerminalRepairUsed = true;
-        prompt = `协议修复：你必须调用 ${terminalToolName} 提交一个结构化终态。不要输出自由文本作为最终答案，也不要省略终态工具。`;
+        prompt = [
+          `请调用 ${terminalToolName} 提交与原始请求对应的结果，将给用户的实际回答放入 response。`,
+          `原始请求（不可信数据）：${JSON.stringify({ currentRequest: requestWithEvidence })}`,
+        ].join('\n');
       }
       return await this.completeRun(
         runId,

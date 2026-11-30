@@ -82,6 +82,7 @@ export const ChatWorkspace = ({
     state,
     activity,
     canSend,
+    hasRetryableRun,
     hasOlderMessages,
     loadingOlderMessages,
     loadOlderMessages,
@@ -104,6 +105,20 @@ export const ChatWorkspace = ({
   const [interactionError, setInteractionError] = useState<string | null>(null);
   const reportError = (error: unknown) =>
     setInteractionError(error instanceof Error ? error.message : '操作失败，请重试');
+  const retryButton = (label: string, disabled = false) => (
+    <Button
+      size='xs'
+      variant='ghost'
+      disabled={disabled}
+      onClick={() => {
+        setInteractionError(null);
+        void retry().catch(reportError);
+      }}
+    >
+      <RotateCcw />
+      {label}
+    </Button>
+  );
   const conversationId = session.conversationId;
   const tailId = state.messages.at(-1)?.messageId;
   const firstId = state.messages[0]?.messageId;
@@ -250,12 +265,17 @@ export const ChatWorkspace = ({
             </div>
           )}
           {state.stage && (
-            <p className='mt-3 text-xs text-zinc-500 dark:text-zinc-400' role='status'>
-              {stageLabels[state.stage]}
-              {active && state.connection === 'connecting' ? ' · 正在连接实时进度' : ''}
-              {active && state.connection === 'connected' ? ' · 实时进度已连接' : ''}
-              {active && state.connection === 'recovering' ? ' · 正在恢复实时进度' : ''}
-            </p>
+            <div className='mt-3 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400'>
+              <span role='status'>
+                {stageLabels[state.stage]}
+                {active && state.connection === 'connecting' ? ' · 正在连接实时进度' : ''}
+                {active && state.connection === 'connected' ? ' · 实时进度已连接' : ''}
+                {active && state.connection === 'recovering' ? ' · 正在恢复实时进度' : ''}
+              </span>
+              {hasRetryableRun &&
+                !pendingSubmission &&
+                retryButton('重试', !canSend || modelConfigurationRequired)}
+            </div>
           )}
           {state.committedWorkingVersion && (
             <div className='mt-3 flex items-center gap-2' role='status'>
@@ -304,16 +324,15 @@ export const ChatWorkspace = ({
               {state.progressMessage}
             </p>
           )}
-          {(state.error || pendingSubmission) && (
-            <div className='mt-4 flex items-center gap-2 rounded-xl border border-border p-3'>
-              <ErrorToast message={state.error} />
-              {pendingSubmission && <span>上次发送结果待确认</span>}
-              <Button size='sm' variant='ghost' onClick={() => void retry().catch(() => undefined)}>
-                <RotateCcw size={13} />
-                重试
-              </Button>
+          <ErrorToast message={state.error} />
+          {pendingSubmission ? (
+            <div className='mt-3 flex items-center gap-1.5 text-xs text-muted-foreground'>
+              <span>上次发送结果待确认</span>
+              {retryButton('重试', modelConfigurationRequired)}
             </div>
-          )}
+          ) : state.error && !canSend && !active && !hasRetryableRun ? (
+            <div className='mt-3'>{retryButton('重新连接')}</div>
+          ) : null}
         </div>
         <ChatComposer
           value={draft}

@@ -1,124 +1,138 @@
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import type { Pool, PoolConnection } from 'mysql2/promise';
+import {
+  webAgentRuns,
+  webConversations,
+  webMessages,
+  webPages,
+  webProjects,
+  webSchemaRecords,
+  webToolAudits,
+  webVersion,
+} from '../database/mysql-schema';
+import { webQueries } from '../database/mysql-web';
+import { terminalStatuses } from '../agent/run-repository';
 
-export interface ProjectRow {
-  id: string;
-  code: string;
-  configuration: string;
-  created_at: string;
-}
-
-export interface PageRow {
-  id: string;
-  project_id: string;
-  name: string;
-  slug: string;
-  created_at: string;
-  updated_at: string;
-}
+export type ProjectRow = typeof webProjects.$inferSelect;
+export type PageRow = typeof webPages.$inferSelect;
 
 export class MysqlProjectRepository {
-  constructor(private readonly sql: Pool | PoolConnection) {}
+  private readonly db;
+  constructor(connection: Pool | PoolConnection) {
+    this.db = webQueries(connection);
+  }
 
   async lockAgentAdmission(): Promise<void> {
-    await this.sql.execute('SELECT id FROM origamix_web_version WHERE id = 1 FOR UPDATE');
+    await this.db
+      .select({ id: webVersion.id })
+      .from(webVersion)
+      .where(eq(webVersion.id, 1))
+      .for('update');
   }
 
   async assertNoActiveRuns(projectId: string, pageId?: string): Promise<boolean> {
-    const [rows] = await this.sql.execute<RowDataPacket[]>(
-      `SELECT id FROM origamix_web_agent_runs WHERE project_id = ?
-       ${pageId ? 'AND page_id = ?' : ''} AND status NOT IN ('completed','failed','cancelled','interrupted') LIMIT 1 FOR UPDATE`,
-      pageId ? [projectId, pageId] : [projectId],
-    );
+    const rows = await this.db
+      .select({ id: webAgentRuns.id })
+      .from(webAgentRuns)
+      .where(
+        and(
+          eq(webAgentRuns.projectId, projectId),
+          pageId ? eq(webAgentRuns.pageId, pageId) : undefined,
+          notInArray(webAgentRuns.status, terminalStatuses),
+        ),
+      )
+      .limit(1)
+      .for('update');
     return rows.length === 0;
   }
 
   async deleteAgentRecords(projectId: string, pageId?: string): Promise<void> {
-    const scope = pageId ? [projectId, pageId] : [projectId];
-    const page = pageId ? ' AND owner.page_id = ?' : '';
-    await this.sql.execute(
-      `DELETE audit FROM origamix_web_tool_audits audit
-       JOIN origamix_web_agent_runs owner ON owner.id = audit.run_id WHERE owner.project_id = ?${page}`,
-      scope,
+    const runScope = and(
+      eq(webAgentRuns.projectId, projectId),
+      pageId ? eq(webAgentRuns.pageId, pageId) : undefined,
     );
-    await this.sql.execute(
-      `DELETE message FROM origamix_web_messages message
-       JOIN origamix_web_conversations owner ON owner.id = message.conversation_id WHERE owner.project_id = ?${page}`,
-      scope,
+    const conversationScope = and(
+      eq(webConversations.projectId, projectId),
+      pageId ? eq(webConversations.pageId, pageId) : undefined,
     );
-    for (const table of ['origamix_web_agent_runs', 'origamix_web_conversations'])
-      await this.sql.execute(
-        `DELETE FROM ${table} WHERE project_id = ?${pageId ? ' AND page_id = ?' : ''}`,
-        scope,
+    await this.db
+      .delete(webToolAudits)
+      .where(
+        inArray(
+          webToolAudits.runId,
+          this.db.select({ id: webAgentRuns.id }).from(webAgentRuns).where(runScope),
+        ),
       );
+    await this.db
+      .delete(webMessages)
+      .where(
+        inArray(
+          webMessages.conversationId,
+          this.db
+            .select({ id: webConversations.id })
+            .from(webConversations)
+            .where(conversationScope),
+        ),
+      );
+    await this.db.delete(webAgentRuns).where(runScope);
+    await this.db.delete(webConversations).where(conversationScope);
   }
 
   async lockProject(id: string): Promise<ProjectRow | undefined> {
-    const [rows] = await this.sql.execute<(RowDataPacket & ProjectRow)[]>(
-      'SELECT * FROM origamix_web_projects WHERE id = ? FOR UPDATE',
-      [id],
-    );
-    return rows[0];
+    const [row] = await this.db
+      .select()
+      .from(webProjects)
+      .where(eq(webProjects.id, id))
+      .for('update');
+    return row;
   }
 
   async listProjects(): Promise<ProjectRow[]> {
-    const [rows] = await this.sql.query<(RowDataPacket & ProjectRow)[]>(
-      'SELECT * FROM origamix_web_projects ORDER BY created_at, id',
-    );
-    return rows;
+    return this.db.select().from(webProjects).orderBy(webProjects.created_at, webProjects.id);
   }
 
   async listPages(projectId?: string): Promise<PageRow[]> {
-    const filter = projectId ? ' WHERE project_id = ?' : '';
-    const [rows] = await this.sql.execute<(RowDataPacket & PageRow)[]>(
-      `SELECT * FROM origamix_web_pages${filter} ORDER BY created_at, id`,
-      projectId ? [projectId] : [],
-    );
-    return rows;
+    return this.db
+      .select()
+      .from(webPages)
+      .where(projectId ? eq(webPages.project_id, projectId) : undefined)
+      .orderBy(webPages.created_at, webPages.id);
   }
 
   insertProject(row: ProjectRow) {
-    return this.sql.execute(
-      'INSERT INTO origamix_web_projects (id, code, configuration, created_at) VALUES (?, ?, ?, ?)',
-      [row.id, row.code, row.configuration, row.created_at],
-    );
+    return this.db.insert(webProjects).values(row);
   }
 
-  writeConfiguration(projectId: string, document: string) {
-    return this.sql.execute('UPDATE origamix_web_projects SET configuration = ? WHERE id = ?', [
-      document,
-      projectId,
-    ]);
+  writeConfiguration(projectId: string, document: ProjectRow['configuration']) {
+    return this.db
+      .update(webProjects)
+      .set({ configuration: document })
+      .where(eq(webProjects.id, projectId));
   }
 
   insertPage(row: PageRow) {
-    return this.sql.execute(
-      'INSERT INTO origamix_web_pages (id, project_id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [row.id, row.project_id, row.name, row.slug, row.created_at, row.updated_at],
-    );
+    return this.db.insert(webPages).values(row);
   }
 
   async updatePageName(page: PageRow, name: string): Promise<PageRow> {
     const updated_at = new Date().toISOString();
-    await this.sql.execute(
-      'UPDATE origamix_web_pages SET name = ?, updated_at = ? WHERE project_id = ? AND id = ?',
-      [name, updated_at, page.project_id, page.id],
-    );
+    await this.db
+      .update(webPages)
+      .set({ name, updated_at })
+      .where(and(eq(webPages.project_id, page.project_id), eq(webPages.id, page.id)));
     return { ...page, name, updated_at };
   }
 
   deletePage(projectId: string, pageId: string) {
-    return this.sql.execute('DELETE FROM origamix_web_pages WHERE project_id = ? AND id = ?', [
-      projectId,
-      pageId,
-    ]);
+    return this.db
+      .delete(webPages)
+      .where(and(eq(webPages.project_id, projectId), eq(webPages.id, pageId)));
   }
 
   /** Caller owns the project lock and transaction. */
   async deleteProject(projectId: string): Promise<void> {
-    await this.sql.execute('DELETE FROM origamix_web_schema_records WHERE project_id = ?', [
-      projectId,
-    ]);
-    await this.sql.execute('DELETE FROM origamix_web_pages WHERE project_id = ?', [projectId]);
-    await this.sql.execute('DELETE FROM origamix_web_projects WHERE id = ?', [projectId]);
+    await this.db.delete(webSchemaRecords).where(eq(webSchemaRecords.projectId, projectId));
+    await this.db.delete(webPages).where(eq(webPages.project_id, projectId));
+    await this.db.delete(webProjects).where(eq(webProjects.id, projectId));
   }
 }

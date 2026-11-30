@@ -1,4 +1,7 @@
-import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { and, eq } from 'drizzle-orm';
+import type { PoolConnection } from 'mysql2/promise';
+import { webSchemaRecords } from '../database/mysql-schema';
+import { webQueries } from '../database/mysql-web';
 import { notFound } from '../errors';
 import type {
   WorkingSchemaPageRef,
@@ -9,36 +12,47 @@ import type {
   AgentWorkingCommitReceipt,
 } from './schema-storage';
 
-type RecordKind = 'working' | 'revision' | 'journal' | 'agent_commit';
-type DocumentRow = RowDataPacket & { document: string };
+type RecordKind = typeof webSchemaRecords.$inferSelect.kind;
 
 /** A schema store bound to one locked project's database transaction. */
 export class MysqlSchemaStore implements SchemaStorage {
+  private readonly db;
   constructor(
-    private readonly connection: PoolConnection,
+    connection: PoolConnection,
     private readonly projectId: string,
-  ) {}
-
-  private async read<T>(pageId: string, kind: RecordKind, id = ''): Promise<T | undefined> {
-    const [rows] = await this.connection.execute<DocumentRow[]>(
-      'SELECT document FROM origamix_web_schema_records WHERE project_id = ? AND page_id = ? AND kind = ? AND record_id = ?',
-      [this.projectId, pageId, kind, id],
-    );
-    return rows.length ? (JSON.parse(rows[0].document) as T) : undefined;
+  ) {
+    this.db = webQueries(connection);
   }
 
-  private async write(pageId: string, kind: RecordKind, value: object, id = ''): Promise<void> {
-    const document = JSON.stringify(value);
-    const insert =
-      'INSERT INTO origamix_web_schema_records (project_id, page_id, kind, record_id, document) VALUES (?, ?, ?, ?, ?)';
-    const values = [this.projectId, pageId, kind, id, document];
+  private pageScope(pageId: string) {
+    return and(eq(webSchemaRecords.projectId, this.projectId), eq(webSchemaRecords.pageId, pageId));
+  }
+
+  private async read<T>(pageId: string, kind: RecordKind, id = ''): Promise<T | undefined> {
+    const [row] = await this.db
+      .select({ document: webSchemaRecords.document })
+      .from(webSchemaRecords)
+      .where(
+        and(
+          this.pageScope(pageId),
+          eq(webSchemaRecords.kind, kind),
+          eq(webSchemaRecords.recordId, id),
+        ),
+      );
+    return row?.document as T | undefined;
+  }
+
+  private async write(pageId: string, kind: RecordKind, document: object, id = ''): Promise<void> {
+    const insert = this.db.insert(webSchemaRecords).values({
+      projectId: this.projectId,
+      pageId,
+      kind,
+      recordId: id,
+      document,
+    });
     // Revisions are append-only. Other records can advance within the transaction.
-    if (kind === 'revision') await this.connection.execute(insert, values);
-    else
-      await this.connection.execute(`${insert} ON DUPLICATE KEY UPDATE document = ?`, [
-        ...values,
-        document,
-      ]);
+    if (kind === 'revision') await insert;
+    else await insert.onDuplicateKeyUpdate({ set: { document } });
   }
 
   async readWorking(page: WorkingSchemaPageRef) {
@@ -63,11 +77,11 @@ export class MysqlSchemaStore implements SchemaStorage {
     this.read<RevisionSnapshot>(page.pageId, 'revision', id);
 
   async listRevisions(page: WorkingSchemaPageRef): Promise<RevisionSnapshot[]> {
-    const [rows] = await this.connection.execute<DocumentRow[]>(
-      "SELECT document FROM origamix_web_schema_records WHERE project_id = ? AND page_id = ? AND kind = 'revision'",
-      [this.projectId, page.pageId],
-    );
-    return rows.map(({ document }) => JSON.parse(document) as RevisionSnapshot);
+    const rows = await this.db
+      .select({ document: webSchemaRecords.document })
+      .from(webSchemaRecords)
+      .where(and(this.pageScope(page.pageId), eq(webSchemaRecords.kind, 'revision')));
+    return rows.map(({ document }) => document as RevisionSnapshot);
   }
 
   writeRevision = (page: WorkingSchemaPageRef, snapshot: RevisionSnapshot) =>
@@ -78,10 +92,9 @@ export class MysqlSchemaStore implements SchemaStorage {
     this.write(page.pageId, 'journal', journal);
 
   async removeJournal(page: WorkingSchemaPageRef): Promise<void> {
-    await this.connection.execute(
-      "DELETE FROM origamix_web_schema_records WHERE project_id = ? AND page_id = ? AND kind = 'journal'",
-      [this.projectId, page.pageId],
-    );
+    await this.db
+      .delete(webSchemaRecords)
+      .where(and(this.pageScope(page.pageId), eq(webSchemaRecords.kind, 'journal')));
   }
 
   readAgentCommit = (page: WorkingSchemaPageRef, runId: string) =>
@@ -91,9 +104,6 @@ export class MysqlSchemaStore implements SchemaStorage {
     this.write(page.pageId, 'agent_commit', receipt, receipt.runId);
 
   async removePage(page: WorkingSchemaPageRef): Promise<void> {
-    await this.connection.execute(
-      'DELETE FROM origamix_web_schema_records WHERE project_id = ? AND page_id = ?',
-      [this.projectId, page.pageId],
-    );
+    await this.db.delete(webSchemaRecords).where(this.pageScope(page.pageId));
   }
 }

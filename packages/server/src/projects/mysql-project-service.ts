@@ -18,7 +18,7 @@ import {
   type PageRecord,
   type OrigamixPageSchema,
 } from '@origamix/shared';
-import { inWebTransaction } from '../database/mysql-web';
+import { inWebTransaction, isMysqlDuplicate } from '../database/mysql-web';
 import { ApiError, conflict, invalid, notFound } from '../errors';
 import { hashJson } from '../infrastructure/json-hash';
 import { MysqlSchemaStore } from '../schema/mysql-schema-store';
@@ -57,17 +57,16 @@ const configuration = ({
   shell,
   layout,
   routing,
-}: ProjectManifest) =>
-  JSON.stringify({
-    runtime,
-    framework,
-    materialSet,
-    pageDirectory,
-    name,
-    shell,
-    layout,
-    routing,
-  });
+}: ProjectManifest) => ({
+  runtime,
+  framework,
+  materialSet,
+  pageDirectory,
+  name,
+  shell,
+  layout,
+  routing,
+});
 
 const toProject = (row: ProjectRow, manifest: ProjectManifest): Omit<ProjectRecord, 'path'> => ({
   id: row.id,
@@ -90,7 +89,7 @@ const toPage = (row: PageRow, manifest: ProjectManifest): PageRecord => ({
 
 const buildProject = (row: ProjectRow, pages: PageRow[]): WebProject => {
   const manifest: unknown = {
-    ...JSON.parse(row.configuration),
+    ...row.configuration,
     projectId: row.id,
     code: row.code,
     pages: pages.map((page) => ({ pageId: page.id, name: page.name, slug: page.slug })),
@@ -266,8 +265,7 @@ export class MysqlProjectService {
     try {
       await new MysqlProjectRepository(this.pool).insertProject(row);
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ER_DUP_ENTRY')
-        throw conflict('项目标识已存在');
+      if (isMysqlDuplicate(error)) throw conflict('项目标识已存在');
       throw error;
     }
     return toProject(row, manifest);

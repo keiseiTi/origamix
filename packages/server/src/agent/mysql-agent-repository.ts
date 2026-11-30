@@ -1,51 +1,60 @@
-import type { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
-import type { AgentRunRepository, AgentRunRecord, PageAgentActivity } from './run-repository';
+import { and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
+import type { Pool, PoolConnection } from 'mysql2/promise';
+import { webAgentRuns, webToolAudits } from '../database/mysql-schema';
+import { webQueries } from '../database/mysql-web';
+import {
+  terminalStatuses,
+  type AgentRunRepository,
+  type AgentRunRecord,
+  type PageAgentActivity,
+} from './run-repository';
 import type { AgentRunStore } from './persistence';
 import type { ToolAuditEvent } from './tools/registry';
 
-const activeStatus = "status NOT IN ('failed', 'completed', 'cancelled', 'interrupted')";
-
-type DocumentRow = RowDataPacket & { document: string };
+const activeStatus = notInArray(webAgentRuns.status, terminalStatuses);
 
 export class MysqlAgentRunRepository implements AgentRunStore {
-  constructor(private readonly sql: Pool | PoolConnection) {}
-
-  private async read(conditions: string, params: string[] = []): Promise<AgentRunRecord[]> {
-    const [rows] = await this.sql.execute<DocumentRow[]>(
-      `SELECT document FROM origamix_web_agent_runs WHERE ${conditions}`,
-      params,
-    );
-    return rows.map(({ document }) => JSON.parse(document) as AgentRunRecord);
+  private readonly db;
+  constructor(connection: Pool | PoolConnection) {
+    this.db = webQueries(connection);
   }
 
-  get = async (id: string) => (await this.read('id = ?', [id]))[0];
+  private async read(condition?: SQL): Promise<AgentRunRecord[]> {
+    const rows = await this.db
+      .select({ document: webAgentRuns.document })
+      .from(webAgentRuns)
+      .where(condition);
+    return rows.map(({ document }) => document as AgentRunRecord);
+  }
+
+  get = async (id: string) => (await this.read(eq(webAgentRuns.id, id)))[0];
 
   findByClientRequest = async (projectId: string, pageId: string | undefined, requestId: string) =>
     (
-      await this.read('project_id = ? AND page_id = ? AND client_request_id = ?', [
-        projectId,
-        pageId ?? '',
-        requestId,
-      ])
+      await this.read(
+        and(
+          eq(webAgentRuns.projectId, projectId),
+          eq(webAgentRuns.pageId, pageId ?? ''),
+          eq(webAgentRuns.clientRequestId, requestId),
+        ),
+      )
     )[0];
 
   listActive = () => this.read(activeStatus);
 
   async pageActivity(projectId: string, pageId: string): Promise<PageAgentActivity> {
-    const [rows] = await this.sql.execute<
-      (RowDataPacket & {
-        runId: string | null;
-        conversationId: string | null;
-        workingVersion: number | string | null;
-      })[]
-    >(
-      `SELECT MAX(CASE WHEN ${activeStatus} THEN id END) AS runId,
-              MAX(CASE WHEN ${activeStatus} THEN JSON_UNQUOTE(JSON_EXTRACT(document, '$.conversationId')) END) AS conversationId,
-              MAX(CAST(JSON_UNQUOTE(JSON_EXTRACT(document, '$.resultWorkingVersion')) AS UNSIGNED)) AS workingVersion
-       FROM origamix_web_agent_runs WHERE project_id = ? AND page_id = ?`,
-      [projectId, pageId],
-    );
-    const row = rows[0];
+    const [row] = await this.db
+      .select({
+        runId: sql<string | null>`MAX(CASE WHEN ${activeStatus} THEN ${webAgentRuns.id} END)`,
+        conversationId: sql<
+          string | null
+        >`MAX(CASE WHEN ${activeStatus} THEN JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.conversationId')) END)`,
+        workingVersion: sql<
+          string | number | null
+        >`MAX(CAST(JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.resultWorkingVersion')) AS UNSIGNED))`,
+      })
+      .from(webAgentRuns)
+      .where(and(eq(webAgentRuns.projectId, projectId), eq(webAgentRuns.pageId, pageId)));
     return {
       activeRun:
         row?.runId && row.conversationId
@@ -56,39 +65,39 @@ export class MysqlAgentRunRepository implements AgentRunStore {
   }
 
   async create(run: AgentRunRecord): Promise<void> {
-    await this.sql.execute(
-      'INSERT INTO origamix_web_agent_runs (id, project_id, page_id, client_request_id, status, document) VALUES (?, ?, ?, ?, ?, ?)',
-      [run.id, run.projectId, run.pageId, run.clientRequestId, run.status, JSON.stringify(run)],
-    );
+    await this.db.insert(webAgentRuns).values({
+      id: run.id,
+      projectId: run.projectId,
+      pageId: run.pageId,
+      clientRequestId: run.clientRequestId,
+      status: run.status,
+      document: run,
+    });
   }
 
   async updateStatus(...[id, expected, patch]: Parameters<AgentRunRepository['updateStatus']>) {
     if (!expected.length) return false;
-    const [result] = await this.sql.execute<ResultSetHeader>(
-      `UPDATE origamix_web_agent_runs SET status = ?, document = JSON_MERGE_PATCH(document, ?)
-       WHERE id = ? AND status IN (${expected.map(() => '?').join(', ')})`,
-      [
-        patch.status,
-        JSON.stringify({ errorCode: null, errorMessage: null, ...patch }),
-        id,
-        ...expected,
-      ],
-    );
+    const document = JSON.stringify({ errorCode: null, errorMessage: null, ...patch });
+    const [result] = await this.db
+      .update(webAgentRuns)
+      .set({
+        status: patch.status,
+        document: sql`JSON_MERGE_PATCH(${webAgentRuns.document}, ${document})`,
+      })
+      .where(and(eq(webAgentRuns.id, id), inArray(webAgentRuns.status, expected)));
     return result.affectedRows > 0;
   }
 
   async updateMetrics(...[id, metrics]: Parameters<AgentRunRepository['updateMetrics']>) {
-    const [result] = await this.sql.execute<ResultSetHeader>(
-      'UPDATE origamix_web_agent_runs SET document = JSON_MERGE_PATCH(document, ?) WHERE id = ?',
-      [JSON.stringify({ ...metrics, updatedAt: new Date().toISOString() }), id],
-    );
+    const document = JSON.stringify({ ...metrics, updatedAt: new Date().toISOString() });
+    const [result] = await this.db
+      .update(webAgentRuns)
+      .set({ document: sql`JSON_MERGE_PATCH(${webAgentRuns.document}, ${document})` })
+      .where(eq(webAgentRuns.id, id));
     return result.affectedRows > 0;
   }
 
   async appendAudit(event: ToolAuditEvent): Promise<void> {
-    await this.sql.execute(
-      'INSERT INTO origamix_web_tool_audits (run_id, document) VALUES (?, ?)',
-      [event.runId, JSON.stringify(event)],
-    );
+    await this.db.insert(webToolAudits).values({ runId: event.runId, document: event });
   }
 }

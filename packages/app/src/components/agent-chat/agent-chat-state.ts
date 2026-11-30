@@ -109,7 +109,7 @@ const toolLabels: Record<string, string> = {
   allocate_element_ids: '分配元素 ID',
   prepare_block: '准备组合模块',
   get_page_diagnostics: '检查页面诊断',
-  complete_page_run: '生成并执行页面操作链',
+  complete_page_run: '提交处理结果',
 };
 
 const toolProgress = (payload: Record<string, unknown>): string | null => {

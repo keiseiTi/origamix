@@ -66,7 +66,12 @@ export interface AgentRunRecord {
 
 export type PageAgentActivity = Omit<GetPageAgentActivityResponse, 'version'>;
 
-const terminalStatuses: AgentRunStatus[] = ['completed', 'failed', 'cancelled', 'interrupted'];
+export const terminalStatuses: AgentRunStatus[] = [
+  'completed',
+  'failed',
+  'cancelled',
+  'interrupted',
+];
 const terminalCodes = terminalStatuses.map((status) => agentRunStatus.encode(status));
 
 type RunRow = typeof agentRuns.$inferSelect;
