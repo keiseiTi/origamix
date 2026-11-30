@@ -113,3 +113,5 @@ pnpm --filter @origamix/app build
 - Local sync retries reuse the prepared snapshot and the browser’s file-creation checkpoint. Verify managed files against both the last baseline and the prepared output before writes. Complete the receipt only after verification. Preserve Desktop Apply, template user files and unrelated local page files.
 
 - Preview repair sends the selected execution through the existing page Agent session. Confirm a replay only on the repair Run's result Working version and hash, with a complete new execution that reached the target node and explicit user confirmation of the result.
+
+- Shared host-side iframe identity and MessagePort helpers live in `src/preview/frame-channel.ts`. The page preview owns diagnostic repair and replay. The application preview waits for the active snapshot render outcome and supports retry after a failure or timeout.

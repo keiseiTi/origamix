@@ -5,7 +5,7 @@ import {
   type AgentRun,
   type RuntimeRepairEvidence,
 } from '@origamix/shared';
-import { findRepairReplay } from '@/preview/runtime-repair';
+import { findRepairReplay } from '@/components/workspace/preview/runtime-repair';
 import type { RuntimeObservation } from '@origamix/runtime';
 import { PreviewDiagnostics } from './preview-diagnostics';
 import { parsePreviewObservation } from '@/preview/observation-protocol';
@@ -14,7 +14,12 @@ import { Button } from '@origamix/ui';
 import { EyeOff, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { equalJson, type PagePreviewReport, type PagePreviewSnapshot } from '@origamix/shared';
-import { isPreviewToHostMessage, type HostToPreviewMessage } from '@/preview/protocol';
+import type { HostToPreviewMessage } from '@/preview/protocol';
+import {
+  acceptPreviewPort,
+  closePreviewPort,
+  readPreviewFrameMessage,
+} from '@/preview/frame-channel';
 import { runtimeService } from '@/services/runtime';
 import { loadPagePreviewSnapshot } from '@/preview/load-page-preview';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -79,8 +84,7 @@ export const PagePreviewFrame = ({
 
   const attachFrame = useCallback((frame: HTMLIFrameElement | null) => {
     if (frame !== iframeRef.current) {
-      snapshotPort.current?.close();
-      snapshotPort.current = null;
+      closePreviewPort(snapshotPort);
     }
     iframeRef.current = frame;
   }, []);
@@ -121,8 +125,7 @@ export const PagePreviewFrame = ({
       if (hasRetainedSnapshot) {
         // Ignore messages from the old frame while React mounts its replacement.
         iframeRef.current = null;
-        snapshotPort.current?.close();
-        snapshotPort.current = null;
+        closePreviewPort(snapshotPort);
         setFrameKey(next.snapshotId);
       } else {
         publishSnapshot(next);
@@ -233,18 +236,11 @@ export const PagePreviewFrame = ({
 
   useEffect(() => {
     const receive = (event: MessageEvent): void => {
-      const frameWindow = iframeRef.current?.contentWindow;
-      if (
-        !frameWindow ||
-        event.source !== frameWindow ||
-        event.origin !== 'null' ||
-        !isPreviewToHostMessage(event.data)
-      )
-        return;
-      if (event.data.projectId !== projectId || event.data.pageId !== pageId) return;
-      if (event.data.type === 'origamix.preview.ready') {
-        if (snapshotPort.current || event.ports.length !== 1) return;
-        const port = event.ports[0];
+      const message = readPreviewFrameMessage(event, iframeRef.current, { projectId, pageId });
+      if (!message) return;
+      if (message.type === 'origamix.preview.ready') {
+        const port = acceptPreviewPort(event, snapshotPort.current);
+        if (!port) return;
         snapshotPort.current = port;
         let lastSequence = 0;
         let runtimeSessionId: string | undefined;
@@ -284,7 +280,7 @@ export const PagePreviewFrame = ({
         const retained = currentSnapshot.current;
         if (retained) publishSnapshot(retained);
       } else if (snapshotPort.current) {
-        void reportRender(event.data.report);
+        void reportRender(message.report);
       }
     };
     window.addEventListener('message', receive);

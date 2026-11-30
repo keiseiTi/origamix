@@ -1,4 +1,4 @@
-import { readExecutionSteps, repairFailure } from '@/preview/runtime-repair';
+import { readExecutionSteps, repairFailure } from '@/components/workspace/preview/runtime-repair';
 import type { RuntimeObservation } from '@origamix/runtime';
 import {
   getElementLabel,

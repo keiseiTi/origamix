@@ -2,9 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { EditorToolbar } from '@origamix/editor';
 import { EyeOff } from 'lucide-react';
-import { projectShellIssue, type ProjectSettings } from '@origamix/shared';
+import { isPagePreviewReport, projectShellIssue, type ProjectSettings } from '@origamix/shared';
 import { loadPagePreviewSnapshot } from '@/preview/load-page-preview';
-import { isPreviewToHostMessage, type HostToPreviewMessage } from '@/preview/protocol';
+import type { HostToPreviewMessage } from '@/preview/protocol';
+import {
+  acceptPreviewPort,
+  closePreviewPort,
+  readPreviewFrameMessage,
+} from '@/preview/frame-channel';
 import { usePreferencesStore } from '@/store/preferences';
 import { flushEditor } from '@/store/workspace';
 
@@ -22,6 +27,7 @@ export const ApplicationPreviewFrame = ({
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ pageId: string; attempt: number; error?: string }>();
   const [page, setPage] = useState<HostToPreviewMessage>();
+  const [renderResult, setRenderResult] = useState<{ snapshotId: string; error?: string }>();
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | null>(null);
   const current = useRef<HostToPreviewMessage | undefined>(undefined);
@@ -31,23 +37,36 @@ export const ApplicationPreviewFrame = ({
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
-      if (
-        !frame.current ||
-        event.source !== frame.current.contentWindow ||
-        event.origin !== 'null' ||
-        !isPreviewToHostMessage(event.data) ||
-        event.data.type !== 'origamix.preview.ready' ||
-        event.data.projectId !== projectId ||
-        event.data.pageId !== initialPageId ||
-        event.ports.length !== 1 ||
-        port.current
-      )
-        return;
-      const channel = event.ports[0];
+      const message = readPreviewFrameMessage(event, frame.current, {
+        projectId,
+        pageId: initialPageId,
+      });
+      if (message?.type !== 'origamix.preview.ready') return;
+      const channel = acceptPreviewPort(event, port.current);
+      if (!channel) return;
       port.current = channel;
       channel.onmessage = ({ data }: MessageEvent) => {
+        if (port.current !== channel) return;
+        if (data?.type === 'origamix.preview.outcome' && isPagePreviewReport(data.report)) {
+          const report = data.report;
+          const snapshot = current.current?.snapshot;
+          if (
+            snapshot &&
+            snapshot.snapshotId === report.snapshotId &&
+            snapshot.hash === report.pageHash &&
+            snapshot.pageId === report.pageId
+          ) {
+            setRenderResult({
+              snapshotId: report.snapshotId,
+              error:
+                report.outcome === 'success'
+                  ? undefined
+                  : report.diagnostics[0]?.safeMessage || '页面渲染失败',
+            });
+          }
+          return;
+        }
         if (
-          port.current !== channel ||
           activeRequest.current ||
           data?.type !== 'origamix.preview.navigate' ||
           data.snapshotId !== current.current?.snapshot.snapshotId ||
@@ -63,10 +82,9 @@ export const ApplicationPreviewFrame = ({
     window.addEventListener('message', receive);
     return () => {
       window.removeEventListener('message', receive);
-      port.current?.close();
-      port.current = null;
+      closePreviewPort(port);
     };
-  }, [initialPageId, pages, projectId]);
+  }, [attempt, initialPageId, pages, projectId]);
 
   useEffect(() => {
     if (issue) return;
@@ -115,6 +133,19 @@ export const ApplicationPreviewFrame = ({
     };
   }, [attempt, issue, layout, pages, projectId, requestedPageId, settings.name, shell]);
 
+  const snapshotId = page?.snapshot.snapshotId;
+  const awaitingRender = Boolean(snapshotId && renderResult?.snapshotId !== snapshotId);
+  const renderError = renderResult?.snapshotId === snapshotId ? renderResult?.error : undefined;
+  const previewError = issue || result?.error || renderError;
+  useEffect(() => {
+    if (!snapshotId || !awaitingRender || busy || previewError) return;
+    const timer = window.setTimeout(() => {
+      if (current.current?.snapshot.snapshotId === snapshotId)
+        setRenderResult({ snapshotId, error: '预览未在规定时间内完成渲染，请重试' });
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [snapshotId, awaitingRender, busy, previewError]);
+
   const previewUrl = new URL('preview.html', document.baseURI);
   previewUrl.search = new URLSearchParams({
     projectId,
@@ -148,6 +179,7 @@ export const ApplicationPreviewFrame = ({
       <div className='relative min-h-0 flex-1 bg-background'>
         {page && (
           <iframe
+            key={attempt}
             ref={frame}
             title='应用布局和页面预览'
             className='block size-full border-0'
@@ -155,12 +187,12 @@ export const ApplicationPreviewFrame = ({
             src={previewUrl.toString()}
           />
         )}
-        {(issue || busy || result?.error) && (
+        {(previewError || busy || awaitingRender) && (
           <div className='absolute inset-0 grid place-content-center gap-3 bg-background/95 p-5 text-center'>
-            {issue || result?.error ? (
+            {previewError ? (
               <>
                 <p role='alert' className='text-sm text-destructive'>
-                  {issue || result?.error}
+                  {previewError}
                 </p>
                 {!issue && (
                   <Button
@@ -168,7 +200,7 @@ export const ApplicationPreviewFrame = ({
                     variant='outline'
                     onClick={() => setAttempt((value) => value + 1)}
                   >
-                    重试读取
+                    重试预览
                   </Button>
                 )}
               </>

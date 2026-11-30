@@ -144,3 +144,5 @@ pnpm --filter @origamix/server gate:agent
 - A page Agent Run without conversationId creates a conversation. Sending conversationId continues the scoped conversation. Persist the creation intent in the Run so a retry with the original request identity cannot change the intended conversation.
 
 - Agent first-batch efficiency: `agent/run-budget.ts` owns validated host budget profiles/overrides, persisted only for new Runs. `get_capability_manifests` shares exact paginated reads; never compact contracts. `validate_page_operations` is read-only candidate preflight and shares `prepareWorkingOperations` with final commit, including Agent executable-flow checks. Do not restore a model-facing full-Schema preflight or add a write path. `agent.model_usage` logs contain numeric measurements and Run identity only; no prompt, arguments, private content or credentials.
+
+- Agent prompt policy lives in `src/agent/context/system-policy.ts`. Standalone questions may omit edit guidance from the initial context. Mixed requests and diagnostic repair keep the edit context.

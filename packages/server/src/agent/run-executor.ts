@@ -212,6 +212,7 @@ export class RunExecutor {
           : { page: undefined }),
         conversationId: started.conversation.id,
         currentRequest: message,
+        includeEditGuidance: Boolean(evidence),
         beforeSequence: started.message.sequence,
         expectedWorkingVersion: input.baseWorkingVersion,
       });

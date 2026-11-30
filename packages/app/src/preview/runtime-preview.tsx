@@ -6,7 +6,7 @@ import {
   type OrigamixPageSchema,
   type PreviewRenderDiagnostic,
 } from '@origamix/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 
 import { OrigamixPage, type RuntimeOutcome, type RuntimeObservation } from '@origamix/runtime';
 import type { OrigamixPageSchema as Schema } from '@origamix/shared';
@@ -64,6 +64,22 @@ export const RuntimePreview = ({
     };
   }, [scope]);
   const current = loaded?.scope === scope ? loaded : null;
+  const reportLoadFailure = useEffectEvent((message: string) =>
+    onOutcome?.({
+      outcome: 'failed',
+      diagnostics: [
+        {
+          code: 'MATERIAL_LOAD_FAILED',
+          stage: 'load',
+          severity: 'error',
+          safeMessage: message.slice(0, 2_000) || '无法加载运行物料',
+        },
+      ],
+    }),
+  );
+  useEffect(() => {
+    if (current?.error) reportLoadFailure(current.error);
+  }, [current?.error, revisionId]);
   if (current?.error)
     return (
       <div className='grid h-screen place-content-center gap-3 p-6 text-sm'>

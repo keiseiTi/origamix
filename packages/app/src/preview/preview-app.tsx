@@ -98,24 +98,23 @@ export const PreviewApp = (): React.JSX.Element => {
                 record,
               })
       }
-      onOutcome={
-        layout
-          ? undefined
-          : ({ outcome, diagnostics }) =>
-              postToHost({
-                type: 'origamix.preview.outcome',
-                projectId,
-                pageId: snapshot.pageId,
-                report: {
-                  snapshotId: snapshot.snapshotId,
-                  pageId: snapshot.pageId,
-                  pageHash: snapshot.hash,
-                  reportSequence: ++reportSequence.current,
-                  outcome,
-                  diagnostics,
-                },
-              })
-      }
+      onOutcome={({ outcome, diagnostics }) => {
+        const message = {
+          type: 'origamix.preview.outcome' as const,
+          projectId,
+          pageId: snapshot.pageId,
+          report: {
+            snapshotId: snapshot.snapshotId,
+            pageId: snapshot.pageId,
+            pageHash: snapshot.hash,
+            reportSequence: ++reportSequence.current,
+            outcome,
+            diagnostics,
+          },
+        };
+        if (layout) observationPort.current?.postMessage(message);
+        else postToHost(message);
+      }}
     />
   );
   if (layout) {

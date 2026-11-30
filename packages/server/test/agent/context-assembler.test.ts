@@ -110,6 +110,27 @@ describe('ContextAssembler', () => {
     expect(next.savedRevisionId).toBe('revision_next');
     expect(next.currentWorkingVersion).toBe(2);
     expect(next.schemaFragment).toContain('text-0');
+    expect(next.materialCatalog).toBeDefined();
+    getCurrent.mockResolvedValue({
+      schema: schema(1),
+      revisionId: 'revision_next',
+      workingVersion: 2,
+    });
+    const answer = await assembler.assemble({ ...input, currentRequest: '解释一下当前页面？' });
+    expect(answer.schemaOutline).toContain('element_root');
+    expect(answer.materialCatalog).toBeUndefined();
+    expect(answer.flowNodeCatalog).toBeUndefined();
+    const fullAnswer = await assembler.assemble({
+      ...input,
+      currentRequest: '解释一下当前页面？',
+      includeEditGuidance: true,
+    });
+    expect(answer.sizeChars).toBeLessThan(fullAnswer.sizeChars);
+    const mixed = await assembler.assemble({
+      ...input,
+      currentRequest: '解释一下当前页面，再添加一个按钮',
+    });
+    expect(mixed.materialCatalog).toBeDefined();
   });
 
   it('enforces the final stable context ceiling for a large page', async () => {
