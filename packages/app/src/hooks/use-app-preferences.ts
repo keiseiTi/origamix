@@ -1,4 +1,4 @@
-import { hasProductionWebModel, isProductionWeb } from '@/services/web-session';
+import { getModelSettings } from '@/services/model-settings';
 import { useEffect } from 'react';
 import { usePreferencesStore } from '@/store/preferences';
 
@@ -12,19 +12,13 @@ export const useAppPreferences = (): void => {
   }, [theme]);
 
   useEffect(() => {
-    if (isProductionWeb()) {
-      usePreferencesStore.getState().setHasModelApiKey(hasProductionWebModel());
-      return;
-    }
-
     window.api?.settings
       ?.getProfile?.()
       .then(usePreferencesStore.getState().setUserProfile)
       .catch(() => undefined);
 
-    window.api?.settings
-      ?.getModel?.()
-      .then((settings) => usePreferencesStore.getState().setHasModelApiKey(settings.hasApiKey))
+    getModelSettings()
+      .then(({ settings }) => usePreferencesStore.getState().setHasModelApiKey(settings.hasApiKey))
       .catch(() => usePreferencesStore.getState().setHasModelApiKey(undefined));
   }, []);
 };

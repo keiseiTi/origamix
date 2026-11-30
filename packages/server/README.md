@@ -333,17 +333,20 @@ Desktop 和 Web 共用 Pino 结构化日志。Desktop 将 JSON Lines 写到 Elec
 
 开发运行 `pnpm dev:server:web`。生产先执行 `pnpm build:web`，再运行 `pnpm start:web`。两个 Server 入口均监听回环地址。开发时 App 通过 Vite 代理联调。生产时 Server 提供前端构建产物、登录会话和 API。Web Server 的配置按默认值、`packages/server/.env`、开发专用 `packages/server/.env.local`、进程环境递增覆盖。
 
-| 变量                        | 用途                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------------------------ |
-| `ORIGAMIX_WEB_MYSQL_URL`    | 必填。专用 MySQL 数据库连接地址。                                                          |
-| `ORIGAMIX_SERVER_TOKEN`     | 开发必填。与 App 代理的 Bearer token 一致。                                                |
-| `ORIGAMIX_SERVER_PORT`      | 开发监听端口，默认 `1029`。覆盖时 App 使用相同端口。                                       |
-| `ORIGAMIX_SERVICE_ID`       | API 服务标识，默认 `origamix-web`，与 App 一致。                                           |
-| `DEEPSEEK_API_KEY`          | 可选。服务端调用模型时使用。                                                               |
-| `ORIGAMIX_WEB_TEMPLATE_DIR` | 生产 ZIP 和清单目录，默认仓库根目录的 `dist/web-template/`。相对路径以 Server 包目录解析。 |
-| `ORIGAMIX_WEB_PASSWORD`     | 生产必填。浏览器登录密码，有效长度 16 至 512 字符。                                        |
-| `ORIGAMIX_WEB_PORT`         | 生产监听端口，默认 `9685`。                                                                |
-| `ORIGAMIX_WEB_ORIGIN`       | 生产浏览器访问源，默认 `http://127.0.0.1:<端口>`。                                         |
-| `ORIGAMIX_WEB_RENDERER_DIR` | 生产前端产物目录，默认 `packages/app/dist/web/`。相对路径以 Server 包目录解析。            |
+| 变量                           | 用途                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `ORIGAMIX_WEB_MYSQL_URL`       | 必填。专用 MySQL 数据库连接地址。                                                          |
+| `ORIGAMIX_SERVER_TOKEN`        | 开发必填。与 App 代理的 Bearer token 一致。                                                |
+| `ORIGAMIX_SERVER_PORT`         | 开发监听端口，默认 `1029`。覆盖时 App 使用相同端口。                                       |
+| `ORIGAMIX_SERVICE_ID`          | API 服务标识，默认 `origamix-web`，与 App 一致。                                           |
+| `DEEPSEEK_API_KEY`             | 可选。Web 设置尚未保存 API Key 时使用。                                                    |
+| `ORIGAMIX_WEB_MODEL_STATE_DIR` | Web 模型设置目录，默认仓库根目录的 `.origamix-web/models`。相对路径以 Server 包目录解析。  |
+| `ORIGAMIX_WEB_TEMPLATE_DIR`    | 生产 ZIP 和清单目录，默认仓库根目录的 `dist/web-template/`。相对路径以 Server 包目录解析。 |
+| `ORIGAMIX_WEB_PASSWORD`        | 生产必填。浏览器登录密码，有效长度 16 至 512 字符。                                        |
+| `ORIGAMIX_WEB_PORT`            | 生产监听端口，默认 `9685`。                                                                |
+| `ORIGAMIX_WEB_ORIGIN`          | 生产浏览器访问源，默认 `http://127.0.0.1:<端口>`。                                         |
+| `ORIGAMIX_WEB_RENDERER_DIR`    | 生产前端产物目录，默认 `packages/app/dist/web/`。相对路径以 Server 包目录解析。            |
+
+Web 模型设置按开发或生产环境及数据库连接目标保存到状态目录。网页保存的 API Key 优先于环境变量。配置由 Server 加密持久化，迁移实例时需要同时迁移配置和加密密钥文件，并限制状态目录的访问权限。MySQL 项目备份仅包含项目数据。
 
 开发启动器按依赖顺序构建 Shared、Runtime、Materials 和 Server，成功后重启 Server 进程。根 `pnpm dev:web` 在 Server 就绪后启动独立 App 开发进程。生产 `pnpm start:web` 只运行 Server。App 单独运行的配置见 [App README](../app/README.md#浏览器开发配置)。

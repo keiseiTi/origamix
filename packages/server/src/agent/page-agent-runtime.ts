@@ -49,6 +49,7 @@ export const createPageAgentRuntime = (input: {
   engine: AgentEngine;
   budget: NonNullable<ConstructorParameters<typeof AgentService>[0]['budget']>;
   getCurrentState: ConstructorParameters<typeof AgentService>[0]['getCurrentState'];
+  getRunModel?: ConstructorParameters<typeof AgentService>[0]['getRunModel'];
   getModelRef?: () => Promise<string>;
   loadMaterials?: typeof loadProjectMaterials;
   getNavigation: NonNullable<ConstructorParameters<typeof ContextAssembler>[4]>;
@@ -162,6 +163,7 @@ export const createPageAgentRuntime = (input: {
     budget: input.budget,
     getCurrentState: input.getCurrentState,
     getModelRef: input.getModelRef,
+    getRunModel: input.getRunModel,
   });
   return {
     http: { conversations, runs: runService, events, service },

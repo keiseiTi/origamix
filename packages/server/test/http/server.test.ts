@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,7 @@ import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { createHttpServer } from '@/http/server';
+import { openWebModelSettings } from '@/hosts/web-model-settings';
 
 const directories: string[] = [];
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -16,6 +17,57 @@ afterEach(async () => {
 });
 
 describe('HTTP authentication and responses', () => {
+  it('protects Web model credentials and restores the saved setting without returning the Key', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'origamix-web-model-'));
+    directories.push(directory);
+    const database = new ApplicationDatabase(':memory:');
+    const projects = new ProjectRepository(database);
+    const modelSettings = await openWebModelSettings(directory, async () => 'fallback-key');
+    const server = createHttpServer({
+      host: 'web',
+      desktopToken: 'web-token',
+      serviceInstanceId: 'web-instance',
+      projects,
+      projectService: new ProjectService(projects, templatePath),
+      createDatabaseProject: vi.fn(),
+      modelSettings,
+    });
+    const headers = { authorization: 'Bearer web-token', 'x-origamix-service': 'web-instance' };
+    const save = {
+      method: 'POST' as const,
+      url: '/api/v1/settings/model/save',
+      payload: { provider: 'deepseek', model: 'deepseek-v4-pro', apiKey: 'fake-web-model-key' },
+    };
+    try {
+      const denied = await server.inject(save);
+      expect(denied.statusCode).toBe(401);
+      expect(modelSettings.getRunModel().modelRef).toBe('deepseek/deepseek-flash');
+
+      const saved = await server.inject({ ...save, headers });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.json().data).toEqual({ hasApiKey: true });
+      const reopened = await openWebModelSettings(directory);
+      expect(reopened.get().settings).toEqual({
+        provider: 'deepseek',
+        model: 'deepseek-v4-pro',
+        hasApiKey: true,
+      });
+      const response = await server.inject({
+        method: 'POST',
+        url: '/api/v1/settings/model/get',
+        headers,
+        payload: {},
+      });
+      expect(response.json().data).toEqual(reopened.get());
+      const persisted = await readFile(join(directory, 'settings.json'), 'utf8');
+      expect(persisted).not.toContain(save.payload.apiKey);
+      expect(response.body).not.toContain(save.payload.apiKey);
+    } finally {
+      await server.close();
+      database.close();
+    }
+  });
+
   it('allows desktop renderer preflights while enforcing origins and session authentication', async () => {
     const database = new ApplicationDatabase(':memory:');
     const projects = new ProjectRepository(database);

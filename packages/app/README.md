@@ -35,7 +35,7 @@ pnpm --filter @origamix/app test:web
 
 根 `pnpm dev:web` 先启动独立 Web Server，检查 API 就绪后启动 Vite。Vite 通过同源 `/api/v1` 转发请求，前端源码改动走 HMR。单独调试后端时可运行 `pnpm dev:server:web`。代理只为同源浏览器请求注入认证信息，并要求 `Sec-Fetch-Site: same-origin`。`test:web` 使用 Electron 提供 Chromium 图形会话，运行临时项目验证预览隔离。
 
-浏览器开发模式没有原生目录选择器和凭据存储。Desktop 通过 Shared 中的命名桥提供这些能力。修改可见界面需实际验证亮暗主题；修改开发进程管理还需 Server `test:dev`。
+浏览器开发模式没有原生目录选择器。Desktop 通过 Shared 中的命名桥管理本机目录授权和模型凭据。修改可见界面需实际验证亮暗主题；修改开发进程管理还需 Server `test:dev`。
 
 维护约束见 [AGENTS.md](AGENTS.md)。
 
@@ -51,7 +51,7 @@ pnpm --filter @origamix/app test:web
 
 在根目录执行 `pnpm dev:web`，根启动器使用 Server 的端口、服务 token 和服务标识配置 App 代理。分开调试时执行 `pnpm dev:server:web` 和 `pnpm --filter @origamix/app dev`，并为代理配置同一套连接参数。工作台默认访问 `http://127.0.0.1:9685`。
 
-Web 使用 Server 默认模型 `deepseek-flash`；桌面设置可选择 `deepseek-flash` 或 `deepseek-v4-pro`。环境变量配置见 [dev-server.ts](dev-server.ts)，桌面模型配置见 [Desktop README](../../apps/desktop/README.md)。
+开发和正式 Web 都可在「设置 → 模型」选择 DeepSeek Flash 或 Pro，并填写或更新 API Key。保存后，新启动的 Agent Run 使用新设置。Server 加密保存网页提交的 Key，并仅向网页返回配置状态。
 
 ## Web 模板交付
 
@@ -84,7 +84,7 @@ pnpm start:web
 
 先在 MySQL 创建专用库（例如 `CREATE DATABASE origamix_web CHARACTER SET utf8mb4`），为 Web 服务配置有该库建表及读写权限的账号。把连接地址作为环境变量注入，地址格式为 `mysql://用户名:密码@127.0.0.1:3306/origamix_web`，特殊字符需 URL 编码。通过 Homebrew 的本机 socket 连接时，可在地址后加 `?socketPath=%2Ftmp%2Fmysql.sock`，并按实际 socket 路径调整。在 Server 环境设置连接地址后执行 `pnpm start:web`。
 
-首次启动在空的 Origamix 表集中初始化首版结构。MySQL 保存项目、页面、Working、Revision，以及页面 Agent 的会话、消息、Run 和工具审计。设置 `DEEPSEEK_API_KEY` 后可使用页面 Agent。每个数据库运行一个 Web Server。重启时，Server 根据提交回执恢复 Run 结果。
+首次启动在空的 Origamix 表集中初始化首版结构。MySQL 保存项目、页面、Working、Revision，以及页面 Agent 的会话、消息、Run 和工具审计。在「设置 → 模型」保存 API Key 后即可使用页面 Agent，也可以通过 Server 环境变量 `DEEPSEEK_API_KEY` 预配置。每个数据库运行一个 Web Server。重启时，Server 根据提交回执恢复 Run 结果。
 
 ZIP 导出会校验模板及快照文件的路径和内容。 [文件校验](src/services/project-export-files.ts)
 

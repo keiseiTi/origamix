@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { openWebModelSettings } from './web-model-settings';
 import { createProductionWeb, type ProductionWebOptions } from './production-web';
 import { createLogger } from '../logging/logger';
 import { createPageAgentEngine, createPageAgentRuntime } from '../agent/page-agent-runtime';
@@ -21,16 +24,14 @@ export const startMysqlWebServer = async (input: {
   mysqlUrl: string;
   port?: number;
   productionWeb?: ProductionWebOptions;
-  modelConfigured?: boolean;
+  modelStateDirectory?: string;
   desktopToken: string;
   serviceInstanceId: string;
   templateDownload?: TemplateDownload;
   getModelCredential?: (provider: 'deepseek') => Promise<string | undefined>;
   agentEngine?: AgentEngine;
 }) => {
-  const productionWeb =
-    input.productionWeb &&
-    (await createProductionWeb(input.productionWeb, input.modelConfigured === true));
+  const productionWeb = input.productionWeb && (await createProductionWeb(input.productionWeb));
   const logger = createLogger('web', input.serviceInstanceId);
   const pool = await openWebDatabase(input.mysqlUrl).catch((error: unknown) => {
     logger.error({ event: 'server.start.failed', stage: 'database' });
@@ -44,6 +45,23 @@ export const startMysqlWebServer = async (input: {
       "SELECT GET_LOCK(SHA2(CONCAT('origamix-agent:', DATABASE()), 256), 0) AS acquired",
     );
     if (lock[0]?.acquired !== 1) throw new Error('已有 Web 宿主正在使用这个 MySQL 数据库');
+    const database = new URL(input.mysqlUrl);
+    const databaseIdentity = createHash('sha256')
+      .update(
+        JSON.stringify([
+          database.hostname,
+          database.port || '3306',
+          database.pathname,
+          database.searchParams.get('socketPath'),
+        ]),
+      )
+      .digest('hex');
+    const modelSettings = input.modelStateDirectory
+      ? await openWebModelSettings(
+          join(input.modelStateDirectory, databaseIdentity),
+          () => input.getModelCredential?.('deepseek') ?? Promise.resolve(undefined),
+        )
+      : undefined;
     const projects = new MysqlProjectService(pool);
     const { agentProjects } = projects;
     const resolvePage = projects.resolveSchemaPage;
@@ -69,6 +87,7 @@ export const startMysqlWebServer = async (input: {
       diagnostics,
       loadMaterials,
       getNavigation: projects.getNavigation,
+      getRunModel: input.agentEngine ? undefined : modelSettings?.getRunModel,
       engine:
         input.agentEngine ??
         createPageAgentEngine(async (provider) =>
@@ -93,7 +112,7 @@ export const startMysqlWebServer = async (input: {
     server = createHttpServer({
       host: 'web',
       productionWeb,
-      modelConfigured: input.modelConfigured,
+      modelSettings,
       logger,
       desktopToken: input.desktopToken,
       serviceInstanceId: input.serviceInstanceId,

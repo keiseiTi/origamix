@@ -9,7 +9,9 @@ description: 模型配置与 AI 编辑的职责、使用与开发说明
 
 桌面设置可从 DeepSeek、MiniMax、Qwen Token Plan 和 Z.AI Coding Plan 的模型目录中选择。部分供应商区分中国站和国际站，请为选定的站点配置 API Key。API Key 由桌面宿主管理，使用系统加密能力保存；系统加密不可用时保存新 Key 会报错。
 
-修改设置对下一次 Agent Run 生效，已启动的 Run 保留原模型。
+Web 工作台也可在「设置 → 模型」选择 DeepSeek Flash 或 Pro，并管理 API Key。Web Server 加密保存网页提交的 Key。
+
+修改设置对下一次 Agent Run 生效，已启动的 Run 保留原配置。
 
 ## 描述当前页面的需求
 

@@ -1,4 +1,5 @@
-import { hasProductionWebModel, isProductionWeb } from '@/services/web-session';
+import { isProductionWeb } from '@/services/web-session';
+import { getModelSettings, saveModelSettings } from '@/services/model-settings';
 import {
   Badge,
   Button,
@@ -116,10 +117,9 @@ export const SettingsPage = ({
   const [status, setStatus] = useState<string | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (productionWeb) return;
     let active = true;
-    Promise.all([window.api?.settings.getModel(), window.api?.settings.getModelProviders()])
-      .then(([settings, available]) => {
+    getModelSettings()
+      .then(({ settings, providers: available }) => {
         if (!active || !settings || !available) return;
         setProviders(available);
         setProviderId(settings.provider);
@@ -137,18 +137,17 @@ export const SettingsPage = ({
     return () => {
       active = false;
     };
-  }, [productionWeb, setHasModelApiKey]);
+  }, [setHasModelApiKey]);
 
   const save = async (): Promise<void> => {
     setIsSaving(true);
     setStatus(null);
     try {
-      const result = await window.api?.settings?.saveModel?.({
+      const result = await saveModelSettings({
         provider: providerId,
         model: selectedModel,
         apiKey: apiKey || undefined,
       });
-      if (!result) throw new Error('当前环境不支持保存模型设置，请在桌面应用中操作。');
       setProviders((current) =>
         current.map((entry) =>
           entry.id === providerId ? { ...entry, hasApiKey: result.hasApiKey } : entry,
@@ -340,19 +339,7 @@ export const SettingsPage = ({
               </RadioGroup>
             </section>
 
-            {productionWeb && (
-              <section hidden={section !== 'model'}>
-                <h2 className='mb-4 text-base font-semibold'>模型设置</h2>
-                <Card className='gap-2 p-4'>
-                  <p className='text-sm font-medium'>DeepSeek Flash</p>
-                  <p className='text-xs text-zinc-500 dark:text-zinc-400'>
-                    {hasProductionWebModel() ? '已配置 API Key。' : '尚未配置 API Key。'}
-                    由部署者在 Web 宿主配置 DEEPSEEK_API_KEY。
-                  </p>
-                </Card>
-              </section>
-            )}
-            <section hidden={productionWeb || section !== 'model'}>
+            <section hidden={section !== 'model'}>
               <div className='mb-4 flex items-start justify-between gap-4'>
                 <div>
                   <h2 className='m-0 text-base font-semibold'>模型设置</h2>

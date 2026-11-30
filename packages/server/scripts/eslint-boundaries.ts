@@ -35,6 +35,7 @@ const owners = new Map([
       'projects/page-deletion-store',
       'schema/working-schema-store',
       'schema/target-schema-store',
+      'hosts/web-model-settings',
       'schema/project-apply-service',
     ],
   ],

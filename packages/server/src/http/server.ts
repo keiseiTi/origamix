@@ -162,9 +162,19 @@ export const createHttpServer = (input: HttpServerInput): FastifyInstance => {
     code: 200,
     data: {
       serviceInstanceId: input.serviceInstanceId,
-      ...(input.modelConfigured === undefined ? {} : { modelConfigured: input.modelConfigured }),
     },
   }));
+  const modelSettings = input.host === 'web' ? input.modelSettings : undefined;
+  if (modelSettings) {
+    server.post(
+      '/api/v1/settings/model/get',
+      route(() => modelSettings.get()),
+    );
+    server.post(
+      '/api/v1/settings/model/save',
+      route(({ body }) => modelSettings.save(body)),
+    );
+  }
   const template = input.templateDownload;
   if (template)
     server.get<{ Params: { version: string } }>(

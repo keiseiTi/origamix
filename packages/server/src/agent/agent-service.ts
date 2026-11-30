@@ -17,7 +17,7 @@ import type {
   StartConversationRunInput,
 } from '../conversations/conversation-service';
 import { KeyedQueue } from '../infrastructure/keyed-queue';
-import { getAgentModel, DEEPSEEK_FLASH_MODEL_ID } from './agent-engine';
+import { getAgentModel, DEEPSEEK_FLASH_MODEL_ID, type AgentEngine } from './agent-engine';
 import { ApiError, conflict, notFound } from '../errors';
 import { progressPayload } from './progress';
 import { redactAgentMessage } from './safe-error';
@@ -57,6 +57,7 @@ export class AgentService {
         | { workingVersion: number; workingHash?: string; schema?: OrigamixPageSchema }
         | Promise<{ workingVersion: number; workingHash?: string; schema?: OrigamixPageSchema }>;
       modelRef?: string;
+      getRunModel?: () => { modelRef: string; engine: AgentEngine };
       getModelRef?: () => string | Promise<string>;
       budget?: RunBudget;
       projects: AgentProjects;
@@ -102,11 +103,14 @@ export class AgentService {
           .map((block) => block.text)
           .join('\n')
           .trim();
-        const modelRef = this.dependencies.getModelRef
-          ? await this.dependencies.getModelRef()
-          : (this.dependencies.modelRef ?? DEEPSEEK_FLASH_MODEL_ID);
+        const runModel = this.dependencies.getRunModel?.();
+        const modelRef =
+          runModel?.modelRef ??
+          (await this.dependencies.getModelRef?.()) ??
+          this.dependencies.modelRef ??
+          DEEPSEEK_FLASH_MODEL_ID;
         this.assertOpen();
-        if (this.dependencies.getModelRef) getAgentModel(modelRef);
+        if (runModel || this.dependencies.getModelRef) getAgentModel(modelRef);
         const started = await this.admission.run('active-runs', async () => {
           this.assertOpen();
           const active = await this.dependencies.runs.listActive();
@@ -140,7 +144,7 @@ export class AgentService {
           });
           // HTTP and synchronous callers share this single dispatch and completion.
           const completion = Promise.resolve()
-            .then(() => this.executeAndPublish(started, message, evidence))
+            .then(() => this.executeAndPublish(started, message, evidence, runModel?.engine))
             .finally(() => {
               this.executing.delete(started.run.id);
             });
@@ -276,10 +280,11 @@ export class AgentService {
     started: ReturnType<ConversationService['startRun']>,
     message: string,
     evidence?: RuntimeRepairEvidence,
+    engine?: AgentEngine,
   ): Promise<RunResult> {
     let result: RunResult;
     try {
-      result = await this.dependencies.executor.execute(started, message, evidence);
+      result = await this.dependencies.executor.execute(started, message, evidence, engine);
     } catch {
       // A rejected setup must settle durable state as well as notify subscribers.
       const current = await this.dependencies.runService.get(started.run.id);

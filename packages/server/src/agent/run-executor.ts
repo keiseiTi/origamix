@@ -132,6 +132,7 @@ export class RunExecutor {
     started: ReturnType<ConversationService['startRun']>,
     message: string,
     evidence?: RuntimeRepairEvidence,
+    engine = this.dependencies.engine,
   ): Promise<RunResult> {
     const input = started.run;
     const project = await this.dependencies.projects.getProject(input.projectId);
@@ -226,7 +227,7 @@ export class RunExecutor {
           started.run.budget.maxDurationMs - tracker.snapshot().durationMs,
         );
         terminalFailure = undefined;
-        const result = await this.dependencies.engine.run({
+        const result = await engine.run({
           budget: {
             remainingModelCalls: () => tracker.remainingModelCalls(),
             beforeRequest: (size, window, output) => tracker.beforeRequest(size, window, output),

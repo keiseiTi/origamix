@@ -6,8 +6,16 @@ import { prepareWebTemplate } from './template-download.ts';
 import { loadWebTemplate } from './web-template-assets.ts';
 
 const development = process.argv.includes('--development');
-const { mysqlUrl, token, port, serviceInstanceId, modelKey, templateDirectory, productionWeb } =
-  loadWebServerConfig(development);
+const {
+  mysqlUrl,
+  token,
+  port,
+  serviceInstanceId,
+  modelKey,
+  modelStateDirectory,
+  templateDirectory,
+  productionWeb,
+} = loadWebServerConfig(development);
 const prepareDevelopmentTemplate = async () => {
   const staging = await mkdtemp(join(tmpdir(), 'origamix-web-template-'));
   try {
@@ -30,7 +38,7 @@ const server = await startMysqlWebServer({
   desktopToken: token,
   serviceInstanceId,
   templateDownload,
-  modelConfigured: Boolean(modelKey),
+  modelStateDirectory,
   getModelCredential: async () => modelKey,
 });
 console.info(

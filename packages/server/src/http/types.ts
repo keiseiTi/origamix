@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DiagnosticLogger } from '../logging/logger';
-import type { ProjectExportSnapshot } from '@origamix/shared';
+import type { ModelProviderOption, ModelSettings, ProjectExportSnapshot } from '@origamix/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ProjectRepository } from '../projects/project-repository';
 import type { ProjectService } from '../projects/project-service';
@@ -58,7 +58,13 @@ interface HttpServerServices {
   logger?: DiagnosticLogger;
   desktopToken: string;
   serviceInstanceId: string;
-  modelConfigured?: boolean;
+  modelSettings?: {
+    get: () => {
+      settings: ModelSettings;
+      providers: readonly (ModelProviderOption & { hasApiKey: boolean })[];
+    };
+    save: (input: unknown) => Promise<{ hasApiKey: boolean }>;
+  };
   projects: TreeQueries & Partial<ProjectQueries>;
   projectService: ProjectCommands & Partial<Pick<ProjectService, 'createProject' | 'openProject'>>;
   resolveSchemaPage?: (

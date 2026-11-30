@@ -50,14 +50,11 @@ export interface ProductionWebOptions {
   rendererDirectory: string;
 }
 
-export const createProductionWeb = async (
-  options: ProductionWebOptions,
-  modelConfigured: boolean,
-) => {
+export const createProductionWeb = async (options: ProductionWebOptions) => {
   const { origin } = options;
   const index = (await readFile(join(options.rendererDirectory, 'index.html'), 'utf8')).replace(
     '<head>',
-    `<head><base href="/"><meta name="origamix-web-host" content="production"><meta name="origamix-model-configured" content="${modelConfigured}">`,
+    '<head><base href="/"><meta name="origamix-web-host" content="production">',
   );
   const preview = await readFile(join(options.rendererDirectory, 'preview.html'));
   const sessions = createWebSessions(options.password, origin.protocol === 'https:');

@@ -2,9 +2,6 @@ export const isProductionWeb = () =>
   typeof document !== 'undefined' &&
   document.querySelector('meta[name="origamix-web-host"][content="production"]') !== null;
 
-export const hasProductionWebModel = () =>
-  document.querySelector('meta[name="origamix-model-configured"][content="true"]') !== null;
-
 let expired = false;
 const listeners = new Set<(expired: boolean) => void>();
 export const subscribeWebSession = (listener: (expired: boolean) => void) => {
