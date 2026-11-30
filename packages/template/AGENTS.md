@@ -7,7 +7,7 @@ Applies to `packages/template/` in this workspace. Read the [root guide](../../A
 - `src/main.tsx`, `src/router.ts`, and the manifest-configured page directory (default `src/pages/`): portable React/Origamix scaffold.
 - `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.mjs`: standalone tools and build configuration.
 - The template README is also the generated-project usage documentation; ProjectSource only customizes its heading and project code.
-- Copying is owned by `../server/src/templates/copy-template.ts`; coverage starts in `../server/test/templates/copy-template.test.ts` and `../server/test/test-template.ts`.
+- Copying is owned by `../server/src/templates/copy-template.ts`; coverage starts in `../server/test/templates/copy-template.test.ts` and `../server/test/integration/template.ts`.
 - Runtime/Materials package preparation and dependency rewriting use Server template-artifact tooling from template smoke and Desktop resource assembly; do not reintroduce separate packing recipes.
 
 ## Portability contract

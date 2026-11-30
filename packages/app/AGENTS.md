@@ -106,7 +106,7 @@ pnpm --filter @origamix/app build
 
 - Layout settings retain a tab-local form draft and save through ProjectService.
 
-- The Web App configures the upstream port and service credentials. The independent Web Server configures MySQL. The Renderer offers database project creation and Working/Revision controls in both. Directory grants and file Apply belong to Desktop. Validate the database Web path with `pnpm test:web:mysql` against a disposable MySQL database and retain Desktop integration checks.
+- The Web App configures the upstream port and service credentials. The independent Web Server configures MySQL. The Renderer offers database project creation and Working/Revision controls in both. Directory grants and file Apply belong to Desktop. Validate the database Web path with `pnpm test:web:projects` against a disposable MySQL database and retain Desktop integration checks.
 
 - `src/services/project-export-files.ts` validates template and snapshot paths and contents. `project-export.ts` assembles and downloads the source ZIP.
 

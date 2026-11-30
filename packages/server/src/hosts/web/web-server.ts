@@ -2,25 +2,26 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { openWebModelSettings } from './web-model-settings';
 import { createProductionWeb, type ProductionWebOptions } from './production-web';
-import { createLogger } from '../logging/logger';
-import { createPageAgentEngine, createPageAgentRuntime } from '../agent/page-agent-runtime';
-import { mysqlAgentUsage } from '../agent/agent-usage-repository';
-import { AgentUsageService } from '../agent/agent-usage-service';
+import { createLogger } from '../../logging/logger';
+import { createPageAgentEngine, createPageAgentRuntime } from '../../agent/page-agent-runtime';
+import { webAgentUsage } from '../../agent/agent-usage-repository';
+import { AgentUsageService } from '../../agent/agent-usage-service';
 import type { RowDataPacket } from 'mysql2/promise';
-import { MysqlAgentRunRepository } from '../agent/mysql-agent-repository';
-import { resolveAgentRunBudget } from '../agent/run-budget';
-import type { AgentEngine } from '../agent/agent-engine';
-import { MysqlConversationService } from '../conversations/mysql-conversation-service';
-import { openWebDatabase } from '../database/mysql-web';
-import { RuntimeDiagnosticCache } from '../diagnostics/diagnostic-cache';
-import { RuntimeDiagnosticService } from '../diagnostics/diagnostic-service';
-import { createHttpServer } from '../http/server';
-import type { TemplateDownload } from '../http/types';
-import { MysqlProjectService } from '../projects/mysql-project-service';
-import { getManifestMaterials } from '../projects/project-materials';
-import { getWorkingSchemaState } from '../schema/schema-service';
+import { WebAgentRunRepository } from '../../agent/web-agent-repository';
+import { resolveAgentRunBudget } from '../../agent/run-budget';
+import type { AgentEngine } from '../../agent/agent-engine';
+import { WebConversationService } from '../../conversations/web-conversation-service';
+import { openWebDatabase } from '../../database/mysql-web';
+import { RuntimeDiagnosticCache } from '../../diagnostics/diagnostic-cache';
+import { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
+import { createHttpServer } from '../../http/server';
+import type { TemplateDownload } from '../../http/types';
+import { WebProjectService } from '../../projects/web-project-service';
+import { getManifestMaterials } from '../../projects/project-materials';
+import { getWorkingSchemaState } from '../../schema/schema-service';
+import { createServerLifecycle } from '../server-lifecycle';
 
-export const startMysqlWebServer = async (input: {
+export const startWebServer = async (input: {
   mysqlUrl: string;
   port?: number;
   productionWeb?: ProductionWebOptions;
@@ -34,14 +35,20 @@ export const startMysqlWebServer = async (input: {
   const productionWeb = input.productionWeb && (await createProductionWeb(input.productionWeb));
   const logger = createLogger('web', input.serviceInstanceId);
   const pool = await openWebDatabase(input.mysqlUrl).catch((error: unknown) => {
+    productionWeb?.close();
     logger.error({ event: 'server.start.failed', stage: 'database' });
     throw error;
   });
   let owner: Awaited<ReturnType<typeof pool.getConnection>> | undefined;
-  let server: ReturnType<typeof createHttpServer> | undefined;
+  let dispose: (() => Promise<void>) | undefined;
+  const closeStorage = async () => {
+    owner?.destroy();
+    await pool.end();
+  };
   try {
-    owner = await pool.getConnection();
-    const [lock] = await owner.query<(RowDataPacket & { acquired: number | null })[]>(
+    const ownership = await pool.getConnection();
+    owner = ownership;
+    const [lock] = await ownership.query<(RowDataPacket & { acquired: number | null })[]>(
       "SELECT GET_LOCK(SHA2(CONCAT('origamix-agent:', DATABASE()), 256), 0) AS acquired",
     );
     if (lock[0]?.acquired !== 1) throw new Error('已有 Web 宿主正在使用这个 MySQL 数据库');
@@ -62,7 +69,7 @@ export const startMysqlWebServer = async (input: {
           () => input.getModelCredential?.('deepseek') ?? Promise.resolve(undefined),
         )
       : undefined;
-    const projects = new MysqlProjectService(pool);
+    const projects = new WebProjectService(pool);
     const { agentProjects } = projects;
     const resolvePage = projects.resolveSchemaPage;
     const getWorking = (projectId: string, pageId: string) =>
@@ -74,9 +81,9 @@ export const startMysqlWebServer = async (input: {
       new RuntimeDiagnosticCache(),
       getWorking,
     );
-    const usageRepository = mysqlAgentUsage(pool);
-    const runs = new MysqlAgentRunRepository(pool);
-    const conversations = new MysqlConversationService(pool, projects, runs);
+    const usageRepository = webAgentUsage(pool);
+    const runs = new WebAgentRunRepository(pool);
+    const conversations = new WebConversationService(pool, projects, runs);
     const agent = createPageAgentRuntime({
       logger,
       projects: agentProjects,
@@ -99,17 +106,12 @@ export const startMysqlWebServer = async (input: {
         process.env.ORIGAMIX_AGENT_BUDGET_PROFILE,
         process.env.ORIGAMIX_AGENT_BUDGET_JSON,
       ),
-      getCurrentState: (projectId, pageId) => {
-        if (!pageId) throw new Error('页面 ID 缺失');
-        return getWorking(projectId, pageId);
-      },
     });
-    await agent.recover();
     const template = input.templateDownload && {
       version: input.templateDownload.version,
       sha256: input.templateDownload.sha256,
     };
-    server = createHttpServer({
+    const server = createHttpServer({
       host: 'web',
       productionWeb,
       modelSettings,
@@ -131,45 +133,42 @@ export const startMysqlWebServer = async (input: {
       runtimeDiagnostics: diagnostics,
       agent: agent.http,
     });
-    const listener = server;
-    await listener.listen({ host: '127.0.0.1', port: input.port ?? 0 });
-    const address = listener.server.address();
-    if (!address || typeof address === 'string') throw new Error('无法取得 HTTP 服务端口');
-    const ownership = owner;
-    let closing: Promise<void> | undefined;
+    const lifecycle = createServerLifecycle(server, {
+      drainAgent: () => agent.http.service.shutdown(),
+      closeStorage,
+      logger,
+    });
+    dispose = lifecycle.close;
+    await agent.recover();
+    const port = await lifecycle.listen(input.port ?? 0);
+    let heartbeat: ReturnType<typeof setInterval> | undefined;
     const close = (): Promise<void> => {
-      closing ??= (async () => {
-        clearInterval(heartbeat);
-        const agents = agent.http.service.shutdown();
-        await Promise.all([agents, listener.close()]);
-        ownership.destroy();
-        await pool.end();
-      })().catch((error: unknown) => {
-        logger.error({ event: 'server.shutdown.failed' });
-        closing = undefined;
-        throw error;
-      });
-      return closing;
+      clearInterval(heartbeat);
+      heartbeat = undefined;
+      return lifecycle.close();
     };
     const leaseLost = () => {
+      if (!heartbeat) return;
       logger.error({ event: 'server.ownership.lost' });
       void close().catch(() => undefined);
     };
     // The lock belongs to this connection. Keep it active and fence the listener if it is lost.
     ownership.on('error', leaseLost);
-    const heartbeat = setInterval(() => {
+    heartbeat = setInterval(() => {
       void ownership.ping().catch(leaseLost);
     }, 15_000).unref();
     logger.info({ event: 'server.started' });
     return {
-      port: address.port,
+      port,
       close,
     };
   } catch (error) {
     logger.error({ event: 'server.start.failed', stage: 'startup' });
-    await server?.close();
-    owner?.destroy();
-    await pool.end();
+    if (dispose) await dispose();
+    else {
+      productionWeb?.close();
+      await closeStorage();
+    }
     throw error;
   }
 };

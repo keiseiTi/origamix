@@ -2,11 +2,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ModelSettings } from '@origamix/shared';
-import { createPageAgentEngine } from '../agent/page-agent-runtime';
-import { defaultModelReference, modelProviders } from '../agent/pi-runtime';
-import { invalid } from '../errors';
-import { writeFileAtomically, writeJsonAtomically } from '../infrastructure/atomic-file';
-import { KeyedQueue } from '../infrastructure/keyed-queue';
+import { createPageAgentEngine } from '../../agent/page-agent-runtime';
+import { defaultModelReference, modelProviders } from '../../agent/pi-runtime';
+import { invalid } from '../../errors';
+import { writeFileAtomically, writeJsonAtomically } from '../../infrastructure/atomic-file';
+import { KeyedQueue } from '../../infrastructure/keyed-queue';
 
 const providers = modelProviders.filter(({ id }) => id === defaultModelReference.provider);
 const supportsModel = (model: unknown): model is string =>

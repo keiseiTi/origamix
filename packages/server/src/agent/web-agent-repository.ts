@@ -13,7 +13,7 @@ import type { ToolAuditEvent } from './tools/registry';
 
 const activeStatus = notInArray(webAgentRuns.status, terminalStatuses);
 
-export class MysqlAgentRunRepository implements AgentRunStore {
+export class WebAgentRunRepository implements AgentRunStore {
   private readonly db;
   constructor(connection: Pool | PoolConnection) {
     this.db = webQueries(connection);

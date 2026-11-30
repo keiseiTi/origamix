@@ -6,28 +6,28 @@ import type {
   CreateAgentRunRequest,
   SchemaOperation,
 } from '@origamix/shared';
-import type { AgentEngine } from '../src/agent/agent-engine';
-import { MysqlAgentRunRepository } from '../src/agent/mysql-agent-repository';
-import { resolveAgentRunBudget } from '../src/agent/run-budget';
-import { AgentRunService } from '../src/agent/run-service';
-import { hashOperations } from '../src/agent/tools/operation-digest';
-import { MysqlConversationService } from '../src/conversations/mysql-conversation-service';
-import { openWebDatabase } from '../src/database/mysql-web';
-import { startMysqlWebServer } from '../src/hosts/mysql-web-server';
-import { MysqlProjectService } from '../src/projects/mysql-project-service';
-import { applyWorkingSchemaOperations } from '../src/schema/schema-service';
+import type { AgentEngine } from '../../src/agent/agent-engine';
+import { WebAgentRunRepository } from '../../src/agent/web-agent-repository';
+import { resolveAgentRunBudget } from '../../src/agent/run-budget';
+import { AgentRunService } from '../../src/agent/run-service';
+import { hashOperations } from '../../src/agent/tools/operation-digest';
+import { WebConversationService } from '../../src/conversations/web-conversation-service';
+import { openWebDatabase } from '../../src/database/mysql-web';
+import { startWebServer } from '../../src/hosts/web/web-server';
+import { WebProjectService } from '../../src/projects/web-project-service';
+import { applyWorkingSchemaOperations } from '../../src/schema/schema-service';
 
 const mysqlUrl = process.env.ORIGAMIX_TEST_MYSQL_URL;
 if (!mysqlUrl) throw new Error('Set ORIGAMIX_TEST_MYSQL_URL to a disposable database');
 const headers = {
-  Authorization: 'Bearer mysql-agent-test-token',
-  'X-Origamix-Service': 'mysql-agent-test-instance',
+  Authorization: 'Bearer web-agent-test-token',
+  'X-Origamix-Service': 'web-agent-test-instance',
   'Content-Type': 'application/json',
 };
 const startInput = {
   mysqlUrl,
-  desktopToken: 'mysql-agent-test-token',
-  serviceInstanceId: 'mysql-agent-test-instance',
+  desktopToken: 'web-agent-test-token',
+  serviceInstanceId: 'web-agent-test-instance',
 };
 let rootElementId: string;
 const operation = (height: number): SchemaOperation => ({
@@ -104,7 +104,7 @@ type Working = {
     elements: Record<string, { props: { height?: number } }>;
   };
 };
-let host: Awaited<ReturnType<typeof startMysqlWebServer>> | undefined;
+let host: Awaited<ReturnType<typeof startWebServer>> | undefined;
 let seedPool: Awaited<ReturnType<typeof openWebDatabase>> | undefined;
 let projectId: string | undefined;
 
@@ -133,7 +133,7 @@ const events = async (runId: string) => {
 };
 
 try {
-  host = await startMysqlWebServer({ ...startInput, agentEngine: engine });
+  host = await startWebServer({ ...startInput, agentEngine: engine });
   const project = await post<{ id: string }>(
     '/projects/create',
     {
@@ -215,9 +215,9 @@ try {
   // Seed the exact loss-of-process window: the MySQL transaction has committed Working + receipt,
   // while the Run has not yet recorded its result. No model or tool runs during recovery.
   seedPool = await openWebDatabase(mysqlUrl);
-  const projects = new MysqlProjectService(seedPool);
-  const runs = new MysqlAgentRunRepository(seedPool);
-  const conversations = new MysqlConversationService(seedPool, projects, runs);
+  const projects = new WebProjectService(seedPool);
+  const runs = new WebAgentRunRepository(seedPool);
+  const conversations = new WebConversationService(seedPool, projects, runs);
   const runService = new AgentRunService(runs);
   const admission = {
     modelRef: 'deepseek-flash',
@@ -273,7 +273,7 @@ try {
 
   await host.close();
   host = undefined;
-  host = await startMysqlWebServer({ ...startInput, agentEngine: engine });
+  host = await startWebServer({ ...startInput, agentEngine: engine });
   const recovered = await post<{ run: AgentRun }>('/agent/runs/get', { projectId, runId });
   assert.equal(recovered.run.status, 'completed');
   assert.equal(recovered.run.resultWorkingVersion, commit.workingVersion);

@@ -28,10 +28,10 @@ const templateDownload = development
   ? await prepareDevelopmentTemplate()
   : await loadWebTemplate(templateDirectory);
 
-const { startMysqlWebServer } = await (development && process.env.ORIGAMIX_DEBUG_WEB_SOURCE === '1'
-  ? import('../src/hosts/mysql-web-server.ts')
+const { startWebServer } = await (development && process.env.ORIGAMIX_DEBUG_WEB_SOURCE === '1'
+  ? import('../src/hosts/web/web-server.ts')
   : import('@origamix/server/web-runtime'));
-const server = await startMysqlWebServer({
+const server = await startWebServer({
   port,
   productionWeb,
   mysqlUrl,

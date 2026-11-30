@@ -6,7 +6,7 @@ import type { ConversationRecord, StoredMessage } from './conversation-repositor
 
 const documents = <T>(rows: { document: unknown }[]) => rows.map(({ document }) => document as T);
 
-export class MysqlConversationRepository {
+export class WebConversationRepository {
   private readonly db;
   constructor(connection: Pool | PoolConnection) {
     this.db = webQueries(connection);

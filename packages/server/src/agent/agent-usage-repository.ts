@@ -24,7 +24,7 @@ export interface AgentUsageRepository {
   list(scope?: AgentUsageScope, earliest?: string): Promise<UsageRun[]> | UsageRun[];
 }
 
-export const sqliteAgentUsage = (database: ApplicationDatabase): AgentUsageRepository => ({
+export const desktopAgentUsage = (database: ApplicationDatabase): AgentUsageRepository => ({
   record: (runId, usage, modelCalls) => {
     database.orm
       .update(agentRuns)
@@ -66,7 +66,7 @@ interface MysqlUsageDocument extends Partial<ReportedUsage> {
   modelCalls: number;
 }
 
-export const mysqlAgentUsage = (pool: Pool): AgentUsageRepository => {
+export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
   const db = webQueries(pool);
   const createdAt = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.createdAt'))`;
   return {

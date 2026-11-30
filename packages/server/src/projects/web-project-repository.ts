@@ -16,7 +16,7 @@ import { terminalStatuses } from '../agent/run-repository';
 export type ProjectRow = typeof webProjects.$inferSelect;
 export type PageRow = typeof webPages.$inferSelect;
 
-export class MysqlProjectRepository {
+export class WebProjectRepository {
   private readonly db;
   constructor(connection: Pool | PoolConnection) {
     this.db = webQueries(connection);

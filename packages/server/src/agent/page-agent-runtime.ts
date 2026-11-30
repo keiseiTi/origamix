@@ -48,7 +48,6 @@ export const createPageAgentRuntime = (input: {
   diagnostics: RuntimeDiagnosticService;
   engine: AgentEngine;
   budget: NonNullable<ConstructorParameters<typeof AgentService>[0]['budget']>;
-  getCurrentState: ConstructorParameters<typeof AgentService>[0]['getCurrentState'];
   getRunModel?: ConstructorParameters<typeof AgentService>[0]['getRunModel'];
   getModelRef?: () => Promise<string>;
   loadMaterials?: typeof loadProjectMaterials;
@@ -161,7 +160,7 @@ export const createPageAgentRuntime = (input: {
     events,
     executor,
     budget: input.budget,
-    getCurrentState: input.getCurrentState,
+    getCurrentState: (projectId, pageId) => getWorkingSchemaState(resolvePage(projectId, pageId)),
     getModelRef: input.getModelRef,
     getRunModel: input.getRunModel,
   });

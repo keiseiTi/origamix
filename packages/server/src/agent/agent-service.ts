@@ -52,7 +52,7 @@ export class AgentService {
       executor: RunExecutor;
       getCurrentState: (
         projectId: string,
-        pageId: string | undefined,
+        pageId: string,
       ) =>
         | { workingVersion: number; workingHash?: string; schema?: OrigamixPageSchema }
         | Promise<{ workingVersion: number; workingHash?: string; schema?: OrigamixPageSchema }>;

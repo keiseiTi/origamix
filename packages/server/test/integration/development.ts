@@ -4,14 +4,14 @@ import { cp, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stopChild } from '../../../scripts/lib/child-process.ts';
+import { stopChild } from '../../../../scripts/lib/child-process.ts';
 
 process.env.ORIGAMIX_ENV_LOCAL = '0';
 const mysqlUrl = process.env.ORIGAMIX_TEST_MYSQL_URL;
 if (!mysqlUrl) throw new Error('Set ORIGAMIX_TEST_MYSQL_URL to a disposable MySQL database');
 
 // Test real compilers in a throwaway workspace, without touching source mtimes or user data.
-const original = fileURLToPath(new URL('../../../', import.meta.url));
+const original = fileURLToPath(new URL('../../../../', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'origamix-dev-smoke-'));
 let child: import('node:child_process').ChildProcess | undefined;
 let output = '';

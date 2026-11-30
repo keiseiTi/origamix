@@ -1,4 +1,4 @@
-import { verifyStandaloneProject } from '../../../scripts/verify-standalone-project.ts';
+import { verifyStandaloneProject } from '../../../../scripts/verify-standalone-project.ts';
 import { BUILTIN_PROJECT_STACK } from '@origamix/shared';
 import assert from 'node:assert/strict';
 import { startServer } from '@origamix/server/runtime';
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { prepareTemplateArtifact } from '../scripts/prepare-template-artifact.ts';
+import { prepareTemplateArtifact } from '../../scripts/prepare-template-artifact.ts';
 
 const directory = await mkdtemp(join(tmpdir(), 'origamix-template-smoke-'));
 const project = join(directory, 'project');
@@ -23,10 +23,10 @@ const backendOptions = {
 let backend: Awaited<ReturnType<typeof startServer>> | undefined;
 try {
   await prepareTemplateArtifact({
-    sourceTemplate: fileURLToPath(new URL('../../template', import.meta.url)),
+    sourceTemplate: fileURLToPath(new URL('../../../template', import.meta.url)),
     targetTemplate: template,
-    runtimePackage: fileURLToPath(new URL('../../runtime', import.meta.url)),
-    materialsPackage: fileURLToPath(new URL('../../materials', import.meta.url)),
+    runtimePackage: fileURLToPath(new URL('../../../runtime', import.meta.url)),
+    materialsPackage: fileURLToPath(new URL('../../../materials', import.meta.url)),
   });
   backend = await startServer(backendOptions);
   assert.deepEqual(Object.keys(backend).sort(), ['close', 'port', 'registerGrant']);

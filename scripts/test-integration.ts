@@ -6,14 +6,14 @@ const desktop = '@origamix/desktop';
 
 const workflows: Readonly<Record<string, string[][]>> = {
   web: [['build:web'], ['--filter', app, 'test:web']],
-  'web:mysql': [['build:web'], ['--filter', app, 'test:web:mysql']],
+  'web:projects': [['build:web'], ['--filter', app, 'test:web:projects']],
   desktop: [['build'], ['--filter', desktop, 'test:main']],
   dev: [
     ['--filter', desktop, 'test:dev'],
     ['--filter', server, 'test:dev'],
   ],
   template: [['build:libs'], ['--filter', server, 'build'], ['--filter', server, 'test:template']],
-  'agent:mysql': [['build:libs'], ['--filter', server, 'test:agent:mysql']],
+  'web:agent': [['build:libs'], ['--filter', server, 'test:web:agent']],
   'gate:internal': [
     ['build:libs'],
     ['--filter', server, 'build'],

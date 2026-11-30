@@ -1,7 +1,7 @@
 import { createLogger } from './logging/logger';
 import type { DestinationStream } from 'pino';
 import { createPageAgentEngine, createPageAgentRuntime } from './agent/page-agent-runtime';
-import { sqliteAgentUsage } from './agent/agent-usage-repository';
+import { desktopAgentUsage } from './agent/agent-usage-repository';
 import { AgentUsageService } from './agent/agent-usage-service';
 import { ApplicationDatabase } from './database/database';
 import { ProjectRepository } from './projects/project-repository';
@@ -17,6 +17,7 @@ import { RuntimeDiagnosticService } from './diagnostics/diagnostic-service';
 import { resolveAgentRunBudget } from './agent/run-budget';
 import { DEEPSEEK_FLASH_MODEL_ID } from './agent/agent-engine';
 import { AgentToolAuditRepository } from './agent/tool-audit-repository';
+import { createServerLifecycle } from './hosts/server-lifecycle';
 
 export const startServer = async (input: {
   port?: number;
@@ -51,17 +52,17 @@ export const startServer = async (input: {
   try {
     const projects = new ProjectRepository(database);
     const conversations = new ConversationRepository(database);
-    const usageRepository = sqliteAgentUsage(database);
+    const usageRepository = desktopAgentUsage(database);
     const runs = new AgentRunRepository(database);
     const toolAudits = new AgentToolAuditRepository(database);
     const conversationService = new ConversationService(database, projects, conversations, runs);
     const resolveSchemaPage = fileSchemaPageResolver(projects);
-    const getCurrentRevision = (projectId: string, pageId: string) =>
+    const getWorking = (projectId: string, pageId: string) =>
       getWorkingSchemaState(resolveSchemaPage(projectId, pageId));
     const runtimeDiagnostics = new RuntimeDiagnosticService(
       projects,
       new RuntimeDiagnosticCache(),
-      getCurrentRevision,
+      getWorking,
     );
     const projectApplyService = new ProjectApplyService(projects);
     const projectService = new ProjectService(
@@ -84,16 +85,11 @@ export const startServer = async (input: {
       budget: agentBudget,
       getModelRef,
       getNavigation: projectService.getNavigation,
-      getCurrentState: (projectId, pageId) => {
-        if (!pageId) throw new Error('页面 ID 缺失');
-        return getCurrentRevision(projectId, pageId);
-      },
       recordReportedUsage: usageRepository.record,
       audit: (event) => {
         toolAudits.append(event);
       },
     });
-    const agentService = agent.http.service;
     const server = createHttpServer({
       ...input,
       host: 'desktop',
@@ -106,64 +102,24 @@ export const startServer = async (input: {
       resolveSchemaPage,
       agent: agent.http,
     });
-    let closing = false;
-    let closePromise: Promise<void> | undefined;
-    server.addHook('onRequest', async (_request, reply) => {
-      if (closing)
-        return reply.code(503).send({
-          success: false,
-          code: 503,
-          data: null,
-          message: '服务正在关闭，请稍后重试',
-        });
+    const lifecycle = createServerLifecycle(server, {
+      drainAgent: () => agent.http.service.shutdown(),
+      closeStorage: () => database.close(),
+      logger,
     });
-    const close = (): Promise<void> => {
-      if (closePromise) return closePromise;
-      closing = true;
-      // Fence starts synchronously, before waiting for HTTP/SSE connections to close.
-      const agents = agentService.shutdown();
-      closePromise = (async () => {
-        const http = server.close();
-        void http.catch(() => undefined);
-        // Do not close SQLite underneath an Agent or an HTTP mutation still in flight.
-        await agents;
-        let timer: ReturnType<typeof setTimeout>;
-        try {
-          await Promise.race([
-            http,
-            new Promise<never>((_resolve, reject) => {
-              timer = setTimeout(
-                () => reject(new Error('HTTP 关闭超时，数据库仍保留，请重试关闭')),
-                5_000,
-              );
-            }),
-          ]);
-        } finally {
-          clearTimeout(timer!);
-        }
-        database.close();
-      })().catch((error: unknown) => {
-        logger.error({ event: 'server.shutdown.failed' });
-        closePromise = undefined;
-        throw error;
-      });
-      return closePromise;
-    };
-    dispose = close;
+    dispose = lifecycle.close;
     // Only an explicit host-side startup option grants access to an existing directory.
     if (input.projectPath) {
       projectService.registerGrant('startup-project', input.projectPath);
       await projectService.openProject({ directoryGrantId: 'startup-project' });
     }
     await agent.recover();
-    await server.listen({ host: '127.0.0.1', port });
-    const address = server.server.address();
-    if (!address || typeof address === 'string') throw new Error('无法取得 HTTP 服务端口');
+    const boundPort = await lifecycle.listen(port);
     logger.info({ event: 'server.started' });
     return {
-      port: address.port,
+      port: boundPort,
       registerGrant: (id: string, path: string) => projectService.registerGrant(id, path),
-      close,
+      close: lifecycle.close,
     };
   } catch (error) {
     logger.error({ event: 'server.start.failed', stage: 'startup' });

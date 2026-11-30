@@ -6,13 +6,6 @@ import {
   projectSettings,
   requireProjectName,
 } from './project-settings';
-import {
-  ProjectSettingsUpdateSchema,
-  type ProjectSettingsUpdate,
-  type ProjectSettings,
-} from '@origamix/shared';
-import { type ProjectNavigationInfo } from '@origamix/shared';
-import {} from '@origamix/shared';
 import { Check } from '@sinclair/typebox/value';
 import { withExclusiveProjectActivity, withProjectActivity } from './project-activity';
 import {
@@ -23,22 +16,27 @@ import {
 import { readPageDeletion, writePageDeletion } from './page-deletion-store';
 import { createInitialPageSchema } from './initial-page-schema';
 import { KeyedQueue } from '../infrastructure/keyed-queue';
-import { access, mkdir, rename, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { nanoid } from 'nanoid';
 import {
-  type OpenProjectResult,
-  type PageRecord,
+  ProjectSettingsUpdateSchema,
   TEMPLATE_PROJECT_ID,
-  type ProjectRecord,
-  type OrigamixPageSchema,
   resolveProjectStack,
+  type OpenProjectResult,
+  type OrigamixPageSchema,
+  type PageRecord,
+  type ProjectNavigationInfo,
+  type ProjectRecord,
+  type ProjectSettings,
+  type ProjectSettingsUpdate,
 } from '@origamix/shared';
 
 import {
   discardInitializedPageSchema,
   getWorkingSchemaState,
   initializePageSchema,
+  requireFileSchemaPage,
 } from '../schema/schema-service';
 import type { ProjectRepository } from './project-repository';
 import { conflict, invalid, notFound } from '../errors';
@@ -218,16 +216,8 @@ export class ProjectService {
     });
 
   async createPage(projectId: string, input: { name: string; slug: string }): Promise<PageRecord> {
-    return this.createPageWithSchema(projectId, input, createInitialPageSchema());
-  }
-
-  private async createPageWithSchema(
-    projectId: string,
-    input: { name: string; slug: string },
-    schema: OrigamixPageSchema,
-  ): Promise<PageRecord> {
     return withProjectQueue(projectId, () =>
-      this.createPageWithSchemaUnlocked(projectId, input, schema),
+      this.createPageWithSchemaUnlocked(projectId, input, createInitialPageSchema()),
     );
   }
 
@@ -315,35 +305,31 @@ export class ProjectService {
   }
 
   async duplicatePage(projectId: string, pageId: string): Promise<PageRecord> {
-    const project = this.projects.getProject(projectId);
-    const page = this.projects.getPage(projectId, pageId);
-    if (!project || !page) throw notFound('页面不存在');
-    const current = await getWorkingSchemaState({
-      projectPath: project.path,
-      pageId: page.id,
-      slug: page.slug,
-      relativePath: page.relativePath,
-    });
-    const pages = this.projects.listPages(projectId);
-    const baseSlug = `${page.slug}-copy`;
-    let slug = baseSlug;
-    let suffix = 2;
-    while (true) {
-      let directoryExists = false;
-      try {
-        await access(join(project.path, page.relativePath, '..', slug));
-        directoryExists = true;
-      } catch {
-        // A missing directory is available for the copy.
+    return withProjectQueue(projectId, async () => {
+      const project = this.projects.getProject(projectId);
+      const page = this.projects.getPage(projectId, pageId);
+      if (!project || !page) throw notFound('页面不存在');
+      const current = await getWorkingSchemaState(requireFileSchemaPage(project, page));
+      const slugs = new Set(this.projects.listPages(projectId).map(({ slug }) => slug));
+      const baseSlug = `${page.slug}-copy`;
+      const directory = join(project.path, page.relativePath, '..');
+      let slug = baseSlug;
+      for (let suffix = 2; ; suffix++) {
+        if (!slugs.has(slug)) {
+          const existing = await lstat(join(directory, slug)).catch((error: unknown) => {
+            if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT'))
+              throw error;
+          });
+          if (!existing) break;
+        }
+        slug = `${baseSlug}-${suffix}`;
       }
-      if (!directoryExists && !pages.some((item) => item.slug === slug)) break;
-      slug = `${baseSlug}-${suffix++}`;
-    }
-    return this.createPageWithSchema(
-      projectId,
-      { name: `${page.name} 副本`, slug },
-      current.schema,
-    );
+      return this.createPageWithSchemaUnlocked(
+        projectId,
+        { name: `${page.name} 副本`, slug },
+        current.schema,
+      );
+    });
   }
 
   async deletePage(projectId: string, pageId: string): Promise<void> {

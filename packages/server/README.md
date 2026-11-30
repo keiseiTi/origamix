@@ -2,21 +2,27 @@
 
 Server 是不依赖 Electron 或 React 的本地后端，负责项目管理、Schema 编辑与应用、会话和 Agent 执行。HTTP 只监听 `127.0.0.1`，目录授权和模型凭据由宿主提供。
 
-项目清单中的 `framework` 与 `materialSet: { id, version }` 通过 Shared 统一解析。`POST /api/v1/projects/stack/get` 接收 `projectId`，返回通过兼容检查的框架及物料契约；桌面清单由文件拥有，SQLite 不存第二份。数据库 Web 项目使用 MySQL 中的配置和页面记录组装清单。校验与 Agent 共用 [project-materials.ts](src/projects/project-materials.ts) 的纯数据装配，工具通过窄接口注入读取能力。清单字段必须完整，缺失字段或不支持的版本均拒绝，不自动补全。
+| 宿主 | 启动入口                                                                                                     | 持久化                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 桌面 | [startServer](src/server.ts)，由 Electron [Utility Process](src/hosts/utility-process.ts) 或独立开发进程启动 | SQLite 保存项目索引、会话及 Run。本地项目文件保存 Working、Revision 和 Apply 目标。           |
+| Web  | [startWebServer](src/hosts/web/web-server.ts)，开发和生产共用                                                | MySQL 保存项目、页面、Working、Revision 和 Agent 数据。项目行锁保护页面归属、版本校验和写入。 |
 
-Web MySQL 宿主参见 [部署说明](../app/README.md#使用本机-mysql)。 当前数据库结构版本为 2，首次启动使用空的专用数据库初始化。MySQL 表名为 `version`、`projects`、`pages`、`schema_records`、`agent_runs`、`conversations`、`messages` 和 `tool_audits`。Working 和 Revision 沿用同一 [Schema 服务](src/schema/schema-service.ts)，[存储契约](src/schema/schema-storage.ts) 由桌面文件和 Web MySQL 分别实现。MySQL 页面初始化、版本校验和 Schema 写入在项目行锁保护下提交事务。 两个宿主通过 [page-agent-runtime.ts](src/agent/page-agent-runtime.ts) 共用上下文、工具、执行器和 Run 恢复装配，MySQL 持久化会话、消息和运行证据。提交回执与 Working 同一事务完成，重启时按回执确认结果。 ZIP 导出读取同一时点的项目清单和已保存 Schema。
+两端共用 [Schema 服务](src/schema/schema-service.ts) 和 [Agent 装配](src/agent/page-agent-runtime.ts)。项目清单通过 Shared 解析框架及物料契约，`POST /api/v1/projects/stack/get` 返回兼容性检查结果。桌面读取本地清单文件，Web 用已保存的项目配置和页面记录组装同一格式。校验与 Agent 共用 [物料目录](src/projects/project-materials.ts)。
 
-MySQL 业务仓储通过 [Drizzle 表定义](src/database/mysql-schema.ts) 和 `drizzle-orm/mysql2` 执行查询。项目事务中的仓储复用持有行锁的同一条连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始 DDL 和结构校验。
+Web 的 Working 写入与 Agent 回执在同一事务中提交。重启按回执确认 Run 结果，ZIP 导出读取同一时点的项目清单和已保存 Schema。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
 
 ## 代码组织
 
-生产实现统一放在 `src/`，包根保留环境配置、构建脚本、测试和说明。公开 `/runtime`、`/utility`、`/tooling`、`/template` 等出口不变，构建仍生成原来的 CJS 文件名。
+生产实现统一放在 `src/`，包根保留环境配置、构建脚本、测试和说明。桌面和 Web 的包出口分别为 `@origamix/server/runtime` 和 `@origamix/server/web-runtime`。
 
 ```text
 src/
-  server.ts                  服务装配与启动
-  hosts/utility-process.ts   Utility Process 控制消息适配
-  projects/                  项目与页面用例、目录、清单和升级
+  server.ts                  桌面 Server 装配
+  hosts/
+    utility-process.ts       Electron 控制消息适配
+    server-lifecycle.ts      两端共用的监听和关闭流程
+    web/                     Web 装配、会话和模型设置
+  projects/                  项目与页面用例、目录和清单
   schema/                    唯一 Working 写入管线、Revision 与 Apply
     validation/              属性安全、物料语义和流程引用校验
   agent/                     Run 执行、状态、模型适配与工具
@@ -30,14 +36,19 @@ src/
   tooling.ts                 独立评估出口
   errors.ts                  领域错误
 scripts/                     构建、开发与独立 Server 配置
-test/                       核心流与架构测试；fixtures/ 放假引擎和夹具，helpers/ 放辅助工具
+test/
+  http/                     鉴权、请求适配和代表性端到端流程
+  hosts/                    宿主启动、关闭和恢复
+  tooling/                  架构与构建检查
+  integration/              由 pnpm 脚本运行的独立集成检查
+  fixtures/、helpers/       夹具和测试辅助工具
 ```
 
-文件页面通过 [Schema 服务](src/schema/schema-service.ts) 检查项目和页面归属，MySQL 页面在项目事务内解析。Working 预检与操作提交共用版本检查。两个项目服务通过 [project-settings.ts](src/projects/project-settings.ts) 共用设置校验、导航投影和页面引用规则，持久化仍由各宿主负责。
+文件页面通过 [Schema 服务](src/schema/schema-service.ts) 检查项目和页面归属，Web 页面在项目事务内解析。Working 预检与操作提交共用版本检查。两个项目服务通过 [project-settings.ts](src/projects/project-settings.ts) 共用设置校验、导航投影和页面引用规则，持久化仍由各宿主负责。
 
 ## 从哪里开始
 
-1. [server.ts](src/server.ts)：查看依赖装配、启动和关闭。
+1. 从 [桌面入口](src/server.ts) 或 [Web 入口](src/hosts/web/web-server.ts) 查看依赖装配，再读两端共用的 [生命周期](src/hosts/server-lifecycle.ts)。
 2. [http/server.ts](src/http/server.ts)：查看统一鉴权、响应封装和路由注册。
 3. 按要理解的业务进入下表对应目录，先读 Service，再读它调用的 Repository 或 Store。
 4. 阅读 `test/` 中与实现目录对应的测试，了解成功、拒绝和恢复场景。
@@ -50,13 +61,13 @@ test/                       核心流与架构测试；fixtures/ 放假引擎和
 | `src/agent/`          | [agent-service.ts](src/agent/agent-service.ts) 接收运行请求；[run-executor.ts](src/agent/run-executor.ts) 编排模型执行；Run 服务管理状态转换；`tools/` 管理工具、权限与预算                 |
 | `src/diagnostics/`    | [diagnostic-service.ts](src/diagnostics/diagnostic-service.ts) 校验并清洗渲染诊断；[diagnostic-cache.ts](src/diagnostics/diagnostic-cache.ts) 只在内存保存诊断                              |
 | `src/http/`           | 按 Project、Schema、Apply、Agent、Runtime 分文件注册路由，共用鉴权和响应适配                                                                                                                |
-| `src/database/`       | SQLite 连接、Drizzle 表定义、初始化与兼容性检查；业务 Repository 放在各业务目录                                                                                                             |
+| `src/database/`       | SQLite 和 MySQL 的连接、表定义、初始化及结构校验。业务 Repository 放在各业务目录                                                                                                            |
 | `src/evaluation/`     | 固定评测、模型能力探测、安全审计与发布门禁，由 [tooling.ts](src/tooling.ts) 导出                                                                                                            |
 | `test/fixtures/`      | Fake Engine、确定性模型与项目夹具；通用测试工具放在 `test/helpers/`                                                                                                                         |
 | `src/infrastructure/` | 业务复用的按 key 串行队列和原子文件写入；对应测试覆盖失败与恢复                                                                                                                             |
 | `scripts/`            | 构建、开发监听、模板与启动集成检查                                                                                                                                                          |
 
-数据库六张业务表均以自增整数 `id` 为主键，表间以整数键关联。`projects.project_id`、`pages.page_id`、`agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；会话和消息的接口标识由整数主键编码生成。启动从初始化 SQL 推导列和唯一索引的预期结构。[初始化](src/database/initialize.ts)创建 SQLite v2 新库，并严格校验已有数据库的版本和结构。MySQL 只接受 v3。旧数据库会被拒绝并保留原数据。
+桌面 SQLite 六张业务表均以自增整数 `id` 为主键，表间以整数键关联。`projects.project_id`、`pages.page_id`、`agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；会话和消息的接口标识由整数主键编码生成。启动从初始化 SQL 推导列和唯一索引的预期结构。桌面 SQLite 当前为 v1，Web MySQL 当前为 v2。启动时严格检查现有库的版本和结构，校验失败时保留原数据。
 
 业务目录内部保留 Service → Repository/Store 的职责边界，不再为每个技术层建立子目录。目录位置不代表允许绕过服务写入。
 
@@ -72,7 +83,7 @@ test/                       核心流与架构测试；fixtures/ 放假引擎和
 
 页面删除先校验整个源码目录链及元数据路径，再在 `.origamix/page-deletions/<pageId>.json` 记录待删除、文件已清理、删除完成三个阶段。中断后由用户显式重试删除；重新打开项目不会自动继续删除。已标记页面拒绝 Schema 访问，完成记录保留用于幂等重试，旧请求不会删除同名新页面。实现见 [project-service.ts](src/projects/project-service.ts) 和 [page-deletion-store.ts](src/projects/page-deletion-store.ts)。
 
-服务关闭先拒绝新 Agent Run、取消并等待活动执行，同时结束 SSE，再关闭 SQLite。Agent 等待上限为 10 秒，随后 HTTP 等待上限为 5 秒；超时会明确失败并保留数据库，待请求收敛后可重试关闭。意外异常使用通用错误；受控错误及历史失败消息在持久化或 SSE 发布前清洗密钥和本地路径，见 [safe-error.ts](src/agent/safe-error.ts)。
+两端在关闭时停止接收新请求，取消并等待活动 Agent Run，同时结束 SSE。Agent 等待上限为 10 秒，随后 HTTP 等待上限为 5 秒。完成后释放桌面 SQLite 或 Web 数据库连接，超时则保留连接以便操作收敛后重试关闭。意外异常使用通用错误；受控错误及历史失败消息在持久化或 SSE 发布前清洗密钥和本地路径，见 [safe-error.ts](src/agent/safe-error.ts)。
 
 ### 保存 Schema
 
@@ -190,10 +201,11 @@ pnpm --filter @origamix/server build
 | Apply 与目标路径  | `test/schema/project-apply-service.test.ts`，关注外部改动和路径逃逸                                                                                                                        |
 | Agent 执行与权限  | `test/agent/run-executor.test.ts`、`test/agent/tools/*.test.ts`、`test/http/agent-server.test.ts`、`test/http/agent-schema-flow.test.ts`；运行 `pnpm --filter @origamix/server gate:agent` |
 | 数据库            | `test/database/database.test.ts`；保持无外键检查                                                                                                                                           |
-| 开发与构建        | `test/build-options.test.ts`；运行 `pnpm --filter @origamix/server test:dev`                                                                                                               |
+| 宿主生命周期      | `test/hosts/desktop-lifecycle.test.ts` 验证启动恢复、SSE 结束和关闭超时重试                                                                                                                |
+| 开发与构建        | `test/tooling/server-bundle.test.ts`；运行 `pnpm --filter @origamix/server test:dev`                                                                                                       |
 | 模板复制          | `test/templates/copy-template.test.ts`；运行 `pnpm --filter @origamix/server test:template`                                                                                                |
 
-交付前运行根目录的 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`。完整约束见 [AGENTS.md](AGENTS.md)。
+交付前从仓库根运行 `pnpm check`。Web 项目与 Agent 集成测试分别通过 `pnpm test:web:projects` 和 `pnpm test:web:agent` 运行，两条命令都需要为 `ORIGAMIX_TEST_MYSQL_URL` 提供独立测试库。完整约束见 [AGENTS.md](AGENTS.md)。
 
 ## 自动边界检查
 
@@ -205,13 +217,13 @@ pnpm --filter @origamix/server build
 - 运行代码不能导入测试辅助、评测、React、Electron 或其他界面包；Materials 只允许 Manifest 出口。
 - `src/server.ts` 只导出 `startServer`，构建测试也会加载真实产物检查这一点。
 
-规则实现位于 [eslint-boundaries.ts](scripts/eslint-boundaries.ts)，正反例位于 [对应测试](test/eslint-boundaries.test.ts)。它检查静态导入、重导出、字面量动态导入与直接 `require`，并拒绝被检查文件中的动态模块路径；它不能代替运行时授权与数据恢复验证。
+规则实现位于 [eslint-boundaries.ts](scripts/eslint-boundaries.ts)，正反例位于 [对应测试](test/tooling/eslint-boundaries.test.ts)。它检查静态导入、重导出、字面量动态导入与直接 `require`，并拒绝被检查文件中的动态模块路径；它不能代替运行时授权与数据恢复验证。
 
-HTTP 测试已按用途分开：`test/http/server.test.ts` 关注鉴权与响应；`test/http/project-routes.test.ts` 关注项目／页面 HTTP 流程；`test/http/agent-schema-flow.test.ts` 使用真实服务、存储和写工具连接完整流程，仅替换模型，验证 Agent 保存不隐式 Apply、重复请求、陈旧版本和跨项目拒绝。纯项目恢复测试放在 `test/projects/project-service.test.ts`。
+HTTP 测试已按用途分开：`test/http/authentication.test.ts` 关注鉴权与响应；`test/http/project-routes.test.ts` 关注项目／页面 HTTP 流程；`test/http/agent-schema-flow.test.ts` 使用真实服务、存储和写工具连接完整流程，仅替换模型，验证 Agent 保存不隐式 Apply、重复请求、陈旧版本和跨项目拒绝。纯项目恢复测试放在 `test/projects/project-service.test.ts`。
 
 ## 包入口
 
-`runtime` 只导出宿主需要的 `startServer`，返回 `port`、`registerGrant` 和 `close`，不暴露内部业务服务。`utility` 是 Electron 入口，`tooling` 提供评测和能力探测；模板、构建和开发脚本使用各自的包出口。内部模块直接导入所属业务文件，测试从 `test/fixtures/` 使用 Fake Engine。
+`runtime` 导出的 `startServer` 返回 `port`、`registerGrant` 和 `close`。`web-runtime` 导出的 `startWebServer` 返回 `port` 和 `close`。`utility` 是 Electron 入口，`tooling` 提供评测和能力探测。内部模块直接导入所属业务文件，测试从 `test/fixtures/` 使用 Fake Engine。
 
 内部接口重构时同步修改调用方，不保留旧名称别名、旧启动路径或内部实现的聚合导出。
 

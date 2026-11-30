@@ -11,6 +11,12 @@ import { ProjectService } from '@/projects/project-service';
 import { ProjectApplyService } from '@/schema/project-apply-service';
 import { ProjectSourceService } from '@/projects/project-source';
 import { getWorkingSchemaState } from '@/schema/schema-service';
+import { AgentRunRepository } from '@/agent/run-repository';
+import { AgentRunService } from '@/agent/run-service';
+import { resolveAgentRunBudget } from '@/agent/run-budget';
+import { AgentToolAuditRepository } from '@/agent/tool-audit-repository';
+import { ConversationRepository } from '@/conversations/conversation-repository';
+import { ConversationService } from '@/conversations/conversation-service';
 import { deferred } from '../helpers/deferred';
 
 const directories: string[] = [];
@@ -67,6 +73,56 @@ it('preserves an external manifest edit made while saving project routing', asyn
 });
 
 describe('Project page persistence and recovery', () => {
+  it('deletes page Agent records and source while preserving the project directory', async () => {
+    const { database, projects, project, page, service } = await deletionFixture();
+    try {
+      const runs = new AgentRunRepository(database);
+      const conversations = new ConversationService(
+        database,
+        projects,
+        new ConversationRepository(database),
+        runs,
+      );
+      const { run } = conversations.startRun({
+        projectId: project.id,
+        pageId: page.id,
+        clientRequestId: 'request_lifecycle',
+        baseWorkingVersion: 1,
+        modelRef: 'fake/model',
+        runKind: 'page_assistant',
+        budget: resolveAgentRunBudget(),
+        promptVersion: '1',
+        policyVersion: '1',
+        toolsetVersion: '1',
+        materialManifestVersion: '1',
+        content: { version: '1', blocks: [{ type: 'text', text: 'test' }] },
+      });
+      await new AgentRunService(runs).transition(run.id, 'interrupted');
+      new AgentToolAuditRepository(database).append({
+        runId: run.id,
+        toolName: 'complete_page_run',
+        phase: 'started',
+        durationMs: 0,
+        occurredAt: new Date().toISOString(),
+      });
+      await service.deletePage(project.id, page.id);
+      expect(projects.getPage(project.id, page.id)).toBeUndefined();
+      for (const table of ['conversations', 'messages', 'agent_runs', 'agent_tool_audits']) {
+        expect(database.connection.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()).toEqual(
+          { count: 0 },
+        );
+      }
+      await expect(
+        access(join(project.path, page.relativePath, 'schema.json')),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+      await service.deleteProject(project.id);
+      expect(projects.getProject(project.id)).toBeUndefined();
+      await access(join(project.path, 'origamix.project.json'));
+    } finally {
+      database.close();
+    }
+  });
+
   it('cleans up the page directory when the project manifest changes during page creation', async () => {
     const { database, project, service, projects } = await deletionFixture();
     try {
@@ -309,7 +365,7 @@ describe('Project page persistence and recovery', () => {
     database.close();
   });
 
-  it('does not remove the winning page during concurrent creation of the same slug', async () => {
+  it('preserves the winning page on a slug conflict and serializes copies of that page', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'origamix-page-same-slug-'));
     directories.push(directory);
     const database = new ApplicationDatabase(join(directory, 'origamix.db'));
@@ -322,18 +378,33 @@ describe('Project page persistence and recovery', () => {
       directoryGrantId: 'grant_project',
     });
 
-    const results = await Promise.allSettled([
-      service.createPage(project.id, { name: '页面 A', slug: 'same-page' }),
-      service.createPage(project.id, { name: '页面 B', slug: 'same-page' }),
-    ]);
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
-    const manifest = JSON.parse(
-      await readFile(join(project.path, 'origamix.project.json'), 'utf8'),
-    ) as { pages: Array<{ slug: string }> };
-    expect(manifest.pages).toEqual([expect.objectContaining({ slug: 'same-page' })]);
-    await access(join(project.path, 'src', 'pages', 'same-page', 'schema.json'));
-    database.close();
+    try {
+      const [created, duplicate] = await Promise.allSettled([
+        service.createPage(project.id, { name: '页面 A', slug: 'same-page' }),
+        service.createPage(project.id, { name: '页面 B', slug: 'same-page' }),
+      ]);
+      expect(duplicate).toMatchObject({ status: 'rejected', reason: { statusCode: 409 } });
+      if (created.status !== 'fulfilled') throw created.reason;
+      const source = created.value;
+      const [firstCopy, secondCopy] = await Promise.all([
+        service.duplicatePage(project.id, source.id),
+        service.duplicatePage(project.id, source.id),
+      ]);
+      expect([firstCopy.slug, secondCopy.slug]).toEqual(['same-page-copy', 'same-page-copy-2']);
+      const pages = (await new ProjectManifestStore().readManifest(project.path)).pages;
+      expect(pages.map(({ pageId, slug }) => ({ id: pageId, slug }))).toEqual(
+        [source, firstCopy, secondCopy].map(({ id, slug }) => ({ id, slug })),
+      );
+      const target = (page: typeof source) =>
+        readFile(join(project.path, page.relativePath, 'schema.json'), 'utf8');
+      const original = await target(source);
+      expect(await Promise.all([target(firstCopy), target(secondCopy)])).toEqual([
+        original,
+        original,
+      ]);
+    } finally {
+      database.close();
+    }
   });
 
   it('preserves a manifest-committed page and rebuilds its failed local index', async () => {

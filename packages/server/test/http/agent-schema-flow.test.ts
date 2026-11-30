@@ -1,5 +1,5 @@
 import { AgentUsageService } from '@/agent/agent-usage-service';
-import { sqliteAgentUsage } from '@/agent/agent-usage-repository';
+import { desktopAgentUsage } from '@/agent/agent-usage-repository';
 import { createAgentElementIds } from '@/agent/tools/element-ids';
 import { loadProjectMaterials } from '@/projects/project-materials';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -125,7 +125,7 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       getCredential: async () => 'fake-secret',
       stream: (model, context, options) => models.streamSimple(model, context, options),
     });
-    const usageRepository = sqliteAgentUsage(database);
+    const usageRepository = desktopAgentUsage(database);
     const executor = new RunExecutor({
       recordReportedUsage: usageRepository.record,
       projects,

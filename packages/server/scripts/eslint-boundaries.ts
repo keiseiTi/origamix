@@ -25,7 +25,7 @@ const owners = new Map([
   ['schema/revision-commit', ['schema/schema-service']],
   ['schema/working-schema-store', ['schema/schema-service', 'schema/revision-commit']],
   ['schema/target-schema-store', ['schema/project-apply-service']],
-  ['schema/mysql-schema-store', ['projects/mysql-project-service']],
+  ['schema/web-schema-store', ['projects/web-project-service']],
   [
     'infrastructure/atomic-file',
     [
@@ -35,12 +35,13 @@ const owners = new Map([
       'projects/page-deletion-store',
       'schema/working-schema-store',
       'schema/target-schema-store',
-      'hosts/web-model-settings',
+      'hosts/web/web-model-settings',
       'schema/project-apply-service',
     ],
   ],
 ]);
 const business = /^(projects|schema|conversations|agent|diagnostics)\//;
+const startup = (path: string) => path === 'server' || path.startsWith('hosts/');
 const testOnly = /(^test\/|\.test$)/;
 const typeOnly = (node: BoundaryNode) =>
   node.importKind === 'type' ||
@@ -110,6 +111,7 @@ export const serverBoundaries: Rule.RuleModule = {
             {
               runtime: 'server',
               utility: 'hosts/utility-process',
+              'web-runtime': 'hosts/web/web-server',
             } as Record<string, string>
           )[specifier.slice('@origamix/server/'.length)] ??
           sourcePath(specifier.slice('@origamix/server/'.length));
@@ -130,18 +132,12 @@ export const serverBoundaries: Rule.RuleModule = {
       }
       if (testOnly.test(target))
         report(node, 'Production modules cannot import testing helpers or tests.');
-      if (
-        business.test(file) &&
-        (target.startsWith('http/') ||
-          ['server', 'hosts/utility-process', 'hosts/mysql-web-server'].includes(target))
-      ) {
+      if (business.test(file) && (target.startsWith('http/') || startup(target))) {
         report(node, 'Business modules cannot depend on HTTP or host startup.');
       }
       if (
         /^(database|infrastructure)\//.test(file) &&
-        (business.test(target) ||
-          target.startsWith('http/') ||
-          ['server', 'hosts/utility-process', 'hosts/mysql-web-server'].includes(target))
+        (business.test(target) || target.startsWith('http/') || startup(target))
       ) {
         report(node, 'Database and infrastructure cannot depend on business or transport modules.');
       }

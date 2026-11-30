@@ -7,6 +7,13 @@ import { startServer } from '@/server';
 import { ProjectService } from '@/projects/project-service';
 import { PiAgentEngine } from '@/agent/pi-agent-engine';
 import { AgentEngineError } from '@/agent/agent-engine';
+import { AgentService } from '@/agent/agent-service';
+import { ApplicationDatabase } from '@/database/database';
+import { AgentRunRepository } from '@/agent/run-repository';
+import { ConversationRepository } from '@/conversations/conversation-repository';
+import { ProjectRepository } from '@/projects/project-repository';
+import { ConversationService } from '@/conversations/conversation-service';
+import { deferred } from '../helpers/deferred';
 
 const http = vi.hoisted(() => ({
   server: undefined as import('fastify').FastifyInstance | undefined,
@@ -30,26 +37,25 @@ vi.mock('@/http/server', async (importOriginal) => {
     },
   };
 });
-import { ApplicationDatabase } from '@/database/database';
-import { AgentRunRepository } from '@/agent/run-repository';
-import { ConversationRepository } from '@/conversations/conversation-repository';
-import { ProjectRepository } from '@/projects/project-repository';
-import { ConversationService } from '@/conversations/conversation-service';
-import { recoverAgentRunsOnStartup } from '@/agent/run-recovery';
 
 const directories: string[] = [];
+const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
+const auth = { desktopToken: 'fake-token', serviceInstanceId: 'test-instance' };
+const headers = {
+  authorization: `Bearer ${auth.desktopToken}`,
+  'x-origamix-service': auth.serviceInstanceId,
+};
 
 afterEach(async () => {
   vi.restoreAllMocks();
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })));
 });
 
-describe('server startup Agent recovery', () => {
-  it('closes a live Agent and SSE before SQLite and retains the terminal Run on reopen', async () => {
+describe('Desktop Server lifecycle', () => {
+  it('ends SSE but keeps SQLite open on Agent shutdown timeout, then drains on retry', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'origamix-close-agent-'));
     directories.push(directory);
     const path = join(directory, 'application.db');
-    const templatePath = fileURLToPath(new URL('../../template', import.meta.url));
     const seed = new ApplicationDatabase(path);
     const service = new ProjectService(new ProjectRepository(seed), templatePath);
     service.registerGrant('grant_close', directory);
@@ -61,33 +67,28 @@ describe('server startup Agent recovery', () => {
     const page = await service.createPage(project.id, { name: 'Home', slug: 'home' });
     seed.close();
     const aborted = vi.fn();
-    let entered!: () => void;
-    const started = new Promise<void>((resolve) => {
-      entered = resolve;
-    });
+    const entered = deferred();
+    const release = deferred();
     vi.spyOn(PiAgentEngine.prototype, 'run').mockImplementation(async (request) => {
-      entered();
-      return new Promise((_resolve, reject) => {
-        request.signal!.addEventListener(
-          'abort',
-          () => {
-            aborted();
-            reject(new AgentEngineError('CANCELLED', '模型请求已取消'));
-          },
-          { once: true },
-        );
-      });
+      request.signal!.addEventListener('abort', aborted, { once: true });
+      entered.resolve();
+      await release.promise;
+      throw new AgentEngineError('CANCELLED', '模型请求已取消');
+    });
+    const shutdown = AgentService.prototype.shutdown;
+    vi.spyOn(AgentService.prototype, 'shutdown').mockImplementationOnce(function (
+      this: AgentService,
+    ) {
+      return shutdown.call(this, 50);
     });
     const closed = vi.spyOn(ApplicationDatabase.prototype, 'close');
     const backend = await startServer({
       port: 0,
       databasePath: path,
       templatePath,
-      desktopToken: 'fake-token',
-      serviceInstanceId: 'test-instance',
+      ...auth,
     });
     try {
-      const headers = { authorization: 'Bearer fake-token', 'x-origamix-service': 'test-instance' };
       const response = await http.server!.inject({
         method: 'POST',
         url: '/api/v1/agent/runs/create',
@@ -103,7 +104,7 @@ describe('server startup Agent recovery', () => {
       });
       expect(response.statusCode).toBe(202);
       const runId = response.json().data.runId as string;
-      await started;
+      await entered.promise;
       const stream = http.server!.inject({
         method: 'GET',
         url: `/api/v1/projects/${project.id}/agent/runs/${runId}/events`,
@@ -111,9 +112,14 @@ describe('server startup Agent recovery', () => {
       });
       // Wait for the hijacked response, rather than relying on a fixed delay.
       await vi.waitFor(() => expect(http.subscribers()).toBe(1));
-      await Promise.all([backend.close(), backend.close()]);
+      const firstClose = backend.close();
+      expect(backend.close()).toBe(firstClose);
+      await expect(firstClose).rejects.toThrow('Agent 关闭超时');
       expect((await stream).statusCode).toBe(200);
       expect(aborted).toHaveBeenCalledOnce();
+      expect(closed).not.toHaveBeenCalled();
+      release.resolve();
+      await backend.close();
       expect(closed).toHaveBeenCalledOnce();
       expect(aborted.mock.invocationCallOrder[0]).toBeLessThan(closed.mock.invocationCallOrder[0]!);
       const reopened = new ApplicationDatabase(path);
@@ -123,6 +129,7 @@ describe('server startup Agent recovery', () => {
         reopened.close();
       }
     } finally {
+      release.resolve();
       await backend.close();
     }
   });
@@ -173,11 +180,34 @@ describe('server startup Agent recovery', () => {
       toolsetVersion: '1',
       materialManifestVersion: 'official-antd@1.0.0',
     });
-    await recoverAgentRunsOnStartup(runs, new ProjectRepository(database), service);
-    expect(runs.get(started.run.id)).toMatchObject({
-      status: 'interrupted',
-      errorCode: 'PROCESS_INTERRUPTED',
-    });
     database.close();
+    const model = vi.spyOn(PiAgentEngine.prototype, 'run');
+    const backend = await startServer({
+      port: 0,
+      databasePath,
+      templatePath,
+      ...auth,
+    });
+    try {
+      const response = await http.server!.inject({
+        method: 'POST',
+        url: '/api/v1/agent/runs/get',
+        headers,
+        payload: { projectId: 'project_a', runId: started.run.id },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.run.status).toBe('interrupted');
+      expect(model).not.toHaveBeenCalled();
+    } finally {
+      await backend.close();
+    }
+    const reopened = new ApplicationDatabase(databasePath);
+    try {
+      expect(new AgentRunRepository(reopened).get(started.run.id)?.errorCode).toBe(
+        'PROCESS_INTERRUPTED',
+      );
+    } finally {
+      reopened.close();
+    }
   });
 });

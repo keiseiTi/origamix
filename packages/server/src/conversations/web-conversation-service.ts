@@ -2,8 +2,8 @@ import type { Pool } from 'mysql2/promise';
 import { nanoid } from 'nanoid';
 import type { MessageContent } from '@origamix/shared';
 import { conflict, notFound } from '../errors';
-import type { MysqlProjectService } from '../projects/mysql-project-service';
-import { MysqlAgentRunRepository } from '../agent/mysql-agent-repository';
+import type { WebProjectService } from '../projects/web-project-service';
+import { WebAgentRunRepository } from '../agent/web-agent-repository';
 import { requireAgentTarget } from '../agent/agent-target';
 import { getWorkingSchemaState } from '../schema/schema-service';
 import { inWebTransaction } from '../database/mysql-web';
@@ -15,7 +15,7 @@ import {
   conversationTitle,
   type StartConversationRunInput,
 } from './conversation-service';
-import { MysqlConversationRepository } from './mysql-conversation-repository';
+import { WebConversationRepository } from './web-conversation-repository';
 
 const scopedConversation = (
   conversation: ConversationRecord | undefined,
@@ -32,21 +32,21 @@ const scopedConversation = (
   return conversation;
 };
 
-export class MysqlConversationService implements AgentConversations {
-  private readonly repository: MysqlConversationRepository;
+export class WebConversationService implements AgentConversations {
+  private readonly repository: WebConversationRepository;
   constructor(
     private readonly pool: Pool,
-    private readonly projects: MysqlProjectService,
-    private readonly runs: MysqlAgentRunRepository,
+    private readonly projects: WebProjectService,
+    private readonly runs: WebAgentRunRepository,
   ) {
-    this.repository = new MysqlConversationRepository(pool);
+    this.repository = new WebConversationRepository(pool);
   }
 
   async startRun(input: StartConversationRunInput) {
     const { pageId } = requireAgentTarget(input);
     return this.projects.withAgentPage(input.projectId, pageId, async (connection, page) => {
-      const conversations = new MysqlConversationRepository(connection);
-      const runs = new MysqlAgentRunRepository(connection);
+      const conversations = new WebConversationRepository(connection);
+      const runs = new WebAgentRunRepository(connection);
       const duplicate = await runs.findByClientRequest(
         input.projectId,
         pageId,
@@ -166,7 +166,7 @@ export class MysqlConversationService implements AgentConversations {
     const run = await this.runs.get(runId);
     if (!run) throw notFound('Agent Run 不存在');
     return inWebTransaction(this.pool, async (connection) => {
-      const repository = new MysqlConversationRepository(connection);
+      const repository = new WebConversationRepository(connection);
       const conversation = scopedConversation(
         await repository.get(run.conversationId, true),
         run.projectId,

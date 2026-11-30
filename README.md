@@ -78,17 +78,17 @@ pnpm build
 
 ### 首版验收
 
-| 命令                    | 验证范围                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------ |
-| `pnpm check`            | Lint、类型、核心流程测试与桌面构建                                             |
-| `pnpm test:desktop`     | 真实 Electron、目录授权、后端恢复、明暗主题预览及 Monaco 降级后的 Working 保存 |
-| `pnpm test:web`         | 开发与正式 Web 宿主、鉴权和预览隔离                                            |
-| `pnpm test:web:mysql`   | MySQL 草稿恢复、真实 ZIP 下载、独立构建、桌面打开与 Apply，以及 Web 数据隔离   |
-| `pnpm test:agent:mysql` | 使用确定性模型验证页面 Agent 冲突、回执与恢复                                  |
-| `pnpm test:template`    | 桌面生成项目的独立安装、类型检查与 Browser／Hash 构建                          |
-| `pnpm test:dev`         | 开发环境有序重建、重启和清理                                                   |
-| `pnpm release:check`    | 安装实际 npm 归档并加载公开入口                                                |
-| `pnpm site:build`       | 构建中文站点                                                                   |
+| 命令                     | 验证范围                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `pnpm check`             | Lint、类型、核心流程测试与桌面构建                                             |
+| `pnpm test:desktop`      | 真实 Electron、目录授权、后端恢复、明暗主题预览及 Monaco 降级后的 Working 保存 |
+| `pnpm test:web`          | 开发与正式 Web 宿主、鉴权和预览隔离                                            |
+| `pnpm test:web:projects` | Web 草稿恢复、真实 ZIP 下载、独立构建、桌面打开与 Apply，以及 Web 数据隔离     |
+| `pnpm test:web:agent`    | 使用确定性模型验证页面 Agent 冲突、回执与恢复                                  |
+| `pnpm test:template`     | 桌面生成项目的独立安装、类型检查与 Browser／Hash 构建                          |
+| `pnpm test:dev`          | 开发环境有序重建、重启和清理                                                   |
+| `pnpm release:check`     | 安装实际 npm 归档并加载公开入口                                                |
+| `pnpm site:build`        | 构建中文站点                                                                   |
 
 Web 与 Server 开发集成使用 `ORIGAMIX_TEST_MYSQL_URL` 指定的独立测试库。Electron 和 Chromium 检查需要图形会话。独立安装与归档检查需要 npm registry 或相应缓存。
 

@@ -15,7 +15,7 @@ import type {
 type RecordKind = typeof webSchemaRecords.$inferSelect.kind;
 
 /** A schema store bound to one locked project's database transaction. */
-export class MysqlSchemaStore implements SchemaStorage {
+export class WebSchemaStore implements SchemaStorage {
   private readonly db;
   constructor(
     connection: PoolConnection,

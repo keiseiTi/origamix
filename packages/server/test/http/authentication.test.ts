@@ -7,7 +7,7 @@ import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { createHttpServer } from '@/http/server';
-import { openWebModelSettings } from '@/hosts/web-model-settings';
+import { openWebModelSettings } from '@/hosts/web/web-model-settings';
 
 const directories: string[] = [];
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));

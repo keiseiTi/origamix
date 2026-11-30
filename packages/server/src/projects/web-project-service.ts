@@ -21,7 +21,7 @@ import {
 import { inWebTransaction, isMysqlDuplicate } from '../database/mysql-web';
 import { ApiError, conflict, invalid, notFound } from '../errors';
 import { hashJson } from '../infrastructure/json-hash';
-import { MysqlSchemaStore } from '../schema/mysql-schema-store';
+import { WebSchemaStore } from '../schema/web-schema-store';
 import type { SchemaPageRef } from '../schema/schema-contracts';
 import {
   discardInitializedPageSchema,
@@ -33,7 +33,7 @@ import { normalizePageDirectory } from './page-directory';
 import { buildProjectSnapshot } from './project-export-snapshot';
 import { createProjectManifest } from './project-manifest-store';
 
-import { MysqlProjectRepository, type ProjectRow, type PageRow } from './mysql-project-repository';
+import { WebProjectRepository, type ProjectRow, type PageRow } from './web-project-repository';
 
 interface WebProject {
   row: ProjectRow;
@@ -115,33 +115,33 @@ const pageRef = (
   relativePath: toPage(page, project.manifest).relativePath,
   persistence: {
     manifest: project.manifest,
-    store: new MysqlSchemaStore(connection, project.row.id),
+    store: new WebSchemaStore(connection, project.row.id),
   },
 });
 
 const writeConfiguration = async (
-  repository: MysqlProjectRepository,
+  repository: WebProjectRepository,
   manifest: ProjectManifest,
 ): Promise<void> => {
   if (!isProjectManifest(manifest)) throw invalid('项目配置或页面关联无效');
   await repository.writeConfiguration(manifest.projectId, configuration(manifest));
 };
 
-export class MysqlProjectService {
+export class WebProjectService {
   constructor(private readonly pool: Pool) {}
 
   // All schema and lifecycle mutations share the database's project-row lock.
   private withProject<T>(
     projectId: string,
     action: (
-      repository: MysqlProjectRepository,
+      repository: WebProjectRepository,
       project: WebProject,
       connection: PoolConnection,
     ) => T | Promise<T>,
     agentAdmission = false,
   ): Promise<T> {
     return inWebTransaction(this.pool, async (connection) => {
-      const repository = new MysqlProjectRepository(connection);
+      const repository = new WebProjectRepository(connection);
       if (agentAdmission) await repository.lockAgentAdmission();
       const row = await repository.lockProject(projectId);
       if (!row) throw notFound('项目不存在');
@@ -208,7 +208,7 @@ export class MysqlProjectService {
 
   async listProjects() {
     return inWebTransaction(this.pool, async (connection) => {
-      const repository = new MysqlProjectRepository(connection);
+      const repository = new WebProjectRepository(connection);
       const rows = await repository.listProjects();
       const pages = await repository.listPages();
       const byProject = new Map<string, PageRow[]>();
@@ -263,7 +263,7 @@ export class MysqlProjectService {
     const created_at = new Date().toISOString();
     const row = { id, code: input.code, configuration: configuration(manifest), created_at };
     try {
-      await new MysqlProjectRepository(this.pool).insertProject(row);
+      await new WebProjectRepository(this.pool).insertProject(row);
     } catch (error) {
       if (isMysqlDuplicate(error)) throw conflict('项目标识已存在');
       throw error;
@@ -272,7 +272,7 @@ export class MysqlProjectService {
   }
 
   private insertPage = async (
-    repository: MysqlProjectRepository,
+    repository: WebProjectRepository,
     connection: PoolConnection,
     project: WebProject,
     input: CreatePage,

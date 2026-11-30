@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ESLint, Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
-import { serverBoundaries } from '../scripts/eslint-boundaries.ts';
+import { serverBoundaries } from '../../scripts/eslint-boundaries.ts';
 
-const serverRoot = fileURLToPath(new URL('../', import.meta.url));
+const serverRoot = fileURLToPath(new URL('../../', import.meta.url));
 const lint = (file: string, code: string) =>
   new Linter().verify(
     code,
@@ -52,6 +52,7 @@ for (const [file, code] of [
   ['agent/new-service.ts', "import { host } from '@origamix/desktop/main';"],
   ['agent/new-service.ts', "import { host } from '../../../app/dev-server';"],
   ['agent/new-service.ts', "import { host } from '@origamix/server/runtime';"],
+  ['agent/new-service.ts', "import { host } from '@origamix/server/web-runtime';"],
   ['agent/new-service.ts', 'const module = import(name);'],
   ['database/new.ts', "import { ProjectService } from '../projects/project-service';"],
   ['infrastructure/new.ts', "import { getWorkingSchemaState } from '../schema/schema-service';"],
@@ -93,6 +94,10 @@ for (const [file, code] of [
     "import { writeFileAtomically } from '../infrastructure/atomic-file';",
   ],
   ['server.ts', 'export const startServer = async () => {};'],
+  [
+    'hosts/web/web-model-settings.ts',
+    "import { writeFileAtomically } from '../../infrastructure/atomic-file';",
+  ],
   ['tooling.ts', "export * from './evaluation/evaluation-harness';"],
   ['http/agent-flow.test.ts', "import { writeFile } from 'node:fs/promises';"],
   ['test/fixtures/example.ts', "import { FakeAgentEngine } from './fake-agent-engine';"],
@@ -101,7 +106,7 @@ for (const [file, code] of [
 }
 
 test('the repository configuration enables the Server boundary rule', async () => {
-  const eslint = new ESLint({ cwd: fileURLToPath(new URL('../../../', import.meta.url)) });
+  const eslint = new ESLint({ cwd: fileURLToPath(new URL('../../../../', import.meta.url)) });
   const config = await eslint.calculateConfigForFile(`${serverRoot}src/http/schema-routes.ts`);
   assert.equal(config.rules['architecture/server-boundaries'][0], 2);
 });

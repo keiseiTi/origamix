@@ -88,7 +88,7 @@ pnpm start:web
 
 ZIP 导出会校验模板及快照文件的路径和内容。 [文件校验](src/services/project-export-files.ts)
 
-用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL`，从仓库根运行 `pnpm test:web:mysql` 验证正式宿主下的项目创建、版本冲突、保存、重启恢复、Chromium 预览、实际 ZIP 导出、桌面 Apply 和解压后的独立构建。运行 `pnpm test:agent:mysql` 使用确定性模型验证过期写入冲突与中断恢复。
+用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL`，从仓库根运行 `pnpm test:web:projects` 验证正式宿主下的项目创建、版本冲突、保存、重启恢复、Chromium 预览、实际 ZIP 导出、桌面 Apply 和解压后的独立构建。运行 `pnpm test:web:agent` 使用确定性模型验证过期写入冲突与中断恢复。
 
 根目录使用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL` 后运行 `pnpm test:web` 验证开发和正式宿主，覆盖登录、会话撤销、模板下载、Agent 事件流、直接打开工作台路径及亮暗主题下的预览隔离。
 

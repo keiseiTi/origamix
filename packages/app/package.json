@@ -8,7 +8,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "test:web:mysql": "node --import tsx test/test-web-mysql.ts",
+    "test:web:projects": "node --import tsx test/test-web-projects.ts",
     "test:web": "node --import tsx test/test-web.ts",
     "build": "pnpm run build:desktop",
     "build:desktop": "node --import tsx scripts/build-renderer.ts desktop",

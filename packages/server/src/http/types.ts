@@ -89,7 +89,7 @@ export type HttpServerInput = HttpServerServices &
     | {
         host: 'web';
         productionWeb?: ProductionWebBoundary;
-        createDatabaseProject: import('../projects/mysql-project-service').MysqlProjectService['createDatabaseProject'];
+        createDatabaseProject: import('../projects/web-project-service').WebProjectService['createDatabaseProject'];
         exportProject?: (projectId: string) => Promise<ProjectExportSnapshot>;
       }
   );

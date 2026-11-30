@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { startMysqlWebServer } from '@origamix/server/web-runtime';
+import { startWebServer } from '@origamix/server/web-runtime';
 
 export const startWebTestBackend = async (
   mysqlUrl: string,
-  productionWeb?: Parameters<typeof startMysqlWebServer>[0]['productionWeb'],
+  productionWeb?: Parameters<typeof startWebServer>[0]['productionWeb'],
 ) => {
   const directory = new URL('../../../../dist/web-template/', import.meta.url);
   const { version, sha256, file } = JSON.parse(
@@ -12,7 +12,7 @@ export const startWebTestBackend = async (
   );
   const token = randomUUID();
   const serviceInstanceId = randomUUID();
-  const backend = await startMysqlWebServer({
+  const backend = await startWebServer({
     mysqlUrl,
     port: productionWeb ? Number(productionWeb.origin.port) : undefined,
     productionWeb,

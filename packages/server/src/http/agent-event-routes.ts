@@ -13,12 +13,15 @@ export const registerAgentEventRoutes = (
   logger?: DiagnosticLogger,
 ): void => {
   const streams = new Set<ServerResponse>();
+  let closing = false;
   server.addHook('preClose', async () => {
+    closing = true;
     for (const stream of streams) stream.end();
   });
   server.get(`/api/v1/projects/:projectId/agent/runs/:runId/events`, async (request, reply) => {
     const { projectId, runId } = request.params as { projectId: string; runId: string };
     const durable = await requireOwnedRun(projectId, runId);
+    if (closing) throw new ApiError('服务正在关闭，请稍后重试', 503);
     if (streams.size >= 256) throw new ApiError('事件订阅过多，请稍后重试', 429);
     const cursor = Number(request.headers['last-event-id'] ?? -1);
     const after =
