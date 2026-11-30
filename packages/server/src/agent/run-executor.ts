@@ -212,6 +212,7 @@ export class RunExecutor {
           : { page: undefined }),
         conversationId: started.conversation.id,
         currentRequest: message,
+        beforeSequence: started.message.sequence,
         expectedWorkingVersion: input.baseWorkingVersion,
       });
       const { systemPolicy, currentRequest, ...contextData } = assembled;
@@ -298,19 +299,19 @@ export class RunExecutor {
         }
         // Tool callbacks are transport evidence; the persisted terminal decision is
         // authoritative if a provider adapter delivers its completion event late.
-        const persisted = await this.dependencies.runs.get(runId);
-        const persistedTerminalAccepted =
-          persisted?.status === 'deciding' ||
-          persisted?.status === 'committing' ||
-          persisted?.status === 'completed';
-        if (!terminalOutcome && persisted?.outcome && persistedTerminalAccepted) {
-          terminalOutcome = persisted.outcome;
-          assistantText = persistedTerminalResponse(persisted.outcomeJson) ?? assistantText;
-          resultWorkingVersion = persisted.resultWorkingVersion ?? resultWorkingVersion;
-        }
         if (terminalOutcome) break;
-
         const current = await this.dependencies.runs.get(runId);
+        const persistedTerminalAccepted =
+          current?.status === 'deciding' ||
+          current?.status === 'committing' ||
+          current?.status === 'completed';
+        if (current?.outcome && persistedTerminalAccepted) {
+          terminalOutcome = current.outcome;
+          assistantText = persistedTerminalResponse(current.outcomeJson) ?? assistantText;
+          resultWorkingVersion = current.resultWorkingVersion ?? resultWorkingVersion;
+          break;
+        }
+
         if (current?.status === 'repairing') {
           if (current.repairAttempts > started.run.budget.maxRepairAttempts) {
             throw new AgentEngineError(

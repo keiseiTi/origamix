@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
-import { join } from 'node:path';
-import { openWebModelSettings } from './web-model-settings';
+import { openWebModelSettings, webModelEncryptionKey } from './web-model-settings';
+import { createWebModelSettingsRepository } from './web-model-settings-repository';
 import { createProductionWeb, type ProductionWebOptions } from './production-web';
 import { createLogger } from '../../logging/logger';
-import { createPageAgentEngine, createPageAgentRuntime } from '../../agent/page-agent-runtime';
+import { createPageAgentRuntime } from '../../agent/page-agent-runtime';
 import { webAgentUsage } from '../../agent/agent-usage-repository';
 import { AgentUsageService } from '../../agent/agent-usage-service';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -23,17 +22,17 @@ import { createServerLifecycle } from '../server-lifecycle';
 
 export const startWebServer = async (input: {
   mysqlUrl: string;
+  auth: { token: string; serviceInstanceId: string };
   port?: number;
   productionWeb?: ProductionWebOptions;
-  modelStateDirectory?: string;
-  desktopToken: string;
-  serviceInstanceId: string;
+  model?: { encryptionKey?: string; fallbackApiKey?: string };
   templateDownload?: TemplateDownload;
-  getModelCredential?: (provider: 'deepseek') => Promise<string | undefined>;
   agentEngine?: AgentEngine;
 }) => {
+  const { token, serviceInstanceId } = input.auth;
+  const encryptionKey = webModelEncryptionKey(input.model?.encryptionKey);
   const productionWeb = input.productionWeb && (await createProductionWeb(input.productionWeb));
-  const logger = createLogger('web', input.serviceInstanceId);
+  const logger = createLogger('web', serviceInstanceId);
   const pool = await openWebDatabase(input.mysqlUrl).catch((error: unknown) => {
     productionWeb?.close();
     logger.error({ event: 'server.start.failed', stage: 'database' });
@@ -52,23 +51,15 @@ export const startWebServer = async (input: {
       "SELECT GET_LOCK(SHA2(CONCAT('origamix-agent:', DATABASE()), 256), 0) AS acquired",
     );
     if (lock[0]?.acquired !== 1) throw new Error('已有 Web 宿主正在使用这个 MySQL 数据库');
-    const database = new URL(input.mysqlUrl);
-    const databaseIdentity = createHash('sha256')
-      .update(
-        JSON.stringify([
-          database.hostname,
-          database.port || '3306',
-          database.pathname,
-          database.searchParams.get('socketPath'),
-        ]),
-      )
-      .digest('hex');
-    const modelSettings = input.modelStateDirectory
-      ? await openWebModelSettings(
-          join(input.modelStateDirectory, databaseIdentity),
-          () => input.getModelCredential?.('deepseek') ?? Promise.resolve(undefined),
-        )
-      : undefined;
+    const scope = productionWeb ? 'production' : 'development';
+    const modelSettings = await openWebModelSettings(
+      createWebModelSettingsRepository(pool, scope),
+      {
+        scope,
+        encryptionKey,
+        fallbackApiKey: input.model?.fallbackApiKey,
+      },
+    );
     const projects = new WebProjectService(pool);
     const { agentProjects } = projects;
     const resolvePage = projects.resolveSchemaPage;
@@ -94,12 +85,8 @@ export const startWebServer = async (input: {
       diagnostics,
       loadMaterials,
       getNavigation: projects.getNavigation,
-      getRunModel: input.agentEngine ? undefined : modelSettings?.getRunModel,
-      engine:
-        input.agentEngine ??
-        createPageAgentEngine(async (provider) =>
-          provider === 'deepseek' ? input.getModelCredential?.(provider) : undefined,
-        ),
+      getRunModel: input.agentEngine ? undefined : modelSettings.getRunModel,
+      engine: input.agentEngine ?? modelSettings.getRunModel().engine,
       audit: (event) => runs.appendAudit(event),
       recordReportedUsage: usageRepository.record,
       budget: resolveAgentRunBudget(
@@ -116,8 +103,8 @@ export const startWebServer = async (input: {
       productionWeb,
       modelSettings,
       logger,
-      desktopToken: input.desktopToken,
-      serviceInstanceId: input.serviceInstanceId,
+      desktopToken: token,
+      serviceInstanceId,
       templateDownload: input.templateDownload,
       ...(template
         ? {

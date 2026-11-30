@@ -7,6 +7,7 @@ import {
   mysqlEnum,
   mysqlTable,
   primaryKey,
+  text,
   tinyint,
   uniqueIndex,
   varchar,
@@ -18,6 +19,14 @@ export const webVersion = mysqlTable('version', {
   id: tinyint().primaryKey(),
   version: int().notNull(),
   schemaDigest: char('schema_digest', { length: 64 }).notNull(),
+});
+
+export type WebModelSettingsScope = 'development' | 'production';
+
+export const webModelSettings = mysqlTable('model_settings', {
+  scope: varchar({ length: 16 }).$type<WebModelSettingsScope>().primaryKey(),
+  model: varchar({ length: 128 }).notNull(),
+  encryptedApiKey: text('encrypted_api_key'),
 });
 
 export const webProjects = mysqlTable('projects', {

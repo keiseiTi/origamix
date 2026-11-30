@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { createHttpServer } from '@/http/server';
 import { openWebModelSettings } from '@/hosts/web/web-model-settings';
+import type { WebModelSettingsRecord } from '@/hosts/web/web-model-settings-repository';
 
 const directories: string[] = [];
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -18,11 +19,23 @@ afterEach(async () => {
 
 describe('HTTP authentication and responses', () => {
   it('protects Web model credentials and restores the saved setting without returning the Key', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'origamix-web-model-'));
-    directories.push(directory);
     const database = new ApplicationDatabase(':memory:');
     const projects = new ProjectRepository(database);
-    const modelSettings = await openWebModelSettings(directory, async () => 'fallback-key');
+    let stored: WebModelSettingsRecord | undefined;
+    const repository = {
+      get: async () => stored,
+      save: vi.fn(async (record: WebModelSettingsRecord) => {
+        stored = record;
+      }),
+    };
+    const options = {
+      scope: 'development' as const,
+      encryptionKey: Buffer.alloc(32, 17),
+    };
+    const modelSettings = await openWebModelSettings(repository, {
+      ...options,
+      fallbackApiKey: 'fake-fallback-key',
+    });
     const server = createHttpServer({
       host: 'web',
       desktopToken: 'web-token',
@@ -41,12 +54,19 @@ describe('HTTP authentication and responses', () => {
     try {
       const denied = await server.inject(save);
       expect(denied.statusCode).toBe(401);
+      expect(repository.save).not.toHaveBeenCalled();
+      expect(modelSettings.getRunModel().modelRef).toBe('deepseek/deepseek-flash');
+
+      repository.save.mockRejectedValueOnce(new Error('simulated write failure'));
+      const failed = await server.inject({ ...save, headers });
+      expect(failed.statusCode).toBe(500);
       expect(modelSettings.getRunModel().modelRef).toBe('deepseek/deepseek-flash');
 
       const saved = await server.inject({ ...save, headers });
       expect(saved.statusCode).toBe(200);
       expect(saved.json().data).toEqual({ hasApiKey: true });
-      const reopened = await openWebModelSettings(directory);
+      expect(modelSettings.getRunModel().modelRef).toBe('deepseek/deepseek-v4-pro');
+      const reopened = await openWebModelSettings(repository, options);
       expect(reopened.get().settings).toEqual({
         provider: 'deepseek',
         model: 'deepseek-v4-pro',
@@ -59,9 +79,14 @@ describe('HTTP authentication and responses', () => {
         payload: {},
       });
       expect(response.json().data).toEqual(reopened.get());
-      const persisted = await readFile(join(directory, 'settings.json'), 'utf8');
-      expect(persisted).not.toContain(save.payload.apiKey);
+      const persisted = await repository.get();
+      expect(persisted?.encryptedApiKey).toEqual(expect.any(String));
+      expect(persisted?.encryptedApiKey).not.toContain(save.payload.apiKey);
       expect(response.body).not.toContain(save.payload.apiKey);
+      expect(response.body).not.toContain(persisted?.encryptedApiKey);
+      await expect(
+        openWebModelSettings(repository, { ...options, encryptionKey: Buffer.alloc(32, 18) }),
+      ).rejects.toThrow('无法解密 Web 模型凭据');
     } finally {
       await server.close();
       database.close();

@@ -9,6 +9,7 @@ Applies to `packages/server/`. Read the [root guide](../../AGENTS.md) first.
 - [README.md](README.md): onboarding, domain map, request flows and verification guide.
 
 - `src/server.ts` composes the Desktop server and exports only `startServer`. `src/hosts/utility-process.ts` handles Electron control messages. `src/hosts/web/web-server.ts` composes the Web server and exports `startWebServer`. Both use `src/hosts/server-lifecycle.ts` for loopback listening and shutdown.
+- Web model settings use the MySQL `model_settings` table. The Web host encrypts provider API keys before handing records to the repository. The deployment supplies the encryption key outside the database and the App process. HTTP exposes only model selection and key presence.
 - `/projects/list` returns active projects with their active `pages` records for one-request workspace restoration; page lists remain available for page-scoped refreshes.
 - `src/http/server.ts`: shared authentication, error mapping and HTTP response adaptation; `src/http/` registers business domains.
 - `src/projects/project-service.ts`: project use-case facade and orchestration; directory grants, manifest store, scaffold and source modules own grants, manifest changes, initialization and generated source respectively.

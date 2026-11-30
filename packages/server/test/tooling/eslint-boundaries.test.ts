@@ -53,6 +53,10 @@ for (const [file, code] of [
   ['agent/new-service.ts', "import { host } from '../../../app/dev-server';"],
   ['agent/new-service.ts', "import { host } from '@origamix/server/runtime';"],
   ['agent/new-service.ts', "import { host } from '@origamix/server/web-runtime';"],
+  [
+    'hosts/web/web-model-settings.ts',
+    "import { writeFileAtomically } from '../../infrastructure/atomic-file';",
+  ],
   ['agent/new-service.ts', 'const module = import(name);'],
   ['database/new.ts', "import { ProjectService } from '../projects/project-service';"],
   ['infrastructure/new.ts', "import { getWorkingSchemaState } from '../schema/schema-service';"],
@@ -94,10 +98,6 @@ for (const [file, code] of [
     "import { writeFileAtomically } from '../infrastructure/atomic-file';",
   ],
   ['server.ts', 'export const startServer = async () => {};'],
-  [
-    'hosts/web/web-model-settings.ts',
-    "import { writeFileAtomically } from '../../infrastructure/atomic-file';",
-  ],
   ['tooling.ts', "export * from './evaluation/evaluation-harness';"],
   ['http/agent-flow.test.ts', "import { writeFile } from 'node:fs/promises';"],
   ['test/fixtures/example.ts', "import { FakeAgentEngine } from './fake-agent-engine';"],

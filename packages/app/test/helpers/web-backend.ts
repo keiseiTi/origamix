@@ -16,8 +16,7 @@ export const startWebTestBackend = async (
     mysqlUrl,
     port: productionWeb ? Number(productionWeb.origin.port) : undefined,
     productionWeb,
-    desktopToken: token,
-    serviceInstanceId,
+    auth: { token, serviceInstanceId },
     templateDownload: { version, sha256, body: await readFile(new URL(file, directory)) },
   });
   return {

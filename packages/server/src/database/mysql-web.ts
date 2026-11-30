@@ -14,7 +14,7 @@ export const isMysqlDuplicate = (error: unknown): boolean => {
   return false;
 };
 
-const version = 2;
+const version = 3;
 const versionTable = 'version';
 const versionDdl = `CREATE TABLE \`${versionTable}\` (
   id TINYINT PRIMARY KEY, version INT NOT NULL, schema_digest CHAR(64) CHARACTER SET ascii NOT NULL
@@ -77,6 +77,12 @@ const tables = [
     document JSON NOT NULL,
     KEY by_run (run_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE model_settings (
+    scope varchar(16) NOT NULL,
+    model varchar(128) NOT NULL,
+    encrypted_api_key text,
+    PRIMARY KEY (scope)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
 ];
 
 const tableNames = [versionTable, ...tables.map((sql) => sql.split(' ')[2])].sort();
@@ -109,17 +115,15 @@ const initializeWebDatabase = async (connection: PoolConnection): Promise<void> 
   }
 
   if (!names.includes(versionTable)) throw new Error('Web MySQL 数据库缺少版本信息');
-  const [versions] = await connection.query<(RowDataPacket & { version: number })[]>(
-    'SELECT version FROM `version` WHERE id = 1',
-  );
-  if (!versions.length) throw new Error('Web MySQL 数据库缺少版本信息');
-  if (versions[0].version !== version) throw new Error('Web MySQL 数据库版本不受当前应用支持');
-  if (JSON.stringify(names) !== JSON.stringify(tableNames))
-    throw new Error('Web MySQL 数据库结构与当前版本不一致');
-  const [markers] = await connection.query<(RowDataPacket & { schema_digest: string })[]>(
-    'SELECT schema_digest FROM `version` WHERE id = 1',
-  );
-  if (markers[0].schema_digest !== (await schemaDigest(connection)))
+  const [[marker]] = await connection.query<
+    (RowDataPacket & { version: number; schema_digest: string })[]
+  >('SELECT version, schema_digest FROM `version` WHERE id = 1');
+  if (!marker) throw new Error('Web MySQL 数据库缺少版本信息');
+  if (marker.version !== version) throw new Error('Web MySQL 数据库版本不受当前应用支持');
+  if (
+    JSON.stringify(names) !== JSON.stringify(tableNames) ||
+    marker.schema_digest !== (await schemaDigest(connection))
+  )
     throw new Error('Web MySQL 数据库结构与当前版本不一致');
 };
 

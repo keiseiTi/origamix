@@ -97,12 +97,10 @@ export const loadWebServerConfig = (development: boolean) => {
     port: productionWeb?.port ?? parseServerPort(env.ORIGAMIX_SERVER_PORT),
     productionWeb,
     serviceInstanceId: env.ORIGAMIX_SERVICE_ID?.trim() || 'origamix-web',
-    modelStateDirectory: resolve(
-      packageRoot,
-      env.ORIGAMIX_WEB_MODEL_STATE_DIR || '../../.origamix-web/models',
-      development ? 'development' : 'production',
-    ),
-    modelKey: env.DEEPSEEK_API_KEY?.trim() || undefined,
+    model: {
+      encryptionKey: env.ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY?.trim() || undefined,
+      fallbackApiKey: env.DEEPSEEK_API_KEY?.trim() || undefined,
+    },
     templateDirectory: resolve(
       packageRoot,
       env.ORIGAMIX_WEB_TEMPLATE_DIR || '../../dist/web-template',

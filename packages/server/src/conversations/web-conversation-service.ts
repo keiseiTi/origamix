@@ -158,9 +158,8 @@ export class WebConversationService implements AgentConversations {
     );
   }
 
-  listMessages = (id: string, after = -1, limit = 100) =>
-    this.repository.listMessages(id, after, limit);
-  listRecentMessages = (id: string, limit = 100) => this.repository.listRecentMessages(id, limit);
+  listRecentMessages = (id: string, limit: number, beforeSequence: number) =>
+    this.repository.listRecentMessages(id, limit, beforeSequence);
 
   private async writeAssistant(runId: string, content: MessageContent, errorCode?: string) {
     const run = await this.runs.get(runId);

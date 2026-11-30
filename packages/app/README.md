@@ -51,7 +51,7 @@ pnpm --filter @origamix/app test:web
 
 在根目录执行 `pnpm dev:web`，根启动器使用 Server 的端口、服务 token 和服务标识配置 App 代理。分开调试时执行 `pnpm dev:server:web` 和 `pnpm --filter @origamix/app dev`，并为代理配置同一套连接参数。工作台默认访问 `http://127.0.0.1:9685`。
 
-开发和正式 Web 都可在「设置 → 模型」选择 DeepSeek Flash 或 Pro，并填写或更新 API Key。保存后，新启动的 Agent Run 使用新设置。Server 加密保存网页提交的 Key，并仅向网页返回配置状态。
+开发和正式 Web 都可在「设置 → 模型」选择 DeepSeek Flash 或 Pro。为 Server 配置 `ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY` 后，即可在网页填写或更新 API Key。Server 把加密后的 Key 写入 MySQL，网页只收到配置状态。保存后，新启动的 Agent Run 使用新设置。
 
 ## Web 模板交付
 
@@ -74,7 +74,7 @@ pnpm start:web
 | `ORIGAMIX_WEB_PORT`     | Web 宿主在 `127.0.0.1` 上的端口，默认 `9685`。                                                            |
 | `ORIGAMIX_WEB_ORIGIN`   | 浏览器实际访问的源地址，例如 `https://origamix.example.com`。默认 `http://127.0.0.1:<端口>`，供本机使用。 |
 
-远程部署时，让 HTTPS 反向代理把站点根路径全部转发到 Web 宿主，保留公网 `Host` 和浏览器 `Origin`，关闭 SSE 响应缓冲，并把读取超时设置为高于 15 秒的事件心跳间隔。浏览器通过同一个 Server 访问页面和业务接口。生产配置在 Server 环境中设置，见 [Web Server 配置](../server/README.md#web-server-配置)。项目备份以 MySQL 数据库为准。
+远程部署时，让 HTTPS 反向代理把站点根路径全部转发到 Web 宿主，保留公网 `Host` 和浏览器 `Origin`，关闭 SSE 响应缓冲，并把读取超时设置为高于 15 秒的事件心跳间隔。浏览器通过同一个 Server 访问页面和业务接口。生产配置在 Server 环境中设置，见 [Web Server 配置](../server/README.md#web-server-配置)。完整恢复 Web 实例时，同时需要 MySQL 备份和单独保管的模型加密密钥。
 
 打开站点后使用访问密码登录。会话使用 HttpOnly Cookie，有效期 12 小时，重启宿主后需要重新登录。授权过期时，工作台提示在新标签页重新登录，当前页面继续保留内存中的草稿。主动退出前会保存待写入的编辑，保存失败时可以留在页面处理。
 
@@ -84,7 +84,7 @@ pnpm start:web
 
 先在 MySQL 创建专用库（例如 `CREATE DATABASE origamix_web CHARACTER SET utf8mb4`），为 Web 服务配置有该库建表及读写权限的账号。把连接地址作为环境变量注入，地址格式为 `mysql://用户名:密码@127.0.0.1:3306/origamix_web`，特殊字符需 URL 编码。通过 Homebrew 的本机 socket 连接时，可在地址后加 `?socketPath=%2Ftmp%2Fmysql.sock`，并按实际 socket 路径调整。在 Server 环境设置连接地址后执行 `pnpm start:web`。
 
-首次启动在空的 Origamix 表集中初始化首版结构。MySQL 保存项目、页面、Working、Revision，以及页面 Agent 的会话、消息、Run 和工具审计。在「设置 → 模型」保存 API Key 后即可使用页面 Agent，也可以通过 Server 环境变量 `DEEPSEEK_API_KEY` 预配置。每个数据库运行一个 Web Server。重启时，Server 根据提交回执恢复 Run 结果。
+首次启动会在空的专用库里初始化 v3 结构。MySQL 保存模型设置、项目、页面、Working、Revision 和 Agent 数据。直接通过 Server 环境变量 `DEEPSEEK_API_KEY` 预配置也可使用
 
 ZIP 导出会校验模板及快照文件的路径和内容。 [文件校验](src/services/project-export-files.ts)
 

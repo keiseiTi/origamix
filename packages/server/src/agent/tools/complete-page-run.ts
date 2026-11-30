@@ -159,7 +159,6 @@ export const createCompletePageRunTool = (
         ? await dependencies.projects.getPage(scope.projectId, scope.pageId)
         : undefined;
       if (!project || (scope.pageId && !page)) throw notFound('目标不存在或不属于当前项目');
-      const materials = await dependencies.loadMaterials(project.path);
       let candidates: ClarificationCandidate[] | undefined;
       if (input.outcome === 'needs_clarification' && input.candidates?.length) {
         const working = await getWorkingSchemaState(
@@ -176,6 +175,7 @@ export const createCompletePageRunTool = (
           }
           seen.add(candidate.elementId);
         }
+        const materials = await dependencies.loadMaterials(project.path);
         candidates = input.candidates.map((candidate) => ({
           ...candidate,
           label: getAgentElementLabel(

@@ -4,6 +4,7 @@ import type {
   AgentPageUsage,
   AgentRun,
   CreateAgentRunRequest,
+  ModelSettings,
   SchemaOperation,
 } from '@origamix/shared';
 import type { AgentEngine } from '../../src/agent/agent-engine';
@@ -13,6 +14,7 @@ import { AgentRunService } from '../../src/agent/run-service';
 import { hashOperations } from '../../src/agent/tools/operation-digest';
 import { WebConversationService } from '../../src/conversations/web-conversation-service';
 import { openWebDatabase } from '../../src/database/mysql-web';
+import { createWebModelSettingsRepository } from '../../src/hosts/web/web-model-settings-repository';
 import { startWebServer } from '../../src/hosts/web/web-server';
 import { WebProjectService } from '../../src/projects/web-project-service';
 import { applyWorkingSchemaOperations } from '../../src/schema/schema-service';
@@ -26,8 +28,8 @@ const headers = {
 };
 const startInput = {
   mysqlUrl,
-  desktopToken: 'web-agent-test-token',
-  serviceInstanceId: 'web-agent-test-instance',
+  auth: { token: 'web-agent-test-token', serviceInstanceId: 'web-agent-test-instance' },
+  model: { encryptionKey: Buffer.alloc(32, 42).toString('base64') },
 };
 let rootElementId: string;
 const operation = (height: number): SchemaOperation => ({
@@ -107,6 +109,7 @@ type Working = {
 let host: Awaited<ReturnType<typeof startWebServer>> | undefined;
 let seedPool: Awaited<ReturnType<typeof openWebDatabase>> | undefined;
 let projectId: string | undefined;
+let wroteModelSettings = false;
 
 const post = async <T>(pathname: string, body: object, status = 200): Promise<T> => {
   const response = await fetch(`http://127.0.0.1:${host!.port}/api/v1${pathname}`, {
@@ -134,6 +137,16 @@ const events = async (runId: string) => {
 
 try {
   host = await startWebServer({ ...startInput, agentEngine: engine });
+  seedPool = await openWebDatabase(mysqlUrl);
+  const modelSettings = createWebModelSettingsRepository(seedPool, 'development');
+  assert.equal(await modelSettings.get(), undefined, 'Use a test database without model settings');
+  const model = { provider: 'deepseek', model: 'deepseek-v4-pro' };
+  const apiKey = 'fake-integration-model-api-key';
+  wroteModelSettings = true;
+  assert.deepEqual(await post('/settings/model/save', { ...model, apiKey }), { hasApiKey: true });
+  const stored = await modelSettings.get();
+  assert.ok(stored?.encryptedApiKey);
+  assert.ok(!stored.encryptedApiKey.includes(apiKey));
   const project = await post<{ id: string }>(
     '/projects/create',
     {
@@ -214,7 +227,6 @@ try {
 
   // Seed the exact loss-of-process window: the MySQL transaction has committed Working + receipt,
   // while the Run has not yet recorded its result. No model or tool runs during recovery.
-  seedPool = await openWebDatabase(mysqlUrl);
   const projects = new WebProjectService(seedPool);
   const runs = new WebAgentRunRepository(seedPool);
   const conversations = new WebConversationService(seedPool, projects, runs);
@@ -274,6 +286,10 @@ try {
   await host.close();
   host = undefined;
   host = await startWebServer({ ...startInput, agentEngine: engine });
+  const settings = await post<{ settings: ModelSettings }>('/settings/model/get', {});
+  assert.deepEqual(settings.settings, { ...model, hasApiKey: true });
+  assert.ok(!JSON.stringify(settings).includes(apiKey));
+  assert.ok(!JSON.stringify(settings).includes(stored.encryptedApiKey));
   const recovered = await post<{ run: AgentRun }>('/agent/runs/get', { projectId, runId });
   assert.equal(recovered.run.status, 'completed');
   assert.equal(recovered.run.resultWorkingVersion, commit.workingVersion);
@@ -324,7 +340,12 @@ try {
   try {
     if (host && projectId) await post('/projects/delete', { projectId });
   } finally {
-    await host?.close();
-    await seedPool?.end();
+    try {
+      await host?.close();
+      if (wroteModelSettings)
+        await seedPool?.execute('DELETE FROM model_settings WHERE scope = ?', ['development']);
+    } finally {
+      await seedPool?.end();
+    }
   }
 }

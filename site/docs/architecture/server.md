@@ -11,7 +11,7 @@ description: Server：本地后端的职责、使用与开发说明
 
 ## 关键入口
 
-桌面由 `@origamix/server/runtime` 的 `startServer` 启动，入口在 `src/server.ts`。Electron 通过 `src/hosts/utility-process.ts` 启动和管理进程。Web 开发和生产由 `@origamix/server/web-runtime` 的 `startWebServer` 启动，入口在 `src/hosts/web/web-server.ts`。两端共用监听、关闭和业务路由，并使用同一种项目清单。桌面用 SQLite 保存项目索引和会话，Working、Revision 和 Apply 目标保存在本地项目文件中。Web 用 MySQL 保存项目、页面和编辑状态。
+桌面由 `@origamix/server/runtime` 的 `startServer` 启动，入口在 `src/server.ts`。Electron 通过 `src/hosts/utility-process.ts` 启动和管理进程。Web 开发和生产由 `@origamix/server/web-runtime` 的 `startWebServer` 启动，入口在 `src/hosts/web/web-server.ts`。两端共用监听、关闭和业务路由，并使用同一种项目清单。桌面用 SQLite 保存项目索引和会话，Working、Revision 和 Apply 目标保存在本地项目文件中。Web 用 MySQL 保存项目、页面、编辑状态和加密后的模型 API Key。解密密钥由 Web Server 的部署环境提供。
 
 ## 协作边界
 
@@ -19,7 +19,7 @@ description: Server：本地后端的职责、使用与开发说明
 
 ## 版本与恢复
 
-Server 打开页面时校验 Schema 与物料契约，打开项目时校验项目清单。桌面 SQLite 当前为 v1，Web MySQL 当前为 v2。现有数据库版本不符时会拒绝启动，原数据保留。页面会话和 Run 按项目及页面归属保存。
+Server 打开页面时校验 Schema 与物料契约，打开项目时校验项目清单。桌面 SQLite 当前为 v1，Web MySQL 当前为 v3。现有数据库版本不符时会拒绝启动，原数据保留。页面会话和 Run 按项目及页面归属保存。
 
 ## 开发与验证
 

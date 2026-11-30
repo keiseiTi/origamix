@@ -60,6 +60,7 @@ try {
     ORIGAMIX_SERVICE_ID: serviceInstanceId,
   };
   delete appEnv.ORIGAMIX_WEB_MYSQL_URL;
+  delete appEnv.ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY;
   delete appEnv.DEEPSEEK_API_KEY;
   launch('packages/app', 'dev.ts', process.argv.slice(2), appEnv);
   if (!lifetime.signal.aborted) await once(lifetime.signal, 'abort');

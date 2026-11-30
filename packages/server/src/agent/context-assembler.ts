@@ -16,14 +16,10 @@ export interface ContextSchemaReader {
 }
 
 export interface ContextHistoryProvider {
-  listMessages(
+  listRecentMessages(
     conversationId: string,
-    afterSequence?: number,
-    limit?: number,
-  ): StoredMessage[] | Promise<StoredMessage[]>;
-  listRecentMessages?(
-    conversationId: string,
-    limit?: number,
+    limit: number,
+    beforeSequence: number,
   ): StoredMessage[] | Promise<StoredMessage[]>;
 }
 
@@ -40,6 +36,7 @@ export interface AssembleContextInput {
   target?: AgentTarget;
   conversationId: string;
   currentRequest: string;
+  beforeSequence: number;
   expectedWorkingVersion?: number;
   summary?: string;
   docsQuery?: string;
@@ -119,7 +116,7 @@ const messageText = (message: StoredMessage): string => {
 };
 
 const recentHistory = (messages: readonly StoredMessage[], budget: ContextBudget) => {
-  const candidates = messages.slice(-budget.maxHistoryMessages);
+  const candidates = messages.slice(Math.max(0, messages.length - budget.maxHistoryMessages));
   const selected: Array<{
     role: StoredMessage['role'];
     status: StoredMessage['status'];
@@ -235,8 +232,11 @@ export class ContextAssembler {
     }
 
     const historyResult = recentHistory(
-      await (this.historyProvider.listRecentMessages?.(input.conversationId, 500) ??
-        this.historyProvider.listMessages(input.conversationId, -1, 500)),
+      await this.historyProvider.listRecentMessages(
+        input.conversationId,
+        this.budget.maxHistoryMessages + 1,
+        input.beforeSequence,
+      ),
       this.budget,
     );
     const schema = cap(JSON.stringify(current.schema), this.budget.maxSchemaChars);
