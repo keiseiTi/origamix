@@ -20,6 +20,7 @@ export const usePageApplyState = ({
   pageId,
   externalWorkingChange,
   visualWorkingVersion = 0,
+  visualCommit,
   active = true,
   isWeb = false,
   working,
@@ -30,6 +31,7 @@ export const usePageApplyState = ({
   pageId: string;
   externalWorkingChange: number | symbol | null;
   visualWorkingVersion?: number;
+  visualCommit?: { version: number; dirty: boolean };
   active?: boolean;
   isWeb?: boolean;
   working: Pick<
@@ -51,6 +53,7 @@ export const usePageApplyState = ({
   });
   const pageKeyRef = useRef(pageKey);
   const requests = useRef({ issued: 0, accepted: 0 });
+  const consumedVisualCommit = useRef(visualCommit);
 
   useEffect(() => {
     pageKeyRef.current = pageKey;
@@ -114,6 +117,19 @@ export const usePageApplyState = ({
       window.clearTimeout(initial);
     };
   }, [active, refreshApplyState, externalWorkingChange, visualWorkingVersion]);
+
+  useEffect(() => {
+    if (!isWeb || !visualCommit || consumedVisualCommit.current === visualCommit) return;
+    consumedVisualCommit.current = visualCommit;
+    const externalVersion = typeof externalWorkingChange === 'number' ? externalWorkingChange : 0;
+    if (externalVersion > visualCommit.version) return;
+    requests.current.accepted = ++requests.current.issued;
+    const sequence = requests.current.accepted;
+    queueMicrotask(() => {
+      if (pageKeyRef.current === pageKey && requests.current.accepted === sequence)
+        setApplyStatus(visualCommit.dirty ? 'draft_unsaved' : 'in_sync');
+    });
+  }, [isWeb, visualCommit, externalWorkingChange, pageKey, setApplyStatus]);
 
   useEffect(() => {
     if (!active) return;

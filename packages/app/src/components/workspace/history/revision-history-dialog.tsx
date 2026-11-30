@@ -12,7 +12,7 @@ import {
   Spinner,
 } from '@origamix/ui';
 import { schemaService } from '@/services/schema';
-import { type RevisionHistoryItem, type OrigamixPageSchema } from '@origamix/shared';
+import { equalJson, type RevisionHistoryItem, type OrigamixPageSchema } from '@origamix/shared';
 import { Braces, History, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 interface RevisionHistoryProps {
@@ -38,7 +38,10 @@ const RevisionHistoryContent = ({
   const [restoreCandidate, setRestoreCandidate] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<RevisionHistoryItem[]>([]);
   const [selected, setSelected] = useState<RevisionHistoryItem | null>(null);
+  const [workingSchema, setWorkingSchema] = useState<OrigamixPageSchema | null>(null);
   const [schema, setSchema] = useState<OrigamixPageSchema | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [nextOffset, setNextOffset] = useState<number>();
   const [loading, setLoading] = useState(true);
   const [viewing, setViewing] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
@@ -58,8 +61,21 @@ const RevisionHistoryContent = ({
   useEffect(() => {
     let active = true;
     schemaService
-      .listRevisions(projectId, pageId)
-      .then((result) => active && setRevisions(result.revisions))
+      .listRevisions(projectId, pageId, offset)
+      .then((result) => {
+        if (!active) return;
+        setRevisions((current) =>
+          offset === 0
+            ? result.revisions
+            : [
+                ...current,
+                ...result.revisions.filter(
+                  ({ revisionId }) => !current.some((item) => item.revisionId === revisionId),
+                ),
+              ],
+        );
+        setNextOffset(result.nextOffset);
+      })
       .catch((reason) => {
         if (active) setListError(reason instanceof Error ? reason.message : '无法读取版本历史');
       })
@@ -67,13 +83,19 @@ const RevisionHistoryContent = ({
     return () => {
       active = false;
     };
-  }, [projectId, pageId, listAttempt]);
+  }, [projectId, pageId, listAttempt, offset]);
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    schemaService
-      .getRevision(projectId, pageId, selected.revisionId)
-      .then((result) => active && setSchema(result.schema))
+    void Promise.all([
+      schemaService.getRevision(projectId, pageId, selected.revisionId),
+      schemaService.workingState(projectId, pageId).catch(() => null),
+    ])
+      .then(([result, working]) => {
+        if (!active) return;
+        setSchema(result.schema);
+        setWorkingSchema(working?.schema ?? null);
+      })
       .catch((reason) => {
         if (active) setViewError(reason instanceof Error ? reason.message : '无法读取历史版本');
       })
@@ -85,14 +107,13 @@ const RevisionHistoryContent = ({
   const view = (revision: RevisionHistoryItem): void => {
     setSelected(revision);
     setSchema(null);
+    setWorkingSchema(null);
     setViewError(null);
     setViewing(true);
     setViewAttempt((attempt) => attempt + 1);
   };
   const restore = async (revisionId: string): Promise<void> => {
     if (!canRestore || restorePending.current) return;
-    if (!window.confirm('恢复此版本将替换当前草稿，不会自动保存版本或应用到项目。是否继续？'))
-      return;
     restorePending.current = true;
     setRestoring(revisionId);
     setRestoreError(null);
@@ -107,6 +128,37 @@ const RevisionHistoryContent = ({
       if (mounted.current) setRestoring(null);
     }
   };
+  const changeSummary =
+    schema && workingSchema
+      ? (
+          [
+            ['组件', workingSchema.elements, schema.elements],
+            ['流程', workingSchema.flows, schema.flows],
+          ] as const
+        ).map(([label, before, after]) => {
+          const added = Object.keys(after).filter((id) => !Object.hasOwn(before, id)).length;
+          const removed = Object.keys(before).filter((id) => !Object.hasOwn(after, id)).length;
+          const modified = Object.keys(after).filter(
+            (id) => Object.hasOwn(before, id) && !equalJson(before[id], after[id]),
+          ).length;
+          return { label, added, removed, modified };
+        })
+      : [];
+  const summary = changeSummary.length > 0 && (
+    <ul className='space-y-1 text-xs text-muted-foreground' aria-label='恢复后相对当前草稿的变化'>
+      {changeSummary.map(({ label, added, removed, modified }) => (
+        <li key={label}>
+          {label} · 新增 {added} · 删除 {removed} · 修改 {modified}
+        </li>
+      ))}
+      {schema && workingSchema && !equalJson(schema.layout, workingSchema.layout) && (
+        <li>组件布局有变化</li>
+      )}
+      {schema && workingSchema && !equalJson(schema.bindElements, workingSchema.bindElements) && (
+        <li>事件绑定有变化</li>
+      )}
+    </ul>
+  );
   return (
     <>
       <Dialog
@@ -115,9 +167,15 @@ const RevisionHistoryContent = ({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>恢复布局版本</DialogTitle>
+            <DialogTitle>恢复页面版本</DialogTitle>
             <DialogDescription>将替换当前草稿，不会保存新版本或应用到项目。</DialogDescription>
           </DialogHeader>
+          {viewing && (
+            <p role='status' className='text-xs text-muted-foreground'>
+              正在计算差异…
+            </p>
+          )}
+          {selected?.revisionId === restoreCandidate && !viewing && summary}
           <DialogFooter>
             <Button variant='outline' onClick={() => setRestoreCandidate(null)}>
               取消
@@ -229,7 +287,10 @@ const RevisionHistoryContent = ({
                             variant='ghost'
                             disabled={!canRestore || restoring !== null}
                             aria-label={`恢复 ${formatTime(revision.createdAt)} 的版本`}
-                            onClick={() => void restore(revision.revisionId)}
+                            onClick={() => {
+                              view(revision);
+                              setRestoreCandidate(revision.revisionId);
+                            }}
                           >
                             {restoring === revision.revisionId ? (
                               <Spinner />
@@ -246,6 +307,18 @@ const RevisionHistoryContent = ({
               </table>
             )}
           </div>
+          {nextOffset !== undefined && !listError && (
+            <Button
+              variant='ghost'
+              disabled={loading}
+              onClick={() => {
+                setLoading(true);
+                setOffset(nextOffset);
+              }}
+            >
+              加载更多版本
+            </Button>
+          )}
           {restoreError && <ErrorToast message={restoreError} />}
         </section>
         <section aria-label='版本 Schema' className='flex min-h-0 min-w-0 flex-col'>
@@ -276,6 +349,9 @@ const RevisionHistoryContent = ({
             </div>
           ) : schema ? (
             <>
+              {summary && (
+                <div className='shrink-0 border-b border-border px-4 py-2'>{summary}</div>
+              )}
               <div className='shrink-0 border-b border-border px-4 py-2'>
                 <code className='block break-all select-all font-mono text-[10px] text-muted-foreground'>
                   {selected?.schemaHash}

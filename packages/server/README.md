@@ -93,7 +93,7 @@ test/
 
 可视化草稿允许未连接节点、空目标和未填写的函数体。Agent commit 对本次显式提交或新增绑定涉及的流程要求可执行完整性：节点可达、目标非空、函数参数有效、字面量请求地址有效，且 `result.*` 引用来自同一流程中所有路径都先经过的非开始节点。重复提交相同流程也不能跳过检查。该规则不会阻止保留其他事件的未完成草稿；提交失败不改变 Working、Revision 或目标文件。事件级 `setElementEventBinding` / `removeElementEventBinding` 仅修改指定元素事件，重新绑定不会隐式删除旧流程。
 
-版本历史由 `POST /api/v1/pages/revisions/list` 返回轻量元数据，完整快照通过 `POST /api/v1/pages/revisions/schema/get` 按需读取。恢复历史只把所选快照复制到 Working，并将其标记为未保存草稿；不会创建 Revision 或写入目标项目。
+版本历史由 `POST /api/v1/pages/revisions/list` 每次返回最多 50 条元数据并提供下一页偏移量。桌面读取版本元数据文件，较早的快照可直接提供元数据。完整快照通过 `POST /api/v1/pages/revisions/schema/get` 按需读取。恢复历史只把所选快照复制到 Working，并将其标记为未保存草稿；不会创建 Revision 或写入目标项目。
 
 自动保留草稿、显式保存版本和历史恢复只更新 Working Schema / Revision，不会隐式写入真实项目的目标 Schema。
 
@@ -326,7 +326,7 @@ ORIGAMIX_LOCAL_STATE_DIR 控制独立开发数据目录，ORIGAMIX_LOCAL_PROJECT
 
 ## 项目设置
 
-`/projects/settings/get` 返回项目名、页面列表、shell/layout/routing 和 manifestHash；`/projects/settings/update` 在项目队列与独占租约中校验配置及页面引用，在最新清单上应用提交的配置。文件项目保存设置时会在写入前复核清单，Web 在 MySQL 事务中提交。已完成的相同更新可安全重试。`shell.loginPageId` 记录登录页，导航接口返回该页面 ID。被菜单、首页、404、登录页或独立页面引用的页面需先解除关联才能删除。
+`/projects/settings/get` 返回项目名、页面列表、shell/layout/routing 和 manifestHash；`/projects/settings/update` 在项目队列与独占租约中校验配置及页面引用，在最新清单上应用请求包含的设置字段。项目名称和布局开关可独立提交，Agent 活跃时返回可重试的业务冲突。文件项目保存设置时会在写入前复核清单，Web 在 MySQL 事务中提交。已完成的相同更新可安全重试。`shell.loginPageId` 记录登录页，导航接口返回该页面 ID。被菜单、首页、404、登录页或独立页面引用的页面需先解除关联才能删除。
 
 模板读取项目配置并渲染应用布局。
 

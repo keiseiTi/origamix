@@ -5,7 +5,7 @@ import {
   validatePageAgainstMaterials,
   validateProjectPageAgainstMaterials,
 } from './material-validation';
-import type { SchemaPageRef } from '../schema-contracts';
+import { isFileSchemaPage, type SchemaPageRef } from '../schema-contracts';
 
 export interface SchemaValidationIssue {
   code: string;
@@ -39,6 +39,7 @@ export const validateWritableSchema = async (
       message: validationMessage(structural),
     });
   }
+  if (!isFileSchemaPage(page) && !page.persistence) throw new Error('页面数据库事务尚未绑定');
   const persistedMaterials = page.persistence && getManifestMaterials(page.persistence.manifest);
   const material = persistedMaterials
     ? validatePageAgainstMaterials(
@@ -48,7 +49,7 @@ export const validateWritableSchema = async (
         executableFlowIds,
       )
     : await validateProjectPageAgainstMaterials(
-        page.projectPath,
+        page.projectPath!,
         schema,
         undefined,
         executableFlowIds,

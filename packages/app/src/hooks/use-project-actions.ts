@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { projectsService } from '@/services/projects';
 import {
+  flushEditor,
   projectSettingsTabId,
   useWorkspaceStore,
   type PageItem,
@@ -139,6 +140,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
   };
 
   const duplicatePage = async (projectId: string, pageId: string): Promise<void> => {
+    await flushEditor(pageId);
     const page = await projectsService.duplicatePage(projectId, pageId);
     input.onPageAdded(projectId, { id: page.id, name: page.name, fileName: page.slug });
   };

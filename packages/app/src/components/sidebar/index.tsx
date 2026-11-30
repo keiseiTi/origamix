@@ -148,6 +148,13 @@ export const Sidebar = ({
         </div>
         <ProjectNavigation
           onCreatePage={openPageModal}
+          onDuplicatePage={(projectId, pageId) => {
+            void projectActions
+              .duplicatePage(projectId, pageId)
+              .catch((reason: unknown) =>
+                setActionError(reason instanceof Error ? reason.message : '复制页面失败'),
+              );
+          }}
           onSelectPage={onSelectPage}
           onExport={
             webHost
@@ -201,6 +208,7 @@ export const Sidebar = ({
         <ProjectExportDialog
           projectId={exportProject.id}
           name={exportProject.name}
+          onSelectPage={onSelectPage}
           flushEditor={flushEditor}
           onClose={() => setExportProject(null)}
         />

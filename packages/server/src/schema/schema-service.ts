@@ -1,3 +1,4 @@
+import { isFileSchemaPage, type FileSchemaPageRef } from './schema-contracts';
 import type {
   SchemaWriteOptions,
   WorkingDraftWriteOptions,
@@ -36,7 +37,7 @@ import { applySchemaOperationBatch, SchemaOperationError } from './schema-operat
 export const requireFileSchemaPage = (
   project: ProjectRecord | undefined,
   page: PageRecord | undefined,
-): SchemaPageRef => {
+): FileSchemaPageRef => {
   if (
     !project ||
     project.status !== 0 ||
@@ -58,7 +59,7 @@ export const fileSchemaPageResolver =
     getProject?: (projectId: string) => ProjectRecord | undefined;
     getPage?: (projectId: string, pageId: string) => PageRecord | undefined;
   }) =>
-  (projectId: string, pageId: string): SchemaPageRef =>
+  (projectId: string, pageId: string): FileSchemaPageRef =>
     requireFileSchemaPage(projects.getProject?.(projectId), projects.getPage?.(projectId, pageId));
 
 // One process-wide page queue is shared by reads, Working writes, revisions and Apply.
@@ -74,8 +75,10 @@ const withSchemaPageQueue = <T>(
   action: (page: SchemaPageRef) => Promise<T>,
 ): Promise<T> => {
   if (page.withPersistence)
-    return page.withPersistence((persistence) => action({ ...page, persistence }));
-  if (page.persistence) return action(page);
+    return page.withPersistence((persistence) =>
+      action({ ...page, withPersistence: undefined, persistence }),
+    );
+  if (!isFileSchemaPage(page)) return action(page);
   return withProjectActivity(page.projectPath, () =>
     pageQueue.run(`${page.projectPath}\0${page.pageId}`, async () => {
       await assertPageNotDeleting(page.projectPath, page.pageId);
@@ -84,29 +87,31 @@ const withSchemaPageQueue = <T>(
   );
 };
 
-export const listRevisionHistory = async (page: SchemaPageRef): Promise<RevisionHistory> => {
+export const listRevisionHistory = async (
+  page: SchemaPageRef,
+  offset = 0,
+): Promise<RevisionHistory> => {
   return withSchemaPageQueue(page, async (page) => {
     const working = await getSchemaUnlocked(page);
-    const snapshots = await storeFor(page).listRevisions(page);
-    for (const snapshot of snapshots) validateSnapshot(snapshot);
+    const limit = 50;
+    const snapshots = await storeFor(page).listRevisions(page, limit + 1, offset);
     return {
-      revisions: snapshots
-        .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
-        .map((snapshot) => ({
-          revisionId: snapshot.revisionId,
-          parentRevisionId: snapshot.parentRevisionId,
-          source: snapshot.source,
-          createdAt: snapshot.createdAt,
-          schemaHash: snapshot.schemaHash,
-          isCurrent: snapshot.revisionId === working.lastSavedRevisionId,
-          isApplied: !page.persistence && snapshot.schemaHash === working.baselineHash,
-        })),
+      ...(snapshots.length > limit ? { nextOffset: offset + limit } : {}),
+      revisions: snapshots.slice(0, limit).map((snapshot) => ({
+        revisionId: snapshot.revisionId,
+        parentRevisionId: snapshot.parentRevisionId,
+        source: snapshot.source,
+        createdAt: snapshot.createdAt,
+        schemaHash: snapshot.schemaHash,
+        isCurrent: snapshot.revisionId === working.lastSavedRevisionId,
+        isApplied: !page.persistence && snapshot.schemaHash === working.baselineHash,
+      })),
     };
   });
 };
 
 export const discardInitializedPageSchema = (page: SchemaPageRef): Promise<void> =>
-  page.persistence || page.withPersistence
+  !isFileSchemaPage(page)
     ? withSchemaPageQueue(page, (page) => storeFor(page).removePage(page))
     : pageQueue.run(`${page.projectPath}\0${page.pageId}`, () => fileStore.removePage(page));
 
@@ -148,10 +153,10 @@ export const initializePageSchema = async (
 };
 
 const getSchemaUnlocked = async (page: SchemaPageRef): Promise<WorkingSchemaFile> => {
-  if (!page.persistence) await new ProjectManifestStore().requireEditable(page.projectPath);
+  if (isFileSchemaPage(page)) await new ProjectManifestStore().requireEditable(page.projectPath);
   let working = await commitsFor(page).recover(page);
   if (!working) {
-    if (page.persistence) throw notFound('页面工作副本不存在');
+    if (!isFileSchemaPage(page)) throw notFound('页面工作副本不存在');
     // Import the original checkpoint lazily. Preserve its hash as the target baseline.
     const original = await readTargetSchema(page);
     const candidate = requireCompatibleSchema(original);

@@ -17,8 +17,11 @@ export const pathParts = (path: string) => {
 };
 
 export const templateFiles = async (bytes: ArrayBuffer, code: string) => {
-  const { unzipSync, strFromU8 } = await import('fflate');
-  const entries = Object.entries(unzipSync(new Uint8Array(bytes)));
+  const { unzip, strFromU8 } = await import('fflate');
+  const archive = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
+    unzip(new Uint8Array(bytes), (error, entries) => (error ? reject(error) : resolve(entries)));
+  });
+  const entries = Object.entries(archive);
   const files = new Map<string, Uint8Array<ArrayBuffer>>();
   for (const [path, contents] of entries) {
     if (path.endsWith('/') || path === manifestFile) continue;

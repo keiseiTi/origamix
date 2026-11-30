@@ -201,7 +201,9 @@ export class ContextAssembler {
 
   async assemble(input: AssembleContextInput): Promise<AssembledAgentContext> {
     // This read intentionally happens on every assembly; no Schema is cached in conversation state.
-    const current = input.page ? await this.schemaReader.getCurrent(input.page) : undefined;
+    const { page } = input;
+    if (!page) throw conflict('Agent 目标上下文不可用');
+    const current = await this.schemaReader.getCurrent(page);
     if (!current) throw conflict('Agent 目标上下文不可用');
     if (
       input.expectedWorkingVersion !== undefined &&
@@ -242,7 +244,7 @@ export class ContextAssembler {
       );
     const materials = isStandaloneQuestion
       ? undefined
-      : await this.loadMaterials(input.page!.projectPath);
+      : await this.loadMaterials(page.projectPath ?? page.projectId);
     const navigation = input.target
       ? await this.readProjectNavigation?.(input.target.projectId)
       : undefined;

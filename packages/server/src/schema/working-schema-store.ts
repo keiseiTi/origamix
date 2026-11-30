@@ -1,16 +1,23 @@
 import { writeJsonAtomically } from '../infrastructure/atomic-file';
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { invalid } from '../errors';
 import { metadataPath } from './metadata-path';
 
 import type {
   AgentWorkingCommitReceipt,
   CommitJournal,
   RevisionSnapshot,
+  RevisionMetadata,
   SchemaStorage,
   WorkingSchemaFile,
   WorkingSchemaPageRef,
 } from './schema-storage';
+
+const projectPath = (page: WorkingSchemaPageRef): string => {
+  if (!page.projectPath) throw invalid('页面缺少文件项目路径');
+  return page.projectPath;
+};
 
 const readJson = async <T>(path: string): Promise<T> => {
   return JSON.parse(await readFile(path, 'utf8')) as T;
@@ -25,6 +32,20 @@ const readJsonIfPresent = async <T>(path: string): Promise<T | undefined> => {
   }
 };
 
+const revisionMetadata = ({
+  revisionId,
+  parentRevisionId,
+  schemaHash,
+  createdAt,
+  source,
+}: RevisionSnapshot): RevisionMetadata => ({
+  revisionId,
+  parentRevisionId,
+  schemaHash,
+  createdAt,
+  source,
+});
+
 export class WorkingSchemaStore implements SchemaStorage {
   private async writeJson(path: string, value: unknown): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
@@ -32,20 +53,20 @@ export class WorkingSchemaStore implements SchemaStorage {
   }
 
   private workingFile(page: WorkingSchemaPageRef): Promise<string> {
-    return metadataPath(page.projectPath, 'pages', page.pageId, 'working.json');
+    return metadataPath(projectPath(page), 'pages', page.pageId, 'working.json');
   }
 
   private revisionFile(page: WorkingSchemaPageRef, revisionId: string): Promise<string> {
-    return metadataPath(page.projectPath, 'revisions', page.pageId, `${revisionId}.json`);
+    return metadataPath(projectPath(page), 'revisions', page.pageId, `${revisionId}.json`);
   }
 
   private journalFile(page: WorkingSchemaPageRef): Promise<string> {
-    return metadataPath(page.projectPath, 'transactions', `${page.pageId}.json`);
+    return metadataPath(projectPath(page), 'transactions', `${page.pageId}.json`);
   }
 
   private agentCommitFile(page: WorkingSchemaPageRef, runId: string): Promise<string> {
     if (!/^run_[A-Za-z0-9_-]+$/.test(runId)) throw new Error('Agent Run ID 无效');
-    return metadataPath(page.projectPath, 'pages', page.pageId, 'agent-commits', `${runId}.json`);
+    return metadataPath(projectPath(page), 'pages', page.pageId, 'agent-commits', `${runId}.json`);
   }
 
   async readWorking(page: WorkingSchemaPageRef): Promise<WorkingSchemaFile> {
@@ -71,8 +92,8 @@ export class WorkingSchemaStore implements SchemaStorage {
     return readJsonIfPresent(await this.revisionFile(page, revisionId));
   }
 
-  async listRevisions(page: WorkingSchemaPageRef): Promise<RevisionSnapshot[]> {
-    const directory = await metadataPath(page.projectPath, 'revisions', page.pageId);
+  async listRevisions(page: WorkingSchemaPageRef, limit: number, offset: number) {
+    const directory = await metadataPath(projectPath(page), 'revisions', page.pageId);
     let entries: string[];
     try {
       entries = await readdir(directory);
@@ -81,17 +102,54 @@ export class WorkingSchemaStore implements SchemaStorage {
       throw error;
     }
     const revisionFiles = entries.filter((entry) => /^revision_[A-Za-z0-9_-]+\.json$/.test(entry));
-    return Promise.all(
-      revisionFiles.map(async (entry) =>
-        readJson<RevisionSnapshot>(
-          await metadataPath(page.projectPath, 'revisions', page.pageId, entry),
-        ),
-      ),
-    );
+    const metadata: RevisionMetadata[] = [];
+
+    for (let index = 0; index < revisionFiles.length; index += 16) {
+      const batch = await Promise.all(
+        revisionFiles.slice(index, index + 16).map(async (entry) => {
+          const snapshotPath = await metadataPath(
+            projectPath(page),
+            'revisions',
+            page.pageId,
+            entry,
+          );
+          const metadataFile = await metadataPath(
+            projectPath(page),
+            'revision-metadata',
+            page.pageId,
+            entry,
+          );
+          const saved = await readJsonIfPresent<RevisionMetadata>(metadataFile).catch(
+            (error: unknown) => {
+              if (error instanceof SyntaxError) return undefined;
+              throw error;
+            },
+          );
+          if (saved?.revisionId === entry.slice(0, -5) && typeof saved.createdAt === 'string')
+            return saved;
+          return revisionMetadata(await readJson<RevisionSnapshot>(snapshotPath));
+        }),
+      );
+      metadata.push(...batch);
+    }
+    return metadata
+      .sort(
+        (left, right) =>
+          right.createdAt.localeCompare(left.createdAt) ||
+          right.revisionId.localeCompare(left.revisionId),
+      )
+      .slice(offset, offset + limit);
   }
 
   async writeRevision(page: WorkingSchemaPageRef, snapshot: RevisionSnapshot): Promise<void> {
-    return this.writeJson(await this.revisionFile(page, snapshot.revisionId), snapshot);
+    const metadataFile = await metadataPath(
+      projectPath(page),
+      'revision-metadata',
+      page.pageId,
+      `${snapshot.revisionId}.json`,
+    );
+    await this.writeJson(await this.revisionFile(page, snapshot.revisionId), snapshot);
+    await this.writeJson(metadataFile, revisionMetadata(snapshot));
   }
 
   async readJournal(page: WorkingSchemaPageRef): Promise<CommitJournal | undefined> {
@@ -121,15 +179,17 @@ export class WorkingSchemaStore implements SchemaStorage {
   }
 
   async removePage(page: WorkingSchemaPageRef): Promise<void> {
-    const [working, revisions, journal, receipts] = await Promise.all([
-      metadataPath(page.projectPath, 'pages', page.pageId),
-      metadataPath(page.projectPath, 'revisions', page.pageId),
+    const [working, revisions, revisionMetadata, journal, receipts] = await Promise.all([
+      metadataPath(projectPath(page), 'pages', page.pageId),
+      metadataPath(projectPath(page), 'revisions', page.pageId),
+      metadataPath(projectPath(page), 'revision-metadata', page.pageId),
       this.journalFile(page),
-      metadataPath(page.projectPath, 'apply-receipts', page.pageId),
+      metadataPath(projectPath(page), 'apply-receipts', page.pageId),
     ]);
     await Promise.all([
       rm(working, { recursive: true, force: true }),
       rm(revisions, { recursive: true, force: true }),
+      rm(revisionMetadata, { recursive: true, force: true }),
       rm(journal, { force: true }),
       rm(receipts, { recursive: true, force: true }),
     ]);

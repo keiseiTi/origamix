@@ -1,10 +1,8 @@
 import type { ChangeSource, OrigamixPageSchema } from '@origamix/shared';
 
 export interface WorkingSchemaPageRef {
-  projectPath: string;
   pageId: string;
-  slug: string;
-  relativePath?: string;
+  projectPath?: string;
 }
 
 export const WORKING_SCHEMA_FILE_VERSION = 1;
@@ -29,6 +27,8 @@ export interface RevisionSnapshot {
   schemaHash: string;
   schema: OrigamixPageSchema;
 }
+
+export type RevisionMetadata = Omit<RevisionSnapshot, 'schema'>;
 
 export interface CommitJournal {
   version: 1;
@@ -61,7 +61,11 @@ export interface SchemaStorage {
     page: WorkingSchemaPageRef,
     id: string,
   ): Promise<RevisionSnapshot | undefined>;
-  listRevisions(page: WorkingSchemaPageRef): Promise<RevisionSnapshot[]>;
+  listRevisions(
+    page: WorkingSchemaPageRef,
+    limit: number,
+    offset: number,
+  ): Promise<RevisionMetadata[]>;
   writeRevision(page: WorkingSchemaPageRef, snapshot: RevisionSnapshot): Promise<void>;
   readJournal(page: WorkingSchemaPageRef): Promise<CommitJournal | undefined>;
   writeJournal(page: WorkingSchemaPageRef, journal: CommitJournal): Promise<void>;

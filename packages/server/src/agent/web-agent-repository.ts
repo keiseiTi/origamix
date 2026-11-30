@@ -4,11 +4,10 @@ import { webAgentRuns, webToolAudits } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
 import {
   terminalStatuses,
-  type AgentRunRepository,
   type AgentRunRecord,
   type PageAgentActivity,
-} from './run-repository';
-import type { AgentRunStore } from './persistence';
+  type AgentRunStore,
+} from './persistence';
 import type { ToolAuditEvent } from './tools/registry';
 
 const activeStatus = notInArray(webAgentRuns.status, terminalStatuses);
@@ -75,7 +74,7 @@ export class WebAgentRunRepository implements AgentRunStore {
     });
   }
 
-  async updateStatus(...[id, expected, patch]: Parameters<AgentRunRepository['updateStatus']>) {
+  async updateStatus(...[id, expected, patch]: Parameters<AgentRunStore['updateStatus']>) {
     if (!expected.length) return false;
     const document = JSON.stringify({ errorCode: null, errorMessage: null, ...patch });
     const [result] = await this.db
@@ -88,7 +87,7 @@ export class WebAgentRunRepository implements AgentRunStore {
     return result.affectedRows > 0;
   }
 
-  async updateMetrics(...[id, metrics]: Parameters<AgentRunRepository['updateMetrics']>) {
+  async updateMetrics(...[id, metrics]: Parameters<AgentRunStore['updateMetrics']>) {
     const document = JSON.stringify({ ...metrics, updatedAt: new Date().toISOString() });
     const [result] = await this.db
       .update(webAgentRuns)

@@ -54,6 +54,7 @@ export class AgentUsageService {
     private readonly listProjects: () =>
       | Pick<ProjectWithPages, 'id' | 'name' | 'pages'>[]
       | Promise<Pick<ProjectWithPages, 'id' | 'name' | 'pages'>[]>,
+    private readonly hasPage?: (scope: AgentUsageScope) => boolean | Promise<boolean>,
   ) {}
 
   private async projectTree(scope?: AgentUsageScope) {
@@ -73,13 +74,17 @@ export class AgentUsageService {
   async page(scope: AgentUsageScope, timeZone: string): Promise<AgentPageUsage> {
     const dateFor = localCalendar(timeZone);
     const date = dateFor(new Date());
-    await this.projectTree(scope);
-    const total = emptyUsage();
+    if (this.hasPage) {
+      if (!(await this.hasPage(scope))) throw notFound('页面不存在或不属于当前项目');
+    } else await this.projectTree(scope);
+    const earliest = `${dateOffset(date, -1)}T00:00:00.000Z`;
+    const [total, recent] = await Promise.all([
+      this.repository.total(scope),
+      this.repository.list(scope, earliest),
+    ]);
     const today = emptyUsage();
-    for (const run of await this.repository.list(scope)) {
-      const usage = recordedUsage(run);
-      addUsage(total, usage);
-      if (dateFor(run.createdAt) === date) addUsage(today, usage);
+    for (const run of recent) {
+      if (dateFor(run.createdAt) === date) addUsage(today, recordedUsage(run));
     }
     return { total, today };
   }

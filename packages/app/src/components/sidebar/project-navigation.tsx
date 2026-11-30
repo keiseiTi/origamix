@@ -10,6 +10,7 @@ import { SidebarActionMenu } from './action-menu';
 import type { LifecycleTarget } from './mod/lifecycle-modal';
 
 interface ProjectNavigationProps {
+  onDuplicatePage: (projectId: string, pageId: string) => void;
   onCreatePage: (projectId: string) => void;
   onSelectPage: (pageId: string) => void;
   onLifecycle: (target: LifecycleTarget) => void;
@@ -20,6 +21,7 @@ const ProjectNavigationRow = ({
   project,
   activePageId,
   onCreatePage,
+  onDuplicatePage,
   onSelectPage,
   onLifecycle,
   onExport,
@@ -135,6 +137,7 @@ const ProjectNavigationRow = ({
             </Button>
             <SidebarActionMenu
               label={`${page.name} 页面操作`}
+              onDuplicate={() => onDuplicatePage(project.id, page.id)}
               onRename={() =>
                 onLifecycle({
                   kind: 'rename-page',
@@ -161,6 +164,7 @@ const ProjectNavigationRow = ({
 
 export const ProjectNavigation = ({
   onCreatePage,
+  onDuplicatePage,
   onSelectPage,
   onLifecycle,
   onExport,
@@ -177,6 +181,7 @@ export const ProjectNavigation = ({
           project={project}
           activePageId={activePageId}
           onCreatePage={onCreatePage}
+          onDuplicatePage={onDuplicatePage}
           onSelectPage={onSelectPage}
           onLifecycle={onLifecycle}
           onExport={onExport}

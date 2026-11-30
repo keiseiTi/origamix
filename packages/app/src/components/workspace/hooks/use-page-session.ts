@@ -41,7 +41,8 @@ export const usePageSession = ({
     agentVersion: number | null;
   }>({ signal: null, agentVersion: null });
   const [observedWorkingVersion, setObservedWorkingVersion] = useState(0);
-  const [visualWorkingVersion, setVisualWorkingVersion] = useState(0);
+  const [visualCommit, setVisualCommit] = useState<{ version: number; dirty: boolean }>();
+  const visualWorkingVersion = visualCommit?.version ?? 0;
   const observeWorking = useCallback(
     (version: number) => setObservedWorkingVersion((current) => Math.max(current, version)),
     [],
@@ -70,7 +71,8 @@ export const usePageSession = ({
     projectId,
     pageId,
     agent.activity !== 'idle',
-    setVisualWorkingVersion,
+    (version, result) =>
+      setVisualCommit({ version, dirty: result.workingHash !== result.savedSchemaHash }),
     editing && Boolean(materials.registration),
     refresh.signal,
   );
@@ -78,7 +80,8 @@ export const usePageSession = ({
     projectId,
     pageId,
     externalWorkingChange: refresh.signal,
-    visualWorkingVersion,
+    visualWorkingVersion: isWeb ? 0 : visualWorkingVersion,
+    visualCommit,
     active,
     isWeb,
     working,

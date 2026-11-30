@@ -22,7 +22,7 @@ import {
   updateWorkingBaseline,
   fileSchemaPageResolver,
 } from './schema-service';
-import { type SchemaPageRef } from './schema-contracts';
+import { type FileSchemaPageRef } from './schema-contracts';
 import { validateProjectPageAgainstMaterials } from './validation/material-validation';
 import { TargetSchemaStore } from './target-schema-store';
 
@@ -62,19 +62,19 @@ export class ProjectApplyService {
   private withOwnedPage<T>(
     projectId: string,
     pageId: string,
-    action: (page: SchemaPageRef) => Promise<T>,
+    action: (page: FileSchemaPageRef) => Promise<T>,
   ): Promise<T> {
     const page = this.resolve(projectId, pageId);
     return withProjectActivity(page.projectPath, () => action(this.resolve(projectId, pageId)));
   }
 
-  async initializeTarget(page: SchemaPageRef, schema: OrigamixPageSchema): Promise<void> {
+  async initializeTarget(page: FileSchemaPageRef, schema: OrigamixPageSchema): Promise<void> {
     await this.targets.write(page, schema);
     const verified = await this.targets.read(page);
     if (hashSchema(verified) !== hashSchema(schema)) throw invalid('页面初始化后校验失败');
   }
 
-  private async readTarget(page: SchemaPageRef): Promise<OrigamixPageSchema> {
+  private async readTarget(page: FileSchemaPageRef): Promise<OrigamixPageSchema> {
     try {
       return await this.targets.read(page);
     } catch (error) {

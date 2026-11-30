@@ -373,6 +373,7 @@ export { applicationPages } from './project/application-pages.ts';
 export {
   ProjectShellSchema,
   ProjectMenuItemSchema,
+  PROJECT_SETTINGS_AGENT_ACTIVE,
   ProjectSettingsUpdateSchema,
   defaultProjectShell,
   projectShellIssue,

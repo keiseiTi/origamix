@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { PoolConnection } from 'mysql2/promise';
 import { webSchemaRecords } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
@@ -8,6 +8,7 @@ import type {
   SchemaStorage,
   WorkingSchemaFile,
   RevisionSnapshot,
+  RevisionMetadata,
   CommitJournal,
   AgentWorkingCommitReceipt,
 } from './schema-storage';
@@ -76,12 +77,25 @@ export class WebSchemaStore implements SchemaStorage {
   readRevisionIfPresent = (page: WorkingSchemaPageRef, id: string) =>
     this.read<RevisionSnapshot>(page.pageId, 'revision', id);
 
-  async listRevisions(page: WorkingSchemaPageRef): Promise<RevisionSnapshot[]> {
+  async listRevisions(
+    page: WorkingSchemaPageRef,
+    limit: number,
+    offset: number,
+  ): Promise<RevisionMetadata[]> {
     const rows = await this.db
-      .select({ document: webSchemaRecords.document })
+      .select({ metadata: sql<unknown>`JSON_REMOVE(${webSchemaRecords.document}, '$.schema')` })
       .from(webSchemaRecords)
-      .where(and(this.pageScope(page.pageId), eq(webSchemaRecords.kind, 'revision')));
-    return rows.map(({ document }) => document as RevisionSnapshot);
+      .where(and(this.pageScope(page.pageId), eq(webSchemaRecords.kind, 'revision')))
+      .orderBy(
+        desc(sql`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.createdAt'))`),
+        desc(webSchemaRecords.recordId),
+      )
+      .limit(limit)
+      .offset(offset);
+    return rows.map(
+      ({ metadata }) =>
+        (typeof metadata === 'string' ? JSON.parse(metadata) : metadata) as RevisionMetadata,
+    );
   }
 
   writeRevision = (page: WorkingSchemaPageRef, snapshot: RevisionSnapshot) =>

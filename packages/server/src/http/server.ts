@@ -32,6 +32,7 @@ const failure = (error: unknown, fallbackStatus = 500): ApiResult<never> => {
     success: false,
     code: error instanceof ApiError ? error.code : statusCode,
     data: null,
+    ...(error instanceof ApiError && error.details !== undefined ? { details: error.details } : {}),
     message:
       error instanceof ApiError
         ? error.message

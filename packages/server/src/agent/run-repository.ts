@@ -1,3 +1,11 @@
+import {
+  terminalStatuses,
+  type AgentRunRecord,
+  type PageAgentActivity,
+  type AgentRunStatusPatch,
+  type AgentRunMetrics,
+} from './persistence';
+export { terminalStatuses, type AgentRunRecord, type PageAgentActivity } from './persistence';
 import { and, asc, eq, inArray, max, notInArray } from 'drizzle-orm';
 import { Value } from '@sinclair/typebox/value';
 import {
@@ -6,9 +14,8 @@ import {
   PageAgentOutcomeSchema,
   RunBudgetSchema,
   type AgentRunStatus,
-  type GetPageAgentActivityResponse,
-  type RunBudget,
   type AgentRunKind,
+  type RunBudget,
   type PageAgentOutcome,
 } from '@origamix/shared';
 import type { ApplicationDatabase, DatabaseClient } from '../database/database';
@@ -25,53 +32,6 @@ import {
 } from '../database/identity';
 import { agentRunStatus } from '../database/status-codecs';
 
-export interface AgentRunRecord {
-  id: string;
-  projectId: string;
-  pageId: string;
-  conversationId: string;
-  userMessageId: string;
-  clientRequestId: string;
-  newConversation?: true;
-  baseWorkingVersion: number;
-  resultWorkingVersion?: number;
-  resultWorkingHash?: string;
-  modelRef: string;
-  runKind: AgentRunKind;
-  outcome?: PageAgentOutcome;
-  outcomeJson?: unknown;
-  repairAttempts: number;
-  operationCount?: number;
-  operationDigest?: string;
-  status: AgentRunStatus;
-  budget: RunBudget;
-  promptVersion: string;
-  policyVersion: string;
-  toolsetVersion: string;
-  materialManifestVersion: string;
-  retryOfRunId?: string;
-  inputTokens: number;
-  outputTokens: number;
-  modelCalls: number;
-  toolCalls: number;
-  durationMs?: number;
-  errorCode?: string;
-  errorMessage?: string;
-  failureStage?: string;
-  recoveredCommit: boolean;
-  createdAt: string;
-  updatedAt: string;
-  finishedAt?: string;
-}
-
-export type PageAgentActivity = Omit<GetPageAgentActivityResponse, 'version'>;
-
-export const terminalStatuses: AgentRunStatus[] = [
-  'completed',
-  'failed',
-  'cancelled',
-  'interrupted',
-];
 const terminalCodes = terminalStatuses.map((status) => agentRunStatus.encode(status));
 
 type RunRow = typeof agentRuns.$inferSelect;
@@ -244,23 +204,7 @@ export class AgentRunRepository {
   updateStatus(
     id: string,
     expected: readonly AgentRunStatus[],
-    patch: {
-      status: AgentRunStatus;
-      updatedAt: string;
-      finishedAt?: string;
-      resultWorkingVersion?: number;
-      resultWorkingHash?: string;
-      errorCode?: string;
-      errorMessage?: string;
-      durationMs?: number;
-      outcome?: PageAgentOutcome;
-      outcomeJson?: unknown;
-      repairAttempts?: number;
-      operationCount?: number;
-      operationDigest?: string;
-      failureStage?: string;
-      recoveredCommit?: boolean;
-    },
+    patch: AgentRunStatusPatch,
   ): boolean {
     if (expected.length === 0) return false;
     const values = {
@@ -301,16 +245,7 @@ export class AgentRunRepository {
         .run().changes > 0
     );
   }
-  updateMetrics(
-    id: string,
-    metrics: {
-      inputTokens: number;
-      outputTokens: number;
-      modelCalls: number;
-      toolCalls: number;
-      durationMs: number;
-    },
-  ): boolean {
+  updateMetrics(id: string, metrics: AgentRunMetrics): boolean {
     return (
       this.client
         .update(agentRuns)

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
-import { equalJson, projectShellIssue, type ProjectSettings } from '@origamix/shared';
+import {
+  PROJECT_SETTINGS_AGENT_ACTIVE,
+  equalJson,
+  projectShellIssue,
+  type ProjectSettings,
+} from '@origamix/shared';
 import { projectsService } from '@/services/projects';
 import { ApiRequestError } from '@/services/request';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -107,7 +112,11 @@ export const useProjectSettingsSession = (projectId: string) => {
       );
     } catch (reason) {
       if (generation.current === saveGeneration && current.current === form) {
-        if (reason instanceof ApiRequestError && reason.status === 409)
+        if (
+          reason instanceof ApiRequestError &&
+          reason.status === 409 &&
+          reason.code !== PROJECT_SETTINGS_AGENT_ACTIVE
+        )
           publish({ ...form, stale: true });
         setError(reason instanceof Error ? reason.message : '保存失败，输入已保留');
       }

@@ -60,3 +60,5 @@ pnpm --filter @origamix/desktop test:main
 - Main sends status-only backend notifications to the owned trusted workbench; getConnection remains the authority boundary. Preload exposes a named subscription with unsubscribe, never restart commands or raw IPC. Startup/update failure must not leave orphan Utility Processes or endlessly pending connection waiters.
 
 - Project preview windows and DesktopApi capability are removed. Renderer page preview remains supported; project settings show fixed layout effects.
+
+- Main uses `src/main/settings/` for model credentials and profile persistence. Window and IPC registration remain in `src/main/index.ts`.

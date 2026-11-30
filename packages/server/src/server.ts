@@ -97,7 +97,11 @@ export const startServer = async (input: {
       projects,
       projectService,
       projectApplyService,
-      agentUsage: new AgentUsageService(usageRepository, () => projects.listProjects()),
+      agentUsage: new AgentUsageService(
+        usageRepository,
+        () => projects.listProjects(),
+        ({ projectId, pageId }) => Boolean(projects.getPage(projectId, pageId)),
+      ),
       runtimeDiagnostics,
       resolveSchemaPage,
       agent: agent.http,

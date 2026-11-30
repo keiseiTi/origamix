@@ -1,3 +1,4 @@
+import { PROJECT_SETTINGS_AGENT_ACTIVE } from '@origamix/shared';
 import {
   pagesWithout,
   duplicatePageName,
@@ -40,7 +41,7 @@ import {
   requireFileSchemaPage,
 } from '../schema/schema-service';
 import type { ProjectRepository } from './project-repository';
-import { conflict, invalid, notFound } from '../errors';
+import { ApiError, conflict, invalid, notFound } from '../errors';
 import { ProjectManifestStore } from './project-manifest-store';
 import { DirectoryGrants } from './directory-grants';
 import { ProjectScaffoldService } from './project-scaffold';
@@ -196,7 +197,11 @@ export class ProjectService {
         const next = prepareProjectSettings(manifest, input);
         if (next.changed) {
           if (this.projects.hasActiveRuns(input.projectId))
-            throw conflict('项目 Agent 正在运行，请停止后再保存项目设置');
+            throw new ApiError(
+              '项目 Agent 正在运行，请停止后再保存项目设置',
+              409,
+              PROJECT_SETTINGS_AGENT_ACTIVE,
+            );
           await this.manifest.writeManifest(project.path, next.manifest, source);
         }
         await this.reconcile(project.path);

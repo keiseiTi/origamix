@@ -85,7 +85,10 @@ export const RevisionHistoryItemSchema = Type.Object(
 );
 
 export const RevisionHistorySchema = Type.Object(
-  { revisions: Type.Array(RevisionHistoryItemSchema) },
+  {
+    revisions: Type.Array(RevisionHistoryItemSchema),
+    nextOffset: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
   { additionalProperties: false },
 );
 

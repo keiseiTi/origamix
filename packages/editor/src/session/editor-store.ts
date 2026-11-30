@@ -69,6 +69,7 @@ export const createEditorSession = (
   environment: Partial<EditorEnvironment> = {},
 ): StoreApi<EditorCore> => {
   const events = createEditorEvents();
+  const knownTypes = new Set(materials.map((material) => material.type));
   const undos: OrigamixPageSchema[] = [],
     redos: OrigamixPageSchema[] = [];
   let transforming = false;
@@ -134,17 +135,18 @@ export const createEditorSession = (
         let next: EditorReadonly<OrigamixPageSchema> = structuredClone(candidate);
         const current = get().schema;
         if (equalJson(current, next)) return;
-        transforming = true;
-        try {
-          const transform = get().transformSchema;
-          if (transform) next = transform(current, next, options.source ?? 'panel');
-        } finally {
-          transforming = false;
+        const transform = get().transformSchema;
+        if (transform) {
+          transforming = true;
+          try {
+            next = transform(current, next, options.source ?? 'panel');
+          } finally {
+            transforming = false;
+          }
+          if (equalJson(current, next)) return;
         }
-        if (equalJson(current, next)) return;
         if (!isPageSchema(next)) throw new Error('编辑结果无效，原有草稿已保留');
         get().validateSchema?.(next);
-        const knownTypes = new Set(materials.map((material) => material.type));
         if (
           materials.length &&
           Object.values(next.elements).some((element) => !knownTypes.has(element.type))

@@ -1,3 +1,4 @@
+import { PROJECT_SETTINGS_AGENT_ACTIVE } from '@origamix/shared';
 import {
   pagesWithout,
   duplicatePageName,
@@ -110,10 +111,8 @@ const pageRef = (
   project: WebProject,
   page: PageRow,
 ): SchemaPageRef => ({
-  projectPath: '',
+  projectId: project.row.id,
   pageId: page.id,
-  slug: page.slug,
-  relativePath: toPage(page, project.manifest).relativePath,
   persistence: {
     manifest: project.manifest,
     store: new WebSchemaStore(connection, project.row.id),
@@ -237,9 +236,8 @@ export class WebProjectService {
     );
 
   resolveSchemaPage = (projectId: string, pageId: string): SchemaPageRef => ({
-    projectPath: projectId,
+    projectId,
     pageId,
-    slug: '',
     withPersistence: (action) =>
       this.withProject(projectId, (_repository, project, connection) => {
         const ref = pageRef(connection, project, findPage(project, pageId));
@@ -351,7 +349,11 @@ export class WebProjectService {
       const next = prepareProjectSettings(manifest, input);
       if (next.changed) {
         if (!(await repository.assertNoActiveRuns(input.projectId)))
-          throw conflict('请先停止项目 Agent 再保存项目设置');
+          throw new ApiError(
+            '请先停止项目 Agent 再保存项目设置',
+            409,
+            PROJECT_SETTINGS_AGENT_ACTIVE,
+          );
         await writeConfiguration(repository, next.manifest);
       }
       return projectSettings(next.manifest, hashJson(next.manifest));

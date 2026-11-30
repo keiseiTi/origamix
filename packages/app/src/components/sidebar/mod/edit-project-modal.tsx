@@ -65,9 +65,7 @@ export const EditProjectModal = ({
         ? await projectsService.updateSettings({
             projectId,
             name: name.trim(),
-            shell: settings.shell,
-            routing: settings.routing,
-            layout: { ...settings.layout, enabled },
+            layout: { enabled },
           })
         : await projectsService.rename(projectId, name.trim());
       const store = useWorkspaceStore.getState();

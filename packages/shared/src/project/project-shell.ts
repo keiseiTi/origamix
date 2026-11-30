@@ -81,17 +81,24 @@ export const ProjectSettingsUpdateSchema = Type.Object(
   {
     projectId: Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' }),
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
-    shell: ProjectShellSchema,
-    layout: Type.Object(
-      { enabled: Type.Boolean(), initialVariant: InitialLayoutVariantSchema },
-      { additionalProperties: false },
+    shell: Type.Optional(ProjectShellSchema),
+    layout: Type.Optional(
+      Type.Object(
+        { enabled: Type.Boolean(), initialVariant: Type.Optional(InitialLayoutVariantSchema) },
+        { additionalProperties: false },
+      ),
     ),
-    routing: ProjectRoutingSchema,
+    routing: Type.Optional(ProjectRoutingSchema),
   },
   { additionalProperties: false },
 );
 export type ProjectSettingsUpdate = Static<typeof ProjectSettingsUpdateSchema>;
+export const PROJECT_SETTINGS_AGENT_ACTIVE = 40901;
+
 export interface ProjectSettings extends ProjectSettingsUpdate {
+  shell: Static<typeof ProjectShellSchema>;
+  layout: { enabled: boolean; initialVariant: Static<typeof InitialLayoutVariantSchema> };
+  routing: Static<typeof ProjectRoutingSchema>;
   name: string;
   pages: { pageId: string; name: string; slug: string }[];
   manifestHash: string;

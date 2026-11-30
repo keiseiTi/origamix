@@ -67,6 +67,17 @@ it('preserves an external manifest edit made while saving project routing', asyn
       }),
     ).rejects.toThrow('项目文件已被修改');
     expect(await readFile(path, 'utf8')).toBe(contents);
+    const renamed = await service.updateSettings({
+      projectId: project.id,
+      name: 'Renamed',
+      layout: { enabled: true },
+    });
+    expect(renamed).toMatchObject({
+      name: 'Renamed',
+      shell: { title: 'External title' },
+      layout: { ...before.layout, enabled: true },
+      routing: before.routing,
+    });
   } finally {
     database.close();
   }

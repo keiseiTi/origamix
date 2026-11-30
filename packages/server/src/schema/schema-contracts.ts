@@ -25,10 +25,29 @@ export interface SchemaPersistence {
   manifest: ProjectManifest;
 }
 
-export interface SchemaPageRef extends WorkingSchemaPageRef {
-  persistence?: SchemaPersistence;
-  withPersistence?<T>(action: (persistence: SchemaPersistence) => Promise<T>): Promise<T>;
-}
+export type FileSchemaPageRef = WorkingSchemaPageRef & {
+  projectPath: string;
+  slug: string;
+  relativePath?: string;
+  persistence?: never;
+  withPersistence?: never;
+};
+
+export type DatabaseSchemaPageRef = WorkingSchemaPageRef & {
+  projectPath?: never;
+  projectId: string;
+} & (
+    | { persistence: SchemaPersistence; withPersistence?: never }
+    | {
+        persistence?: never;
+        withPersistence<T>(action: (persistence: SchemaPersistence) => Promise<T>): Promise<T>;
+      }
+  );
+
+export type SchemaPageRef = FileSchemaPageRef | DatabaseSchemaPageRef;
+export const isFileSchemaPage = (page: SchemaPageRef): page is FileSchemaPageRef =>
+  page.projectPath !== undefined;
+
 export interface SchemaReadResult {
   schema: OrigamixPageSchema;
   revisionId: string;

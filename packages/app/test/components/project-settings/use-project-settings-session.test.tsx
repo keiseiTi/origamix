@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ProjectSettings } from '@origamix/shared';
+import { PROJECT_SETTINGS_AGENT_ACTIVE, type ProjectSettings } from '@origamix/shared';
 const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }));
 vi.mock('@/services/projects', () => ({ projectsService: mocks }));
 import { ApiRequestError } from '@/services/request';
@@ -29,6 +29,13 @@ it('retains local edits after a settings conflict and explicitly saves against t
   act(() => {
     hook.result.current.setDraft({ ...settings, shell: { ...settings.shell, title: '手工修改' } });
   });
+  mocks.updateSettings.mockRejectedValueOnce(
+    new ApiRequestError('Agent 正在运行', PROJECT_SETTINGS_AGENT_ACTIVE, 409),
+  );
+  await act(async () => hook.result.current.save());
+  expect(hook.result.current.stale).toBe(false);
+  expect(hook.result.current.draft?.shell.title).toBe('手工修改');
+  mocks.updateSettings.mockClear();
   mocks.updateSettings.mockRejectedValueOnce(new ApiRequestError('保存冲突', 409, 409));
   await act(async () => {
     await hook.result.current.save();

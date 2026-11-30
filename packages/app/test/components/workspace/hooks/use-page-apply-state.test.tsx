@@ -70,6 +70,39 @@ describe('usePageApplyState', () => {
     expect(hook.result.current.applyStatus).toBe('saved_pending_apply');
   });
 
+  it('uses a Web edit receipt and ignores an older Working read', async () => {
+    const previous = deferred<{
+      workingVersion: number;
+      workingHash: string;
+      savedSchemaHash: string;
+    }>();
+    schemaMocks.workingState.mockReturnValueOnce(previous.promise);
+    const { result, rerender } = renderHook(
+      ({ visualCommit }: { visualCommit?: { version: number; dirty: boolean } }) =>
+        usePageApplyState({
+          projectId: 'project_1',
+          pageId: 'page_a',
+          externalWorkingChange: null,
+          isWeb: true,
+          visualCommit,
+          working,
+          onSchemaCommitted: vi.fn(),
+        }),
+      {
+        initialProps: { visualCommit: undefined } as {
+          visualCommit?: { version: number; dirty: boolean };
+        },
+      },
+    );
+    await act(async () => vi.advanceTimersByTime(0));
+    await act(async () => rerender({ visualCommit: { version: 2, dirty: true } }));
+    await act(async () =>
+      previous.resolve({ workingVersion: 1, workingHash: 'saved', savedSchemaHash: 'saved' }),
+    );
+    expect(schemaMocks.workingState).toHaveBeenCalledTimes(1);
+    expect(result.current.applyStatus).toBe('draft_unsaved');
+  });
+
   it('does not publish a reload result after leaving its page', async () => {
     schemaMocks.applyState.mockResolvedValue({
       status: 'external_change',

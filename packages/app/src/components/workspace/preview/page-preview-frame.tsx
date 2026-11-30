@@ -1,11 +1,5 @@
 import { ErrorToast } from '@/components/error-toast';
-import {
-  equalJson as sameEvidence,
-  type AgentMessage,
-  type AgentRun,
-  type RuntimeRepairEvidence,
-} from '@origamix/shared';
-import { findRepairReplay } from '@/components/workspace/preview/runtime-repair';
+import { usePreviewRepair, type PreviewRepairAgent } from './use-preview-repair';
 import type { RuntimeObservation } from '@origamix/runtime';
 import { PreviewDiagnostics } from './preview-diagnostics';
 import { parsePreviewObservation } from '@/preview/observation-protocol';
@@ -31,12 +25,7 @@ interface PagePreviewFrameProps {
   pageName: string;
   externalWorkingChange: number | symbol | null;
   theme: AppTheme;
-  repairAgent?: {
-    activity: 'idle' | 'running' | 'unknown';
-    run: AgentRun | null;
-    messages: AgentMessage[];
-    submit: (evidence: RuntimeRepairEvidence, version: number) => Promise<void>;
-  };
+  repairAgent?: PreviewRepairAgent;
 }
 export const PagePreviewFrame = ({
   active,
@@ -58,15 +47,6 @@ export const PagePreviewFrame = ({
   const [frameKey, setFrameKey] = useState<string | null>(active ? '' : null);
   if (active && frameKey === null) setFrameKey('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [repair, setRepair] = useState<RuntimeRepairEvidence | null>(null);
-  const [linkedRun, setLinkedRun] = useState<AgentRun | null>(null);
-  const [repairError, setRepairError] = useState<string | null>(null);
-  const [repairSubmitting, setRepairSubmitting] = useState(false);
-  const [verifiedReplay, setVerifiedReplay] = useState<{
-    evidence: RuntimeRepairEvidence;
-    snapshotId: string;
-    executionId: number;
-  } | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [observation, setObservation] = useState<{
     records: RuntimeObservation[];
@@ -304,54 +284,19 @@ export const PagePreviewFrame = ({
     publishSnapshot(next);
   }, [publishSnapshot, theme]);
 
-  const agentRun = repairAgent?.run;
-  const matchingRun =
-    repair &&
-    agentRun &&
-    repairAgent?.messages.some(
-      (message) =>
-        message.messageId === agentRun.userMessageId &&
-        message.content.blocks.some(
-          (block) => block.type === 'runtime_repair' && sameEvidence(block, repair),
-        ),
-    )
-      ? agentRun
-      : null;
-  if (matchingRun && matchingRun !== linkedRun) setLinkedRun(matchingRun);
-  const repairRun = matchingRun ?? linkedRun;
-  const repairedVersion = repairRun?.resultWorkingVersion;
-  const onRepairedSnapshot = Boolean(
-    repairedVersion &&
-    displayedSnapshot &&
-    displayedSnapshot.snapshotId !== repair?.snapshotId &&
-    displayedSnapshot.workingVersion === repairedVersion &&
-    displayedSnapshot.hash === repairRun?.resultWorkingHash,
-  );
-  const replay =
-    repair && onRepairedSnapshot ? findRepairReplay(repair, observation.records) : undefined;
-  const verified = Boolean(
-    verifiedReplay &&
-    verifiedReplay.evidence === repair &&
-    verifiedReplay.snapshotId === displayedSnapshot?.snapshotId &&
+  const {
+    repair,
+    repairRun,
+    repairedVersion,
     onRepairedSnapshot,
-  );
-  const submitRepair = async (evidence: RuntimeRepairEvidence, version: number) => {
-    if (!repairAgent || repairSubmitting || repairAgent.activity !== 'idle') return;
-    setRepair(evidence);
-    setLinkedRun(null);
-    setRepairError(null);
-    setVerifiedReplay(null);
-    setRepairSubmitting(true);
-    try {
-      await repairAgent.submit(evidence, version);
-    } catch (reason) {
-      setRepairError(
-        reason instanceof Error ? reason.message : '修复请求待确认，请查看 Agent 对话。',
-      );
-    } finally {
-      setRepairSubmitting(false);
-    }
-  };
+    replay,
+    verified,
+    verifiedReplay,
+    repairError,
+    repairSubmitting,
+    submitRepair,
+    setVerifiedReplay,
+  } = usePreviewRepair(repairAgent, displayedSnapshot, observation.records);
 
   if (frameKey === null) return null;
 

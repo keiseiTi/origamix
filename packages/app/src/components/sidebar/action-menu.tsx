@@ -6,12 +6,13 @@ import {
   DropdownMenuTrigger,
 } from '@origamix/ui';
 
-import { Ellipsis, Download, Pencil, Trash2 } from 'lucide-react';
+import { Ellipsis, Copy, Download, Pencil, Trash2 } from 'lucide-react';
 
 interface SidebarActionMenuProps {
   label: string;
   onRename: () => void;
   onDelete: () => void;
+  onDuplicate?: () => void;
   onExport?: () => void;
 }
 
@@ -20,6 +21,7 @@ export const SidebarActionMenu = ({
   onRename,
   onDelete,
   onExport,
+  onDuplicate,
 }: SidebarActionMenuProps): React.JSX.Element => {
   return (
     <DropdownMenu>
@@ -40,6 +42,12 @@ export const SidebarActionMenu = ({
           <Pencil />
           编辑
         </DropdownMenuItem>
+        {onDuplicate && (
+          <DropdownMenuItem onClick={onDuplicate}>
+            <Copy />
+            复制页面
+          </DropdownMenuItem>
+        )}
         {onExport && (
           <DropdownMenuItem onClick={onExport}>
             <Download />

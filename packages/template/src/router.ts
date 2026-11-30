@@ -12,11 +12,15 @@ import ApplicationError from './application-error';
 import { projectConfig } from './project-config';
 import { projectPages as pages } from './project-pages';
 
-const modules = import.meta.glob<{ default: ComponentType }>('./**/index.tsx', { eager: true });
+const modules = import.meta.glob<{ default: ComponentType }>('./**/index.tsx');
 const routes: RouteObject[] = pages.map((page) => {
-  const Component = modules[`./${projectConfig.pageDirectory}/${page.slug}/index.tsx`]?.default;
-  if (!Component) throw new Error(`页面入口不存在：${page.slug}`);
-  return { handle: page.pageId, path: page.path, Component };
+  const load = modules[`./${projectConfig.pageDirectory}/${page.slug}/index.tsx`];
+  if (!load) throw new Error(`页面入口不存在：${page.slug}`);
+  return {
+    handle: page.pageId,
+    path: page.path,
+    lazy: async () => ({ Component: (await load()).default }),
+  };
 });
 if (pages.length && !pages.some((page) => page.path === '/'))
   routes.push({
@@ -26,8 +30,8 @@ if (pages.length && !pages.some((page) => page.path === '/'))
 
 const notFoundPageId = projectConfig.shell.notFoundPageId;
 const notFound = pages.find((page) => page.pageId === notFoundPageId);
-const NotFoundComponent = notFound
-  ? modules[`./${projectConfig.pageDirectory}/${notFound.slug}/index.tsx`]?.default
+const loadNotFound = notFound
+  ? modules[`./${projectConfig.pageDirectory}/${notFound.slug}/index.tsx`]
   : undefined;
 const { routing } = projectConfig;
 const createRouter = routing.mode === 'hash' ? createHashRouter : createBrowserRouter;
@@ -42,18 +46,23 @@ export default createRouter(
             {
               path: '*',
               handle: notFound?.pageId,
-              element: NotFoundComponent
-                ? createElement(NotFoundComponent)
-                : createElement(
-                    'main',
-                    { className: 'p-8' },
-                    createElement('h1', { className: 'text-lg font-semibold' }, '页面不存在'),
-                    createElement(
-                      Link,
-                      { to: '/', className: 'mt-4 inline-block underline focus-visible:outline-2' },
-                      '返回首页',
+              ...(loadNotFound
+                ? { lazy: async () => ({ Component: (await loadNotFound()).default }) }
+                : {
+                    element: createElement(
+                      'main',
+                      { className: 'p-8' },
+                      createElement('h1', { className: 'text-lg font-semibold' }, '页面不存在'),
+                      createElement(
+                        Link,
+                        {
+                          to: '/',
+                          className: 'mt-4 inline-block underline focus-visible:outline-2',
+                        },
+                        '返回首页',
+                      ),
                     ),
-                  ),
+                  }),
             },
           ]
         : [

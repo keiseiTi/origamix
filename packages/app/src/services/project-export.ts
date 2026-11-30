@@ -24,8 +24,10 @@ export const downloadProjectZip = async (projectId: string) => {
   if (snapshot.projectId !== projectId) throw new Error('导出快照不属于当前项目');
   const template = await templateFiles(await downloadTemplate(snapshot.template), snapshot.code);
   const files = await projectFiles(snapshot.files, template);
-  const { zipSync } = await import('fflate');
-  const zipped = zipSync(Object.fromEntries(files));
+  const { zip } = await import('fflate');
+  const zipped = await new Promise<Uint8Array>((resolve, reject) => {
+    zip(Object.fromEntries(files), (error, bytes) => (error ? reject(error) : resolve(bytes)));
+  });
   const url = URL.createObjectURL(new Blob([new Uint8Array(zipped)], { type: 'application/zip' }));
   const link = document.createElement('a');
   link.href = url;

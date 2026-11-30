@@ -55,6 +55,7 @@ export const writePageDeletion = async (
   for (const segments of [
     ['pages', value.pageId],
     ['revisions', value.pageId],
+    ['revision-metadata', value.pageId],
     ['transactions', `${value.pageId}.json`],
     ['apply-receipts', value.pageId],
   ])

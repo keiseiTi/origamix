@@ -1,12 +1,8 @@
+import type { StartConversationRunInput } from '../agent/persistence';
+export type { StartConversationRunInput } from '../agent/persistence';
 import { requireAgentTarget } from '../agent/agent-target';
 import { nanoid } from 'nanoid';
-import {
-  equalJson,
-  type AgentRunKind,
-  type MessageContent,
-  type RunBudget,
-  type AgentTarget,
-} from '@origamix/shared';
+import { equalJson, type MessageContent } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
 import { conflict, notFound } from '../errors';
 import { AgentRunRepository, type AgentRunRecord } from '../agent/run-repository';
@@ -16,24 +12,6 @@ import {
   type StoredMessage,
 } from './conversation-repository';
 import { ProjectRepository } from '../projects/project-repository';
-
-export interface StartConversationRunInput {
-  projectId: string;
-  pageId?: string;
-  target?: AgentTarget;
-  conversationId?: string;
-  clientRequestId: string;
-  baseWorkingVersion: number;
-  content: MessageContent;
-  modelRef: string;
-  runKind: AgentRunKind;
-  budget: RunBudget;
-  promptVersion: string;
-  policyVersion: string;
-  toolsetVersion: string;
-  materialManifestVersion: string;
-  retryOfRunId?: string;
-}
 
 const now = (): string => new Date().toISOString();
 const id = (prefix: string): string => `${prefix}_${nanoid()}`;

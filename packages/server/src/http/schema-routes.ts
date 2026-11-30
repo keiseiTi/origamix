@@ -19,6 +19,14 @@ import { invalid } from '../errors';
 import { PageScopeSchema, withPageScope } from './body-schemas';
 import type { RouteRegistrationContext } from './types';
 
+const RevisionListSchema = Type.Object(
+  {
+    ...PageScopeSchema.properties,
+    offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000000 })),
+  },
+  { additionalProperties: false },
+);
+
 const RevisionScopeSchema = Type.Object(
   { ...PageScopeSchema.properties, revisionId: RevisionIdSchema },
   { additionalProperties: false },
@@ -58,9 +66,12 @@ export const registerSchemaRoutes = ({ server, input, route }: RouteRegistration
   );
   server.post(
     '/api/v1/pages/revisions/list',
-    { schema: { body: PageScopeSchema } },
-    route<Static<typeof PageScopeSchema>>((request) =>
-      listRevisionHistory(resolvePage(request.body.projectId, request.body.pageId)),
+    { schema: { body: RevisionListSchema } },
+    route<Static<typeof RevisionListSchema>>((request) =>
+      listRevisionHistory(
+        resolvePage(request.body.projectId, request.body.pageId),
+        request.body.offset,
+      ),
     ),
   );
   server.post(

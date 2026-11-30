@@ -116,7 +116,11 @@ export const startWebServer = async (input: {
       projectService: projects,
       createDatabaseProject: projects.createDatabaseProject.bind(projects),
       resolveSchemaPage: projects.resolveSchemaPage,
-      agentUsage: new AgentUsageService(usageRepository, () => projects.listProjects()),
+      agentUsage: new AgentUsageService(
+        usageRepository,
+        () => projects.listProjects(),
+        ({ projectId, pageId }) => projects.agentProjects.hasPage(projectId, pageId),
+      ),
       runtimeDiagnostics: diagnostics,
       agent: agent.http,
     });

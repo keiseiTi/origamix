@@ -27,8 +27,8 @@ interface WorkingSchemaResult extends SchemaResult {
 export const schemaService = {
   workingState: (projectId: string, pageId: string): Promise<WorkingSchemaResult> =>
     request<WorkingSchemaResult>('/pages/working-state/get', { projectId, pageId }),
-  listRevisions: (projectId: string, pageId: string): Promise<RevisionHistory> =>
-    request<RevisionHistory>('/pages/revisions/list', { projectId, pageId }),
+  listRevisions: (projectId: string, pageId: string, offset = 0): Promise<RevisionHistory> =>
+    request<RevisionHistory>('/pages/revisions/list', { projectId, pageId, offset }),
   getRevision: (projectId: string, pageId: string, revisionId: string): Promise<SchemaResult> =>
     request<SchemaResult>('/pages/revisions/schema/get', { projectId, pageId, revisionId }),
   applyWorkingOperations: (

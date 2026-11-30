@@ -44,21 +44,24 @@ const sameProjectRouting = (left: ProjectRouting, right: ProjectRouting): boolea
 
 export const prepareProjectSettings = (manifest: ProjectManifest, input: ProjectSettingsUpdate) => {
   const name = requireProjectName(input.name?.trim() ?? manifest.name);
-  const issue = projectShellIssue(input.shell, manifest.pages);
+  const shell = input.shell ?? manifest.shell;
+  const layout = { ...manifest.layout, ...input.layout };
+  const routing = input.routing ?? manifest.routing;
+  const issue = projectShellIssue(shell, manifest.pages);
   if (issue) throw invalid(issue);
   const changed =
     manifest.name !== name ||
-    !equalJson(manifest.shell, input.shell) ||
-    !equalJson(manifest.layout, input.layout) ||
-    !sameProjectRouting(manifest.routing, input.routing);
+    !equalJson(manifest.shell, shell) ||
+    !equalJson(manifest.layout, layout) ||
+    !sameProjectRouting(manifest.routing, routing);
   return {
     changed,
     manifest: {
       ...manifest,
       name,
-      shell: input.shell,
-      layout: input.layout,
-      routing: input.routing,
+      shell,
+      layout,
+      routing,
     },
   };
 };

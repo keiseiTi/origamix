@@ -26,7 +26,7 @@ export const useEditorSession = (
   projectId: string,
   pageId: string,
   readOnly: boolean,
-  onWorkingCommitted?: (workingVersion: number) => void,
+  onWorkingCommitted?: (workingVersion: number, result: WorkingState) => void,
   readyToEdit = true,
   externalWorkingChange: number | symbol | null = null,
 ) => {
@@ -211,7 +211,7 @@ export const useEditorSession = (
               ) {
                 session.workingVersion = working.workingVersion;
                 session.savedSchema = working.schema;
-                onWorkingCommittedRef.current?.(session.workingVersion);
+                onWorkingCommittedRef.current?.(session.workingVersion, working);
               } else if (
                 working.workingVersion !== session.workingVersion ||
                 !equalJson(working.schema, session.savedSchema)
@@ -254,7 +254,7 @@ export const useEditorSession = (
             sessionRef.current.savedSchema = result.schema;
             sessionRef.current.failed = false;
             setFailure(null);
-            onWorkingCommittedRef.current?.(session.workingVersion);
+            onWorkingCommittedRef.current?.(session.workingVersion, result);
           })
           .catch((error: unknown) => {
             if (!isMutationRejected(error)) session.uncertainSchema = candidate;
