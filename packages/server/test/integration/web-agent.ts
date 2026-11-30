@@ -153,6 +153,7 @@ try {
       name: 'MySQL Agent test',
       code: `agent-test-${Date.now()}`,
       pageDirectory: 'pages',
+      layoutEnabled: true,
     },
     201,
   );
@@ -163,6 +164,11 @@ try {
     201,
   );
   const scope = { projectId, pageId: page.id };
+  const listed = await post<{ id: string; navigation?: { layoutEnabled: boolean } }[]>(
+    '/projects/list',
+    {},
+  );
+  assert.equal(listed.find(({ id }) => id === project.id)?.navigation?.layoutEnabled, true);
   const working = () => post<Working>('/pages/working-state/get', scope);
   const draft = await working();
   rootElementId = draft.schema.layout.root;
@@ -204,7 +210,18 @@ try {
   assert.match(await events(completed.runId), /event: run\.completed/);
   const applied = await working();
   assert.equal(applied.workingVersion, canvas.workingVersion + 1);
-  const agentActivity = await post('/agent/pages/activity', scope);
+  const projectLock = await seedPool.getConnection();
+  const agentActivity = await (async () => {
+    try {
+      await projectLock.beginTransaction();
+      await projectLock.execute('SELECT id FROM projects WHERE id = ? FOR UPDATE', [projectId]);
+      return await post('/agent/pages/activity', scope);
+    } finally {
+      await projectLock.rollback();
+      projectLock.release();
+    }
+  })();
+  await post('/agent/pages/activity', { ...scope, projectId: 'project_other' }, 404);
   assert.deepEqual(agentActivity, {
     version: '1',
     activeRun: null,

@@ -1,5 +1,6 @@
 import {
   pagesWithout,
+  duplicatePageName,
   prepareProjectSettings,
   manifestHash,
   projectNavigation,
@@ -326,7 +327,7 @@ export class ProjectService {
       }
       return this.createPageWithSchemaUnlocked(
         projectId,
-        { name: `${page.name} 副本`, slug },
+        { name: duplicatePageName(page.name), slug },
         current.schema,
       );
     });

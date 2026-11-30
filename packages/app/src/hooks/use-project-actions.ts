@@ -10,6 +10,7 @@ import {
 
 interface ProjectActionsInput {
   flushEditor: () => Promise<void>;
+  onSelectPage: (pageId: string) => void;
   onPageAdded: (projectId: string, page: PageItem) => void;
   onError: (message: string) => void;
 }
@@ -20,11 +21,10 @@ export interface PendingProjectInitialization {
 }
 
 export const useProjectActions = (input: ProjectActionsInput) => {
-  const { projects, setProjects, replaceWorkspace, removePages } = useWorkspaceStore(
+  const { projects, setProjects, removePages } = useWorkspaceStore(
     useShallow((state) => ({
       projects: state.projects,
       setProjects: state.setProjects,
-      replaceWorkspace: state.replaceWorkspace,
       removePages: state.removePages,
     })),
   );
@@ -39,6 +39,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
   }): Promise<void> => {
     const pages = await projectsService.pages(project.id);
     const opened: ProjectItem = {
+      ...useWorkspaceStore.getState().projects.find((item) => item.id === project.id),
       ...project,
       pages: pages.map((page) => ({ id: page.id, name: page.name, fileName: page.slug })),
     };
@@ -46,13 +47,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
       ...current.filter((item) => item.path !== opened.path && item.id !== opened.id),
       opened,
     ]);
-    replaceWorkspace({
-      activeTabId: opened.pages[0]?.id ?? null,
-      openPages: opened.pages[0]
-        ? [{ ...opened.pages[0], projectId: opened.id, mode: 'chat', status: null }]
-        : [],
-      conversationDrafts: {},
-    });
+    if (opened.pages[0]) input.onSelectPage(opened.pages[0].id);
   };
 
   const openProject = async (): Promise<void> => {

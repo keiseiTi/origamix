@@ -17,6 +17,9 @@ export const useWorkspaceRestore = (): boolean => {
           id: project.id,
           name: project.name,
           path: project.path,
+          runtime: project.navigation?.runtime,
+          layoutEnabled: project.navigation?.layoutEnabled,
+          loginPageId: project.navigation?.loginPageId,
           pages: project.pages.map((page) => ({
             id: page.id,
             name: page.name,
@@ -31,9 +34,13 @@ export const useWorkspaceRestore = (): boolean => {
             .failWorkspaceRestore(error instanceof Error ? error.message : '无法恢复工作区');
       }
     };
-    void restore();
-    const unsubscribe = subscribeBackendReady(() => void restore());
+    const initial = window.setTimeout(() => void restore(), 0);
+    const unsubscribe = subscribeBackendReady(() => {
+      window.clearTimeout(initial);
+      void restore();
+    });
     return () => {
+      window.clearTimeout(initial);
       unsubscribe();
       active = false;
     };

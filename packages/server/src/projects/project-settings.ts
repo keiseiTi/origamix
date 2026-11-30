@@ -72,3 +72,6 @@ export const pagesWithout = (
   if (projectShellIssue(manifest.shell, pages)) throw conflict(conflictMessage);
   return pages;
 };
+
+export const duplicatePageName = (name: string): string =>
+  `${Array.from(name).slice(0, 77).join('')} 副本`;

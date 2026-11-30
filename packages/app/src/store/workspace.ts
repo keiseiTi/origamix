@@ -56,7 +56,6 @@ interface WorkspaceState extends WorkspaceSession {
     conversationId: string,
     submittedText?: string,
   ) => void;
-  replaceWorkspace: (session: Partial<WorkspaceSession>) => void;
 }
 
 const storageKey = 'origamix:view-session';
@@ -358,7 +357,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (!sent && !drafts[conversationId]) drafts[conversationId] = draft;
       return { conversationDrafts: { ...state.conversationDrafts, [pageId]: drafts } };
     }),
-  replaceWorkspace: (session) => set(session),
 }));
 
 useWorkspaceStore.subscribe((state, previous) => {

@@ -83,6 +83,23 @@ export const useEditorSession = (
   }, [sessionRef]);
 
   useEffect(() => {
+    const guardUnload = (event: BeforeUnloadEvent) => {
+      const session = sessionRef.current;
+      if (
+        !session.active ||
+        (!session.pending &&
+          !session.uncertainSchema &&
+          (!session.draft || equalJson(session.draft, session.savedSchema)))
+      )
+        return;
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener('beforeunload', guardUnload);
+    return () => window.removeEventListener('beforeunload', guardUnload);
+  }, [sessionRef]);
+
+  useEffect(() => {
     let active = true;
     const ownedSession = sessionRef.current;
     let sequence = 0;

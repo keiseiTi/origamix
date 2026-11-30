@@ -49,7 +49,19 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
   server.post(
     '/api/v1/projects/list',
     { schema: { body: EmptyBodySchema } },
-    route(() => input.projects.listProjects()),
+    route(async () => {
+      const projects = await input.projects.listProjects();
+      if (input.host === 'web') return projects;
+      return Promise.all(
+        projects.map(async (project) => {
+          // A missing or invalid local project remains visible so it can be reopened or removed.
+          const navigation = await input.projectService
+            .getNavigation(project.id)
+            .catch(() => undefined);
+          return { ...project, navigation };
+        }),
+      );
+    }),
   );
   server.post(
     '/api/v1/projects/stack/get',

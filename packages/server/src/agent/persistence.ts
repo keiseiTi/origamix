@@ -21,6 +21,8 @@ export type AgentConversations = AwaitableMethods<
     'startRun' | 'list' | 'history' | 'recentHistory' | 'finishAssistant' | 'failAssistant'
   >
 >;
-export type AgentProjects = AwaitableMethods<Pick<ProjectRepository, 'getProject' | 'getPage'>>;
+export type AgentProjects = AwaitableMethods<Pick<ProjectRepository, 'getProject' | 'getPage'>> & {
+  hasPage?: (projectId: string, pageId: string) => boolean | Promise<boolean>;
+};
 
 export type AgentSchemaPage = (projectId: string, pageId: string) => SchemaPageRef;

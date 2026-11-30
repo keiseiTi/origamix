@@ -60,6 +60,8 @@ describe('useEditorSession', () => {
     await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
 
     act(() => hook.result.current.onChange(next, { immediate: true }));
+    const pendingUnload = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(pendingUnload)).toBe(false);
     expect(onWorkingCommitted).not.toHaveBeenCalled();
     await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
 
@@ -68,6 +70,7 @@ describe('useEditorSession', () => {
     ]);
     expect(hook.result.current.initial?.revisionId).toBe('revision_saved');
     expect(onWorkingCommitted).toHaveBeenCalledTimes(1);
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
     // Hiding the canvas retains the host queue; returning must use the saved draft.
     const sessionKey = hook.result.current.snapshot?.sessionKey;
     hook.rerender({ ready: false });

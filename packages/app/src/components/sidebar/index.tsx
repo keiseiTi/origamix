@@ -49,6 +49,7 @@ export const Sidebar = ({
   const projectActions = useProjectActions({
     flushEditor,
     onPageAdded: onPageCreated,
+    onSelectPage,
     onError: setActionError,
   });
 

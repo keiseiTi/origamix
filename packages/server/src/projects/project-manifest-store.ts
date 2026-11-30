@@ -46,10 +46,9 @@ export class ProjectManifestStore {
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
     }
-    await writeFileAtomically(
-      join(projectPath, 'origamix.project.json'),
-      `${JSON.stringify(manifest, null, 2)}\n`,
-    );
+    const nextSource = `${JSON.stringify(manifest, null, 2)}\n`;
+    this.parseManifest(nextSource);
+    await writeFileAtomically(join(projectPath, 'origamix.project.json'), nextSource);
   }
 
   async initializeManifest(projectPath: string, input: ProjectManifestInput): Promise<void> {

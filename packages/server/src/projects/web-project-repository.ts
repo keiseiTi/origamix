@@ -91,6 +91,16 @@ export class WebProjectRepository {
     return this.db.select().from(webProjects).orderBy(webProjects.created_at, webProjects.id);
   }
 
+  async hasPage(projectId: string, pageId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ id: webPages.id })
+      .from(webPages)
+      .innerJoin(webProjects, eq(webProjects.id, webPages.project_id))
+      .where(and(eq(webPages.project_id, projectId), eq(webPages.id, pageId)))
+      .limit(1);
+    return Boolean(row);
+  }
+
   async listPages(projectId?: string): Promise<PageRow[]> {
     return this.db
       .select()

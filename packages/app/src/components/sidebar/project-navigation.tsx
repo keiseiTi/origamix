@@ -30,6 +30,7 @@ const ProjectNavigationRow = ({
   const [metadataError, setMetadataError] = useState<string>();
   const [metadataAttempt, setMetadataAttempt] = useState(0);
   useEffect(() => {
+    if (project.runtime !== undefined) return;
     let current = true;
     void projectsService
       .navigation(project.id)
@@ -58,7 +59,7 @@ const ProjectNavigationRow = ({
     return () => {
       current = false;
     };
-  }, [project.id, metadataAttempt]);
+  }, [project.id, project.runtime, metadataAttempt]);
   return (
     <section className='mb-1'>
       <div className='group flex h-8.5 items-center gap-2 rounded-lg px-2 text-zinc-700 hover:bg-white dark:text-zinc-300 dark:hover:bg-zinc-900'>

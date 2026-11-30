@@ -380,7 +380,7 @@ describe('Project page persistence and recovery', () => {
 
     try {
       const [created, duplicate] = await Promise.allSettled([
-        service.createPage(project.id, { name: '页面 A', slug: 'same-page' }),
+        service.createPage(project.id, { name: '页'.repeat(80), slug: 'same-page' }),
         service.createPage(project.id, { name: '页面 B', slug: 'same-page' }),
       ]);
       expect(duplicate).toMatchObject({ status: 'rejected', reason: { statusCode: 409 } });
@@ -390,6 +390,7 @@ describe('Project page persistence and recovery', () => {
         service.duplicatePage(project.id, source.id),
         service.duplicatePage(project.id, source.id),
       ]);
+      expect(firstCopy.name).toBe(`${'页'.repeat(77)} 副本`);
       expect([firstCopy.slug, secondCopy.slug]).toEqual(['same-page-copy', 'same-page-copy-2']);
       const pages = (await new ProjectManifestStore().readManifest(project.path)).pages;
       expect(pages.map(({ pageId, slug }) => ({ id: pageId, slug }))).toEqual(

@@ -47,6 +47,11 @@ it('rejects missing material contract versions without inferring or rewriting th
       code: 'current-project',
     });
     const manifest = await store.readManifest(directory);
+    const original = await readFile(path, 'utf8');
+    await expect(
+      store.writeManifest(directory, { ...manifest, name: '页'.repeat(81) }),
+    ).rejects.toThrow('项目清单字段无效');
+    expect(await readFile(path, 'utf8')).toBe(original);
     const source = JSON.stringify({ ...manifest, materialSet: { id: manifest.materialSet.id } });
     await writeFile(path, source);
     await expect(new ProjectManifestStore().readManifest(directory)).rejects.toThrow();

@@ -366,3 +366,5 @@ Web 模型设置存入当前 MySQL 数据库的 `model_settings` 表，开发和
 启用网页保存前，用 `openssl rand -base64 32` 生成一次密钥，通过部署 Secret 注入 Web Server。备份、迁移或重启实例时，数据库和密钥分别保管，并继续使用同一把密钥。已经存有密文的实例需要正确的密钥才能启动。仅使用 `DEEPSEEK_API_KEY` 预配置时，可以省略加密密钥。
 
 开发启动器按依赖顺序构建 Shared、Runtime、Materials 和 Server，成功后重启 Server 进程。根 `pnpm dev:web` 在 Server 就绪后启动独立 App 开发进程。生产 `pnpm start:web` 只运行 Server。App 单独运行的配置见 [App README](../app/README.md#浏览器开发配置)。
+
+工作区通过 `/api/v1/projects/list` 同时获取项目、页面和可用的导航配置。Web 的页面 Agent 状态查询按项目与页面确认归属，无需获取项目写锁。

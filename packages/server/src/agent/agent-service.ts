@@ -164,8 +164,11 @@ export class AgentService {
   }
 
   async pageActivity(projectId: string, pageId: string): Promise<PageAgentActivity> {
-    if (!(await this.dependencies.projects.getPage(projectId, pageId)))
-      throw notFound('页面不存在或不属于项目');
+    const { projects } = this.dependencies;
+    const owned = projects.hasPage
+      ? await projects.hasPage(projectId, pageId)
+      : await projects.getPage(projectId, pageId);
+    if (!owned) throw notFound('页面不存在或不属于项目');
     return this.dependencies.runs.pageActivity(projectId, pageId);
   }
 

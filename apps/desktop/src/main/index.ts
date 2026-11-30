@@ -52,6 +52,17 @@ const createWindow = (): BrowserWindow => {
 
     mainWindow.show();
   });
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      message: '当前有尚未确认写入的页面草稿',
+      detail: '留在工作台可以等待提交完成，或在提交失败后重试。',
+      buttons: ['留在工作台', '仍然离开'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
+  });
   mainWindow.on('closed', () => {
     if (workbenchWindow === mainWindow) workbenchWindow = undefined;
   });
@@ -368,7 +379,7 @@ app.on('window-all-closed', () => {
 });
 
 let backendShutdownComplete = false;
-app.on('before-quit', (event) => {
+app.on('will-quit', (event) => {
   if (!backend || backendShutdownComplete) return;
   event.preventDefault();
   void backend.shutdown().then(() => {

@@ -14,7 +14,10 @@ import {
 import { request } from './request';
 
 type WorkbenchProject = Omit<ProjectRecord, 'path'> & { path?: string };
-type WorkbenchProjectWithPages = WorkbenchProject & Pick<ProjectWithPages, 'pages'>;
+type WorkbenchProjectWithPages = WorkbenchProject &
+  Pick<ProjectWithPages, 'pages'> & {
+    navigation?: ProjectNavigationInfo;
+  };
 
 export const projectsService = {
   settings: (projectId: string): Promise<ProjectSettings> =>

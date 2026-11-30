@@ -102,7 +102,8 @@ export class RevisionCommit {
     return { schema: snapshot.schema, revisionId: snapshot.revisionId };
   }
 
-  async recover(page: WorkingSchemaPageRef): Promise<void> {
+  async recover(page: WorkingSchemaPageRef): Promise<WorkingSchemaFile | undefined> {
+    let storedWorking = await this.store.readWorkingIfPresent(page);
     const journal = await this.store.readJournal(page);
     if (journal) {
       if (journal.version !== 1 || journal.pageId !== page.pageId)
@@ -112,15 +113,14 @@ export class RevisionCommit {
         validateSnapshot(target);
         if (target.parentRevisionId !== journal.previousRevisionId)
           throw invalid('页面恢复记录与 Revision 不匹配');
-        const storedPrevious = await this.store.readWorkingIfPresent(page);
-        const previous = storedPrevious ? requireCurrentWorking(page, storedPrevious) : undefined;
-        await this.store.writeWorking(page, workingAtSnapshot(page, previous, target));
+        const previous = storedWorking ? requireCurrentWorking(page, storedWorking) : undefined;
+        storedWorking = workingAtSnapshot(page, previous, target);
+        await this.store.writeWorking(page, storedWorking);
       }
       await this.store.removeJournal(page);
     }
 
-    const storedWorking = await this.store.readWorkingIfPresent(page);
-    if (!storedWorking) return;
+    if (!storedWorking) return undefined;
     const working = requireCurrentWorking(page, storedWorking);
     const snapshot = await this.store.readRevision(page, working.lastSavedRevisionId);
     validateSnapshot(snapshot);
@@ -135,5 +135,6 @@ export class RevisionCommit {
       working.savedSchemaHash !== snapshot.schemaHash
     )
       throw invalid('页面工作副本无效');
+    return working;
   }
 }

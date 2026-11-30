@@ -32,6 +32,8 @@ export const LifecycleModal = ({
 }): React.JSX.Element => {
   const [name, setName] = useState(target?.name ?? '');
   const [submitting, setSubmitting] = useState(false);
+  const web = workbenchHost() === 'web';
+  const removing = target?.kind === 'delete-project' && !web;
   const deleting = target?.kind.startsWith('delete') === true;
   const project = target?.kind.endsWith('project') === true;
 
@@ -68,24 +70,18 @@ export const LifecycleModal = ({
           <DialogHeader>
             <DialogTitle>
               {deleting
-                ? `删除${project ? '项目' : '页面'}`
+                ? `${removing ? '移除' : '删除'}${project ? '项目' : '页面'}`
                 : `修改${project ? '项目' : '页面'}名称`}
             </DialogTitle>
           </DialogHeader>
           {deleting ? (
-            <>
-              <p className='text-sm text-zinc-700 dark:text-zinc-300'>
-                {workbenchHost() === 'web'
-                  ? `确定删除“${target?.name}”及其编辑记录吗？此操作无法恢复。`
-                  : `确定删除“${target?.name}”吗？相关桌面端记录将被删除，且无法恢复。`}
-              </p>
-              <p
-                hidden={workbenchHost() === 'web'}
-                className='text-xs text-zinc-400 dark:text-zinc-500'
-              >
-                不会删除磁盘中的实际{project ? '项目' : '页面'}文件。
-              </p>
-            </>
+            <p className='text-sm text-zinc-700 dark:text-zinc-300'>
+              {web
+                ? `确定删除“${target?.name}”及其编辑记录吗？此操作无法恢复。`
+                : project
+                  ? `确定从工作台移除“${target?.name}”吗？本地项目目录会保留，工作台中的对话记录将移除。`
+                  : `确定删除“${target?.name}”吗？页面目录及其中的自定义文件和编辑记录将一并删除，此操作无法恢复。`}
+            </p>
           ) : (
             <Field>
               <FieldLabel htmlFor='lifecycleName'>{project ? '项目名称' : '页面名称'}</FieldLabel>
@@ -111,7 +107,7 @@ export const LifecycleModal = ({
               variant={deleting ? 'destructive' : 'default'}
               disabled={submitting}
             >
-              {submitting ? '处理中…' : deleting ? '删除' : '保存'}
+              {submitting ? '处理中…' : removing ? '移除' : deleting ? '删除' : '保存'}
             </Button>
           </DialogFooter>
         </form>

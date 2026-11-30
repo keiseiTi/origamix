@@ -1,5 +1,6 @@
 import {
   pagesWithout,
+  duplicatePageName,
   prepareProjectSettings,
   projectNavigation,
   projectSettings,
@@ -167,6 +168,8 @@ export class WebProjectService {
   }
 
   agentProjects = {
+    hasPage: (projectId: string, pageId: string) =>
+      new WebProjectRepository(this.pool).hasPage(projectId, pageId),
     getProject: async (projectId: string) =>
       await this.readOptionalProject(projectId, ({ row, manifest }) => ({
         ...toProject(row, manifest),
@@ -221,6 +224,7 @@ export class WebProjectService {
         const project = buildProject(row, byProject.get(row.id) ?? []);
         return {
           ...toProject(row, project.manifest),
+          navigation: projectNavigation(project.manifest),
           pages: project.pages.map((page) => toPage(page, project.manifest)),
         };
       });
@@ -281,7 +285,7 @@ export class WebProjectService {
     const name = input.name.trim();
     if (
       !name ||
-      name.length > 80 ||
+      Array.from(name).length > 80 ||
       input.slug.length > 128 ||
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)
     )
@@ -324,7 +328,7 @@ export class WebProjectService {
         repository,
         connection,
         project,
-        { name: `${page.name.slice(0, 77)} 副本`, slug },
+        { name: duplicatePageName(page.name), slug },
         schema,
       );
     });

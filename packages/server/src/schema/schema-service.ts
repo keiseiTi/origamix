@@ -86,7 +86,6 @@ const withSchemaPageQueue = <T>(
 
 export const listRevisionHistory = async (page: SchemaPageRef): Promise<RevisionHistory> => {
   return withSchemaPageQueue(page, async (page) => {
-    await commitsFor(page).recover(page);
     const working = await getSchemaUnlocked(page);
     const snapshots = await storeFor(page).listRevisions(page);
     for (const snapshot of snapshots) validateSnapshot(snapshot);
@@ -113,6 +112,10 @@ export const discardInitializedPageSchema = (page: SchemaPageRef): Promise<void>
 
 const readWorking = async (page: SchemaPageRef): Promise<WorkingSchemaFile> => {
   const working = await storeFor(page).readWorking(page);
+  return validateWorkingRecord(page, working);
+};
+
+const validateWorkingRecord = (page: SchemaPageRef, working: WorkingSchemaFile) => {
   if (
     working.version !== WORKING_SCHEMA_FILE_VERSION ||
     working.pageId !== page.pageId ||
@@ -146,8 +149,8 @@ export const initializePageSchema = async (
 
 const getSchemaUnlocked = async (page: SchemaPageRef): Promise<WorkingSchemaFile> => {
   if (!page.persistence) await new ProjectManifestStore().requireEditable(page.projectPath);
-  await commitsFor(page).recover(page);
-  if (!(await storeFor(page).readWorkingIfPresent(page))) {
+  let working = await commitsFor(page).recover(page);
+  if (!working) {
     if (page.persistence) throw notFound('页面工作副本不存在');
     // Import the original checkpoint lazily. Preserve its hash as the target baseline.
     const original = await readTargetSchema(page);
@@ -158,8 +161,9 @@ const getSchemaUnlocked = async (page: SchemaPageRef): Promise<WorkingSchemaFile
       createRevisionSnapshot(original, { kind: 'user', actorId: 'system' }, null),
       {},
     );
+    working = await readWorking(page);
   }
-  const working = await readWorking(page);
+  validateWorkingRecord(page, working);
   requireCompatibleSchema(working.schema);
   return working;
 };
@@ -329,8 +333,7 @@ export const getAgentWorkingCommitEvidence = (page: SchemaPageRef, runId: string
   withSchemaPageQueue(page, async (page) => {
     const receipt = await storeFor(page).readAgentCommit(page, runId);
     if (!receipt) return undefined;
-    await commitsFor(page).recover(page);
-    return { receipt, working: await readWorking(page) };
+    return { receipt, working: await readRecoveredWorking(page) };
   });
 
 const readWorkingAtVersion = async (page: SchemaPageRef, baseWorkingVersion: number) => {
@@ -496,11 +499,16 @@ export const getSchemaRevision = async (
   });
 };
 
+const readRecoveredWorking = async (page: SchemaPageRef) => {
+  const working = await commitsFor(page).recover(page);
+  if (!working) throw notFound('页面工作副本不存在');
+  return validateWorkingRecord(page, working);
+};
+
 /** Startup recovery reads durable commit evidence without initializing Working. */
 export const getRetainedWorkingSchemaState = (
   page: SchemaPageRef,
 ): Promise<WorkingSchemaReadResult> =>
   withSchemaPageQueue(page, async (page) => {
-    await commitsFor(page).recover(page);
-    return workingResult(await readWorking(page));
+    return workingResult(await readRecoveredWorking(page));
   });

@@ -28,11 +28,12 @@ export interface TemplateDownload {
 type Awaitable<T> = T | Promise<T>;
 type ProjectQueries = Pick<ProjectRepository, 'getProject' | 'getPage'>;
 type TreeQueries = {
-  [K in 'listProjects' | 'listPages']: (
-    ...args: Parameters<ProjectRepository[K]>
-  ) => Awaitable<
+  [K in 'listProjects' | 'listPages']: (...args: Parameters<ProjectRepository[K]>) => Awaitable<
     K extends 'listProjects'
-      ? (Omit<ReturnType<ProjectRepository[K]>[number], 'path'> & { path?: string })[]
+      ? (Omit<ReturnType<ProjectRepository[K]>[number], 'path'> & {
+          path?: string;
+          navigation?: import('@origamix/shared').ProjectNavigationInfo;
+        })[]
       : ReturnType<ProjectRepository[K]>
   >;
 };
