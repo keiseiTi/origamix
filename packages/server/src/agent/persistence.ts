@@ -98,6 +98,7 @@ export interface AgentRunStore {
     requestId: string,
   ): Awaitable<AgentRunRecord | undefined>;
   listActive(): Awaitable<AgentRunRecord[]>;
+  listRecoverable(): Awaitable<AgentRunRecord[]>;
   pageActivity(projectId: string, pageId: string): Awaitable<PageAgentActivity>;
   updateStatus(
     id: string,

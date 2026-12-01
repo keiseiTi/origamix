@@ -85,7 +85,6 @@ export const startServer = async (input: {
       diagnostics: runtimeDiagnostics,
       budget: agentBudget,
       getModelRef,
-      getNavigation: projectService.getNavigation,
       recordReportedUsage: usageRepository.record,
       audit: (event) => {
         toolAudits.append(event);

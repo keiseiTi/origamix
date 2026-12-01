@@ -9,7 +9,7 @@ Server 是不依赖 Electron 或 React 的本地后端，负责项目管理、Sc
 
 两端共用 [Schema 服务](src/schema/schema-service.ts) 和 [Agent 装配](src/agent/page-agent-runtime.ts)。项目清单通过 Shared 解析框架及物料契约，`POST /api/v1/projects/stack/get` 返回兼容性检查结果。桌面读取本地清单文件，Web 用已保存的项目配置和页面记录组装同一格式。校验与 Agent 共用 [物料目录](src/projects/project-materials.ts)。
 
-Web 的 Working 写入与 Agent 回执在同一事务中提交。重启按回执确认 Run 结果，ZIP 导出读取同一时点的项目清单和已保存 Schema。项目锁释放后，Server 校验模板及项目文件并打包，通过 `POST /api/v1/projects/export/zip` 返回源码 ZIP。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
+Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重启时都可按回执确认 Run 结果。ZIP 导出在项目锁内读取同一时点的项目清单和已保存 Schema。释放锁后，Server 生成源文件、计算哈希并打包，通过 `POST /api/v1/projects/export/zip` 返回源码 ZIP。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
 
 ## 代码组织
 
@@ -131,6 +131,8 @@ Agent 仅通过终态工具 `src/agent/tools/complete-page-run.ts` 提交完整�
 
 `validate_page_operations` 替代完整 Schema 预检，接收本次完整 Operation List。Server 基于绑定的 Working 版本准备候选，与最终提交复用操作应用、物料校验和受影响流程可执行性检查；检查操作/候选大小但不写入候选、Revision 或 Agent 回执。版本冲突仍拒绝，预检通过不代表后续提交必然成功。预检可选，最终提交仍是 `complete_page_run`。
 
+常规 Run 的模型上下文与只读工具共享同一份起始项目清单和 Working 快照。预检和最终提交继续按当前 Working 版本验证。身份和能力问答仅提供回答工具，省去页面快照和历史。澄清选择以实际元素 ID 连同来源 Run 保存在用户消息里，随本轮请求传给模型，并参与重复请求校验。
+
 每轮收到模型结束事件后输出 `agent.model_usage` 数值诊断日志，关联 runId 和请求序号：输入估算、供应商输入/输出（缺失时标记估算）、缓存读写 token、系统/工具定义/用户/助手/工具结果字节、耗时及重复工具请求次数。不记录业务正文、参数、哈希、凭据或供应商错误文本。重复指同一次引擎执行中工具名和参数序列化结果一致，仅作诊断，不阻止合法重试。字节分类不是分项 Token 计费；无结束事件的中断请求可能缺少逐轮记录。诊断不新增数据库表，保存期限由宿主日志管理。
 
 每次 SDK 内部模型请求都检查包含系统指令、工具声明与完整累积消息内容的输入，排除 SDK 会话元数据（尤其是与 content 重复的工具 details）。输入按每 2 个 UTF-8 字节估算 1 token，向上取整并加 2,048 token 协议余量；这是面向中文与 JSON 的启发式估算，不是精确 tokenizer、严格上界或账单，不截断工具读取内容。输出上限传给供应商并按剩余预算、模型上下文和最大输出能力收紧；各轮 usage 累加（包括缓存输入），缺失 usage 时保守计数。供应商自动重试关闭；致命预算错误立即中止模型循环。最终 Schema 在 Working 写入前独立检查，不能用小操作绕过。固定评测的发布门槛仍独立于运行预算。
@@ -145,7 +147,7 @@ SSE 从持久化 Run 终态兜底，重启或事件淘汰后也能结束订阅�
 
 终态校验失败向模型返回 `page_run_validation` JSON：包含基线版本、`retryable`、错误 `code/path` 和可定位的 `operationIndex`。修复须针对同一基线提交完整操作批次；执行器重新调用模型时会携带上一份有界提交。只有写入前的校验失败进入修复，版本冲突和写入结果不明确均不能自动重放。成功仅表示 Working 更新，运行时行为还需在预览中实际验证。新 Run 的 prompt 和 toolset 版本为 2，policy 版本为 1；历史 Run 保留原版本。
 
-Agent 写入回执由现有 Working Store 管理，位于页面自己的 `.origamix/pages/<pageId>/agent-commits/` 目录。回执在 Working 替换前准备、替换后确认；启动恢复仅核对 Run、页面、Operation 摘要、Working Version 与 Hash，不会重新执行 Operation。回执作为审计与恢复证据随页面长期保留，并在页面删除时随页面目录一并删除。
+Agent 写入回执由现有 Working Store 管理，位于页面自己的 `.origamix/pages/<pageId>/agent-commits/` 目录。回执在 Working 替换前准备，替换后确认。Working 写入或 Run 结果持久化异常时，Server 核对 Run、页面、Operation 摘要、Working Version 与 Hash。证据不足时，工作台引导用户查看草稿并禁用直接重试，服务启动后继续核对回执。核对过程只读取已有证据。回执作为审计与恢复证据随页面长期保留，并在页面删除时随页面目录一并删除。
 
 工具调用审计持久化在 `agent_tool_audits`，只包含工具名、阶段、耗时、安全错误码及 Operation 数量/类型/摘要，不保存工具参数、完整 Schema、凭据或模型上下文。Run 记录同时保留失败阶段和提交恢复标记；`src/tooling.ts` 提供聚合指标与结构化 Outcome 评测。`gate:agent` 使用手写固定结果检查评测规则和门槛计算，输出明确标记为 `synthetic-fixtures`；其耗时、资源数量和工具轨迹不是实际执行测量，不代表实时模型质量或运行时安全验收。空评测集不会报告成功。
 

@@ -9,10 +9,16 @@ import { ConversationRepository } from '@/conversations/conversation-repository'
 import { ProjectRepository } from '@/projects/project-repository';
 import { AgentRunService } from '@/agent/run-service';
 import { ConversationService } from '@/conversations/conversation-service';
-import { AgentEngineError, type AgentEngineRequest } from '@/agent/agent-engine';
+import {
+  AgentEngineError,
+  workingCommitUnconfirmed,
+  type AgentEngineRequest,
+} from '@/agent/agent-engine';
 import { RunExecutor } from '@/agent/run-executor';
 import { AgentService } from '@/agent/agent-service';
 import { AgentEventBroker } from '@/agent/event-broker';
+import { createProjectManifest } from '@/projects/project-manifest-store';
+import * as schemaService from '@/schema/schema-service';
 import type { ContextAssembler } from '@/agent/context-assembler';
 
 const setup = (
@@ -61,6 +67,49 @@ const setup = (
       truncated: { history: false, schema: false, docs: false, summary: false },
     }),
   } as unknown as ContextAssembler;
+  const currentState = () => ({
+    workingVersion: 1,
+    schema: {
+      elements: {
+        element_root: { type: 'container', props: {} },
+        button_target: { type: 'button', props: { children: '提交', alias: '提交按钮' } },
+        button_other: { type: 'button', props: { children: '提交', alias: '提交按钮' } },
+      },
+      layout: {
+        root: 'element_root',
+        structure: {
+          element_root: ['button_target', 'button_other'],
+          button_target: [],
+          button_other: [],
+        },
+      },
+      flows: {},
+      bindElements: [],
+      context: { globalVariables: [] },
+      extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
+    },
+  });
+  const getCurrentState = vi.fn(async () => currentState());
+  const loadSnapshot = vi.fn(
+    async (page: Parameters<typeof schemaService.getPageAgentSnapshot>[0]) => ({
+      manifest: {
+        ...createProjectManifest({
+          projectId: 'project_test',
+          name: 'Test',
+          code: 'test',
+          pageDirectory: 'pages',
+        }),
+        pages: [{ pageId: page.pageId, name: 'Home', slug: 'home' }],
+      },
+      working: {
+        ...currentState(),
+        revisionId: 'revision_base',
+        workingHash: 'hash',
+        savedSchemaHash: 'hash',
+        baselineHash: 'hash',
+      },
+    }),
+  );
   const runService = new AgentRunService(runs);
   const executor = new RunExecutor({
     projects,
@@ -68,6 +117,7 @@ const setup = (
     conversations,
     runService,
     context,
+    loadSnapshot,
     engine,
     createTools: () => [
       {
@@ -111,23 +161,6 @@ const setup = (
     ],
   });
   const events = new AgentEventBroker();
-  const getCurrentState = vi.fn(async () => ({
-    workingVersion: 1,
-    schema: {
-      elements: {
-        element_root: { type: 'container', props: {} },
-        button_target: { type: 'button', props: { children: '提交' } },
-      },
-      layout: {
-        root: 'element_root',
-        structure: { element_root: ['button_target'], button_target: [] },
-      },
-      flows: {},
-      bindElements: [],
-      context: { globalVariables: [] },
-      extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
-    },
-  }));
   const service = new AgentService({
     projects,
     conversations,
@@ -155,6 +188,7 @@ const setup = (
     executor,
     events,
     getCurrentState,
+    loadSnapshot,
     service,
     run,
     input,
@@ -191,9 +225,16 @@ describe('Agent execution through AgentService', () => {
   it('gives every routed request the same terminal capability', async () => {
     const fixture = setup(async (request) => {
       expect(request.tools?.map(({ name }) => name)).toEqual(['complete_page_run']);
+      if (request.prompt === '你是谁？')
+        expect(request.systemPrompt).not.toContain('ORIGAMIX_CONTEXT');
       await complete(request, { outcome: 'answer_only', response: '使用表单物料。' });
       return { text: '使用表单物料。', usage };
     });
+    await expect(fixture.run(fixture.input('你是谁？'))).resolves.toMatchObject({
+      status: 'completed',
+      outcome: 'answered_only',
+    });
+    expect(fixture.loadSnapshot).not.toHaveBeenCalled();
     await expect(fixture.run(fixture.input('今天天气怎么样'))).resolves.toMatchObject({
       status: 'completed',
       outcome: 'answered_only',
@@ -204,7 +245,7 @@ describe('Agent execution through AgentService', () => {
       outcome: 'answered_only',
       text: '使用表单物料。',
     });
-    expect(fixture.calls()).toBe(2);
+    expect(fixture.calls()).toBe(3);
     fixture.database.close();
   });
 
@@ -336,32 +377,43 @@ describe('Agent execution through AgentService', () => {
           input: { outcome: 'apply_changes', operations: [] },
         });
         const run = fixture.runs.listActive()[0]!;
-        await fixture.runService.transition(run.id, 'deciding');
+        await fixture.runService.transition(run.id, 'deciding', { operationDigest: 'test-digest' });
         await fixture.runService.transition(run.id, 'validating');
         await request.onEvent?.({
           type: 'tool_end',
           toolName: 'complete_page_run',
           toolCallId: 'unsafe',
           isError: true,
-          result: {
-            message: JSON.stringify({
-              kind: 'page_run_validation',
-              retryable: false,
-              errors: [{ code }],
-            }),
-          },
+          result:
+            code === 'WORKING_COMMIT_UNCONFIRMED' ? workingCommitUnconfirmed() : { message: code },
         });
         return { text: '', usage };
       });
+      const receiptReader = vi.spyOn(schemaService, 'getAgentWorkingCommitEvidence');
+      if (code === 'WORKING_COMMIT_UNCONFIRMED')
+        receiptReader.mockRejectedValueOnce(new Error('temporarily unavailable'));
       try {
-        const result = await fixture.run(fixture.input('修改流程'));
+        const request = fixture.input('修改流程');
+        const started = await fixture.service.start(request);
+        const result = (await started.completion)!;
         expect(result.status).toBe('failed');
         expect(fixture.calls()).toBe(1);
         expect(fixture.runs.get(result.runId)).toMatchObject({
-          errorCode: code === 'WORKING_VERSION_CONFLICT' ? code : 'TOOL_ERROR',
+          errorCode: code,
           failureStage: 'validating',
         });
+        if (code === 'WORKING_COMMIT_UNCONFIRMED') {
+          await expect(
+            fixture.service.start({
+              ...request,
+              conversationId: started.conversationId,
+              clientRequestId: 'retry-unconfirmed',
+              retryOfRunId: started.run.id,
+            }),
+          ).rejects.toMatchObject({ statusCode: 409 });
+        }
       } finally {
+        receiptReader.mockRestore();
         fixture.database.close();
       }
     },
@@ -588,6 +640,7 @@ describe('Agent startup ownership', () => {
   });
   it('accepts only a current clarification candidate from the same page and conversation', async () => {
     const fixture = setup(async (request) => {
+      expect(request.prompt).toContain('"selectedElementId":"button_target"');
       await complete(request, { outcome: 'answer_only', response: 'ok' });
       return { text: 'ok', usage };
     });
@@ -617,7 +670,10 @@ describe('Agent startup ownership', () => {
           clarificationId: 'clarification_one',
           baseWorkingVersion: 1,
           question: '选择按钮',
-          candidates: [{ elementId: 'button_target', label: '提交按钮' }],
+          candidates: [
+            { elementId: 'button_target', label: '提交按钮' },
+            { elementId: 'button_other', label: '提交按钮' },
+          ],
         },
       });
       await fixture.runService.transition(source.run.id, 'completed');
@@ -630,12 +686,38 @@ describe('Agent startup ownership', () => {
           selectedElementId: 'button_target',
         },
       };
-      await expect(fixture.run(followUp)).resolves.toMatchObject({ status: 'completed' });
+      const started = await fixture.service.start(followUp);
+      await expect(started.completion).resolves.toMatchObject({ status: 'completed' });
+      await expect(fixture.service.start(followUp)).resolves.toMatchObject({
+        run: { id: started.run.id },
+      });
+      expect(
+        fixture.conversations.history('project_test', 'page_test', source.conversation.id),
+      ).toContainEqual(
+        expect.objectContaining({
+          runId: started.run.id,
+          role: 'user',
+          content: {
+            version: '1',
+            blocks: [
+              { type: 'text', text: '选择提交按钮' },
+              { type: 'clarification_selection', selection: followUp.clarification },
+            ],
+          },
+        }),
+      );
+      await expect(
+        fixture.service.start({
+          ...followUp,
+          clarification: { ...followUp.clarification, selectedElementId: 'button_other' },
+        }),
+      ).rejects.toThrow('clientRequestId 已用于不同请求');
+      expect(fixture.calls()).toBe(1);
       await expect(
         fixture.service.start({
           ...followUp,
           clientRequestId: 'clarification-invalid',
-          clarification: { ...followUp.clarification, selectedElementId: 'button_other' },
+          clarification: { ...followUp.clarification, selectedElementId: 'button_missing' },
         }),
       ).rejects.toThrow('澄清选项已过期或不属于当前页面');
     } finally {

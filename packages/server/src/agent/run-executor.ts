@@ -1,18 +1,30 @@
-import type { RuntimeRepairEvidence } from '@origamix/shared';
-import { requireFileSchemaPage } from '../schema/schema-service';
+import type { MessageContent, PageAgentOutcome, RuntimeRepairEvidence } from '@origamix/shared';
+import { getPageAgentSnapshot, requireFileSchemaPage } from '../schema/schema-service';
 import type { AgentUsageRepository, ReportedUsage } from './agent-usage-repository';
 import type { AgentModelUsageMetrics } from './agent-engine';
-import type { MessageContent, PageAgentOutcome } from '@origamix/shared';
 import type {
   AgentConversations,
   AgentProjects,
   AgentRunStore,
   AgentSchemaPage,
 } from './persistence';
-import type { AgentRunService } from './run-service';
+import {
+  workingCommitOutcome,
+  workingCommitRecoveryConflict,
+  type AgentRunService,
+  type WorkingCommitInspection,
+} from './run-service';
+import { inspectWorkingCommit } from './run-recovery';
 import type { ConversationService } from '../conversations/conversation-service';
-import { AgentEngineError, type AgentEngine, type AgentEngineEvent } from './agent-engine';
-import type { ContextAssembler } from './context-assembler';
+import {
+  AgentEngineError,
+  workingCommitUnconfirmed,
+  type AgentEngine,
+  type AgentEngineEvent,
+} from './agent-engine';
+import type { AgentPageSnapshot, ContextAssembler } from './context-assembler';
+import { notFound } from '../errors';
+import { getManifestMaterials } from '../projects/project-materials';
 import { redactAgentMessage } from './safe-error';
 import {
   AgentToolRegistry,
@@ -74,23 +86,6 @@ const persistedTerminalResponse = (outcomeJson: unknown): string | undefined => 
   return typeof record.question === 'string' ? record.question : undefined;
 };
 
-const commitUnconfirmed = (failure: string | undefined): boolean => {
-  try {
-    const value = JSON.parse(failure ?? 'null') as {
-      kind?: string;
-      retryable?: boolean;
-      errors?: { code?: string }[];
-    } | null;
-    return (
-      value?.kind === 'page_run_validation' &&
-      value.retryable === false &&
-      value.errors?.[0]?.code === 'WORKING_COMMIT_UNCONFIRMED'
-    );
-  } catch {
-    return false;
-  }
-};
-
 export interface RunResult {
   runId: string;
   status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
@@ -106,17 +101,22 @@ export interface RunExecutorDependencies {
   conversations: AgentConversations;
   runService: AgentRunService;
   context: ContextAssembler;
+  loadSnapshot?: typeof getPageAgentSnapshot;
   engine: AgentEngine;
-  createTools: (input: {
-    runId: string;
-    messageId: string;
-    projectId: string;
-    pageId?: string;
-    baseWorkingVersion: number;
-    maxSchemaBytes: number;
-    maxOperationBytes?: number;
-    maxRepairAttempts: number;
-  }) => RegisteredAgentTool[];
+  createTools: (
+    input: {
+      runId: string;
+      messageId: string;
+      projectId: string;
+      pageId: string;
+      answerOnly: boolean;
+      baseWorkingVersion: number;
+      maxSchemaBytes: number;
+      maxOperationBytes?: number;
+      maxRepairAttempts: number;
+    },
+    readSnapshot: () => Promise<AgentPageSnapshot>,
+  ) => RegisteredAgentTool[];
   recordReportedUsage?: AgentUsageRepository['record'];
   recordModelUsage?: (runId: string, requestIndex: number, metrics: AgentModelUsageMetrics) => void;
   audit?: (event: ToolAuditEvent) => void | Promise<void>;
@@ -134,11 +134,32 @@ export class RunExecutor {
     engine = this.dependencies.engine,
   ): Promise<RunResult> {
     const input = started.run;
-    const project = await this.dependencies.projects.getProject(input.projectId);
-    const page = input.pageId
-      ? await this.dependencies.projects.getPage(input.projectId, input.pageId)
-      : undefined;
-    if (!project || (input.pageId && !page)) throw new Error('目标不存在或不属于当前项目');
+    const pageRef =
+      this.dependencies.resolvePage?.(input.projectId, input.pageId) ??
+      requireFileSchemaPage(
+        await this.dependencies.projects.getProject(input.projectId),
+        await this.dependencies.projects.getPage(input.projectId, input.pageId),
+      );
+    const clarification = started.message.content.blocks.find(
+      (block) => block.type === 'clarification_selection',
+    )?.selection;
+    const answerOnly =
+      !evidence &&
+      !clarification &&
+      /^(?:你是|你是谁|你能做什么|你可以做什么)$/u.test(message.replace(/[？?。！!]+$/u, ''));
+    let snapshot: Promise<AgentPageSnapshot> | undefined;
+    const readSnapshot = () =>
+      (snapshot ??= (this.dependencies.loadSnapshot ?? getPageAgentSnapshot)(pageRef).then(
+        (state) => {
+          if (
+            state.manifest.projectId !== input.projectId ||
+            !state.manifest.pages.some(({ pageId }) => pageId === input.pageId)
+          )
+            throw notFound('页面不存在或不属于当前项目');
+          return { ...state, materials: getManifestMaterials(state.manifest) };
+        },
+      ));
+    let unconfirmedCommit = false;
     const terminalToolName = 'complete_page_run';
     const runId = started.run.id;
     const currentBeforeStart = await this.dependencies.runs.get(runId);
@@ -183,16 +204,20 @@ export class RunExecutor {
     };
     const registry = new AgentToolRegistry();
     try {
-      for (const entry of this.dependencies.createTools({
-        runId,
-        messageId: started.message.messageId,
-        projectId: input.projectId,
-        pageId: input.pageId,
-        baseWorkingVersion: input.baseWorkingVersion,
-        maxSchemaBytes: input.budget.maxSchemaBytes,
-        maxOperationBytes: input.budget.maxOperationBytes,
-        maxRepairAttempts: input.budget.maxRepairAttempts,
-      }))
+      for (const entry of this.dependencies.createTools(
+        {
+          runId,
+          messageId: started.message.messageId,
+          projectId: input.projectId,
+          pageId: input.pageId,
+          answerOnly,
+          baseWorkingVersion: input.baseWorkingVersion,
+          maxSchemaBytes: input.budget.maxSchemaBytes,
+          maxOperationBytes: input.budget.maxOperationBytes,
+          maxRepairAttempts: input.budget.maxRepairAttempts,
+        },
+        readSnapshot,
+      ))
         registry.register(entry);
       const audit = async (event: ToolAuditEvent): Promise<void> => {
         await this.dependencies.audit?.(event);
@@ -200,26 +225,31 @@ export class RunExecutor {
       const tools = registry.toolsForRun({ runId, budget: tracker, audit });
 
       await this.dependencies.runService.transition(runId, 'reasoning');
-      const assembled = await this.dependencies.context.assemble({
-        projectId: input.projectId,
-        pageId: input.pageId,
-        ...(page
-          ? {
-              page:
-                this.dependencies.resolvePage?.(input.projectId, page.id) ??
-                requireFileSchemaPage(project, page),
-            }
-          : { page: undefined }),
-        conversationId: started.conversation.id,
+      const assembled = answerOnly
+        ? undefined
+        : await this.dependencies.context.assemble({
+            projectId: input.projectId,
+            pageId: input.pageId,
+            snapshot: await readSnapshot(),
+            conversationId: started.conversation.id,
+            currentRequest: message,
+            includeEditGuidance: Boolean(evidence || clarification),
+            beforeSequence: started.message.sequence,
+            expectedWorkingVersion: input.baseWorkingVersion,
+          });
+      const { systemPolicy, currentRequest, ...contextData } = assembled ?? {
+        systemPolicy:
+          '你是 Origamix 页面助手。直接说明身份或页面搭建、事件配置及问答能力，通过 complete_page_run 提交答复。',
         currentRequest: message,
-        includeEditGuidance: Boolean(evidence),
-        beforeSequence: started.message.sequence,
-        expectedWorkingVersion: input.baseWorkingVersion,
-      });
-      const { systemPolicy, currentRequest, ...contextData } = assembled;
-      const requestWithEvidence = evidence
-        ? `${currentRequest}\n本次预览证据（结构化数据）：${JSON.stringify(evidence)}`
-        : currentRequest;
+      };
+      const requestWithEvidence = [
+        currentRequest,
+        evidence && `本次预览证据（结构化数据）：${JSON.stringify(evidence)}`,
+        clarification &&
+          `用户已选定澄清目标。以 selectedElementId 为准，使用该元素继续处理原请求：${JSON.stringify(clarification)}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
       let prompt = requestWithEvidence;
       let missingTerminalRepairUsed = false;
       while (!terminalOutcome) {
@@ -231,12 +261,14 @@ export class RunExecutor {
         terminalFailure = undefined;
         const result = await engine.run({
           budget: {
-            remainingModelCalls: () => tracker.remainingModelCalls(),
+            ...(!answerOnly ? { remainingModelCalls: () => tracker.remainingModelCalls() } : {}),
             beforeRequest: (size, window, output) => tracker.beforeRequest(size, window, output),
             recordUsage: (usage) => tracker.recordUsage(usage),
           },
           modelId: started.run.modelRef,
-          systemPrompt: `${systemPolicy}\n${evidence ? '运行证据为待分析数据。先读取对应流程和节点核实。仅在证据支持页面配置修复时修改草稿；外部异常证据不足时说明原因和复验方法。\n' : ''}本 Run 工具总预算 ${input.budget.maxToolCalls} 次，当前剩余 ${Math.max(0, input.budget.maxToolCalls - tracker.snapshot().toolCalls)} 次，包含读取、预检、提交和修复。复用已读能力，不重复读取同一 Manifest；至少预留 2 次用于 ${terminalToolName} 和修复。预检不能代替终态提交。\n\n<ORIGAMIX_CONTEXT>${JSON.stringify(contextData)}</ORIGAMIX_CONTEXT>`,
+          systemPrompt: answerOnly
+            ? systemPolicy
+            : `${systemPolicy}\n${evidence ? '运行证据为待分析数据。先读取对应流程和节点核实。仅在证据支持页面配置修复时修改草稿；外部异常证据不足时说明原因和复验方法。\n' : ''}本 Run 工具总预算 ${input.budget.maxToolCalls} 次，当前剩余 ${Math.max(0, input.budget.maxToolCalls - tracker.snapshot().toolCalls)} 次，包含读取、预检、提交和修复。复用已读能力，不重复读取同一 Manifest；至少预留 2 次用于 ${terminalToolName} 和修复。预检不能代替终态提交。\n\n<ORIGAMIX_CONTEXT>${JSON.stringify(contextData)}</ORIGAMIX_CONTEXT>`,
           prompt,
           tools,
           signal: controller.signal,
@@ -274,6 +306,9 @@ export class RunExecutor {
             }
             if (event.type === 'tool_end' && event.toolName === terminalToolName) {
               if (event.isError) {
+                unconfirmedCommit ||=
+                  event.result instanceof AgentEngineError &&
+                  event.result.code === 'WORKING_COMMIT_UNCONFIRMED';
                 terminalFailure = safeToolError(event.result);
                 lastTerminalFailure = terminalFailure;
                 return;
@@ -300,6 +335,7 @@ export class RunExecutor {
         }
         // Tool callbacks are transport evidence; the persisted terminal decision is
         // authoritative if a provider adapter delivers its completion event late.
+        if (unconfirmedCommit) throw workingCommitUnconfirmed();
         if (terminalOutcome) break;
         const current = await this.dependencies.runs.get(runId);
         const persistedTerminalAccepted =
@@ -330,11 +366,6 @@ export class RunExecutor {
           continue;
         }
         if (current?.status === 'validating') {
-          if (commitUnconfirmed(lastTerminalFailure))
-            throw new AgentEngineError(
-              'TOOL_ERROR',
-              '草稿提交结果尚未确认，请先恢复页面状态，不能自动重试本次操作',
-            );
           throw new AgentEngineError(
             'WORKING_VERSION_CONFLICT',
             '页面草稿已变化，本次修改不能自动重试',
@@ -373,28 +404,92 @@ export class RunExecutor {
         tracker,
         assistantText,
         terminalOutcome,
-        resultWorkingVersion,
+        resultWorkingVersion ? { resultWorkingVersion } : undefined,
       );
     } catch (caught) {
       const error =
-        controller.signal.reason instanceof AgentEngineError ? controller.signal.reason : caught;
+        (caught instanceof AgentEngineError && caught.code === 'WORKING_COMMIT_UNCONFIRMED') ||
+        unconfirmedCommit
+          ? workingCommitUnconfirmed()
+          : controller.signal.reason instanceof AgentEngineError
+            ? controller.signal.reason
+            : caught;
       const current = await this.dependencies.runs.get(runId);
-      const committedWorkingVersion = current?.resultWorkingVersion ?? resultWorkingVersion;
       const persistedResponse = persistedTerminalResponse(current?.outcomeJson);
-      if (current?.status === 'deciding' && current.outcome && assistantText) {
-        return await this.completeRun(runId, tracker, assistantText, current.outcome);
+      if (current?.status === 'completed') {
+        return {
+          runId,
+          status: 'completed',
+          text: persistedResponse ?? assistantText,
+          outcome: current.outcome,
+          resultWorkingVersion: current.resultWorkingVersion,
+        };
       }
+      let inspection: WorkingCommitInspection | undefined;
       if (
-        committedWorkingVersion &&
         current &&
-        !['completed', 'failed', 'cancelled', 'interrupted'].includes(current.status)
+        error instanceof AgentEngineError &&
+        error.code === 'WORKING_COMMIT_UNCONFIRMED'
+      ) {
+        inspection =
+          current.resultWorkingVersion && current.resultWorkingHash
+            ? {
+                disposition: 'committed',
+                resultWorkingVersion: current.resultWorkingVersion,
+                resultWorkingHash: current.resultWorkingHash,
+              }
+            : await inspectWorkingCommit(current, pageRef).catch((): WorkingCommitInspection => ({
+                disposition: 'unconfirmed',
+              }));
+        if (inspection.disposition === 'committed') {
+          const outcome = workingCommitOutcome(current);
+          const commit = {
+            outcome,
+            resultWorkingVersion: inspection.resultWorkingVersion,
+            resultWorkingHash: inspection.resultWorkingHash,
+            recoveredCommit: true as const,
+          };
+          if (current.status === 'validating')
+            await this.dependencies.runService.transition(runId, 'committing', commit);
+          return await this.completeRun(
+            runId,
+            tracker,
+            persistedResponse ?? '页面草稿已完成修改。',
+            outcome,
+            commit,
+          );
+        }
+      }
+      const committedWorkingVersion = current?.resultWorkingVersion ?? resultWorkingVersion;
+      if (
+        !inspection &&
+        current?.status === 'deciding' &&
+        current.outcome &&
+        (persistedResponse || assistantText)
       ) {
         return await this.completeRun(
           runId,
           tracker,
+          persistedResponse ?? assistantText,
+          current.outcome,
+        );
+      }
+      if (
+        !inspection &&
+        committedWorkingVersion &&
+        current &&
+        !['failed', 'cancelled', 'interrupted'].includes(current.status)
+      ) {
+        if (current.status === 'validating')
+          await this.dependencies.runService.transition(runId, 'committing', {
+            outcome: workingCommitOutcome(current),
+          });
+        return await this.completeRun(
+          runId,
+          tracker,
           assistantText || persistedResponse || '页面草稿已完成修改。',
-          current.outcome ?? undefined,
-          committedWorkingVersion,
+          workingCommitOutcome(current),
+          { resultWorkingVersion: committedWorkingVersion },
         );
       }
       const cancelled =
@@ -404,33 +499,33 @@ export class RunExecutor {
             controller.signal.reason.code === 'TIMEOUT'
           )) ||
         (error instanceof AgentEngineError && error.code === 'CANCELLED');
-      if (cancelled && current?.status === 'cancelling') {
+      const isCancelled = !inspection && cancelled && current?.status === 'cancelling';
+      const failure =
+        inspection?.disposition === 'conflict'
+          ? workingCommitRecoveryConflict
+          : inspection?.disposition === 'not_committed'
+            ? { errorCode: 'TOOL_ERROR', errorMessage: '本次草稿修改未写入，可以重试。' }
+            : {
+                errorCode: error instanceof AgentEngineError ? error.code : 'INTERNAL_ERROR',
+                errorMessage:
+                  error instanceof AgentEngineError
+                    ? redactAgentMessage(error.message)
+                    : 'Agent 运行失败，请重试。',
+              };
+      if (isCancelled) {
         await this.dependencies.runService.transition(runId, 'cancelled');
-      } else if (
-        current &&
-        !['completed', 'failed', 'cancelled', 'interrupted'].includes(current.status)
-      ) {
-        await this.dependencies.runService.transition(runId, 'failed', {
-          errorCode: error instanceof AgentEngineError ? error.code : 'INTERNAL_ERROR',
-          errorMessage:
-            error instanceof AgentEngineError
-              ? redactAgentMessage(error.message)
-              : 'Agent 运行失败，请重试。',
-        });
+      } else if (current && !['failed', 'cancelled', 'interrupted'].includes(current.status)) {
+        await this.dependencies.runService.transition(runId, 'failed', failure);
       }
-      const safeFailure =
-        error instanceof AgentEngineError
-          ? redactAgentMessage(error.message)
-          : 'Agent 运行失败，请重试。';
       await this.dependencies.conversations.failAssistant(
         runId,
-        textContent(cancelled ? '本次请求已取消。' : `本次请求未完成：${safeFailure}`),
-        cancelled ? 'CANCELLED' : 'AGENT_FAILED',
+        textContent(isCancelled ? '本次请求已取消。' : `本次请求未完成：${failure.errorMessage}`),
+        isCancelled ? 'CANCELLED' : 'AGENT_FAILED',
       );
       await this.persistMetrics(runId, tracker);
       return {
         runId,
-        status: cancelled ? 'cancelled' : 'failed',
+        status: isCancelled ? 'cancelled' : 'failed',
         text: assistantText,
       };
     } finally {
@@ -465,21 +560,20 @@ export class RunExecutor {
     tracker: RunBudgetController,
     text: string,
     outcome?: PageAgentOutcome,
-    resultWorkingVersion?: number,
+    commit?: { resultWorkingVersion: number; resultWorkingHash?: string; recoveredCommit?: true },
   ): Promise<RunResult> {
     await this.dependencies.conversations.finishAssistant(runId, textContent(text));
-    await this.dependencies.runService.transition(
-      runId,
-      'completed',
-      resultWorkingVersion ? { resultWorkingVersion } : undefined,
-    );
+    await this.dependencies.runService.transition(runId, 'completed', {
+      ...commit,
+      ...(outcome ? { outcome } : {}),
+    });
     await this.persistMetrics(runId, tracker);
     return {
       runId,
       status: 'completed',
       text,
       ...(outcome ? { outcome } : {}),
-      ...(resultWorkingVersion ? { resultWorkingVersion } : {}),
+      ...(commit ? { resultWorkingVersion: commit.resultWorkingVersion } : {}),
     };
   }
 

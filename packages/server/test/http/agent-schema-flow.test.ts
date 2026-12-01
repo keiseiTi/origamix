@@ -133,12 +133,8 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       runService,
       conversations,
       engine,
-      context: new ContextAssembler(
-        { getCurrent: getWorkingSchemaState },
-        conversationRecords,
-        new ProductDocsProvider(),
-      ),
-      createTools: (scope) =>
+      context: new ContextAssembler(conversationRecords, new ProductDocsProvider()),
+      createTools: (scope, readSnapshot) =>
         createDefaultAgentToolEntries([
           ...createReadOnlyAgentTools(
             {
@@ -147,7 +143,7 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
               pageId: scope.pageId,
               workingVersion: scope.baseWorkingVersion,
             },
-            { projects, loadMaterials: loadProjectMaterials },
+            readSnapshot,
             elementIds,
           ),
           createCompletePageRunTool(

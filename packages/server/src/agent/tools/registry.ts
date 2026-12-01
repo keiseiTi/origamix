@@ -40,9 +40,7 @@ const safeToolErrorCode = (error: unknown): string => {
   if (error instanceof AgentToolValidationError)
     return error.feedback.errors[0]?.code === 'WORKING_VERSION_CONFLICT'
       ? 'WORKING_VERSION_CONFLICT'
-      : error.feedback.errors[0]?.code === 'WORKING_COMMIT_UNCONFIRMED'
-        ? 'WORKING_COMMIT_UNCONFIRMED'
-        : 'INVALID_TOOL_INPUT';
+      : 'INVALID_TOOL_INPUT';
   if (error instanceof AgentEngineError) return error.code;
   if (error instanceof ApiError) {
     if (error.statusCode === 409) return 'WORKING_VERSION_CONFLICT';

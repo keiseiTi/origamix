@@ -1,20 +1,16 @@
 import { SYSTEM_POLICY } from './context/system-policy';
 import { AgentEngineError } from './agent-engine';
-import { loadProjectMaterials } from '../projects/project-materials';
+import type { getManifestMaterials } from '../projects/project-materials';
 import { flowNodeManifests, type OrigamixPageSchema } from '@origamix/shared';
 import { FLOW_GENERATION_GUIDE } from './flow-guidance';
 import { conflict } from '../errors';
 import type { StoredMessage } from '../conversations/conversation-repository';
 import type { ProductDocSnippet, ProductDocsProvider } from './product-docs-provider';
-import type { SchemaPageRef } from '../schema/schema-contracts';
+import type { getPageAgentSnapshot } from '../schema/schema-service';
 
-export interface ContextSchemaReader {
-  getCurrent(page: SchemaPageRef): Promise<{
-    schema: OrigamixPageSchema;
-    revisionId: string;
-    workingVersion: number;
-  }>;
-}
+export type AgentPageSnapshot = Awaited<ReturnType<typeof getPageAgentSnapshot>> & {
+  materials: ReturnType<typeof getManifestMaterials>;
+};
 
 export interface ContextHistoryProvider {
   listRecentMessages(
@@ -33,7 +29,7 @@ export interface ContextBudget {
 }
 
 export interface AssembleContextInput {
-  page?: SchemaPageRef;
+  snapshot: AgentPageSnapshot;
   projectId?: string;
   pageId?: string;
   conversationId: string;
@@ -188,25 +184,16 @@ const totalSize = (context: Omit<AssembledAgentContext, 'sizeChars'>): number =>
 export class ContextAssembler {
   private readonly budget: ContextBudget;
   constructor(
-    private readonly schemaReader: ContextSchemaReader,
     private readonly historyProvider: ContextHistoryProvider,
     private readonly docsProvider: ProductDocsProvider,
     budget: Partial<ContextBudget> = {},
-    private readonly readProjectNavigation?: (
-      projectId: string,
-    ) => Promise<import('@origamix/shared').ProjectNavigationInfo>,
-    private readonly loadMaterials = loadProjectMaterials,
   ) {
     this.budget = { ...DEFAULT_BUDGET, ...budget };
     if (this.budget.maxChars < 2_000) throw new Error('Context maxChars 不能小于 2000');
   }
 
   async assemble(input: AssembleContextInput): Promise<AssembledAgentContext> {
-    // This read intentionally happens on every assembly; no Schema is cached in conversation state.
-    const { page } = input;
-    if (!page) throw conflict('Agent 目标上下文不可用');
-    const current = await this.schemaReader.getCurrent(page);
-    if (!current) throw conflict('Agent 目标上下文不可用');
+    const { working: current, manifest } = input.snapshot;
     if (
       input.expectedWorkingVersion !== undefined &&
       input.expectedWorkingVersion !== current.workingVersion
@@ -244,18 +231,14 @@ export class ContextAssembler {
       /^(?:你是|你是谁|你能做什么|你可以做什么|(?:请)?(?:解释|介绍|说明)(?:一下)?(?:这个|当前)页面(?:的结构|的功能|是做什么的)?)$/u.test(
         question,
       );
-    const materials = isStandaloneQuestion
-      ? undefined
-      : await this.loadMaterials(page.projectPath ?? page.projectId);
-    const navigation = input.projectId
-      ? await this.readProjectNavigation?.(input.projectId)
-      : undefined;
+    const materials = isStandaloneQuestion ? undefined : input.snapshot.materials;
+    const loginPageId = manifest.shell.loginPageId;
     let materialCatalog = materials && JSON.stringify(materials.agentCatalog);
     let context: Omit<AssembledAgentContext, 'sizeChars'> = {
       version: '1',
       savedRevisionId: current.revisionId,
       currentWorkingVersion: current.workingVersion,
-      ...(navigation?.loginPageId ? { loginPageId: navigation.loginPageId } : {}),
+      ...(loginPageId ? { loginPageId } : {}),
       ...(input.projectId ? { projectId: input.projectId } : {}),
       ...(input.pageId ? { pageId: input.pageId } : {}),
       systemPolicy: SYSTEM_POLICY,

@@ -20,6 +20,7 @@ import {
   type OrigamixPageSchema,
   type PageRecord,
   type ProjectRecord,
+  type ProjectManifest,
   type WorkingSchemaOperation,
   type RevisionHistory,
   type ReloadFromProjectRequest,
@@ -152,8 +153,12 @@ export const initializePageSchema = async (
   });
 };
 
-const getSchemaUnlocked = async (page: SchemaPageRef): Promise<WorkingSchemaFile> => {
-  if (isFileSchemaPage(page)) await new ProjectManifestStore().requireEditable(page.projectPath);
+const getSchemaUnlocked = async (
+  page: SchemaPageRef,
+  manifest?: ProjectManifest,
+): Promise<WorkingSchemaFile> => {
+  if (!manifest && isFileSchemaPage(page))
+    await new ProjectManifestStore().requireEditable(page.projectPath);
   let working = await commitsFor(page).recover(page);
   if (!working) {
     if (!isFileSchemaPage(page)) throw notFound('页面工作副本不存在');
@@ -188,6 +193,15 @@ export const getWorkingSchemaState = async (
     };
   });
 };
+
+export const getPageAgentSnapshot = (page: SchemaPageRef) =>
+  withSchemaPageQueue(page, async (page) => {
+    const manifest = isFileSchemaPage(page)
+      ? await new ProjectManifestStore().requireEditable(page.projectPath)
+      : page.persistence!.manifest;
+    const working = await getSchemaUnlocked(page, manifest);
+    return { manifest, working: workingResult(working) };
+  });
 
 export const updateWorkingBaseline = async (
   page: SchemaPageRef,
@@ -407,6 +421,12 @@ export const validateWorkingSchemaOperations = async (
     await validateCandidate?.(candidate);
   });
 
+export class AgentWorkingCommitUnconfirmedError extends Error {
+  constructor(cause: unknown) {
+    super('草稿提交结果尚未确认', { cause });
+  }
+}
+
 export const applyWorkingSchemaOperations = async (
   page: SchemaPageRef,
   input: WorkingOperationInput,
@@ -448,6 +468,7 @@ export const applyWorkingSchemaOperations = async (
       result: commitStarted ? 'unconfirmed' : 'not_committed',
       errorCode: error instanceof ApiError ? error.code : undefined,
     });
+    if (options.agentCommit && commitStarted) throw new AgentWorkingCommitUnconfirmedError(error);
     throw error;
   }
 };

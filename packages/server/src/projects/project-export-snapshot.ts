@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   resolveProjectStack,
   type ProjectManifest,
+  type OrigamixPageSchema,
   type ProjectExportSnapshot,
   type ProjectExportFile,
 } from '@origamix/shared';
@@ -15,27 +16,17 @@ const file = (path: string, text: string): ProjectExportFile => ({
   sha256: createHash('sha256').update(text).digest('hex'),
 });
 
-export const buildProjectSnapshot = async (
+export const captureProjectExport = async (
   manifest: ProjectManifest,
-  template: ProjectExportSnapshot['template'],
   readPage: (pageId: string) => Promise<WorkingSchemaReadResult>,
-): Promise<ProjectExportSnapshot> => {
-  const code = manifest.code;
-  if (!code) throw invalid('项目标识缺失');
-  const files: ProjectExportFile[] = [];
+) => {
+  const pages: { slug: string; schema: OrigamixPageSchema }[] = [];
   const unsaved: { pageId: string; name: string }[] = [];
-  const stack = resolveProjectStack(manifest);
   for (const page of manifest.pages) {
     const working = await readPage(page.pageId);
-    if (working.workingHash !== working.savedSchemaHash) {
+    if (working.workingHash !== working.savedSchemaHash)
       unsaved.push({ pageId: page.pageId, name: page.name });
-      continue;
-    }
-    const directory = `src/${manifest.pageDirectory}/${page.slug}`;
-    files.push(
-      file(`${directory}/index.tsx`, pageComponentSource(page.slug, stack)),
-      file(`${directory}/schema.json`, `${JSON.stringify(working.schema, null, 2)}\n`),
-    );
+    else pages.push({ slug: page.slug, schema: working.schema });
   }
   if (unsaved.length)
     throw new ApiError(
@@ -44,6 +35,23 @@ export const buildProjectSnapshot = async (
       409,
       { unsavedPages: unsaved },
     );
+  return { manifest, pages };
+};
+
+export const buildProjectSnapshot = (
+  { manifest, pages }: Awaited<ReturnType<typeof captureProjectExport>>,
+  template: ProjectExportSnapshot['template'],
+): ProjectExportSnapshot => {
+  const code = manifest.code;
+  if (!code) throw invalid('项目标识缺失');
+  const stack = resolveProjectStack(manifest);
+  const files = pages.flatMap(({ slug, schema }) => {
+    const directory = `src/${manifest.pageDirectory}/${slug}`;
+    return [
+      file(`${directory}/index.tsx`, pageComponentSource(slug, stack)),
+      file(`${directory}/schema.json`, `${JSON.stringify(schema, null, 2)}\n`),
+    ];
+  });
   files.push(file('origamix.project.json', `${JSON.stringify(manifest, null, 2)}\n`));
   return { projectId: manifest.projectId, code, template, files };
 };

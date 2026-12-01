@@ -43,14 +43,13 @@ export const createPageAgentRuntime = (input: {
   resolvePage: AgentSchemaPage;
   runs: AgentRunStore;
   conversations: AgentConversations;
-  history: ConstructorParameters<typeof ContextAssembler>[1];
+  history: ConstructorParameters<typeof ContextAssembler>[0];
   diagnostics: RuntimeDiagnosticService;
   engine: AgentEngine;
   budget: NonNullable<ConstructorParameters<typeof AgentService>[0]['budget']>;
   getRunModel?: ConstructorParameters<typeof AgentService>[0]['getRunModel'];
   getModelRef?: () => Promise<string>;
   loadMaterials?: typeof loadProjectMaterials;
-  getNavigation: NonNullable<ConstructorParameters<typeof ContextAssembler>[4]>;
   recordReportedUsage: RunExecutorDependencies['recordReportedUsage'];
   audit: NonNullable<RunExecutorDependencies['audit']>;
 }) => {
@@ -83,14 +82,7 @@ export const createPageAgentRuntime = (input: {
       });
   });
   const docs = new ProductDocsProvider();
-  const context = new ContextAssembler(
-    { getCurrent: getWorkingSchemaState },
-    input.history,
-    docs,
-    {},
-    input.getNavigation,
-    loadMaterials,
-  );
+  const context = new ContextAssembler(input.history, docs);
   const executor = new RunExecutor({
     projects,
     resolvePage,
@@ -103,8 +95,14 @@ export const createPageAgentRuntime = (input: {
     recordModelUsage: (runId, requestIndex, metrics) => {
       logger?.info({ ...metrics, event: 'agent.model_usage', runId, requestIndex });
     },
-    createTools: (scope) => {
+    createTools: (scope, readSnapshot) => {
       const ids = createAgentElementIds();
+      const complete = createCompletePageRunTool(
+        { projects, resolvePage, loadMaterials, runs, runService, logger },
+        scope,
+        ids,
+      );
+      if (scope.answerOnly) return createDefaultAgentToolEntries([complete]);
       return createDefaultAgentToolEntries([
         ...createReadOnlyAgentTools(
           {
@@ -113,23 +111,12 @@ export const createPageAgentRuntime = (input: {
             pageId: scope.pageId,
             workingVersion: scope.baseWorkingVersion,
           },
-          { projects, resolvePage, loadMaterials },
+          readSnapshot,
           ids,
         ),
         ...createDomainAgentTools(scope, { projects, docs, diagnostics }),
         createValidatePageOperationsTool(projects, scope, ids, resolvePage),
-        createCompletePageRunTool(
-          {
-            projects,
-            resolvePage,
-            loadMaterials,
-            runs,
-            runService,
-            logger,
-          },
-          scope,
-          ids,
-        ),
+        complete,
       ]);
     },
     audit: async (audit) => {

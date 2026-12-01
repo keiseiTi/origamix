@@ -32,7 +32,7 @@ import {
 } from '../schema/schema-service';
 import { createInitialPageSchema } from './initial-page-schema';
 import { normalizePageDirectory } from './page-directory';
-import { buildProjectSnapshot } from './project-export-snapshot';
+import { buildProjectSnapshot, captureProjectExport } from './project-export-snapshot';
 import { createProjectManifest } from './project-manifest-store';
 
 import { WebProjectRepository, type ProjectRow, type PageRow } from './web-project-repository';
@@ -193,20 +193,14 @@ export class WebProjectService {
   readManifest = (projectId: string) =>
     this.withProject(projectId, (_repository, project) => project.manifest);
 
-  private snapshot(
-    project: WebProject,
-    connection: PoolConnection,
-    template: ProjectExportSnapshot['template'],
-  ) {
-    return buildProjectSnapshot(project.manifest, template, (id) =>
-      getWorkingSchemaState(pageRef(connection, project, findPage(project, id))),
+  exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
+    const snapshot = await this.withProject(projectId, (_repository, project, connection) =>
+      captureProjectExport(project.manifest, (pageId) =>
+        getWorkingSchemaState(pageRef(connection, project, findPage(project, pageId))),
+      ),
     );
-  }
-
-  exportProject = (projectId: string, template: ProjectExportSnapshot['template']) =>
-    this.withProject(projectId, (_repository, project, connection) =>
-      this.snapshot(project, connection, template),
-    );
+    return buildProjectSnapshot(snapshot, template);
+  };
 
   async listProjects() {
     return inWebTransaction(this.pool, async (connection) => {

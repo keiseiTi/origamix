@@ -96,7 +96,6 @@ export const startWebServer = async (input: {
       history: conversations,
       diagnostics,
       loadMaterials,
-      getNavigation: projects.getNavigation,
       getRunModel: input.agentEngine ? undefined : modelSettings.getRunModel,
       engine: input.agentEngine ?? modelSettings.getRunModel().engine,
       audit: (event) => runs.appendAudit(event),

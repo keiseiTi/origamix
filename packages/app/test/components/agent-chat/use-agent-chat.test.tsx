@@ -101,6 +101,32 @@ describe('Agent recovery', () => {
     );
   });
 
+  it('refreshes an unconfirmed Working commit without sending a new Run', async () => {
+    mocks.listConversations.mockResolvedValue({
+      conversations: [{ conversationId: 'conversation_1' }],
+    });
+    mocks.listMessages.mockResolvedValue({
+      messages: [
+        {
+          messageId: 'message_user',
+          runId: 'run_unconfirmed',
+          sequence: 1,
+          role: 'user',
+          content: { version: '1', blocks: [{ type: 'text', text: '添加表单' }] },
+        },
+      ],
+    });
+    mocks.getAgentRun.mockResolvedValue({
+      run: { runId: 'run_unconfirmed', status: 'failed', errorCode: 'WORKING_COMMIT_UNCONFIRMED' },
+    });
+
+    const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
+    await waitFor(() => expect(hook.result.current.state.run?.runId).toBe('run_unconfirmed'));
+    expect(hook.result.current.hasRetryableRun).toBe(false);
+    await act(async () => hook.result.current.retry());
+    expect(mocks.createAgentRun).not.toHaveBeenCalled();
+  });
+
   it('recovers Agent admission after rejecting stale preview evidence', async () => {
     const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
     await waitFor(() => expect(hook.result.current.activity).toBe('idle'));

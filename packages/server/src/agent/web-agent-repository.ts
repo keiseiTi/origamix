@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { webAgentRuns, webToolAudits } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
@@ -40,6 +40,16 @@ export class WebAgentRunRepository implements AgentRunStore {
     )[0];
 
   listActive = () => this.read(activeStatus);
+  listRecoverable = () =>
+    this.read(
+      or(
+        activeStatus,
+        and(
+          eq(webAgentRuns.status, 'failed'),
+          sql`JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.errorCode')) = 'WORKING_COMMIT_UNCONFIRMED'`,
+        ),
+      ),
+    );
 
   async pageActivity(projectId: string, pageId: string): Promise<PageAgentActivity> {
     const [row] = await this.db

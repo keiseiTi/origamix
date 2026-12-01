@@ -1,5 +1,6 @@
 import type { DiagnosticLogger } from '../logging/logger';
 import {
+  isAgentCommitRetryBlocked,
   type ClarificationResult,
   type CreateAgentRunRequest,
   type RuntimeRepairEvidence,
@@ -16,7 +17,12 @@ import type {
   StartConversationRunInput,
 } from '../conversations/conversation-service';
 import { KeyedQueue } from '../infrastructure/keyed-queue';
-import { getAgentModel, DEEPSEEK_FLASH_MODEL_ID, type AgentEngine } from './agent-engine';
+import {
+  getAgentModel,
+  DEEPSEEK_FLASH_MODEL_ID,
+  workingCommitUnconfirmed,
+  type AgentEngine,
+} from './agent-engine';
 import { ApiError, conflict, notFound } from '../errors';
 import { progressPayload } from './progress';
 import { redactAgentMessage } from './safe-error';
@@ -64,7 +70,21 @@ export class AgentService {
     },
   ) {}
 
-  async start(request: CreateAgentRunRequest, requestId?: string): Promise<StartedAgentRun> {
+  async start(input: CreateAgentRunRequest, requestId?: string): Promise<StartedAgentRun> {
+    if (input.content.blocks.some((block) => block.type === 'clarification_selection'))
+      throw new ApiError('请通过 clarification 字段提交澄清选择', 400);
+    const request: CreateAgentRunRequest = input.clarification
+      ? {
+          ...input,
+          content: {
+            ...input.content,
+            blocks: [
+              ...input.content.blocks,
+              { type: 'clarification_selection', selection: input.clarification },
+            ],
+          },
+        }
+      : input;
     if (!request.conversationId && (request.retryOfRunId || request.clarification))
       throw new ApiError('重试或澄清需要指定原对话', 400);
     if (this.closing) throw conflict('服务正在关闭，不能启动新的 Agent Run');
@@ -86,6 +106,16 @@ export class AgentService {
             ...this.runConfiguration(duplicate),
           });
           return this.startResult(started, requestId);
+        }
+        if (request.retryOfRunId) {
+          const parent = await this.dependencies.runs.get(request.retryOfRunId);
+          if (
+            parent?.projectId === request.projectId &&
+            parent.pageId === pageId &&
+            parent.conversationId === request.conversationId &&
+            isAgentCommitRetryBlocked(parent.errorCode)
+          )
+            throw conflict('原请求的草稿提交结果未确认，请先查看当前草稿');
         }
         const current = await this.dependencies.getCurrentState(request.projectId, request.pageId);
         this.assertOpen();
@@ -291,17 +321,24 @@ export class AgentService {
       // A rejected setup must settle durable state as well as notify subscribers.
       const current = await this.dependencies.runService.get(started.run.id);
       if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(current.status)) {
+        const unconfirmed =
+          current.operationDigest &&
+          ['validating', 'committing', 'cancelling'].includes(current.status)
+            ? workingCommitUnconfirmed()
+            : undefined;
+        const errorCode = unconfirmed?.code ?? 'INTERNAL_ERROR';
+        const errorMessage = unconfirmed?.message ?? '本次请求未完成，请重试。';
         await this.dependencies.runService.transition(current.id, 'failed', {
-          errorCode: 'INTERNAL_ERROR',
-          errorMessage: 'Agent 运行失败，请重试。',
+          errorCode,
+          errorMessage,
         });
         await this.dependencies.conversations.failAssistant(
           current.id,
           {
             version: '1',
-            blocks: [{ type: 'text', text: '本次请求未完成，请重试。' }],
+            blocks: [{ type: 'text', text: errorMessage }],
           },
-          'AGENT_FAILED',
+          errorCode,
         );
       }
       const settled = await this.dependencies.runService.get(current.id);
@@ -315,7 +352,7 @@ export class AgentService {
       };
     }
     const settled = await this.dependencies.runService.get(result.runId);
-    if (settled.resultWorkingVersion) {
+    if (settled.status === 'completed' && settled.resultWorkingVersion) {
       this.dependencies.events.publish({
         type: 'working.committed',
         runId: settled.id,

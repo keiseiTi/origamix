@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
@@ -19,6 +19,11 @@ import { ConversationRepository } from '@/conversations/conversation-repository'
 import { ConversationService } from '@/conversations/conversation-service';
 import { recoverAgentRunsOnStartup } from '@/agent/run-recovery';
 import { createLogger } from '@/logging/logger';
+import { createPageAgentRuntime } from '@/agent/page-agent-runtime';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
+import { FakeAgentEngine } from '../fixtures/fake-agent-engine';
+import { RuntimeDiagnosticCache } from '@/diagnostics/diagnostic-cache';
+import { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
 import { createCompletePageRunTool } from '@/agent/tools/complete-page-run';
 import { loadProjectMaterials } from '@/projects/project-materials';
 
@@ -52,13 +57,9 @@ const setup = async () => {
     relativePath: page.relativePath,
   };
   const runs = new AgentRunRepository(database);
-  const conversations = new ConversationService(
-    database,
-    projects,
-    new ConversationRepository(database),
-    runs,
-  );
-  return { database, projects, project, page, pageRef, runs, conversations };
+  const messages = new ConversationRepository(database);
+  const conversations = new ConversationService(database, projects, messages, runs);
+  return { database, projects, project, page, pageRef, runs, conversations, messages };
 };
 
 const startApplyingRun = async (
@@ -151,6 +152,94 @@ describe('Agent Working commit receipt recovery', () => {
       fixture.database.close();
     }
   });
+  it('completes from the Working receipt when the live Run result write fails', async () => {
+    const fixture = await setup();
+    try {
+      const before = await getWorkingSchemaState(fixture.pageRef);
+      const engine = new FakeAgentEngine(async (request) => {
+        const tool = request.tools!.find(({ name }) => name === 'complete_page_run')!;
+        const input = {
+          outcome: 'apply_changes',
+          response: '已修改页面内边距。',
+          answeredQuestion: true,
+          operations: [
+            {
+              operation: 'updateElementProps',
+              elementId: before.schema.layout.root,
+              set: { padding: 24 },
+            },
+          ],
+        };
+        const event = { toolCallId: 'terminal', toolName: tool.name };
+        await request.onEvent?.({ ...event, type: 'tool_start', input });
+        await tool.execute(input, request.signal!);
+        throw new Error('expected the injected Run write failure');
+      });
+      const modelRun = vi.spyOn(engine, 'run');
+      const agent = createPageAgentRuntime({
+        projects: fixture.projects,
+        resolvePage: fileSchemaPageResolver(fixture.projects),
+        runs: fixture.runs,
+        conversations: fixture.conversations,
+        history: fixture.messages,
+        diagnostics: new RuntimeDiagnosticService(
+          fixture.projects,
+          new RuntimeDiagnosticCache(),
+          () => getWorkingSchemaState(fixture.pageRef),
+        ),
+        engine,
+        budget: DEFAULT_AGENT_RUN_BUDGET,
+        recordReportedUsage: undefined,
+        audit: () => undefined,
+      });
+      vi.spyOn(agent.http.runs, 'recordWorkingCommit').mockRejectedValueOnce(
+        new Error('simulated Run result write failure'),
+      );
+      const input = {
+        version: '1' as const,
+        projectId: fixture.project.id,
+        pageId: fixture.page.id,
+        baseWorkingVersion: before.workingVersion,
+        clientRequestId: 'working-commit-recovery',
+        content: {
+          version: '1' as const,
+          blocks: [{ type: 'text' as const, text: '修改内边距并解释' }],
+        },
+      };
+      const started = await agent.http.service.start(input);
+      const result = await started.completion;
+      const after = await getWorkingSchemaState(fixture.pageRef);
+      expect(after.workingVersion).toBe(before.workingVersion + 1);
+      expect(after.revisionId).toBe(before.revisionId);
+      expect(result).toMatchObject({
+        status: 'completed',
+        outcome: 'changed_and_answered',
+        text: '已修改页面内边距。',
+      });
+      const durableRun = fixture.runs.get(started.run.id);
+      expect(durableRun).toMatchObject({
+        status: 'completed',
+        recoveredCommit: true,
+        resultWorkingHash: after.workingHash,
+        resultWorkingVersion: after.workingVersion,
+      });
+      expect(durableRun?.outcomeJson).toEqual({
+        outcome: 'apply_changes',
+        answeredQuestion: true,
+        response: '已修改页面内边距。',
+      });
+      await expect(agent.http.service.start(input)).resolves.toMatchObject({
+        run: { id: started.run.id },
+      });
+      expect(modelRun).toHaveBeenCalledTimes(1);
+      expect(
+        fixture.conversations.history(fixture.project.id, fixture.page.id, started.conversationId),
+      ).toContainEqual(expect.objectContaining({ role: 'assistant', status: 'completed' }));
+    } finally {
+      fixture.database.close();
+    }
+  });
+
   it('recovers a Working write completed before the Run result was persisted', async () => {
     const fixture = await setup();
     try {
@@ -271,7 +360,7 @@ describe('Agent Working commit receipt recovery', () => {
     }
   });
 
-  it('isolates an unreadable file receipt when startup uses the shared page resolver', async () => {
+  it('rechecks an unreadable receipt on the next startup without replaying the edit', async () => {
     const fixture = await setup();
     try {
       const started = await startApplyingRun(fixture, 'unreadable-receipt');
@@ -293,7 +382,15 @@ describe('Agent Working commit receipt recovery', () => {
       );
       expect(fixture.runs.get(started.run.id)).toMatchObject({
         status: 'failed',
-        errorCode: 'AGENT_COMMIT_RECOVERY_CONFLICT',
+        errorCode: 'WORKING_COMMIT_UNCONFIRMED',
+      });
+      expect(await getWorkingSchemaState(fixture.pageRef)).toEqual(started.current);
+
+      await rm(join(receipts, `${started.run.id}.json`));
+      await recoverAgentRunsOnStartup(fixture.runs, fixture.projects, fixture.conversations);
+      expect(fixture.runs.get(started.run.id)).toMatchObject({
+        status: 'interrupted',
+        errorCode: 'PROCESS_INTERRUPTED',
       });
       expect(await getWorkingSchemaState(fixture.pageRef)).toEqual(started.current);
     } finally {
@@ -329,7 +426,7 @@ describe('Agent Working commit receipt recovery', () => {
             },
           },
         ),
-      ).rejects.toThrow('simulated interruption');
+      ).rejects.toMatchObject({ cause: new Error('simulated interruption') });
       await recoverAgentRunsOnStartup(fixture.runs, fixture.projects, fixture.conversations);
       expect(fixture.runs.get(started.run.id)).toMatchObject({
         status: 'interrupted',

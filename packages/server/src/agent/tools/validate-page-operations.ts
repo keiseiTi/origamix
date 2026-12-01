@@ -38,14 +38,17 @@ export const createValidatePageOperationsTool = (
       (scope.maxOperationBytes ?? scope.maxSchemaBytes)
     )
       throw new AgentEngineError('BUDGET_EXCEEDED', 'Operation List 大小已超过本次运行预算');
-    const project = await projects.getProject(scope.projectId);
-    const page = scope.pageId ? await projects.getPage(scope.projectId, scope.pageId) : undefined;
-    if (!project || project.status !== 0 || !page || page.status !== 0)
-      throw notFound('页面不存在或不属于当前项目');
+    if (!scope.pageId) throw notFound('页面不存在或不属于当前项目');
+    const page =
+      resolvePage?.(scope.projectId, scope.pageId) ??
+      requireFileSchemaPage(
+        await projects.getProject(scope.projectId),
+        await projects.getPage(scope.projectId, scope.pageId),
+      );
     try {
       elementIds.validate(operations);
       await validateWorkingSchemaOperations(
-        resolvePage?.(scope.projectId, page.id) ?? requireFileSchemaPage(project, page),
+        page,
         { baseWorkingVersion: scope.baseWorkingVersion, operations },
         (candidate) => {
           if (signal.aborted) throw signal.reason;

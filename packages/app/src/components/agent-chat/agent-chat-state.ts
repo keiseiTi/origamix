@@ -263,6 +263,9 @@ export const agentChatReducer = (
     ? {
         ...state.run,
         ...(status ? { status } : {}),
+        ...(event.type === 'run.failed' && typeof eventPayload.errorCode === 'string'
+          ? { errorCode: eventPayload.errorCode }
+          : {}),
         ...(event.type === 'run.completed' && typeof eventPayload.outcome === 'string'
           ? { outcome: eventPayload.outcome as AgentRun['outcome'] }
           : {}),

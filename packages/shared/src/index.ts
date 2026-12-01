@@ -86,6 +86,7 @@ export type {
 
 export {
   AgentRunKindSchema,
+  isAgentCommitRetryBlocked,
   AgentRunStatusSchema,
   RunBudgetSchema,
   ToolPolicySchema,

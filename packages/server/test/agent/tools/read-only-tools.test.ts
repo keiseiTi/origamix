@@ -1,19 +1,20 @@
 import { SCHEMA_VERSION } from '@origamix/shared';
-import { loadProjectMaterials } from '@/projects/project-materials';
-import { createProjectStackFixture } from '../../fixtures/project-stack-fixture';
-import { beforeAll, afterAll, describe, expect, it, vi } from 'vitest';
+import { getManifestMaterials } from '@/projects/project-materials';
+import { createProjectManifest } from '@/projects/project-manifest-store';
+import { describe, expect, it, vi } from 'vitest';
 import { getFlowNodeManifest, type OrigamixPageSchema } from '@origamix/shared';
 import { ApiError } from '@/errors';
 import { createReadOnlyAgentTools } from '@/agent/tools/read-only-tools';
 
-let projectFixture: Awaited<ReturnType<typeof createProjectStackFixture>>;
-beforeAll(async () => {
-  projectFixture = await createProjectStackFixture();
-});
-afterAll(async () => {
-  await projectFixture.close();
-});
-
+const manifest = {
+  ...createProjectManifest({
+    projectId: 'project_one',
+    name: 'Test',
+    code: 'test',
+    pageDirectory: 'pages',
+  }),
+  pages: [{ pageId: 'page_one', name: '首页', slug: 'home' }],
+};
 const revisionId = 'revision_current';
 const schema: OrigamixPageSchema = {
   elements: {
@@ -36,34 +37,6 @@ const schema: OrigamixPageSchema = {
 };
 
 const setup = (readSchema = vi.fn(async () => ({ schema, revisionId, workingVersion: 1 }))) => {
-  const projects = {
-    getProject: vi.fn((id: string) =>
-      id === 'project_one'
-        ? {
-            id,
-            path: projectFixture.path,
-            name: 'Project',
-            status: 0,
-            createdAt: '2026-01-01T00:00:00.000Z',
-            lastOpenedAt: '2026-01-01T00:00:00.000Z',
-          }
-        : undefined,
-    ),
-    getPage: vi.fn((projectId: string, pageId: string) =>
-      projectId === 'project_one' && pageId === 'page_one'
-        ? {
-            id: pageId,
-            projectId,
-            slug: 'home',
-            name: '首页',
-            relativePath: 'src/pages/home',
-            status: 0,
-            createdAt: '2026-01-01T00:00:00.000Z',
-            updatedAt: '2026-01-01T00:00:00.000Z',
-          }
-        : undefined,
-    ),
-  };
   const tools = createReadOnlyAgentTools(
     {
       runId: 'run_one',
@@ -71,14 +44,23 @@ const setup = (readSchema = vi.fn(async () => ({ schema, revisionId, workingVers
       pageId: 'page_one',
       workingVersion: 1,
     },
-    { projects, readSchema, loadMaterials: loadProjectMaterials },
+    async () => ({
+      manifest,
+      materials: getManifestMaterials(manifest),
+      working: {
+        workingHash: 'hash',
+        savedSchemaHash: 'hash',
+        baselineHash: 'hash',
+        ...(await readSchema()),
+      },
+    }),
   );
   const execute = (name: string, input: unknown) => {
     const tool = tools.find((candidate) => candidate.name === name);
     if (!tool) throw new Error(`missing tool ${name}`);
     return tool.execute(input, new AbortController().signal);
   };
-  return { execute, projects, readSchema, tools };
+  return { execute, readSchema, tools };
 };
 
 const scope = {};
@@ -152,8 +134,8 @@ describe('read-only Agent tools', () => {
       flowNodes: ['interfaceRequest'],
     })) as { materials: unknown[]; flowNodes: unknown[] };
     expect(batch.materials).toEqual(
-      (await loadProjectMaterials(projectFixture.path)).manifest.materials
-        .filter((item) => ['datePicker', 'table'].includes(item.type))
+      getManifestMaterials(manifest)
+        .manifest.materials.filter((item) => ['datePicker', 'table'].includes(item.type))
         .map((item) => JSON.parse(JSON.stringify(item))),
     );
     expect(batch.flowNodes).toEqual([

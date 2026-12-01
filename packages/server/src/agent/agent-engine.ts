@@ -17,6 +17,7 @@ export type AgentEngineErrorCode =
   | 'MISSING_TERMINAL_DECISION'
   | 'SCHEMA_VALIDATION_EXCEEDED'
   | 'WORKING_VERSION_CONFLICT'
+  | 'WORKING_COMMIT_UNCONFIRMED'
   | 'TOOL_ERROR';
 
 export class AgentEngineError extends Error {
@@ -29,6 +30,12 @@ export class AgentEngineError extends Error {
     this.name = 'AgentEngineError';
   }
 }
+
+export const workingCommitUnconfirmed = () =>
+  new AgentEngineError(
+    'WORKING_COMMIT_UNCONFIRMED',
+    '草稿提交结果尚未确认，请查看当前草稿。服务重启时会重新核对结果。',
+  );
 
 export interface AgentModelDefinition {
   id: string;

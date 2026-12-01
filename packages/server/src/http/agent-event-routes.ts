@@ -1,4 +1,4 @@
-import type { AgentEvent } from '@origamix/shared';
+import { isAgentCommitRetryBlocked, type AgentEvent } from '@origamix/shared';
 import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import type { AgentEventBroker, AgentEventSubscription } from '../agent/event-broker';
@@ -98,7 +98,9 @@ export const registerAgentEventRoutes = (
               ? {
                   status: 'failed',
                   errorCode: durable.errorCode ?? 'INTERNAL_ERROR',
-                  safeMessage: 'Agent 请求未完成，请读取运行记录后重试',
+                  safeMessage: isAgentCommitRetryBlocked(durable.errorCode)
+                    ? '草稿提交结果需要核对，请查看当前草稿。'
+                    : 'Agent 请求未完成，请读取运行记录后重试',
                 }
               : { status: durable.status },
       });

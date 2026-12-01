@@ -79,7 +79,11 @@ const adaptTool = (
       try {
         result = await tool.execute(input, signal ?? new AbortController().signal);
       } catch (error) {
-        if (error instanceof AgentEngineError && error.code === 'BUDGET_EXCEEDED') onFatal(error);
+        if (
+          error instanceof AgentEngineError &&
+          (error.code === 'BUDGET_EXCEEDED' || error.code === 'WORKING_COMMIT_UNCONFIRMED')
+        )
+          onFatal(error);
         throw error;
       }
       if (tool.name === 'complete_page_run') onTerminalDecision();
@@ -127,7 +131,7 @@ export class PiAgentEngine implements AgentEngine {
     let text = '';
     const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
     let terminalDecisionCompleted = false;
-    let fatalBudgetError: AgentEngineError | undefined;
+    let fatalRunError: AgentEngineError | undefined;
     let outputCap = 16_000;
     let inputReservation = 0;
     let streamedBytes = 0;
@@ -135,7 +139,7 @@ export class PiAgentEngine implements AgentEngine {
     let requestStartedAt = 0;
     const seenToolCalls = new Set<string>();
     const onFatal = (error: AgentEngineError) => {
-      fatalBudgetError ??= error;
+      fatalRunError ??= error;
       controller.abort(error);
     };
 
@@ -155,7 +159,7 @@ export class PiAgentEngine implements AgentEngine {
       },
       streamFn: (currentModel, context, options) => {
         try {
-          if (fatalBudgetError) throw fatalBudgetError;
+          if (fatalRunError) throw fatalRunError;
           if (controller.signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
           const remainingCalls = request.budget?.remainingModelCalls?.();
           // Inject a fresh hint for this request only, without accumulating stale
@@ -199,7 +203,7 @@ export class PiAgentEngine implements AgentEngine {
         provider === definition.provider ? credential : this.options.getCredential(provider),
       toolExecution: 'sequential',
       beforeToolCall: async ({ assistantMessage }) => {
-        if (fatalBudgetError) throw fatalBudgetError;
+        if (fatalRunError) throw fatalRunError;
         if (controller.signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
         const writeCalls = assistantMessage.content.filter(
           (entry) => entry.type === 'toolCall' && entry.name === 'complete_page_run',
@@ -324,8 +328,7 @@ export class PiAgentEngine implements AgentEngine {
       const reason =
         controller.signal.reason instanceof AgentEngineError ? controller.signal.reason : error;
       const normalized =
-        fatalBudgetError ??
-        normalizeError(reason, timedOut, controller.signal.aborted && !timedOut);
+        fatalRunError ?? normalizeError(reason, timedOut, controller.signal.aborted && !timedOut);
       try {
         await emit({ type: 'failed', error: normalized });
       } catch {

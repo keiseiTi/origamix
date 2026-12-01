@@ -3,7 +3,6 @@ import { nanoid } from 'nanoid';
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import { createAgentElementIds, type AgentElementIds } from './element-ids';
-import type { ProjectMaterialReader } from './material-reader';
 import {
   type MaterialManifestCatalog,
   getAgentElementLabel,
@@ -12,10 +11,8 @@ import {
   type OrigamixPageSchema,
 } from '@origamix/shared';
 
-import type { AgentProjects, AgentSchemaPage } from '../persistence';
+import type { AgentPageSnapshot } from '../context-assembler';
 import { conflict, invalid, notFound } from '../../errors';
-import { getWorkingSchemaState, requireFileSchemaPage } from '../../schema/schema-service';
-import { type SchemaPageRef } from '../../schema/schema-contracts';
 import type { AgentEngineTool } from '../agent-engine';
 import { createLogicReadTools, exactReadPagination, exactReadResult } from './logic-tools';
 
@@ -46,7 +43,6 @@ const CapabilityManifestsInputSchema = strictObject({
   ...exactReadPagination,
 });
 
-type PageScopeInput = Static<typeof PageScopeInputSchema>;
 type SchemaFragmentInput = Static<typeof SchemaFragmentInputSchema>;
 type SearchMaterialsInput = Static<typeof SearchMaterialsInputSchema>;
 type MaterialManifestInput = Static<typeof MaterialManifestInputSchema>;
@@ -56,14 +52,6 @@ export interface ReadOnlyToolScope {
   projectId: string;
   pageId?: string;
   workingVersion: number;
-}
-
-type ReadState = { schema: OrigamixPageSchema; revisionId: string | null; workingVersion: number };
-export interface ReadOnlyToolDependencies {
-  loadMaterials: ProjectMaterialReader;
-  projects: AgentProjects;
-  resolvePage?: AgentSchemaPage;
-  readSchema?: (page: SchemaPageRef) => Promise<ReadState>;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -135,39 +123,25 @@ const elementSummary = (
 /** Creates read-only tools whose project/page/Working authority is fixed for one Agent Run. */
 export const createReadOnlyAgentTools = (
   scope: ReadOnlyToolScope,
-  dependencies: ReadOnlyToolDependencies,
+  readSnapshot: () => Promise<AgentPageSnapshot>,
   elementIds: AgentElementIds = createAgentElementIds(),
 ): AgentEngineTool[] => {
   const cache = new Map<string, Promise<unknown>>();
-  let blocks: readonly BlockDefinition[] = [];
-  let materialManifest: MaterialManifestCatalog;
-  let agentCatalog: Awaited<ReturnType<ProjectMaterialReader>>['agentCatalog'];
-  let schemaPromise: Promise<ReadState> | undefined;
-
   const assertNotAborted = (signal: AbortSignal): void => {
-    if (signal.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+    signal.throwIfAborted();
   };
 
-  const load = async (_input: PageScopeInput, signal: AbortSignal): Promise<ReadState> => {
-    assertNotAborted(signal);
-    const project = await dependencies.projects.getProject(scope.projectId);
-    if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
-    const page = scope.pageId
-      ? await dependencies.projects.getPage(scope.projectId, scope.pageId)
-      : undefined;
-    if (scope.pageId && (!page || page.status !== 0)) throw notFound('页面不存在或不属于该项目');
-    const materials = await dependencies.loadMaterials(project.path);
-    materialManifest = materials.manifest;
-    blocks = materials.blocks ?? [];
-    agentCatalog = materials.agentCatalog;
-    schemaPromise ??= (dependencies.readSchema ?? getWorkingSchemaState)(
-      dependencies.resolvePage?.(scope.projectId, scope.pageId!) ??
-        requireFileSchemaPage(project, page),
-    );
-    const current = await schemaPromise;
-    assertNotAborted(signal);
-    if (current.workingVersion !== scope.workingVersion) throw conflict('页面草稿已变化');
-    return current;
+  const load = async (signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const { manifest, working, materials } = await readSnapshot();
+    signal.throwIfAborted();
+    if (
+      manifest.projectId !== scope.projectId ||
+      !manifest.pages.some((page) => page.pageId === scope.pageId)
+    )
+      throw notFound('页面不存在或不属于该项目');
+    if (working.workingVersion !== scope.workingVersion) throw conflict('页面草稿已变化');
+    return { ...working, materials, manifest };
   };
 
   const cached = async <T>(key: string, factory: () => Promise<T>): Promise<T> => {
@@ -202,8 +176,10 @@ export const createReadOnlyAgentTools = (
                 allocationInput,
                 raw,
               );
-              const current = await load({}, signal);
-              const knownTypes = new Set(materialManifest.materials.map(({ type }) => type));
+              const current = await load(signal);
+              const knownTypes = new Set(
+                current.materials.manifest.materials.map(({ type }) => type),
+              );
               if (materialTypes.some((type) => !knownTypes.has(type)))
                 throw invalid('物料类型不存在于当前 Material Set');
               return {
@@ -227,7 +203,8 @@ export const createReadOnlyAgentTools = (
         );
         if (!input.materials?.length && !input.flowNodes?.length)
           throw invalid('至少指定一个组件或逻辑节点类型');
-        const current = await load({}, signal);
+        const current = await load(signal);
+        const materialManifest = current.materials.manifest;
         const manifests = (input.materials ?? []).map((type) => {
           const manifest = materialManifest.materials.find((item) => item.type === type);
           if (!manifest) throw notFound('物料类型不存在于当前 Material Set');
@@ -274,7 +251,8 @@ export const createReadOnlyAgentTools = (
                 }),
                 raw,
               );
-              const current = await load({}, signal);
+              const current = await load(signal);
+              const blocks: readonly BlockDefinition[] = current.materials.blocks;
               if (!input.blockId)
                 return blocks.map((block) => ({
                   id: block.id,
@@ -306,8 +284,8 @@ export const createReadOnlyAgentTools = (
       : []),
     ...(scope.pageId
       ? createLogicReadTools(async (signal) => {
-          const current = await load({}, signal);
-          return { ...current, materials: materialManifest };
+          const current = await load(signal);
+          return { ...current, materials: current.materials.manifest };
         })
       : []),
     {
@@ -316,23 +294,21 @@ export const createReadOnlyAgentTools = (
       parameters: PageScopeInputSchema,
       execute: async (raw, signal) => {
         assertNotAborted(signal);
-        const input = assertInput<PageScopeInput>(PageScopeInputSchema, raw);
+        assertInput(PageScopeInputSchema, raw);
         return cached('page-context', async () => {
-          const { schema, revisionId } = await load(input, signal);
-          const page = scope.pageId
-            ? await dependencies.projects.getPage(scope.projectId, scope.pageId)!
-            : undefined;
+          const { schema, revisionId, manifest, materials } = await load(signal);
+          const page = manifest.pages.find(({ pageId }) => pageId === scope.pageId);
           const materialTypes = Object.values(schema.elements).map(({ type }) => type);
           return boundedResult({
             projectId: scope.projectId,
             pageId: scope.pageId,
-            page: page ? { id: page.id, name: page.name, slug: page.slug } : undefined,
+            page: page ? { id: page.pageId, name: page.name, slug: page.slug } : undefined,
             revisionId,
             schemaVersion: schema.extensions.origamix.schemaVersion,
             rootElementId: schema.layout.root,
             elementCount: Object.keys(schema.elements).length,
             materialTypes: [...new Set(materialTypes)].sort(),
-            materialSet: materialManifest.materialSet,
+            materialSet: materials.manifest.materialSet,
           });
         });
       },
@@ -343,9 +319,9 @@ export const createReadOnlyAgentTools = (
       parameters: PageScopeInputSchema,
       execute: async (raw, signal) => {
         assertNotAborted(signal);
-        const input = assertInput<PageScopeInput>(PageScopeInputSchema, raw);
+        assertInput(PageScopeInputSchema, raw);
         return cached('schema-outline', async () => {
-          const { schema, revisionId } = await load(input, signal);
+          const { schema, revisionId, materials } = await load(signal);
           const maxElements = 120;
           const seen = new Set<string>();
           const nodes: JsonObject[] = [];
@@ -359,7 +335,7 @@ export const createReadOnlyAgentTools = (
               label: getAgentElementLabel(
                 id,
                 element,
-                materialManifest.materials.find((material) => material.type === element.type)
+                materials.manifest.materials.find((material) => material.type === element.type)
                   ?.title,
               ),
               type: element.type,
@@ -389,7 +365,7 @@ export const createReadOnlyAgentTools = (
         const depth = input.depth ?? 1;
         const maxElements = input.maxElements ?? 20;
         return cached(`fragment:${input.elementId}:${depth}:${maxElements}`, async () => {
-          const { schema, revisionId } = await load(input, signal);
+          const { schema, revisionId, materials } = await load(signal);
           if (!schema.elements[input.elementId]) throw notFound('元素不存在或不属于当前页面');
           const elements: JsonObject[] = [];
           const seen = new Set<string>();
@@ -401,7 +377,7 @@ export const createReadOnlyAgentTools = (
               return;
             }
             seen.add(id);
-            elements.push(elementSummary(schema, id, materialManifest));
+            elements.push(elementSummary(schema, id, materials.manifest));
             for (const child of schema.layout.structure[id] ?? []) visit(child, currentDepth + 1);
           };
           visit(input.elementId, 0);
@@ -421,12 +397,12 @@ export const createReadOnlyAgentTools = (
       execute: async (raw, signal) => {
         assertNotAborted(signal);
         const input = assertInput<SearchMaterialsInput>(SearchMaterialsInputSchema, raw);
-        await load(input, signal);
+        const { materials } = await load(signal);
         const query = input.query.trim().toLocaleLowerCase();
         if (!query) throw invalid('物料搜索词不能为空');
         const limit = input.limit ?? 5;
         return cached(`material-search:${query}:${limit}`, async () => {
-          const matches = agentCatalog
+          const matches = materials.agentCatalog
             .filter((material) =>
               [material.type, material.title, material.description, ...material.keywords]
                 .join('\n')
@@ -434,7 +410,7 @@ export const createReadOnlyAgentTools = (
                 .includes(query),
             )
             .slice(0, limit);
-          return boundedResult({ materialSet: materialManifest.materialSet, query, matches });
+          return boundedResult({ materialSet: materials.manifest.materialSet, query, matches });
         });
       },
     },
@@ -446,7 +422,8 @@ export const createReadOnlyAgentTools = (
       execute: async (raw, signal) => {
         assertNotAborted(signal);
         const input = assertInput<MaterialManifestInput>(MaterialManifestInputSchema, raw);
-        const current = await load(input, signal);
+        const current = await load(signal);
+        const materialManifest = current.materials.manifest;
         return cached(
           `material-manifest:${input.type}:${input.offset ?? 0}:${input.maxChars ?? 16000}`,
           async () => {

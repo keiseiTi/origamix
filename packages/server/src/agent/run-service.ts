@@ -1,22 +1,29 @@
 import type { AgentRunStatus, PageAgentOutcome } from '@origamix/shared';
 import { conflict, notFound } from '../errors';
 import type { AgentRunRecord } from './run-repository';
-import type { AgentRunStore } from './persistence';
+import type { AgentRunStatusPatch, AgentRunStore } from './persistence';
 import { redactAgentMessage } from './safe-error';
+import { workingCommitUnconfirmed } from './agent-engine';
+
+export type WorkingCommitInspection =
+  | { disposition: 'committed'; resultWorkingVersion: number; resultWorkingHash: string }
+  | { disposition: 'not_committed' | 'conflict' | 'unconfirmed' };
+
+export const workingCommitOutcome = (run: AgentRunRecord): PageAgentOutcome =>
+  run.outcome ??
+  (run.outcomeJson &&
+  typeof run.outcomeJson === 'object' &&
+  'answeredQuestion' in run.outcomeJson &&
+  run.outcomeJson.answeredQuestion === true
+    ? 'changed_and_answered'
+    : 'changed');
+
+export const workingCommitRecoveryConflict = {
+  errorCode: 'AGENT_COMMIT_RECOVERY_CONFLICT',
+  errorMessage: 'Agent 提交回执与当前草稿不一致，请核对页面草稿。',
+} as const;
 
 const terminal = new Set<AgentRunStatus>(['completed', 'failed', 'cancelled', 'interrupted']);
-const active: AgentRunStatus[] = [
-  'queued',
-  'preparing',
-  'reasoning',
-  'reading',
-  'validating',
-  'repairing',
-  'committing',
-  'deciding',
-  'cancelling',
-];
-
 const transitions: Record<AgentRunStatus, readonly AgentRunStatus[]> = {
   queued: ['preparing', 'cancelling', 'failed', 'interrupted'],
   preparing: ['reasoning', 'cancelling', 'failed', 'interrupted'],
@@ -150,52 +157,53 @@ export class AgentRunService {
   }
 
   async recover(
-    inspectCommit: (
-      run: AgentRunRecord,
-    ) =>
-      | { disposition: 'committed'; resultWorkingVersion: number; resultWorkingHash: string }
-      | { disposition: 'not_committed' | 'conflict' }
-      | Promise<
-          | { disposition: 'committed'; resultWorkingVersion: number; resultWorkingHash: string }
-          | { disposition: 'not_committed' | 'conflict' }
-        >,
+    inspectCommit: (run: AgentRunRecord) => Promise<WorkingCommitInspection>,
+    writeAssistant: (run: AgentRunRecord, patch: AgentRunStatusPatch) => Promise<void>,
   ): Promise<AgentRunRecord[]> {
     const recovered: AgentRunRecord[] = [];
-    for (const run of await this.runs.listActive()) {
+    for (const run of await this.runs.listRecoverable()) {
       const inspection = await inspectCommit(run);
+      if (
+        inspection.disposition === 'unconfirmed' &&
+        run.errorCode === 'WORKING_COMMIT_UNCONFIRMED'
+      )
+        continue;
+      const timestamp = new Date().toISOString();
+      const common = { updatedAt: timestamp, finishedAt: timestamp };
+      const failureStage = run.failureStage ?? run.status;
+      let patch: AgentRunStatusPatch;
       if (inspection.disposition === 'committed') {
-        const timestamp = new Date().toISOString();
-        await this.runs.updateStatus(run.id, active, {
+        patch = {
+          ...common,
           status: 'completed',
-          updatedAt: timestamp,
-          finishedAt: timestamp,
-          outcome: run.outcome ?? 'changed',
+          outcome: workingCommitOutcome(run),
           resultWorkingVersion: inspection.resultWorkingVersion,
           resultWorkingHash: inspection.resultWorkingHash,
           recoveredCommit: true,
-        });
-      } else if (inspection.disposition === 'conflict') {
-        const timestamp = new Date().toISOString();
-        await this.runs.updateStatus(run.id, active, {
-          status: 'failed',
-          updatedAt: timestamp,
-          finishedAt: timestamp,
-          errorCode: 'AGENT_COMMIT_RECOVERY_CONFLICT',
-          errorMessage: 'Agent 提交回执与当前 Working Schema 不一致，未自动重放修改。',
-          failureStage: run.status,
-        });
-      } else {
-        const timestamp = new Date().toISOString();
-        await this.runs.updateStatus(run.id, active, {
+        };
+      } else if (inspection.disposition === 'not_committed') {
+        patch = {
+          ...common,
           status: 'interrupted',
-          updatedAt: timestamp,
-          finishedAt: timestamp,
           errorCode: 'PROCESS_INTERRUPTED',
           errorMessage: '运行被进程重启中断，可由用户发起重试。',
-          failureStage: run.status,
-        });
+          failureStage,
+        };
+      } else {
+        const unresolved = workingCommitUnconfirmed();
+        patch = {
+          ...common,
+          status: 'failed',
+          ...(inspection.disposition === 'conflict'
+            ? workingCommitRecoveryConflict
+            : { errorCode: unresolved.code, errorMessage: unresolved.message }),
+          failureStage,
+        };
       }
-      recovered.push(await this.require(run.id));
+      // A restart between these writes can retry the idempotent assistant upsert.
+      await writeAssistant(run, patch);
+      if (await this.runs.updateStatus(run.id, [run.status], patch))
+        recovered.push(await this.require(run.id));
     }
     return recovered;
   }

@@ -6,7 +6,7 @@ import {
   type AgentRunMetrics,
 } from './persistence';
 export { terminalStatuses, type AgentRunRecord, type PageAgentActivity } from './persistence';
-import { and, asc, eq, inArray, max, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, max, notInArray, or } from 'drizzle-orm';
 import { Value } from '@sinclair/typebox/value';
 import {
   AgentRunStatusSchema,
@@ -159,10 +159,21 @@ export class AgentRunRepository {
     return row && fromRow(row, this.client);
   }
   listActive(): AgentRunRecord[] {
+    return this.listMatching(notInArray(agentRuns.status, terminalCodes));
+  }
+  listRecoverable(): AgentRunRecord[] {
+    return this.listMatching(
+      or(
+        notInArray(agentRuns.status, terminalCodes),
+        eq(agentRuns.errorCode, 'WORKING_COMMIT_UNCONFIRMED'),
+      ),
+    );
+  }
+  private listMatching(condition: ReturnType<typeof or>): AgentRunRecord[] {
     return this.client
       .select()
       .from(agentRuns)
-      .where(notInArray(agentRuns.status, terminalCodes))
+      .where(condition)
       .orderBy(asc(agentRuns.createdAt))
       .all()
       .map((row) => fromRow(row, this.client));

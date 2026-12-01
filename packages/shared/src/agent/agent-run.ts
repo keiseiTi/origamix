@@ -74,6 +74,7 @@ export const AgentRunSchema = strictObject({
   resultWorkingVersion: Type.Optional(Type.Integer({ minimum: 1 })),
   resultWorkingHash: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
   retryOfRunId: Type.Optional(AgentRunIdSchema),
+  errorCode: Type.Optional(Type.String({ minLength: 1 })),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -87,3 +88,6 @@ export type RunBudget = Static<typeof RunBudgetSchema>;
 export type ToolPolicy = Static<typeof ToolPolicySchema>;
 
 export type AgentRun = Static<typeof AgentRunSchema>;
+
+export const isAgentCommitRetryBlocked = (errorCode?: string): boolean =>
+  errorCode === 'WORKING_COMMIT_UNCONFIRMED' || errorCode === 'AGENT_COMMIT_RECOVERY_CONFLICT';

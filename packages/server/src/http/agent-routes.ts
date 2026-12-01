@@ -41,6 +41,7 @@ const publicRun = (run: AgentRunRecord): AgentRun => ({
   ...(run.resultWorkingVersion ? { resultWorkingVersion: run.resultWorkingVersion } : {}),
   ...(run.resultWorkingHash ? { resultWorkingHash: run.resultWorkingHash } : {}),
   ...(run.retryOfRunId ? { retryOfRunId: run.retryOfRunId } : {}),
+  ...(run.errorCode ? { errorCode: run.errorCode } : {}),
   createdAt: run.createdAt,
   updatedAt: run.updatedAt,
 });

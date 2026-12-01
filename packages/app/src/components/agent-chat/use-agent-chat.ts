@@ -1,4 +1,9 @@
-import type { AgentRun, CreateAgentRunRequest, RuntimeRepairEvidence } from '@origamix/shared';
+import {
+  isAgentCommitRetryBlocked,
+  type AgentRun,
+  type CreateAgentRunRequest,
+  type RuntimeRepairEvidence,
+} from '@origamix/shared';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { cancelAgentRun, createAgentRun, getAgentRun, listConversations } from '@/services/agent';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
@@ -388,6 +393,7 @@ export const useAgentChat = (
   const retryMessage =
     failedRun &&
     !failedRun.resultWorkingVersion &&
+    !isAgentCommitRetryBlocked(failedRun.errorCode) &&
     ['failed', 'cancelled', 'interrupted'].includes(failedRun.status)
       ? state.messages.find(
           (message) => message.role === 'user' && message.runId === failedRun.runId,
