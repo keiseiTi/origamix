@@ -103,6 +103,6 @@ const requestNode = getFlowNodeManifest('interfaceRequest');
 
 ## 项目布局配置
 
-[project-shell.ts](src/project/project-shell.ts) 定义项目清单中的布局配置及保存请求。配置包含菜单、品牌、首页、404 和独立页面。保存时用清单哈希检查变更冲突。
+[project-shell.ts](src/project/project-shell.ts) 定义项目清单中的布局配置及保存请求。配置包含菜单、品牌、登录页、首页、404 和独立页面。[layout-assistant.ts](src/project/layout-assistant.ts) 定义布局助手请求、回复和结构化操作，并提供 App 与 Server 共用的操作执行和校验逻辑。
 
 页面用途包含登录页标记。首页和 404 由应用壳配置指定。

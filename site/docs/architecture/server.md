@@ -41,4 +41,4 @@ pnpm --filter @origamix/server build
 
 ## 项目设置
 
-`ProjectService.getSettings` 和 `updateSettings` 管理项目清单的 `shell`、`layout`、`routing`，保存时校验页面引用和清单哈希。首页和 404 由布局表单保存。详见[项目布局契约](/architecture/layout)。
+`ProjectService.getSettings` 和 `updateSettings` 管理项目清单的 `shell`、`layout`、`routing`，保存时根据当前项目清单校验页面引用。首页和 404 随布局草稿显式保存。详见[项目布局契约](/architecture/layout)。
