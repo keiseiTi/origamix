@@ -1,7 +1,7 @@
 import { ErrorToast } from '@/components/error-toast';
 import { useState } from 'react';
 import { nanoid } from 'nanoid';
-import type { ProjectMenuItem, ProjectSettings } from '@origamix/shared';
+import type { LayoutIconName, ProjectMenuItem, ProjectSettings } from '@origamix/shared';
 import { ArrowUp, ArrowDown, ChevronDown, ChevronRight, EyeOff, Plus, Trash2 } from 'lucide-react';
 import {
   Button,
@@ -17,6 +17,8 @@ import {
   Input,
   Switch,
 } from '@origamix/ui';
+import { LayoutIcon } from '@/preview/layout-icon';
+import { LayoutIconPicker } from './layout-icon-picker';
 import { SettingsChoice } from './settings-choice';
 
 const AddMenuDialog = ({
@@ -32,6 +34,7 @@ const AddMenuDialog = ({
   const [pageId, setPageId] = useState('');
   const [title, setTitle] = useState('');
   const [parentId, setParentId] = useState('');
+  const [icon, setIcon] = useState<LayoutIconName>();
   const [hidden, setHidden] = useState(false);
   const validPage = !pageId || pages.some((page) => page.value === pageId);
   const validParent = !parentId || parents.some((parent) => parent.value === parentId);
@@ -45,6 +48,7 @@ const AddMenuDialog = ({
           setTitle('');
           setParentId('');
           setHidden(false);
+          setIcon(undefined);
         }
         setOpen(next);
       }}
@@ -65,6 +69,7 @@ const AddMenuDialog = ({
               pageId: pageId || undefined,
               parentId: parentId || undefined,
               hidden,
+              icon,
             });
             setOpen(false);
           }}
@@ -95,6 +100,7 @@ const AddMenuDialog = ({
             items={[{ value: '', label: '顶级菜单' }, ...parents]}
             onChange={setParentId}
           />
+          <LayoutIconPicker value={icon} onChange={setIcon} />
           <Field orientation='horizontal'>
             <Switch id='new-menu-hidden' checked={hidden} onCheckedChange={setHidden} />
             <FieldLabel htmlFor='new-menu-hidden'>隐藏菜单及子菜单</FieldLabel>
@@ -176,6 +182,7 @@ export const SettingsMenu = ({
                   onClick={() => setSelectedId(open ? undefined : item.id)}
                 >
                   {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <LayoutIcon name={item.icon} />
                   <span className='truncate'>{label}</span>
                   <span className='min-w-0 truncate text-xs text-muted-foreground'>
                     {item.pageId ? pageNames.get(item.pageId) : '分组'}
@@ -239,6 +246,10 @@ export const SettingsMenu = ({
                     onChange={(parentId) =>
                       updateItem(item.id, { parentId: parentId || undefined })
                     }
+                  />
+                  <LayoutIconPicker
+                    value={item.icon}
+                    onChange={(icon) => updateItem(item.id, { icon })}
                   />
                   <Field orientation='horizontal'>
                     <Switch

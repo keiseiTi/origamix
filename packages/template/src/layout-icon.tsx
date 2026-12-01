@@ -1,0 +1,73 @@
+import {
+  HomeOutlined,
+  DashboardOutlined,
+  AppstoreOutlined,
+  UserOutlined,
+  TeamOutlined,
+  SettingOutlined,
+  FileOutlined,
+  FolderOutlined,
+  UnorderedListOutlined,
+  TableOutlined,
+  BarChartOutlined,
+  ShoppingCartOutlined,
+  ShopOutlined,
+  CalendarOutlined,
+  BellOutlined,
+  MailOutlined,
+  SearchOutlined,
+  QuestionCircleOutlined,
+  InfoCircleOutlined,
+  SafetyOutlined,
+  LockOutlined,
+  GlobalOutlined,
+  LinkOutlined,
+  HeartOutlined,
+  StarOutlined,
+  ToolOutlined,
+  DatabaseOutlined,
+  CloudOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+} from '@ant-design/icons';
+import type { ProjectShell } from '@origamix/runtime';
+
+type LayoutIconName = NonNullable<NonNullable<ProjectShell['navigation']>[number]['icon']>;
+
+const icons = {
+  HomeOutlined,
+  DashboardOutlined,
+  AppstoreOutlined,
+  UserOutlined,
+  TeamOutlined,
+  SettingOutlined,
+  FileOutlined,
+  FolderOutlined,
+  UnorderedListOutlined,
+  TableOutlined,
+  BarChartOutlined,
+  ShoppingCartOutlined,
+  ShopOutlined,
+  CalendarOutlined,
+  BellOutlined,
+  MailOutlined,
+  SearchOutlined,
+  QuestionCircleOutlined,
+  InfoCircleOutlined,
+  SafetyOutlined,
+  LockOutlined,
+  GlobalOutlined,
+  LinkOutlined,
+  HeartOutlined,
+  StarOutlined,
+  ToolOutlined,
+  DatabaseOutlined,
+  CloudOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+} satisfies Record<LayoutIconName, typeof HomeOutlined>;
+
+export const LayoutIcon = ({ name }: { name?: LayoutIconName }) => {
+  const Icon = name ? icons[name] : undefined;
+  return Icon ? <Icon aria-hidden='true' /> : null;
+};

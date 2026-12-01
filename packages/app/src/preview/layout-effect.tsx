@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { LayoutIcon } from '@/preview/layout-icon';
 import { Button } from '@origamix/ui';
 import { isProjectLogo } from '@origamix/shared';
 import type { ApplicationLayoutProps } from '@/preview/application-layout';
@@ -37,7 +38,11 @@ export const LayoutEffect = ({
       .filter((item) => item.parentId === parentId && !item.hidden)
       .map((item) => {
         const page = pages.find((page) => page.pageId === item.pageId);
-        const label = item.title || page?.name || '未选择页面';
+        const label = (
+          <>
+            <LayoutIcon name={item.icon} /> <span>{item.title || page?.name || '未选择页面'}</span>
+          </>
+        );
         const hasChildren = items.some((child) => child.parentId === item.id && !child.hidden);
         const content = page ? (
           <Button
@@ -115,6 +120,7 @@ export const LayoutEffect = ({
                 }}
                 className={`rounded-md px-3 py-2 text-sm hover:bg-zinc-100 focus-visible:outline-2 dark:hover:bg-zinc-800 ${group?.id === item.id ? 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-200' : ''}`}
               >
+                <LayoutIcon name={item.icon} />
                 {item.title || pages.find((page) => page.pageId === item.pageId)?.name || '未命名'}
               </Button>
             ))}
@@ -127,11 +133,12 @@ export const LayoutEffect = ({
             size='sm'
             variant='ghost'
             type='button'
+            aria-label={collapsed ? '展开菜单' : '收起菜单'}
             aria-expanded={!collapsed}
             onClick={() => setCollapsed((value) => !value)}
             className='m-2 rounded px-3 py-2 text-xs hover:bg-zinc-100 focus-visible:outline-2 dark:hover:bg-zinc-800'
           >
-            {collapsed ? '展开菜单' : '收起菜单'}
+            <LayoutIcon name={collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'} />
           </Button>
         )}
       </header>

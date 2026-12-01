@@ -58,4 +58,45 @@ it('proposes changes against the latest owned page catalog without writing setti
   });
   await expect(propose(body, signal)).rejects.toMatchObject({ statusCode: 409 });
   expect(run).toHaveBeenCalledTimes(2);
+
+  run.mockResolvedValue({
+    text: JSON.stringify({
+      ...proposal,
+      operations: [
+        {
+          kind: 'addMenuItem',
+          item: {
+            id: 'home',
+            title: '首页',
+            hidden: false,
+            pageId: 'page_home',
+            icon: 'UnknownOutlined',
+          },
+        },
+      ],
+    }),
+  });
+  await expect(propose(body, signal)).rejects.toMatchObject({ statusCode: 422 });
+  expect(body.draft.shell.navigation).toBeUndefined();
+
+  const iconProposal = {
+    ...proposal,
+    operations: [
+      {
+        kind: 'addMenuItem',
+        item: {
+          id: 'home',
+          title: '首页',
+          hidden: false,
+          pageId: 'page_home',
+          icon: 'HomeOutlined',
+        },
+      },
+      { kind: 'updateMenuItem', id: 'home', icon: 'UserOutlined' },
+      { kind: 'updateMenuItem', id: 'home', icon: null },
+    ],
+  };
+  run.mockResolvedValue({ text: JSON.stringify(iconProposal) });
+  await expect(propose(body, signal)).resolves.toEqual(iconProposal);
+  expect(body.draft.shell.navigation).toBeUndefined();
 });

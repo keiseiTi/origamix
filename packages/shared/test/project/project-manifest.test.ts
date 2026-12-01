@@ -23,6 +23,15 @@ const manifest = () => ({
 describe('project manifest protocol', () => {
   it('accepts the supported project and page format', () => {
     expect(isProjectManifest(manifest())).toBe(true);
+    const withIcon = (icon: string) => ({
+      ...manifest(),
+      shell: {
+        ...manifest().shell,
+        navigation: [{ id: 'home', title: '', pageId: 'page_home', hidden: false, icon }],
+      },
+    });
+    expect(isProjectManifest(withIcon('HomeOutlined'))).toBe(true);
+    expect(isProjectManifest(withIcon('UnknownOutlined'))).toBe(false);
     expect(isProjectManifest({ ...manifest(), applicationState: { user: null } })).toBe(false);
     expect(isProjectManifest({ ...manifest(), access: { enabled: false } })).toBe(false);
     expect(isProjectManifest({ ...manifest(), authentication: { enabled: false } })).toBe(false);

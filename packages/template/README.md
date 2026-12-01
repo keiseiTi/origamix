@@ -88,3 +88,5 @@ Logo 支持 HTTP(S) 地址或项目根路径（如 `/logo.png`）；项目根路
 项目清单不声明共享应用状态或登录访问规则，模板不提供登录态检查、登录后返回或自动退出。`shell.loginPageId` 记录布局配置选定的登录页。
 
 路由和应用壳共用 `src/project-config.ts` 解析项目清单。Vite 通过同一个路由配置读取函数确定静态资源前缀。
+
+菜单图标由模板的 `src/layout-icon.tsx` 使用 `@ant-design/icons` 渲染，可在项目源码中调整映射，项目清单中的菜单项 `icon` 使用注册的 Ant Design 图标名称。收起/展开按钮使用固定图标。

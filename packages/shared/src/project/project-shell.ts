@@ -2,6 +2,8 @@ import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { InitialLayoutVariantSchema, ProjectRoutingSchema } from './project-routing.ts';
 
+import { LayoutIconNameSchema } from './layout-icons.ts';
+
 const pageId = Type.String({ pattern: '^page_[A-Za-z0-9_-]+$' });
 const menuId = Type.String({ pattern: '^[A-Za-z0-9_-]{1,80}$' });
 export const ProjectMenuItemSchema = Type.Object(
@@ -11,6 +13,7 @@ export const ProjectMenuItemSchema = Type.Object(
     title: Type.String({ maxLength: 80 }),
     pageId: Type.Optional(pageId),
     hidden: Type.Boolean(),
+    icon: Type.Optional(LayoutIconNameSchema),
   },
   { additionalProperties: false },
 );

@@ -171,8 +171,15 @@ try {
       notFoundPageId: about.id,
       standalonePageIds: [about.id],
       navigation: [
-        { id: 'management', title: '管理', hidden: false },
-        { id: 'home', parentId: 'management', title: '', pageId: page.id, hidden: false },
+        { id: 'management', title: '管理', hidden: false, icon: 'SettingOutlined' },
+        {
+          id: 'home',
+          parentId: 'management',
+          title: '',
+          pageId: page.id,
+          hidden: false,
+          icon: 'HomeOutlined',
+        },
       ],
     },
   });
@@ -180,6 +187,7 @@ try {
     await readFile(join(project, 'origamix.project.json'), 'utf8'),
   );
   assert.equal(configuredManifest.shell.notFoundPageId, about.id);
+  assert.equal(configuredManifest.shell.navigation[1].icon, 'HomeOutlined');
   assert.equal(await readFile(shellPath, 'utf8'), originalShell);
   const readme = await readFile(join(project, 'README.md'), 'utf8');
   assert.ok(readme.startsWith('# Template smoke'));

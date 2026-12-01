@@ -31,6 +31,7 @@ const LayoutOperationSchema = Type.Union([
     id: menuId,
     title: Type.Optional(ProjectMenuItemSchema.properties.title),
     hidden: Type.Optional(Type.Boolean()),
+    icon: Type.Optional(Type.Union([ProjectMenuItemSchema.properties.icon, Type.Null()])),
     pageId: Type.Optional(Type.Union([pageId, Type.Null()])),
   }),
   operation('moveMenuItem', {
@@ -149,6 +150,8 @@ export const applyLayoutOperations = (
         if (!item) throw new Error('操作的菜单项不存在');
         if (change.kind === 'updateMenuItem') {
           if (change.title !== undefined) item.title = change.title;
+          if (change.icon === null) delete item.icon;
+          else if (change.icon !== undefined) item.icon = change.icon;
           if (change.hidden !== undefined) item.hidden = change.hidden;
           if (change.pageId === null) delete item.pageId;
           else if (change.pageId !== undefined) item.pageId = change.pageId;

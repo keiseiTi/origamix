@@ -414,3 +414,6 @@ export type {
   AgentDailyUsage,
 } from './agent/agent-usage.ts';
 export type { RuntimeRepairEvidence } from './agent/runtime-repair.ts';
+
+export { layoutIconNames, LayoutIconNameSchema } from './project/layout-icons.ts';
+export type { LayoutIconName } from './project/layout-icons.ts';

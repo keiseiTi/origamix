@@ -588,8 +588,15 @@ it('saves project settings without layout drafts and preserves configuration on 
         notFoundPageId: page.id,
         loginPageId: page.id,
         navigation: [
-          { id: 'group', title: '管理', hidden: false },
-          { id: 'home', parentId: 'group', title: '', pageId: page.id, hidden: false },
+          { id: 'group', title: '管理', hidden: false, icon: 'SettingOutlined' as const },
+          {
+            id: 'home',
+            parentId: 'group',
+            title: '',
+            pageId: page.id,
+            hidden: false,
+            icon: 'HomeOutlined' as const,
+          },
         ],
       },
     };

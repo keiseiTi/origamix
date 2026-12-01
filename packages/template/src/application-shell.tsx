@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Button, Layout, Menu, Typography, theme, type MenuProps } from 'antd';
+import { LayoutIcon } from './layout-icon';
 import type { ProjectShell } from '@origamix/runtime';
 
 type ShellPage = { pageId: string; name: string; href: string };
@@ -91,10 +92,16 @@ export const ApplicationShell = ({
       if (children.length)
         return {
           key: item.id,
+          icon: item.icon ? <LayoutIcon name={item.icon} /> : undefined,
           label,
           children: page ? [{ key: `page:${item.id}`, label: link }, ...children] : children,
         };
-      return { key: item.id, label: link ?? label, disabled: !page };
+      return {
+        key: item.id,
+        icon: item.icon ? <LayoutIcon name={item.icon} /> : undefined,
+        label: link ?? label,
+        disabled: !page,
+      };
     });
   const activeKey =
     activeItem && menu.has(activeItem.id) ? `page:${activeItem.id}` : activeItem?.id;
@@ -132,6 +139,7 @@ export const ApplicationShell = ({
             selectedKeys={group ? [group] : []}
             items={roots.map((item) => ({
               key: item.id,
+              icon: item.icon ? <LayoutIcon name={item.icon} /> : undefined,
               label: item.title || (item.pageId && pagesById.get(item.pageId)?.name) || '未命名',
             }))}
             onClick={({ key }) => {
@@ -144,10 +152,11 @@ export const ApplicationShell = ({
         {variant !== 'top' && (
           <Button
             className='ml-auto'
+            aria-label={collapsed ? '展开菜单' : '收起菜单'}
             aria-expanded={!collapsed}
             onClick={() => setCollapsed((value) => !value)}
           >
-            {collapsed ? '展开菜单' : '收起菜单'}
+            <LayoutIcon name={collapsed ? 'MenuUnfoldOutlined' : 'MenuFoldOutlined'} />
           </Button>
         )}
       </Layout.Header>
