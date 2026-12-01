@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { zipSync, type Zippable } from 'fflate';
 import { prepareTemplateArtifact } from './prepare-template-artifact.ts';
 
@@ -18,16 +18,17 @@ const collectFiles = async (directory: string): Promise<Zippable> => {
   return files;
 };
 
-export const prepareWebTemplate = async (targetTemplate: string) => {
-  await prepareTemplateArtifact({
-    sourceTemplate: fileURLToPath(new URL('../../template', import.meta.url)),
-    targetTemplate,
-    runtimePackage: fileURLToPath(new URL('../../runtime', import.meta.url)),
-    materialsPackage: fileURLToPath(new URL('../../materials', import.meta.url)),
-  });
-  const { version } = JSON.parse(await readFile(join(targetTemplate, 'package.json'), 'utf8'));
-  if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(version))
-    throw new Error('模板版本无效');
-  const body = Buffer.from(zipSync(await collectFiles(targetTemplate), { mtime: archiveTime }));
-  return { version, body, sha256: createHash('sha256').update(body).digest('hex') };
+export const prepareWebTemplate = async () => {
+  const staging = await mkdtemp(join(tmpdir(), 'origamix-web-template-'));
+  const targetTemplate = join(staging, 'template');
+  try {
+    await prepareTemplateArtifact({ targetTemplate });
+    const { version } = JSON.parse(await readFile(join(targetTemplate, 'package.json'), 'utf8'));
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(version))
+      throw new Error('模板版本无效');
+    const body = Buffer.from(zipSync(await collectFiles(targetTemplate), { mtime: archiveTime }));
+    return { version, body, sha256: createHash('sha256').update(body).digest('hex') };
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
 };

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, watch } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const ignored = new Set(['node_modules', 'dist', '.git', '.cache', '.DS_Store']);
@@ -45,4 +45,26 @@ export const createSourceChangeFilter = (root: string, groups: Record<string, st
     previous.set(name, next);
     return true;
   };
+};
+
+export const watchSourceGroups = (
+  root: string,
+  groups: Record<string, string[]>,
+  onChange: (group: string, path: string, filename: string) => void,
+) => {
+  const changed = createSourceChangeFilter(root, groups);
+  return Object.entries(groups).flatMap(([group, paths]) =>
+    paths.flatMap((path) => {
+      try {
+        return watch(join(root, path), { recursive: true }, (_event, filename) => {
+          const name = filename?.toString().replaceAll('\\', '/') ?? '';
+          if (path === 'packages/materials/antd' && name.split('/')[0] === 'generated') return;
+          if (changed(group)) onChange(group, path, name);
+        });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        return [];
+      }
+    }),
+  );
 };

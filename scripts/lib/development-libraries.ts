@@ -47,4 +47,4 @@ export const buildLibraries = async (
     }
 };
 
-export { createSourceChangeFilter } from './source-changes.ts';
+export { watchSourceGroups } from './source-changes.ts';

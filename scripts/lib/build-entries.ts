@@ -4,20 +4,7 @@ import { build as buildEntries, type InlineConfig } from 'tsdown';
 export const buildEntriesSequentially = async (config: InlineConfig) => {
   if (config.clean && config.outDir)
     await cleanOutput(config.outDir, { recursive: true, force: true });
-  const pending = new Set(Object.keys(config.entry as Record<string, string>));
-  const onSuccess = config.onSuccess;
   for (const [name, entry] of Object.entries(config.entry as Record<string, string>)) {
-    await buildEntries({
-      ...config,
-      entry: { [name]: entry },
-      clean: false,
-      onSuccess:
-        typeof onSuccess === 'function'
-          ? async (options, signal) => {
-              pending.delete(name);
-              if (!pending.size) await onSuccess(options, signal);
-            }
-          : onSuccess,
-    });
+    await buildEntries({ ...config, entry: { [name]: entry }, clean: false });
   }
 };

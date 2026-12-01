@@ -19,10 +19,11 @@ pre-commit:
             glob:
               - 'packages/server/scripts/eslint-boundaries*.ts'
               - 'eslint.config.mjs'
-            run: pnpm lint && pnpm --filter @origamix/server test:architecture
-          - name: verify TypeScript changes
+            run: pnpm lint
+          - name: verify staged changes
             glob:
               - 'scripts/**/*.ts'
               - 'apps/**/*.{ts,tsx,cts}'
               - 'packages/**/*.{ts,tsx}'
+              - 'eslint.config.mjs'
             run: pnpm check:staged

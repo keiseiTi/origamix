@@ -27,7 +27,7 @@ for (const name of ['runtime', 'materials'])
   assert.equal(templatePackage.dependencies[`@origamix/${name}`], templatePackage.version);
 assert.equal(existsSync(join(resources, 'template', 'vendor')), false);
 const desktopDist = join(resources, 'app.asar', 'dist');
-assert.ok(existsSync(join(desktopDist, '.env')), 'Missing packaged environment defaults');
+assert.equal(existsSync(join(desktopDist, '.env')), false, 'Environment files must not ship');
 assert.equal(existsSync(join(desktopDist, '.env.local')), false, 'Personal settings must not ship');
 const renderer = join(resources, 'app', 'index.html');
 const template = join(resources, 'template');

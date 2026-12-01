@@ -5,12 +5,11 @@ directories:
   output: ../../release
 files:
   - dist/**
-  - dist/.env
   - '!dist/template/**'
   # Main, preload and Server are self-contained bundles.
   - '!node_modules/**'
 extraResources:
-  - from: ../../packages/app/dist/desktop
+  - from: ../../packages/app/dist
     to: app
   - from: dist/template
     to: template

@@ -7,7 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'vite';
 import { strFromU8, unzipSync } from 'fflate';
-import { startWebTestBackend } from './helpers/web-backend.ts';
+import { deleteWebTestProject, loginWebTest, startWebTestBackend } from './helpers/web-backend.ts';
 
 process.env.ORIGAMIX_ENV_LOCAL = '0';
 const mysqlUrl = process.env.ORIGAMIX_TEST_MYSQL_URL;
@@ -111,7 +111,7 @@ try {
   production = await startWebTestBackend(mysqlUrl, {
     origin,
     password,
-    rendererDirectory: join(root, 'dist/web'),
+    rendererDirectory: join(root, 'dist'),
   });
   const health = new URL('/api/v1/health', origin);
   const productionTemplate = new URL(templateUrl.pathname, origin);
@@ -128,17 +128,8 @@ try {
   const login = new URL('/auth/login', origin);
   const body = new URLSearchParams({ password });
   assert.equal((await fetch(login, { method: 'POST', body })).status, 403);
-  const authenticated = await fetch(login, {
-    method: 'POST',
-    body,
-    headers: { Origin: origin.origin },
-    redirect: 'manual',
-  });
-  assert.equal(authenticated.status, 303);
-  const issued = authenticated.headers.get('set-cookie');
-  assert.ok(issued);
+  const { issued, cookie } = await loginWebTest(origin, password);
   assert.match(issued, /HttpOnly; SameSite=Strict/);
-  const cookie = issued.split(';')[0];
   const headers = { cookie, ...sameOrigin };
   assert.equal((await fetch(health, { headers })).status, 200);
   assert.equal((await fetch(productionTemplate, { headers })).status, 200);
@@ -192,9 +183,7 @@ try {
     { cwd: join(root, '../..'), timeout: 45000 },
   );
   process.stdout.write(browser.stdout);
-  await productionRequest('/projects/delete', {
-    projectId: registered.id,
-  });
+  await deleteWebTestProject(origin, cookie, registered.id);
   const logout = await fetch(new URL('/auth/logout', origin), {
     method: 'POST',
     headers: { ...headers, Origin: origin.origin },

@@ -1,3 +1,4 @@
+import { buildDesktop } from './lib/build-workbench.ts';
 import { runPnpm } from './run-pnpm.ts';
 
 const prepare = () => {
@@ -28,7 +29,7 @@ const check = (staged: boolean) => {
   if (!staged) lint();
   typecheck();
   test();
-  if (!staged) runPnpm('build:prepared');
+  if (!staged) buildDesktop();
 };
 
 const [mode = 'all'] = process.argv.slice(2);
@@ -40,12 +41,9 @@ switch (mode) {
   case 'lint':
     lint();
     break;
-  case 'prepare':
-    prepare();
-    break;
   case 'typecheck':
   case 'test':
-    runPnpm('build:libs');
+    prepare();
     if (mode === 'typecheck') typecheck();
     else test();
     break;

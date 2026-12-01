@@ -16,7 +16,6 @@ const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 export const loadServerEnvironment = (development: boolean): NodeJS.ProcessEnv => ({
   ORIGAMIX_SERVER_PORT: '1029',
   ORIGAMIX_LOCAL_STATE_DIR: '../../.origamix-local',
-  ...readEnvFile(resolve(packageRoot, '.env')),
   ...(development && process.env.ORIGAMIX_ENV_LOCAL !== '0'
     ? readEnvFile(resolve(packageRoot, '.env.local'))
     : {}),
@@ -80,7 +79,7 @@ const loadProductionWebConfig = (env: NodeJS.ProcessEnv) => {
     port,
     origin,
     password,
-    rendererDirectory: resolve(packageRoot, env.ORIGAMIX_WEB_RENDERER_DIR || '../app/dist/web'),
+    rendererDirectory: resolve(packageRoot, '../app/dist'),
   };
 };
 
@@ -101,9 +100,6 @@ export const loadWebServerConfig = (development: boolean) => {
       encryptionKey: env.ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY?.trim() || undefined,
       fallbackApiKey: env.DEEPSEEK_API_KEY?.trim() || undefined,
     },
-    templateDirectory: resolve(
-      packageRoot,
-      env.ORIGAMIX_WEB_TEMPLATE_DIR || '../../dist/web-template',
-    ),
+    templateDirectory: resolve(packageRoot, '../../dist/web-template'),
   };
 };

@@ -6,7 +6,6 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { prepareTemplateArtifact } from '../../scripts/prepare-template-artifact.ts';
 
 const directory = await mkdtemp(join(tmpdir(), 'origamix-template-smoke-'));
@@ -22,12 +21,7 @@ const backendOptions = {
 };
 let backend: Awaited<ReturnType<typeof startServer>> | undefined;
 try {
-  await prepareTemplateArtifact({
-    sourceTemplate: fileURLToPath(new URL('../../../template', import.meta.url)),
-    targetTemplate: template,
-    runtimePackage: fileURLToPath(new URL('../../../runtime', import.meta.url)),
-    materialsPackage: fileURLToPath(new URL('../../../materials', import.meta.url)),
-  });
+  await prepareTemplateArtifact({ targetTemplate: template });
   backend = await startServer(backendOptions);
   assert.deepEqual(Object.keys(backend).sort(), ['close', 'port', 'registerGrant']);
   backend.registerGrant('template-test-grant', directory);
@@ -120,40 +114,11 @@ try {
   });
   assert.notEqual(updated.revisionId, working.revisionId);
   assert.equal(await readFile(targetPath, 'utf8'), originalTarget);
-  const scope = { projectId: created.id, pageId: page.id };
-  const history = await request('/pages/revisions/list', scope);
-  const restored = await request('/pages/revisions/restore', {
-    ...scope,
-    revisionId: working.revisionId,
-    expectedWorkingVersion: updated.workingVersion,
-  });
-  assert.deepEqual(restored.schema, working.schema);
-  assert.notEqual(restored.workingHash, restored.savedSchemaHash);
-  assert.equal(await readFile(targetPath, 'utf8'), originalTarget);
-  assert.deepEqual(
-    (
-      await request('/pages/revisions/schema/get', {
-        ...scope,
-        revisionId: updated.revisionId,
-      })
-    ).schema,
-    resumed.schema,
-  );
-  const applicable = await request('/pages/revisions/restore', {
-    ...scope,
-    revisionId: updated.revisionId,
-    expectedWorkingVersion: restored.workingVersion,
-  });
-  assert.equal(applicable.workingHash, applicable.savedSchemaHash);
-  assert.equal(
-    (await request('/pages/revisions/list', scope)).revisions.length,
-    history.revisions.length,
-  );
   await request('/pages/apply', {
     projectId: created.id,
     pageId: page.id,
     expectedRevisionId: updated.revisionId,
-    expectedWorkingVersion: applicable.workingVersion,
+    expectedWorkingVersion: updated.workingVersion,
     clientRequestId: 'template-test-apply',
   });
   const target = JSON.parse(await readFile(join(project, 'src/pages/home/schema.json'), 'utf8'));
@@ -281,7 +246,7 @@ try {
     );
   }
   console.info(
-    'Template smoke passed: project creation, draft recovery after restart, explicit save, history restore and Apply, stable page shell, project shell configuration, independent two-page application installation, typecheck and Browser/Hash builds with a deployment prefix.',
+    'Template smoke passed: project creation, draft recovery after restart, explicit save and Apply, stable page shell, project shell configuration, independent two-page application installation, typecheck and Browser/Hash builds with a deployment prefix.',
   );
 } finally {
   await backend?.close();

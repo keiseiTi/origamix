@@ -10,7 +10,7 @@ export const webDevelopmentProxy = (config: ReturnType<typeof loadAppConfig>): P
     apply: 'serve',
     configureServer(vite) {
       if (config.workbenchHost === 'desktop' || process.env.VITEST) return;
-      const { port: upstreamPort, token, serviceInstanceId } = loadWebUpstream('development');
+      const { port: upstreamPort, token, serviceInstanceId } = loadWebUpstream();
       const port = vite.config.server.port ?? config.port;
       const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
       vite.middlewares.use((request, response, next) => {

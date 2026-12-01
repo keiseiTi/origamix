@@ -37,25 +37,11 @@ Materials 更新时会构建新的编辑／运行入口和 Manifest，再构建�
 
 ### 环境文件
 
-Desktop、App 和独立 Server 各自在包目录维护 `.env`，可选个人覆盖放同目录 `.env.local` 并由 Git 忽略，不在仓库根目录另放一份。优先级为默认文件 < 个人覆盖 < 进程环境变量；相对路径以所属包目录为基准。
-
-- `apps/desktop/.env`：桌面前端地址、调试端口与资源路径。Desktop 向 App 注入前端地址，打包只复制默认 `.env`。
-- `packages/app/.env`：独立 Web 开发宿主的地址、授权项目和状态目录。
-- `packages/server/.env`：独立 Server 开发宿主的状态、项目和模板路径；Desktop／Web 启动 Server 时自行注入参数。
-
-这些文件只保存非敏感配置；API Key 不写入文件或 `VITE_*`，也不会把整个 env 暴露给 Renderer。独立 App／Server 修改配置后需重启。
+Desktop 开发使用内置地址和资源路径。Web 开发在 `packages/server/.env.local` 设置 `ORIGAMIX_WEB_MYSQL_URL`，可参考同目录的 `.env.example`。进程环境优先，修改配置后重启开发命令。Vite 只接收自身所需的开发代理参数，模型凭据由 Server 管理。
 
 ### 浏览器开发
 
-浏览器开发宿主：
-
-```sh
-# 在当前 shell 中配置 DEEPSEEK_API_KEY，不要写入 VITE_*。
-# 先通过进程环境配置 ORIGAMIX_WEB_MYSQL_URL。
-pnpm dev:web
-```
-
-Web 开发连接专用 MySQL 数据库，项目在工作台创建。Server 默认监听 `127.0.0.1:1029`，App 的同源 API 代理连接该地址。Server 开发启动器监听 Shared、Runtime、Materials 和 Server 的源码，构建成功后独立重启。
+配置专用 MySQL 数据库后从根目录运行 `pnpm dev:web`。启动器为 Server 和 Vite 代理生成临时凭据，验证 Server 就绪后启动 Vite。Server 默认监听 `127.0.0.1:1029`，工作台默认使用 `9685`。Server 监听 Shared、Runtime、Materials 和 Server 的源码，构建成功后独立重启。
 
 ### 正式 Web 宿主
 
@@ -83,20 +69,19 @@ pnpm build
 
 单包 `build` 只构建本包，调用前需准备其上游产物；根命令负责依赖顺序。Desktop 的 `build` 还组装已有 Server 与模板产物，包内 `package:*` 只消费已有资源。
 
-| 根命令               | 用途                                                               |
-| -------------------- | ------------------------------------------------------------------ |
-| `pnpm build:libs`    | 构建 Shared、Runtime、Materials                                    |
-| `pnpm build:web`     | 构建库、Server、App 静态资源和模板 ZIP                             |
-| `pnpm build`         | 库 → Server → App → Desktop 编译与资源组装                         |
-| `pnpm pack:npm`      | 构建 Shared、Runtime、Materials 的本地 npm 归档，不发布            |
-| `pnpm package:dir`   | 构建 macOS arm64 应用目录                                          |
-| `pnpm package:mac`   | 检查、构建并制作 macOS arm64 DMG／ZIP                              |
-| `pnpm package`       | 等同于 `package:mac`                                               |
-| `pnpm test:dev`      | Desktop／Server 开发更新与监听清理验证，需配置测试 MySQL           |
-| `pnpm test:desktop`  | 构建并验证真实 Main、IPC、后端与预览隔离                           |
-| `pnpm test:web`      | 使用 `ORIGAMIX_TEST_MYSQL_URL` 指定的测试库验证 Web 宿主与认证代理 |
-| `pnpm test:template` | 准备产物并验证生成项目的独立安装、类型检查与构建                   |
-| `pnpm gate:internal` | 固定评测数据及门槛检查，不证明真实模型质量                         |
+| 根命令                                                                | 用途                                                      |
+| --------------------------------------------------------------------- | --------------------------------------------------------- |
+| `pnpm build:libs`                                                     | 构建 Shared、Runtime、Materials                           |
+| `pnpm build:web`                                                      | 构建库、Server、App 静态资源和模板 ZIP                    |
+| `pnpm build`                                                          | 库 → Server → App → Desktop 编译与资源组装                |
+| `pnpm pack:npm`                                                       | 构建 Shared、Runtime、Materials 的本地 npm 归档，不发布   |
+| `pnpm package dir`                                                    | 构建 macOS arm64 应用目录                                 |
+| `pnpm package`                                                        | 检查、构建并制作 macOS arm64 DMG／ZIP                     |
+| `pnpm test:integration dev desktop` / `pnpm test:integration dev web` | 分别验证 Desktop 和 Web 开发热重启与进程清理              |
+| `pnpm test:integration desktop`                                       | 构建并验证真实 Main、IPC、后端与预览隔离                  |
+| `pnpm test:integration web`                                           | Web 鉴权、预览隔离、MySQL 草稿恢复、ZIP 导出与 Agent 恢复 |
+| `pnpm test:integration template`                                      | 准备产物并验证生成项目的独立安装、类型检查与构建          |
+| `pnpm gate:internal`                                                  | 固定评测数据及门槛检查，不证明真实模型质量                |
 
 桌面集成检查需要图形会话；生成项目检查需要依赖缓存或 registry 网络。本地 macOS 构建使用 ad-hoc 签名，没有 Developer ID 签名或 Apple 公证；官网仍以源码获取和本地启动为入口，不提供安装器下载。
 

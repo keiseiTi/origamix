@@ -88,11 +88,11 @@ pnpm --filter @origamix/app build
 
 - The Node-only Web host prepares its template and download archive using Server's exported template-artifact tooling. Keep the archive outside static Renderer assets and reuse the preparation code in the Web build. Generated projects must not contain workspace dependency paths.
 
-- Package `config.ts` owns Node-only settings from code defaults, optional `.env`, and process overrides. Only development reads optional `.env.local`. Vite envDir is disabled; only the validated host type is injected into the workbench. Desktop and Web builds use dist/desktop and dist/web respectively. Desktop injects its renderer host/port and host mode. Tests set ORIGAMIX_ENV_LOCAL=0.
+- Package `config.ts` resolves Node-only values supplied by host launchers and code defaults. Vite envDir is disabled. Desktop and Web consume the same App dist. The Renderer detects Desktop through the preload backend bridge.
 
 - In Desktop mode, Vite ignores Materials/Shared/Runtime changes: the Desktop supervisor rebuilds dependencies and restarts the development instance after preparing matching artifacts instead of refreshing Renderer against an older running backend. App/Editor/UI retain source HMR. Keep this coordination in Node-side tooling, without adding development lifecycle methods to the product bridge or business sessions.
 
-- Desktop defaults to backend port 1029 and Renderer port 9685. Web development proxies to a loopback backend on port 1029 by default. Production Server handles the workbench and API on one loopback listener. Keep loopback-only binding and fail on occupied ports; never connect to or kill the occupying process. Fixed ports do not change the existing development restart policy.
+- Desktop receives its backend port from Main and defaults the Renderer development port to 9685. Web development proxies to a loopback backend on port 1029 by default. Production Server handles the workbench and API on one loopback listener. Keep loopback-only binding and fail on occupied ports; never connect to or kill the occupying process. Fixed ports do not change the existing development restart policy.
 
 - App owns one backend-status subscription. On replacement invalidate the in-memory connection generation; old getConnection replies and late HTTP responses cannot install stale authority or confirm a write. Recovery re-reads durable state and reconnects SSE, preserving pending request identities and editor drafts. Never use ApiRequestError for an ambiguous replaced-service response, since 4xx handling can retire retry identities.
 
@@ -106,7 +106,7 @@ pnpm --filter @origamix/app build
 
 - Layout settings retain a tab-local form draft and save through ProjectService.
 
-- The Web App configures the upstream port and service credentials. The independent Web Server configures MySQL. The Renderer offers database project creation and Working/Revision controls in both. Directory grants and file Apply belong to Desktop. Validate the database Web path with `pnpm test:web:projects` against a disposable MySQL database and retain Desktop integration checks.
+- The Web App configures the upstream port and service credentials. The independent Web Server configures MySQL. The Renderer offers database project creation and Working/Revision controls in both. Directory grants and file Apply belong to Desktop. Validate the database Web path with `pnpm test:integration web` against a disposable MySQL database and retain Desktop integration checks.
 
 - `src/services/project-export-files.ts` validates template and snapshot paths and contents. `project-export.ts` assembles and downloads the source ZIP.
 

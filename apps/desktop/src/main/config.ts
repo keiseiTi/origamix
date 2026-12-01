@@ -1,37 +1,15 @@
 import { resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
-import { parseEnv } from 'node:util';
-
-const readEnvFile = (path: string): Record<string, string | undefined> => {
-  try {
-    return parseEnv(readFileSync(path, 'utf8'));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw error;
-  }
-};
 
 const desktopDefaults = {
   ORIGAMIX_RENDERER_HOST: '127.0.0.1',
   ORIGAMIX_RENDERER_PORT: '9685',
-  ORIGAMIX_SERVER_PORT: '1029',
-  ORIGAMIX_RENDERER_FILE: '../../packages/app/dist/desktop/index.html',
-  ORIGAMIX_TEMPLATE_DIR: 'dist/template',
-  ORIGAMIX_PACKAGED_RENDERER_FILE: 'app/index.html',
-  ORIGAMIX_PACKAGED_TEMPLATE_DIR: 'template',
   ORIGAMIX_DEBUG: '0',
   ORIGAMIX_INSPECT_PORT: '9229',
   ORIGAMIX_DEBUG_PORT: '9222',
 };
 
-export const loadDesktopEnvironment = (
-  packageRoot: string,
-): Record<string, string | undefined> => ({
+export const loadDesktopEnvironment = (): NodeJS.ProcessEnv => ({
   ...desktopDefaults,
-  ...readEnvFile(resolve(packageRoot, '.env')),
-  ...(process.env.ORIGAMIX_ENV_LOCAL === '0'
-    ? {}
-    : readEnvFile(resolve(packageRoot, '.env.local'))),
   ...process.env,
 });
 
@@ -67,23 +45,18 @@ export const resolveDesktopConfig = (input: {
   resourcesPath: string;
   userDataPath: string;
 }) => {
-  // Bundled defaults ship beside main/. Personal files are read only by the dev launcher.
-  const defaults = {
-    ...desktopDefaults,
-    ...readEnvFile(resolve(input.mainDirectory, '../.env')),
-  };
-  const env: NodeJS.ProcessEnv = input.packaged ? defaults : { ...defaults, ...process.env };
+  const env: NodeJS.ProcessEnv = input.packaged ? desktopDefaults : loadDesktopEnvironment();
   const packageRoot = resolve(input.mainDirectory, '../..');
   const rendererPath = input.packaged
-    ? resolve(input.resourcesPath, required(defaults, 'ORIGAMIX_PACKAGED_RENDERER_FILE'))
-    : resolve(packageRoot, required(env, 'ORIGAMIX_RENDERER_FILE'));
+    ? resolve(input.resourcesPath, 'app/index.html')
+    : resolve(packageRoot, '../../packages/app/dist/index.html');
   const rendererUrl = input.packaged ? undefined : env.ELECTRON_RENDERER_URL;
   if (rendererUrl) {
     const url = new URL(rendererUrl);
     if (url.origin !== desktopRendererUrl(env) || url.pathname !== '/' || url.search || url.hash)
       throw new Error('开发页面地址与 Desktop 配置不一致');
   }
-  const serverPort = env.ORIGAMIX_SERVER_PORT ?? '';
+  const serverPort = env.ORIGAMIX_SERVER_PORT ?? '0';
   if (!/^\d+$/.test(serverPort) || Number(serverPort) > 65535)
     throw new Error('ORIGAMIX_SERVER_PORT 必须为 0 到 65535 的整数');
   return {
@@ -93,8 +66,8 @@ export const resolveDesktopConfig = (input: {
     preloadPath: resolve(input.mainDirectory, '../preload/index.cjs'),
     backendPath: resolve(input.mainDirectory, 'server.cjs'),
     templatePath: input.packaged
-      ? resolve(input.resourcesPath, required(defaults, 'ORIGAMIX_PACKAGED_TEMPLATE_DIR'))
-      : resolve(packageRoot, required(env, 'ORIGAMIX_TEMPLATE_DIR')),
+      ? resolve(input.resourcesPath, 'template')
+      : resolve(packageRoot, 'dist/template'),
     databasePath: resolve(input.userDataPath, 'origamix.db'),
   };
 };

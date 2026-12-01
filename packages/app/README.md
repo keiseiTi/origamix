@@ -33,7 +33,7 @@ pnpm build:web
 pnpm --filter @origamix/app test:web
 ```
 
-根 `pnpm dev:web` 先启动独立 Web Server，检查 API 就绪后启动 Vite。Vite 通过同源 `/api/v1` 转发请求，前端源码改动走 HMR。单独调试后端时可运行 `pnpm dev:server:web`。代理只为同源浏览器请求注入认证信息，并要求 `Sec-Fetch-Site: same-origin`。`test:web` 使用 Electron 提供 Chromium 图形会话，运行临时项目验证预览隔离。
+根 `pnpm dev:web` 先启动独立 Web Server，检查 API 就绪后启动 Vite。Vite 通过同源 `/api/v1` 转发请求，前端源码改动走 HMR。单独调试后端时可运行 `pnpm --filter @origamix/server dev:web`。代理只为同源浏览器请求注入认证信息，并要求 `Sec-Fetch-Site: same-origin`。`test:web` 使用 Electron 提供 Chromium 图形会话，运行临时项目验证预览隔离。
 
 浏览器开发模式没有原生目录选择器。Desktop 通过 Shared 中的命名桥管理本机目录授权和模型凭据。修改可见界面需实际验证亮暗主题；修改开发进程管理还需 Server `test:dev`。
 
@@ -41,7 +41,7 @@ pnpm --filter @origamix/app test:web
 
 ## 浏览器开发配置
 
-在 App 进程环境或 `packages/app/.env.local` 设置代理配置，与 [Web Server](../server/README.md#web-server-配置) 对应。
+仅在单独启动 App 时，通过进程环境设置代理配置，与 [Web Server](../server/README.md#web-server-配置) 对应。
 
 | 变量                    | 用途                                    |
 | ----------------------- | --------------------------------------- |
@@ -49,15 +49,15 @@ pnpm --filter @origamix/app test:web
 | `ORIGAMIX_SERVER_PORT`  | Server 回环端口，默认 `1029`。          |
 | `ORIGAMIX_SERVICE_ID`   | API 服务标识，默认 `origamix-web`。     |
 
-在根目录执行 `pnpm dev:web`，根启动器使用 Server 的端口、服务 token 和服务标识配置 App 代理。分开调试时执行 `pnpm dev:server:web` 和 `pnpm --filter @origamix/app dev`，并为代理配置同一套连接参数。工作台默认访问 `http://127.0.0.1:9685`。
+在根目录执行 `pnpm dev:web`，根启动器使用 Server 的端口、服务 token 和服务标识配置 App 代理。分开调试时执行 `pnpm --filter @origamix/server dev:web` 和 `pnpm --filter @origamix/app dev`，并为代理配置同一套连接参数。工作台默认访问 `http://127.0.0.1:9685`。
 
 开发和正式 Web 都可在「设置 → 模型」选择 DeepSeek Flash 或 Pro。为 Server 配置 `ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY` 后，即可在网页填写或更新 API Key。Server 把加密后的 Key 写入 MySQL，网页只收到配置状态。保存后，新启动的 Agent Run 使用新设置。
 
 ## Web 模板交付
 
-`pnpm dev:server:web` 使用当前仓库的 Template 源码准备独立项目 ZIP。工作台同源请求 `GET /api/v1/templates/<version>/download` 可下载当前模板，响应包含 `Content-Disposition` 和 `X-Template-SHA256`。其中 `<version>` 为 Template 的 package.json 版本，其他版本返回 404。下载请求沿用开发代理的来源校验。
+`pnpm --filter @origamix/server dev:web` 使用当前仓库的 Template 源码准备独立项目 ZIP。工作台同源请求 `GET /api/v1/templates/<version>/download` 可下载当前模板，响应包含 `Content-Disposition` 和 `X-Template-SHA256`。其中 `<version>` 为 Template 的 package.json 版本，其他版本返回 404。下载请求沿用开发代理的来源校验。
 
-`pnpm build:web` 构建 Web 工作台到 `packages/app/dist/web/`，另在仓库根目录的 `dist/web-template/` 输出版本化 ZIP 和 `manifest.json`。正式 Web Server 启动时校验 ZIP，并通过同一个下载接口提供给已登录用户。解压后的模板从 npm 安装固定版本的 Origamix 依赖。对外交付前运行 `pnpm release:registry` 确认这些版本可安装。
+`pnpm build:web` 构建工作台到 Desktop 和 Web 共用的 `packages/app/dist/`，另在仓库根目录的 `dist/web-template/` 输出版本化 ZIP 和 `manifest.json`。正式 Web Server 启动时校验 ZIP，并通过同一个下载接口提供给已登录用户。解压后的模板从 npm 安装固定版本的 Origamix 依赖。对外交付前运行 `pnpm release:registry` 确认这些版本可安装。
 
 ## 部署正式 Web 宿主
 
@@ -88,9 +88,7 @@ pnpm start:web
 
 ZIP 导出会校验模板及快照文件的路径和内容。 [文件校验](src/services/project-export-files.ts)
 
-用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL`，从仓库根运行 `pnpm test:web:projects` 验证正式宿主下的项目创建、版本冲突、保存、重启恢复、Chromium 预览、实际 ZIP 导出、桌面 Apply 和解压后的独立构建。运行 `pnpm test:web:agent` 使用确定性模型验证过期写入冲突与中断恢复。
-
-根目录使用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL` 后运行 `pnpm test:web` 验证开发和正式宿主，覆盖登录、会话撤销、模板下载、Agent 事件流、直接打开工作台路径及亮暗主题下的预览隔离。
+用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL`，从仓库根运行 `pnpm test:integration web`。该命令一次构建后验证开发代理与正式宿主鉴权、明暗主题下的预览隔离、草稿重启恢复、ZIP 导出与桌面 Apply，再使用确定性模型验证 Agent 版本冲突和中断恢复。
 
 ## Web 项目 ZIP 导出
 
@@ -135,19 +133,7 @@ ZIP 导出会校验模板及快照文件的路径和内容。 [文件校验](src
 
 ## 开发环境配置
 
-Web 开发按代码默认值 → 包内 `.env` → 同目录 `.env.local` → 进程环境变量合并。Vite 构建只合并代码默认值、`.env` 和进程环境变量。两个文件均可省略，相对目录以 App 包为基准，开发配置修改后重启。
-
-```dotenv
-# packages/app/.env.local 示例
-ORIGAMIX_RENDERER_PORT=5174
-ORIGAMIX_SERVER_PORT=1029
-```
-
-Desktop 启动时注入 `ORIGAMIX_HOST=desktop` 及自身 host/port；Web 开发默认 `ORIGAMIX_HOST=web`。监听地址仅允许 localhost / 127.0.0.1，端口需为 1–65535。Vite 显式关闭默认 envDir 加载，Node 端 config.ts 读取并挑选字段；只将宿主类型注入前端。App 的 `build:desktop` 和 `build:web` 分别指定宿主，输出到 `dist/desktop/` 和 `dist/web/`。正式 Web 宿主使用单独的启动入口和会话。
-
-App 的代理 token 可通过进程环境或私有环境文件注入。模型密钥由 Server 读取。凭据不能写入 `VITE_*`、项目文件或客户端包。测试使用 ORIGAMIX_ENV_LOCAL=0 跳过个人覆盖。
-
-模板交付使用已发布的固定 npm 依赖版本，不再携带 vendor 归档。源码更新不自动更新已有用户项目。发布前本地归档验证不等同于 npm registry 已可安装。
+Web 开发的 MySQL 配置位于 Server 的 `.env.local`。根启动器向独立的 Vite 进程传入宿主类型、上游地址及开发凭据。Vite 关闭 envDir，宿主类型只用于配置开发服务器。Desktop 和 Web 共用 `packages/app/dist/`，前端通过 preload 的后端连接能力识别 Desktop。
 
 网页开发入口默认使用 `9685`。Web Server 默认监听 `127.0.0.1:1029`，开发宿主通过同源 `/api/v1` 代理并注入认证信息。
 

@@ -10,9 +10,7 @@
     "test": "vitest run",
     "test:web:projects": "node --import tsx test/test-web-projects.ts",
     "test:web": "node --import tsx test/test-web.ts",
-    "build": "pnpm run build:desktop",
-    "build:desktop": "node --import tsx scripts/build-renderer.ts desktop",
-    "build:web": "node --import tsx scripts/build-renderer.ts web"
+    "build": "vite build"
   },
   "dependencies": {
     "@origamix/materials": "workspace:*",

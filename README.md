@@ -9,10 +9,12 @@
 | 使用场景         | 启动方式                                                     | 项目内容如何交付                   |
 | ---------------- | ------------------------------------------------------------ | ---------------------------------- |
 | 桌面编辑本机项目 | `pnpm dev`，在工作台选择目录                                 | 保存页面版本后，点击「应用到项目」 |
-| 浏览器开发       | `pnpm dev:web`                                               | 保存版本后导出 ZIP                 |
+| 浏览器开发       | 配置 MySQL 后执行 `pnpm dev:web`                             | 保存版本后导出 ZIP                 |
 | 单用户自托管 Web | 先执行 `pnpm build:web`，再通过 `pnpm start:web` 启动 Server | 保存版本后导出 ZIP                 |
 
 桌面与 Web 开发默认使用前端端口 9685，请分别启动。桌面以本地目录和 SQLite 保存编辑状态，Web 使用 MySQL。Web 项目 ZIP 可以独立部署，也可以解压后在桌面打开继续编辑。两端各自保存草稿、版本历史、会话和回执。生产配置见 [App 部署说明](packages/app/README.md#部署正式-web-宿主)。
+
+日常构建运行 `pnpm build`，提交前运行 `pnpm check`。
 
 ## 首次使用
 
@@ -69,9 +71,8 @@ pnpm build
 | `pnpm build:libs`    | Shared、Runtime、Materials 必需构建产物                  |
 | `pnpm build:web`     | Web 宿主所需的后端、工作台静态资源和版本化项目模板 ZIP   |
 | `pnpm build`         | 库 → Server → App → Desktop 编译和资源组装，不制作安装包 |
-| `pnpm package:dir`   | 构建后生成 macOS arm64 应用目录，使用本地 ad-hoc 签名    |
-| `pnpm package:mac`   | 四项检查后制作 macOS arm64 DMG 和 ZIP 本地试用包         |
-| `pnpm package`       | 执行 `package:mac`，当前仅交付 macOS                     |
+| `pnpm package dir`   | 构建后生成 macOS arm64 应用目录，使用本地 ad-hoc 签名    |
+| `pnpm package`       | 四项检查后制作 macOS arm64 DMG 和 ZIP 本地试用包         |
 | `pnpm pack:npm`      | 库构建与本地 npm tarball，不发布到 registry              |
 | `pnpm gate:internal` | 固定评测数据与门槛计算检查，不证明真实模型质量           |
 
@@ -79,17 +80,17 @@ pnpm build
 
 ### 首版验收
 
-| 命令                     | 验证范围                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------ |
-| `pnpm check`             | Lint、类型、核心流程测试与桌面构建                                             |
-| `pnpm test:desktop`      | 真实 Electron、目录授权、后端恢复、明暗主题预览及 Monaco 降级后的 Working 保存 |
-| `pnpm test:web`          | 开发与正式 Web 宿主、鉴权和预览隔离                                            |
-| `pnpm test:web:projects` | Web 草稿恢复、真实 ZIP 下载、独立构建、桌面打开与 Apply，以及 Web 数据隔离     |
-| `pnpm test:web:agent`    | 使用确定性模型验证页面 Agent 冲突、回执与恢复                                  |
-| `pnpm test:template`     | 桌面生成项目的独立安装、类型检查与 Browser／Hash 构建                          |
-| `pnpm test:dev`          | 开发环境有序重建、重启和清理                                                   |
-| `pnpm release:check`     | 安装实际 npm 归档并加载公开入口                                                |
-| `pnpm site:build`        | 构建中文站点                                                                   |
+| 命令                                                                  | 验证范围                                                                       |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `pnpm check`                                                          | Lint、类型、核心流程测试与桌面构建                                             |
+| `pnpm test:integration desktop`                                       | 真实 Electron、目录授权、后端恢复、明暗主题预览及 Monaco 降级后的 Working 保存 |
+| `pnpm test:integration web`                                           | Web 鉴权、预览隔离、MySQL 草稿恢复、ZIP 导出与 Agent 恢复                      |
+| `pnpm test:integration template`                                      | 桌面生成项目的独立安装、类型检查与 Browser／Hash 构建                          |
+| `pnpm test:integration dev desktop` / `pnpm test:integration dev web` | 分别验证 Desktop 和 Web 开发热重启与进程清理                                   |
+| `pnpm release:check`                                                  | 安装实际 npm 归档并加载公开入口                                                |
+| `pnpm site:build`                                                     | 构建中文站点                                                                   |
+
+需要同时验收 Web ZIP 和生成模板时，运行 `pnpm test:integration web template`。同一次执行共用构建产物和临时 npm 归档。
 
 Web 与 Server 开发集成使用 `ORIGAMIX_TEST_MYSQL_URL` 指定的独立测试库。Electron 和 Chromium 检查需要图形会话。独立安装与归档检查需要 npm registry 或相应缓存。
 
@@ -97,7 +98,7 @@ Web 与 Server 开发集成使用 `ORIGAMIX_TEST_MYSQL_URL` 指定的独立测�
 
 真实页面质量验收见 [Desktop 的验收说明](apps/desktop/README.md#真实-agent-页面质量验收)：先构建并在桌面设置配置模型，再运行 `pnpm --filter @origamix/desktop evaluate:agent`。该命令会调用真实模型并产生费用，使用临时项目，记录实际预览、恢复、保存／Apply 和独立运行结果。
 
-Lefthook 对暂存文件格式化和 lint；TypeScript 变更触发类型与测试，边界规则变更验证规则及仓库 lint。用 `pnpm hooks:install` 安装、`pnpm hooks:run` 手动执行。完整仓库检查仍是交付依据。
+Lefthook 对暂存文件格式化和 lint；TypeScript 变更触发类型与测试，边界规则变更验证规则及仓库 lint。用 `pnpm hooks:install` 安装、`pnpm exec lefthook run pre-commit` 手动执行。完整仓库检查仍是交付依据。
 
 ### 统一发布版本
 
@@ -105,9 +106,9 @@ Lefthook 对暂存文件格式化和 lint；TypeScript 变更触发类型与测�
 
 ## 开发环境文件
 
-Desktop、App 和独立 Server 在代码中提供默认值。开发命令按代码默认值 → 包内 `.env` → 同目录 `.env.local` → 进程环境变量合并。配置文件可省略，生产构建跳过 `.env.local`。Desktop 开发启动器监听自身环境文件并自动重启开发实例；独立 App／Server 修改配置后也需重启。Desktop 启动器将跨包页面地址参数传给 App。库包、Site 和生成项目不读取这些宿主配置；API Key 不写入环境文件。具体字段、路径基准和生产打包规则见各宿主包 README。
+Desktop 启动无需环境文件。Web 开发只需在 `packages/server/.env.local` 设置 `ORIGAMIX_WEB_MYSQL_URL`，启动器会生成 Server 和 Vite 代理共用的开发凭据。生产 Web 通过部署进程环境提供 MySQL 连接、登录密码和所需的模型加密密钥。
 
-根 `scripts/` 编排 Web 启动与构建、全量与提交前检查、集成测试、桌面打包和 npm 发布，各包命令执行对应任务。公开 npm 包、私有工作台产物与发布流程见[包依赖与交付产物](site/docs/architecture/development.md)。`pnpm release:check` 在隔离目录安装实际归档并加载公开入口。`pnpm publish:npm` 执行发布。模板使用的版本必须先在 npm 可安装。
+根 `scripts/` 编排 Web 启动与构建、全量与提交前检查、集成测试、桌面打包和 npm 发布，各包命令执行对应任务。公开 npm 包、私有工作台产物与发布流程见[包依赖与交付产物](site/docs/architecture/development.md)。`pnpm release:check` 在隔离目录安装实际归档并加载公开入口。`pnpm publish:npm` 复验并发布 `pnpm release:check` 已生成的归档。模板使用的版本必须先在 npm 可安装。
 
 ### 一次运行完整仓库检查
 

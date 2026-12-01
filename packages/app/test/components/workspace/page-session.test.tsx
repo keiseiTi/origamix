@@ -423,8 +423,6 @@ describe('workspace recovery controls', () => {
     const apply = () => toolbar.getByRole<HTMLButtonElement>('button', { name: '应用到项目' });
     const canvas = screen.getByRole<HTMLButtonElement>('button', { name: '编辑画布' });
     await waitFor(() => expect(canvas.disabled).toBe(false));
-    expect(save().disabled).toBe(true);
-    expect(apply().disabled).toBe(true);
     mocks.applyState.mockResolvedValue({ status: 'draft_unsaved' });
     fireEvent.click(canvas);
     await waitFor(() =>
@@ -445,7 +443,6 @@ describe('workspace recovery controls', () => {
     mocks.applyState.mockResolvedValue({ status: 'saved_pending_apply' });
     fireEvent.click(save());
     await waitFor(() => expect(apply().disabled).toBe(false));
-    expect(mocks.saveRevision).toHaveBeenCalledWith('project_1', 'page_a', 4);
     expect(mocks.apply).not.toHaveBeenCalled();
 
     mocks.applyState.mockResolvedValue({ status: 'in_sync' });

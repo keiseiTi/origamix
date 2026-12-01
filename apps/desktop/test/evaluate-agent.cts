@@ -125,7 +125,6 @@ const settingsPath =
   argument('--settings') ?? join(app.getPath('appData'), manifest.name, 'model-settings.json');
 app.setPath('userData', state);
 delete process.env.ELECTRON_RENDERER_URL;
-delete process.env.ORIGAMIX_TEMPLATE_DIR;
 let main: import('electron').BrowserWindow;
 let currentBackend: import('electron').UtilityProcess | undefined;
 let previewServer: import('node:child_process').ChildProcess | undefined;

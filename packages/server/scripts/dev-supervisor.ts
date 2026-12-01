@@ -6,7 +6,7 @@ import {
   libraryNames,
   libraryWatchPaths,
   buildLibraries,
-  createSourceChangeFilter,
+  watchSourceGroups,
 } from '../../../scripts/lib/development-libraries.ts';
 import { fileURLToPath } from 'node:url';
 import { stopChild } from '../../../scripts/lib/child-process.ts';
@@ -78,26 +78,12 @@ export const runDevelopment = ({ entry, args = [] }: { entry: string; args?: str
     process.exitCode = code;
   };
   const sourceGroups = { ...libraryWatchPaths, server: ['packages/server/src'] };
-  const sourceChanged = createSourceChangeFilter(root, sourceGroups);
-  for (const [name, paths] of Object.entries(sourceGroups))
-    for (const path of paths) {
-      try {
-        watchers.push(
-          watch(join(root, path), { recursive: true }, (_event, filename) => {
-            if (
-              path === 'packages/materials/antd' &&
-              filename?.toString().replaceAll('\\', '/').split('/')[0] === 'generated'
-            )
-              return;
-            if (!sourceChanged(name)) return;
-            dirty.add(name);
-            schedule();
-          }),
-        );
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
-    }
+  watchers.push(
+    ...watchSourceGroups(root, sourceGroups, (name) => {
+      dirty.add(name);
+      schedule();
+    }),
+  );
   for (const directory of ['apps/desktop', 'packages/server']) {
     try {
       watchers.push(

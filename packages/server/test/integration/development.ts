@@ -31,18 +31,20 @@ const waitFor = async <T>(check: () => T | Promise<T>) => {
 };
 const start = (entry: string, cwd: string, args: string[] = [], port = '0') => {
   output = '';
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    ORIGAMIX_HOST: 'web',
+    ORIGAMIX_RENDERER_PORT: '5189',
+    ORIGAMIX_WEB_MYSQL_URL: mysqlUrl,
+    ORIGAMIX_SERVER_PORT: port,
+    ORIGAMIX_SERVER_TOKEN: 'development-smoke-token',
+    ORIGAMIX_LOCAL_PROJECT_DIR: '',
+    ORIGAMIX_LOCAL_STATE_DIR: join(root, 'state'),
+  };
+  if (entry === join(root, 'scripts/web.ts')) delete env.ORIGAMIX_SERVER_TOKEN;
   child = fork(entry, args, {
     cwd,
-    env: {
-      ...process.env,
-      ORIGAMIX_HOST: 'web',
-      ORIGAMIX_RENDERER_PORT: '5189',
-      ORIGAMIX_WEB_MYSQL_URL: mysqlUrl,
-      ORIGAMIX_SERVER_PORT: port,
-      ORIGAMIX_SERVER_TOKEN: 'development-smoke-token',
-      ORIGAMIX_LOCAL_PROJECT_DIR: '',
-      ORIGAMIX_LOCAL_STATE_DIR: join(root, 'state'),
-    },
+    env,
     silent: true,
   });
   child.stdout!.on('data', (data) => {
@@ -82,8 +84,6 @@ try {
     });
   }
   const serverRoot = join(root, 'packages/server');
-  const appRoot = join(root, 'packages/app');
-  await writeFile(join(appRoot, '.env.local'), 'ORIGAMIX_RENDERER_PORT=invalid');
   await writeFile(join(serverRoot, '.env.local'), 'ORIGAMIX_LOCAL_STATE_DIR=');
   await mkdir(join(root, 'scripts'));
   for (const file of ['web.ts', 'run-pnpm.ts'])

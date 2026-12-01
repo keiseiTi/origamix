@@ -22,8 +22,8 @@ pnpm --filter @origamix/desktop typecheck
 pnpm --filter @origamix/desktop test
 pnpm build
 pnpm --filter @origamix/desktop test:main
-pnpm package:dir
-pnpm package:mac
+pnpm package dir
+pnpm package
 ```
 
 开发脚本按依赖顺序构建库、Server、Main/Preload 和固定 npm 版本的模板，再启动 Vite 与 Electron。App、Editor、UI 保持前端 HMR。仅 Server 源码或构建配置变化时，先构建新产物，再通过监督器与 Main 的私有标准输入／输出管道协调关闭旧后端、替换产物和启动新后端，保留 Vite、Electron 窗口及网页上下文。Shared、Runtime、Main/Preload、模板或 Desktop 环境文件变化时，仍按依赖顺序构建并准备资源，正常退出并重启 Vite 与 Electron。Server 的模板复制实现变化也重新准备模板并整端重启。Materials／Shared／Runtime 在 Desktop 模式下不提前 HMR，以免页面与运行中的后端采用不同契约。修改开发启动脚本或安装新依赖后，也需重启。
@@ -32,9 +32,9 @@ pnpm package:mac
 
 完整重启会重新创建窗口，可能中断活动 Agent、未提交的编辑和聊天输入；只保证已持久化的 Working 由既有机制恢复。后端独立重启保留页面本地草稿，不自动重放保存、Agent 或 Apply 请求；活动 Agent 由 Server 的既有启动恢复机制确认结果，不继续旧模型调用。开发停启命令不进入 Renderer 桥接。已有用户项目仍需显式升级，不由源码监听自动改写。
 
-后端默认监听 `127.0.0.1:1029`，Renderer 开发服务默认使用 `9685`。可通过 `ORIGAMIX_SERVER_PORT` 覆盖后端端口；显式设置为 `0` 可由系统分配端口，供隔离集成检查使用。后端重启前先关闭旧监听；每次启动仍生成新的 Token 和服务实例 ID。Main 仅向可信工作台发送 restarting/ready/unavailable 状态，工作台通过既有 getConnection 能力重新取得认证信息、恢复安全读取和 SSE；事件不携带凭据，预览 iframe 不接收该能力。旧实例的晚到响应不会确认当前写入，失败的草稿及请求身份仍保留给显式重试。配置的前端来源会同步到后端校验，支持自定义开发端口。
+后端在 `127.0.0.1` 使用系统分配的端口，Renderer 开发服务默认使用 `9685`。后端重启前先关闭旧监听；每次启动仍生成新的 Token 和服务实例 ID。Main 仅向可信工作台发送 restarting/ready/unavailable 状态，工作台通过既有 getConnection 能力重新取得认证信息、恢复安全读取和 SSE；事件不携带凭据，预览 iframe 不接收该能力。旧实例的晚到响应不会确认当前写入，失败的草稿及请求身份仍保留给显式重试。配置的前端来源会同步到后端校验，支持自定义开发端口。
 
-`pnpm test:dev` 在临时工作区验证后端独立更新保留同一网页上下文、旧认证失效，以及依赖完整重启、暂停／恢复、构建失败保留旧实例和连接更换。`test:main` 使用真实 Main/IPC/SQLite、临时项目及替代目录选择器，需要图形会话和已构建产物。默认单测保留 IPC 授权与私有开发控制通道的失败恢复检查；`test:main` 覆盖实际预览、后端恢复、导航与桥接隔离，以及 Monaco 加载失败后用纯文本编辑并保存 Working，主题持久化和退出预览控件通过明暗主题人工交互验收。
+`pnpm test:integration dev desktop` 在临时工作区验证后端独立更新保留同一网页上下文、旧认证失效，以及依赖完整重启、暂停／恢复、构建失败保留旧实例和连接更换。`test:main` 使用真实 Main/IPC/SQLite、临时项目及替代目录选择器，需要图形会话和已构建产物。默认单测保留 IPC 授权与私有开发控制通道的失败恢复检查；`test:main` 覆盖实际预览、后端恢复、导航与桥接隔离，以及 Monaco 加载失败后用纯文本编辑并保存 Working，主题持久化和退出预览控件通过明暗主题人工交互验收。
 
 macOS 打包后资源检查：
 
@@ -88,7 +88,7 @@ pnpm --filter @origamix/desktop evaluate:agent --case customer-form --model deep
 当前交付仅覆盖 macOS 13+、Apple Silicon（arm64）。资源和平台选项由 [electron-builder.yml](electron-builder.yml) 管理，图标和 macOS 权限文件位于根目录 [build](../../build)。打包命令显式使用 `--mac --arm64 --publish never`，不会选择当前宿主的其他平台或自动发布。请在 macOS 上执行：
 
 ```sh
-pnpm package:mac
+pnpm package
 # 等价入口：pnpm package
 ```
 
@@ -100,7 +100,7 @@ pnpm package:mac
 | `release/OrigaMix-<version>-macOS-arm64.zip` | 同一应用的 ZIP 归档                     |
 | `release/mac-arm64/OrigaMix.app`             | 解包的应用目录，供本地资源验证          |
 
-`pnpm package:dir` 构建同一 macOS arm64 应用目录，不制作 DMG／ZIP。包内 `package:dir`、`package:mac` 只消费已构建资源，完整构建使用根命令。暂不交付 Intel、Windows 或 Linux 安装包。
+`pnpm package dir` 构建同一 macOS arm64 应用目录，不制作 DMG／ZIP。包内 `package:dir`、`package:mac` 只消费已构建资源，完整构建使用根命令。暂不交付 Intel、Windows 或 Linux 安装包。
 
 本轮采用 `identity: '-'` 的本地 ad-hoc 签名、`hardenedRuntime: false` 和 `notarize: false`。该配置确保 Apple Silicon 本地试用包具有完整代码签名，但不证明开发者身份，也不是经过 Gatekeeper 公证的公开发行包；从浏览器下载或跨机器传递后，系统可能阻止打开。正式发行需要单独配置 Developer ID、启用并复核 hardened runtime／entitlements、完成公证，再验证下载、安装与首次启动；不要通过全局关闭 Gatekeeper 处理问题。
 
@@ -116,19 +116,7 @@ hdiutil verify release/OrigaMix-1.0.0-macOS-arm64.dmg
 
 ## 启动环境配置
 
-`pnpm dev` 按代码默认值 → 包内 `.env` → 同目录 `.env.local` → 进程环境变量读取，两个文件均可省略。个人覆盖文件由 Git 忽略。相对路径以 Desktop 包目录为基准，与命令执行目录无关。
-
-```dotenv
-# apps/desktop/.env.local 示例
-ORIGAMIX_RENDERER_PORT=5174
-ORIGAMIX_DEBUG=1
-```
-
-开发启动器将页面 host/port 传给 App，无须在两个包重复修改；调试端口由 ORIGAMIX_INSPECT_PORT / ORIGAMIX_DEBUG_PORT 配置。ELECTRON_RENDERER_URL 由启动器生成并与本机配置地址核对。`0` 表示关闭、`1` 表示开启。
-
-根目录 `pnpm build` 将工作台构建到 `packages/app/dist/desktop/`，打包时复制到应用资源目录的 `app/`。构建用包内 `.env` 生成 `dist/.env`，源文件缺失时生成空文件，运行时使用代码默认值。正式安装包忽略开发进程环境覆盖，按自身 resourcesPath 解析 ORIGAMIX_PACKAGED_RENDERER_FILE 和 ORIGAMIX_PACKAGED_TEMPLATE_DIR；preload 与 Server 程序位置固定在构建布局中。用户数据库仍使用 Electron userData。
-
-配置不保存 API Key、后端令牌或服务实例 ID；桌面凭据仍由 safeStorage 管理。测试启动器用 ORIGAMIX_ENV_LOCAL=0 隔离个人文件。
+`pnpm dev` 使用代码内置的本机地址和资源路径。端口冲突时可通过进程环境中的 `ORIGAMIX_RENDERER_PORT` 覆盖页面端口。VS Code 的 Desktop 调试入口提供调试开关和默认端口。打包时将 Desktop 和 Web 共用的 `packages/app/dist/` 复制到 resources 下的 `app/`，模板放在 `template/`，用户数据库继续使用 Electron userData。
 
 模板交付使用已发布的固定 npm 依赖版本，不再携带 vendor 归档。源码更新不自动更新已有用户项目；升级完成后由用户重新安装依赖。发布前本地归档验证不等同于 npm registry 已可安装。
 

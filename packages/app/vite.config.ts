@@ -6,20 +6,17 @@ import { previewDocument } from './preview-document.ts';
 import { webDevelopmentProxy } from './dev-server.ts';
 
 export default defineConfig(({ command }) => {
-  const config = loadAppConfig(command === 'serve' ? 'development' : 'production');
-  const { workbenchHost } = config;
+  const config = command === 'serve' ? loadAppConfig() : undefined;
   return {
-    define: { __ORIGAMIX_WORKBENCH_HOST__: JSON.stringify(workbenchHost) },
-    build: { outDir: `dist/${workbenchHost}` },
     base: './',
     envDir: false as const,
-    plugins: [tailwindcss(), react(), previewDocument(), webDevelopmentProxy(config)],
-    server: {
+    plugins: [tailwindcss(), react(), previewDocument(), config && webDevelopmentProxy(config)],
+    server: config && {
       host: config.host,
       port: config.port,
       strictPort: true,
       watch:
-        workbenchHost === 'desktop'
+        config.workbenchHost === 'desktop'
           ? {
               ignored: [
                 '**/packages/materials/**',

@@ -27,7 +27,7 @@ pnpm --filter @origamix/template typecheck
 pnpm --filter @origamix/template build
 ```
 
-Template 没有独立 test 脚本；生成项目集成由 根 `pnpm test:template` 验证。
+Template 没有独立 test 脚本；生成项目集成由 根 `pnpm test:integration template` 验证。
 
 Runtime／Materials 源码变化会更新开发宿主准备的模板版本配置，不会改写已生成项目的依赖。已有项目保留创建时的依赖版本，工作台不提供依赖升级入口。
 

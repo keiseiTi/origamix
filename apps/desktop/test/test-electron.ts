@@ -3,8 +3,6 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import electron from 'electron';
 
-process.env.ORIGAMIX_ENV_LOCAL = '0';
-
 const require = createRequire(import.meta.url);
 const env: NodeJS.ProcessEnv = { ...process.env, ORIGAMIX_SERVER_PORT: '0' };
 // Electron runs CommonJS fixtures; register tsx before loading their .cts entry.

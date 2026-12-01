@@ -11,7 +11,7 @@ import { stopChild } from './lib/child-process.ts';
 import {
   libraryWatchPaths,
   buildLibraries,
-  createSourceChangeFilter,
+  watchSourceGroups,
 } from './lib/development-libraries.ts';
 import { buildEntriesSequentially } from './lib/build-entries.ts';
 import { launchDesktop } from '../apps/desktop/scripts/launch.ts';
@@ -62,7 +62,10 @@ const startVite = async (env: NodeJS.ProcessEnv, rendererUrl: string) => {
   } catch {
     /* port is available */
   }
-  if (occupied) throw new Error('页面开发端口已被占用，请先关闭已有开发服务或调整端口');
+  if (occupied)
+    throw new Error(
+      '页面开发端口已被占用，请先关闭已有开发服务或通过 ORIGAMIX_RENDERER_PORT 调整端口',
+    );
   const nextVite = fork(`${workspaceRoot}packages/app/scripts/dev.ts`, ['--force'], {
     cwd: `${workspaceRoot}packages/app`,
     stdio: 'inherit',
@@ -126,7 +129,7 @@ const update = async () => {
   for (const name of batch) dirty.delete(name);
   try {
     const config = await import(`../apps/desktop/src/main/config.ts?generation=${++generation}`);
-    const env = config.loadDesktopEnvironment(desktopRoot);
+    const env = config.loadDesktopEnvironment();
     const rendererUrl = config.desktopRendererUrl(env);
     config.desktopDebug(env);
     if (batch.has('shared')) batch.add('desktop');
@@ -216,12 +219,7 @@ const sourceGroups = {
     'packages/server/scripts/build-options.ts',
     'packages/server/tsconfig.json',
   ],
-  desktop: [
-    'apps/desktop/src',
-    'apps/desktop/.env',
-    'apps/desktop/.env.local',
-    'apps/desktop/tsconfig.json',
-  ],
+  desktop: ['apps/desktop/src', 'apps/desktop/tsconfig.json'],
   template: [
     'packages/template/src',
     'packages/template/package.json',
@@ -236,46 +234,18 @@ const sourceGroups = {
     'packages/template/eslint.config.mjs',
   ],
 };
-const sourceChanged = createSourceChangeFilter(workspaceRoot, sourceGroups);
-for (const [name, paths] of Object.entries(sourceGroups)) {
-  for (const path of paths) {
-    try {
-      watchers.push(
-        watch(join(workspaceRoot, path), { recursive: true }, (_event, filename) => {
-          if (
-            path === 'packages/materials/antd' &&
-            filename?.toString().replaceAll('\\', '/').split('/')[0] === 'generated'
-          )
-            return;
-          if (!sourceChanged(name)) return;
-          console.info(`[开发环境] 源码内容变化：${name}/${filename?.toString() ?? path}`);
-          dirty.add(name);
-          if (
-            name === 'server' &&
-            ((path === 'packages/server/src' &&
-              filename?.toString().replaceAll('\\', '/') === 'agent/pi-runtime.ts') ||
-              path === 'packages/server/package.json')
-          )
-            dirty.add('desktop');
-          if (
-            name === 'server' &&
-            filename?.toString().replaceAll('\\', '/').startsWith('templates/')
-          )
-            dirty.add('template');
-          schedule();
-        }),
-      );
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
-}
 watchers.push(
-  watch(desktopRoot, (_event, filename) => {
-    if ((filename === '.env.local' || filename === '.env') && sourceChanged('desktop')) {
+  ...watchSourceGroups(workspaceRoot, sourceGroups, (name, path, filename) => {
+    console.info(`[开发环境] 源码内容变化：${name}/${filename || path}`);
+    dirty.add(name);
+    if (
+      name === 'server' &&
+      ((path === 'packages/server/src' && filename === 'agent/pi-runtime.ts') ||
+        path === 'packages/server/package.json')
+    )
       dirty.add('desktop');
-      schedule();
-    }
+    if (name === 'server' && filename.startsWith('templates/')) dirty.add('template');
+    schedule();
   }),
 );
 for (const directory of ['apps/desktop', 'packages/server']) {

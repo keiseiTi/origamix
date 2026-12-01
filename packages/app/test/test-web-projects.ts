@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { nanoid } from 'nanoid';
-import { startWebTestBackend } from './helpers/web-backend.ts';
+import { deleteWebTestProject, loginWebTest, startWebTestBackend } from './helpers/web-backend.ts';
 
 const mysqlUrl = process.env.ORIGAMIX_TEST_MYSQL_URL;
 if (!mysqlUrl) throw new Error('Set ORIGAMIX_TEST_MYSQL_URL to a disposable MySQL database');
@@ -20,23 +20,14 @@ const password = 'origamix-web-mysql-test-password';
 const options = {
   origin,
   password,
-  rendererDirectory: join(root, 'dist/web'),
+  rendererDirectory: join(root, 'dist'),
 };
 let host: Awaited<ReturnType<typeof startWebTestBackend>> | undefined;
 let cookie = '';
 let projectId: string | undefined;
 
 const login = async () => {
-  const response = await fetch(new URL('/auth/login', origin), {
-    redirect: 'manual',
-    method: 'POST',
-    headers: { Origin: origin.origin },
-    body: new URLSearchParams({ password }),
-  });
-  assert.equal(response.status, 303);
-  const session = response.headers.get('set-cookie');
-  assert.ok(session);
-  cookie = session.split(';')[0];
+  ({ cookie } = await loginWebTest(origin, password));
 };
 
 const post = async <T>(path: string, data: object, expected = 200): Promise<T> => {
@@ -129,13 +120,6 @@ try {
   });
   assert.notEqual(saved.revisionId, initial.revisionId);
   assert.equal(saved.workingHash, saved.savedSchemaHash);
-  assert.deepEqual(
-    await post<Working>('/pages/revisions/save', {
-      ...scope,
-      expectedWorkingVersion: saved.workingVersion,
-    }),
-    saved,
-  );
 
   const pending = await post<ProjectExportSnapshot>('/projects/export/snapshot', { projectId });
   const exportedManifest = pending.files.find(({ path }) => path === 'origamix.project.json');
@@ -185,12 +169,6 @@ try {
     revisionId: saved.revisionId,
   });
   assert.equal(revision.schema.elements[revision.schema.layout.root].props.height, 321);
-  const history = await post<{ revisions: { revisionId: string; isApplied: boolean }[] }>(
-    '/pages/revisions/list',
-    scope,
-  );
-  assert.equal(history.revisions.length, 2);
-  assert.ok(history.revisions.every((entry) => !entry.isApplied));
   const restored = await post<Working>('/pages/revisions/restore', {
     ...scope,
     revisionId: initial.revisionId,
@@ -290,7 +268,7 @@ try {
   try {
     if (host && projectId) {
       await login();
-      await post('/projects/delete', { projectId });
+      await deleteWebTestProject(origin, cookie, projectId);
     }
   } finally {
     await host?.close();

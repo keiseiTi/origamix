@@ -13,7 +13,6 @@ const projects = join(state, 'projects');
 mkdirSync(projects);
 app.setPath('userData', state);
 delete process.env.ELECTRON_RENDERER_URL;
-delete process.env.ORIGAMIX_TEMPLATE_DIR;
 // Only replace the external OS picker. All IPC handlers, windows and persistence are real.
 dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [projects] });
 dialog.showErrorBox = (title, content) => fail(new Error(`${title}: ${content}`));

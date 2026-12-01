@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
@@ -5,6 +6,8 @@ import { loadWebServerConfig } from '../packages/server/scripts/config.ts';
 import { stopChild } from './lib/child-process.ts';
 import { workspaceRoot } from './run-pnpm.ts';
 
+process.env.ORIGAMIX_SERVER_TOKEN = randomBytes(32).toString('base64url');
+process.env.ORIGAMIX_SERVICE_ID = randomBytes(16).toString('hex');
 const { port, token, serviceInstanceId } = loadWebServerConfig(true);
 if (port === 0) throw new Error('Web 联调需要固定的 ORIGAMIX_SERVER_PORT');
 
@@ -62,6 +65,7 @@ try {
   delete appEnv.ORIGAMIX_WEB_MYSQL_URL;
   delete appEnv.ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY;
   delete appEnv.DEEPSEEK_API_KEY;
+  delete appEnv.ORIGAMIX_WEB_PASSWORD;
   launch('packages/app', 'dev.ts', process.argv.slice(2), appEnv);
   if (!lifetime.signal.aborted) await once(lifetime.signal, 'abort');
 } catch (error) {

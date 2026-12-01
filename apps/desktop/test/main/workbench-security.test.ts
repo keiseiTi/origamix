@@ -1,6 +1,6 @@
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { expect, it, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resolveDesktopConfig } from '@/main/config';
@@ -36,9 +36,7 @@ it('keeps packaged IPC authority on its shipped document despite development ove
   const root = mkdtempSync(join(tmpdir(), 'origamix-entry-config-'));
   const mainDirectory = join(root, 'dist/main');
   mkdirSync(mainDirectory, { recursive: true });
-  writeFileSync(join(root, '.env.local'), 'ELECTRON_RENDERER_URL=https://untrusted.example/');
   vi.stubEnv('ELECTRON_RENDERER_URL', 'https://untrusted.example/');
-  vi.stubEnv('ORIGAMIX_TEMPLATE_DIR', '/untrusted/template');
   const input = { mainDirectory, resourcesPath: join(root, 'resources'), userDataPath: root };
   try {
     const config = resolveDesktopConfig({ ...input, packaged: true });

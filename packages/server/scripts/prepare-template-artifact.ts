@@ -1,20 +1,21 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { resolveProjectStack, validateResolvedProjectStack } from '@origamix/shared';
 import { copyTemplate } from '../src/templates/copy-template';
 
 export interface TemplateArtifactInput {
-  sourceTemplate: string;
+  sourceTemplate?: string;
   targetTemplate: string;
-  runtimePackage: string;
-  materialsPackage: string;
+  runtimePackage?: string;
+  materialsPackage?: string;
 }
 
 export const prepareTemplateArtifact = async ({
-  sourceTemplate,
+  sourceTemplate = fileURLToPath(new URL('../../template', import.meta.url)),
   targetTemplate,
-  runtimePackage,
-  materialsPackage,
+  runtimePackage = fileURLToPath(new URL('../../runtime', import.meta.url)),
+  materialsPackage = fileURLToPath(new URL('../../materials', import.meta.url)),
 }: TemplateArtifactInput) => {
   validateResolvedProjectStack(
     resolveProjectStack(

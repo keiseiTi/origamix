@@ -26,8 +26,8 @@ pnpm --filter @origamix/desktop lint
 pnpm --filter @origamix/desktop typecheck
 pnpm --filter @origamix/desktop test
 pnpm build
-pnpm test:desktop
-pnpm test:dev
+pnpm test:integration desktop
+pnpm test:integration dev desktop
 ```
 
 包内 `build` 消费已构建的上游产物；上面的根 `pnpm build` 负责完整准备。开发更新采用[自动重启流程](/architecture/development#源码更新与自动重启)，没有向公共桌面桥增加开发重启接口。

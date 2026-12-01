@@ -2,16 +2,26 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, createHashRouter, RouterProvider } from 'react-router';
 import App from './app';
+import { workbenchHost } from './utils';
 import './main.css';
 
-// Desktop loads the built document through file://; hash routes preserve that file path.
-const createRouter = window.location.protocol === 'file:' ? createHashRouter : createBrowserRouter;
-const router = createRouter([
-  { path: window.location.protocol === 'file:' ? '/' : '*', element: <App /> },
-]);
+const root = createRoot(document.getElementById('root')!);
+const isFile = window.location.protocol === 'file:';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
-);
+if (isFile && workbenchHost() !== 'desktop') {
+  root.render(
+    <p role='alert' className='p-6'>
+      桌面工作台初始化失败。请退出并重新打开 Origamix。
+    </p>,
+  );
+} else {
+  // Desktop loads the built document through file://; hash routes preserve that file path.
+  const createRouter = isFile ? createHashRouter : createBrowserRouter;
+  const router = createRouter([{ path: isFile ? '/' : '*', element: <App /> }]);
+
+  root.render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  );
+}
