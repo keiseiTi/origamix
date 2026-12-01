@@ -108,14 +108,9 @@ describe('ContextAssembler', () => {
     expect(next.materialCatalog).toBeDefined();
     const answer = await assembler.assemble({ ...nextInput, currentRequest: '解释一下当前页面？' });
     expect(answer.schemaOutline).toContain('element_root');
-    expect(answer.materialCatalog).toBeUndefined();
-    expect(answer.flowNodeCatalog).toBeUndefined();
-    const fullAnswer = await assembler.assemble({
-      ...input,
-      currentRequest: '解释一下当前页面？',
-      includeEditGuidance: true,
-    });
-    expect(answer.sizeChars).toBeLessThan(fullAnswer.sizeChars);
+    expect(answer.materialCatalog).toBe(next.materialCatalog);
+    expect(answer.flowNodeCatalog).toBe(next.flowNodeCatalog);
+    expect(answer.flowGuide).toBe(next.flowGuide);
     const mixed = await assembler.assemble({
       ...input,
       currentRequest: '解释一下当前页面，再添加一个按钮',

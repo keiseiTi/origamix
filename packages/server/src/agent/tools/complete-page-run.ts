@@ -3,7 +3,6 @@ import { createAgentElementIds, type AgentElementIds } from './element-ids';
 import type { ProjectMaterialReader } from './material-reader';
 import { nanoid } from 'nanoid';
 import { hashOperations as operationDigest } from './operation-digest';
-import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import {
   CompletePageRunInputSchema,
@@ -40,16 +39,7 @@ export interface CompletePageRunToolScope {
   maxSchemaBytes: number;
   maxOperationBytes?: number;
   maxRepairAttempts: number;
-  answerOnly?: boolean;
 }
-
-const AnswerOnlyParametersSchema = Type.Object(
-  {
-    outcome: Type.Literal('answer_only'),
-    response: Type.String({ minLength: 1, maxLength: 40_000 }),
-  },
-  { additionalProperties: false },
-);
 
 export interface CompletePageRunToolDependencies {
   logger?: DiagnosticLogger;
@@ -97,14 +87,11 @@ export const createCompletePageRunTool = (
   const terminalToolName = 'complete_page_run';
   return {
     name: terminalToolName,
-    description: scope.answerOnly
-      ? '提交给用户的最终答复。'
-      : '结束当前页面请求。' +
-        '每个 Run 必须且只能成功调用一次。需要修改时提交完整 operations 和最终回复；多个已有元素匹配但用户没有指定目标或明确批量范围时，必须提交 needs_clarification、question 和真实元素 candidates，不得先修改。只回答、无需修改或拒绝时提交对应 outcome。',
-    parameters: scope.answerOnly ? AnswerOnlyParametersSchema : CompletePageRunToolParametersSchema,
+    description:
+      '结束当前页面请求。' +
+      '每个 Run 必须且只能成功调用一次。需要修改时提交完整 operations 和最终回复；多个已有元素匹配但用户没有指定目标或明确批量范围时，必须提交 needs_clarification、question 和真实元素 candidates，不得先修改。只回答、无需修改或拒绝时提交对应 outcome。',
+    parameters: CompletePageRunToolParametersSchema,
     execute: async (raw, signal) => {
-      if (scope.answerOnly && !Value.Check(AnswerOnlyParametersSchema, raw))
-        throw invalid('本轮只允许提交 answer_only 和 response');
       if (!Value.Check(CompletePageRunInputSchema, raw)) {
         const outcome =
           raw && typeof raw === 'object' && !Array.isArray(raw)

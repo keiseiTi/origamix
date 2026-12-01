@@ -222,11 +222,10 @@ const complete = async (
 };
 
 describe('Agent execution through AgentService', () => {
-  it('gives every routed request the same terminal capability', async () => {
+  it('passes different question phrasings to the model with the same terminal capability', async () => {
     const fixture = setup(async (request) => {
       expect(request.tools?.map(({ name }) => name)).toEqual(['complete_page_run']);
-      if (request.prompt === '你是谁？')
-        expect(request.systemPrompt).not.toContain('ORIGAMIX_CONTEXT');
+      expect(request.systemPrompt).toContain('ORIGAMIX_CONTEXT');
       await complete(request, { outcome: 'answer_only', response: '使用表单物料。' });
       return { text: '使用表单物料。', usage };
     });
@@ -234,8 +233,7 @@ describe('Agent execution through AgentService', () => {
       status: 'completed',
       outcome: 'answered_only',
     });
-    expect(fixture.loadSnapshot).not.toHaveBeenCalled();
-    await expect(fixture.run(fixture.input('今天天气怎么样'))).resolves.toMatchObject({
+    await expect(fixture.run(fixture.input('可以介绍一下你自己吗？'))).resolves.toMatchObject({
       status: 'completed',
       outcome: 'answered_only',
       text: '使用表单物料。',
@@ -246,6 +244,7 @@ describe('Agent execution through AgentService', () => {
       text: '使用表单物料。',
     });
     expect(fixture.calls()).toBe(3);
+    expect(fixture.loadSnapshot).toHaveBeenCalledTimes(3);
     fixture.database.close();
   });
 

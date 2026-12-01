@@ -39,7 +39,6 @@ export interface AssembleContextInput {
   summary?: string;
   docsQuery?: string;
   docsVersion?: string;
-  includeEditGuidance?: boolean;
 }
 
 export interface AssembledAgentContext {
@@ -224,16 +223,9 @@ export class ContextAssembler {
       docsTruncated = true;
     }
 
-    // Only narrow, standalone questions use a smaller prompt. Mixed requests keep edit guidance.
-    const question = input.currentRequest.trim().replace(/[？?。！!]+$/u, '');
-    const isStandaloneQuestion =
-      !input.includeEditGuidance &&
-      /^(?:你是|你是谁|你能做什么|你可以做什么|(?:请)?(?:解释|介绍|说明)(?:一下)?(?:这个|当前)页面(?:的结构|的功能|是做什么的)?)$/u.test(
-        question,
-      );
-    const materials = isStandaloneQuestion ? undefined : input.snapshot.materials;
+    const { materials } = input.snapshot;
     const loginPageId = manifest.shell.loginPageId;
-    let materialCatalog = materials && JSON.stringify(materials.agentCatalog);
+    let materialCatalog = JSON.stringify(materials.agentCatalog);
     let context: Omit<AssembledAgentContext, 'sizeChars'> = {
       version: '1',
       savedRevisionId: current.revisionId,
@@ -245,22 +237,20 @@ export class ContextAssembler {
       currentRequest: input.currentRequest,
       history: historyResult.selected,
       ...(summary ? { summarySlot: summary.value } : {}),
-      ...(materials && {
-        materialCatalog,
-        flowNodeCatalog: JSON.stringify(
-          flowNodeManifests.map(({ type, title, description, connections }) => ({
-            type,
-            title,
-            description,
-            connections,
-          })),
-        ),
-        flowGuide:
-          FLOW_GENERATION_GUIDE +
-          '\n项目页面导航（只读，不得猜测页面 ID）：' +
-          JSON.stringify(materials.navigation ?? null) +
-          '\nnavigatePage 仅使用 {pageId} 跳转当前项目的明确页面；没有登录或返回原访问页等隐式目标。页面变量与请求仍由页面事件流管理。',
-      }),
+      materialCatalog,
+      flowNodeCatalog: JSON.stringify(
+        flowNodeManifests.map(({ type, title, description, connections }) => ({
+          type,
+          title,
+          description,
+          connections,
+        })),
+      ),
+      flowGuide:
+        FLOW_GENERATION_GUIDE +
+        '\n项目页面导航（只读，不得猜测页面 ID）：' +
+        JSON.stringify(materials.navigation ?? null) +
+        '\nnavigatePage 仅使用 {pageId} 跳转当前项目的明确页面；没有登录或返回原访问页等隐式目标。页面变量与请求仍由页面事件流管理。',
       logicSummary: logicSummary(current.schema),
       schemaOutline: outline(current.schema),
       schemaFragment: schema.value,
@@ -277,7 +267,7 @@ export class ContextAssembler {
     if (totalSize(context) > this.budget.maxChars && context.productDocs.length) {
       context = { ...context, productDocs: [], truncated: { ...context.truncated, docs: true } };
     }
-    if (totalSize(context) > this.budget.maxChars && materialCatalog !== undefined) {
+    if (totalSize(context) > this.budget.maxChars) {
       materialCatalog = cap(materialCatalog, 1_000).value;
       context = { ...context, materialCatalog };
     }

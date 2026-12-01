@@ -102,7 +102,6 @@ export const createPageAgentRuntime = (input: {
         scope,
         ids,
       );
-      if (scope.answerOnly) return createDefaultAgentToolEntries([complete]);
       return createDefaultAgentToolEntries([
         ...createReadOnlyAgentTools(
           {

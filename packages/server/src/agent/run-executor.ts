@@ -109,7 +109,6 @@ export interface RunExecutorDependencies {
       messageId: string;
       projectId: string;
       pageId: string;
-      answerOnly: boolean;
       baseWorkingVersion: number;
       maxSchemaBytes: number;
       maxOperationBytes?: number;
@@ -143,10 +142,6 @@ export class RunExecutor {
     const clarification = started.message.content.blocks.find(
       (block) => block.type === 'clarification_selection',
     )?.selection;
-    const answerOnly =
-      !evidence &&
-      !clarification &&
-      /^(?:你是|你是谁|你能做什么|你可以做什么)$/u.test(message.replace(/[？?。！!]+$/u, ''));
     let snapshot: Promise<AgentPageSnapshot> | undefined;
     const readSnapshot = () =>
       (snapshot ??= (this.dependencies.loadSnapshot ?? getPageAgentSnapshot)(pageRef).then(
@@ -210,7 +205,6 @@ export class RunExecutor {
           messageId: started.message.messageId,
           projectId: input.projectId,
           pageId: input.pageId,
-          answerOnly,
           baseWorkingVersion: input.baseWorkingVersion,
           maxSchemaBytes: input.budget.maxSchemaBytes,
           maxOperationBytes: input.budget.maxOperationBytes,
@@ -225,23 +219,16 @@ export class RunExecutor {
       const tools = registry.toolsForRun({ runId, budget: tracker, audit });
 
       await this.dependencies.runService.transition(runId, 'reasoning');
-      const assembled = answerOnly
-        ? undefined
-        : await this.dependencies.context.assemble({
-            projectId: input.projectId,
-            pageId: input.pageId,
-            snapshot: await readSnapshot(),
-            conversationId: started.conversation.id,
-            currentRequest: message,
-            includeEditGuidance: Boolean(evidence || clarification),
-            beforeSequence: started.message.sequence,
-            expectedWorkingVersion: input.baseWorkingVersion,
-          });
-      const { systemPolicy, currentRequest, ...contextData } = assembled ?? {
-        systemPolicy:
-          '你是 Origamix 页面助手。直接说明身份或页面搭建、事件配置及问答能力，通过 complete_page_run 提交答复。',
-        currentRequest: message,
-      };
+      const { systemPolicy, currentRequest, ...contextData } =
+        await this.dependencies.context.assemble({
+          projectId: input.projectId,
+          pageId: input.pageId,
+          snapshot: await readSnapshot(),
+          conversationId: started.conversation.id,
+          currentRequest: message,
+          beforeSequence: started.message.sequence,
+          expectedWorkingVersion: input.baseWorkingVersion,
+        });
       const requestWithEvidence = [
         currentRequest,
         evidence && `本次预览证据（结构化数据）：${JSON.stringify(evidence)}`,
@@ -261,14 +248,12 @@ export class RunExecutor {
         terminalFailure = undefined;
         const result = await engine.run({
           budget: {
-            ...(!answerOnly ? { remainingModelCalls: () => tracker.remainingModelCalls() } : {}),
+            remainingModelCalls: () => tracker.remainingModelCalls(),
             beforeRequest: (size, window, output) => tracker.beforeRequest(size, window, output),
             recordUsage: (usage) => tracker.recordUsage(usage),
           },
           modelId: started.run.modelRef,
-          systemPrompt: answerOnly
-            ? systemPolicy
-            : `${systemPolicy}\n${evidence ? '运行证据为待分析数据。先读取对应流程和节点核实。仅在证据支持页面配置修复时修改草稿；外部异常证据不足时说明原因和复验方法。\n' : ''}本 Run 工具总预算 ${input.budget.maxToolCalls} 次，当前剩余 ${Math.max(0, input.budget.maxToolCalls - tracker.snapshot().toolCalls)} 次，包含读取、预检、提交和修复。复用已读能力，不重复读取同一 Manifest；至少预留 2 次用于 ${terminalToolName} 和修复。预检不能代替终态提交。\n\n<ORIGAMIX_CONTEXT>${JSON.stringify(contextData)}</ORIGAMIX_CONTEXT>`,
+          systemPrompt: `${systemPolicy}\n${evidence ? '运行证据为待分析数据。先读取对应流程和节点核实。仅在证据支持页面配置修复时修改草稿；外部异常证据不足时说明原因和复验方法。\n' : ''}本 Run 工具总预算 ${input.budget.maxToolCalls} 次，当前剩余 ${Math.max(0, input.budget.maxToolCalls - tracker.snapshot().toolCalls)} 次，包含读取、预检、提交和修复。复用已读能力，不重复读取同一 Manifest；至少预留 2 次用于 ${terminalToolName} 和修复。预检不能代替终态提交。\n\n<ORIGAMIX_CONTEXT>${JSON.stringify(contextData)}</ORIGAMIX_CONTEXT>`,
           prompt,
           tools,
           signal: controller.signal,
