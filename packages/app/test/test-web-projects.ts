@@ -1,5 +1,5 @@
 import { verifyStandaloneProject } from '../../../scripts/verify-standalone-project.ts';
-import type { OpenProjectResult, ProjectExportSnapshot } from '@origamix/shared';
+import type { OpenProjectResult } from '@origamix/shared';
 import { startServer } from '@origamix/server/runtime';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { strFromU8, unzipSync } from 'fflate';
 import { nanoid } from 'nanoid';
 import { deleteWebTestProject, loginWebTest, startWebTestBackend } from './helpers/web-backend.ts';
 
@@ -30,12 +31,14 @@ const login = async () => {
   ({ cookie } = await loginWebTest(origin, password));
 };
 
-const post = async <T>(path: string, data: object, expected = 200): Promise<T> => {
-  const response = await fetch(new URL(`/api/v1${path}`, origin), {
+const postResponse = (path: string, data: object) =>
+  fetch(new URL(`/api/v1${path}`, origin), {
     method: 'POST',
     headers: { Cookie: cookie, Origin: origin.origin, 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
+const post = async <T>(path: string, data: object, expected = 200): Promise<T> => {
+  const response = await postResponse(path, data);
   const envelope = await response.json();
   assert.equal(response.status, expected, JSON.stringify(envelope));
   assert.equal(envelope.success, response.ok);
@@ -121,17 +124,25 @@ try {
   assert.notEqual(saved.revisionId, initial.revisionId);
   assert.equal(saved.workingHash, saved.savedSchemaHash);
 
-  const pending = await post<ProjectExportSnapshot>('/projects/export/snapshot', { projectId });
-  const exportedManifest = pending.files.find(({ path }) => path === 'origamix.project.json');
-  assert.ok(exportedManifest);
-  assert.equal(JSON.parse(exportedManifest.text).projectId, projectId);
+  const firstExport = await postResponse('/projects/export/zip', { projectId });
+  assert.equal(firstExport.status, 200);
+  assert.equal(firstExport.headers.get('content-type'), 'application/zip');
+  assert.match(
+    firstExport.headers.get('content-disposition') ?? '',
+    /^attachment; filename="web-test-.*\.zip"$/,
+  );
+  const pending = unzipSync(new Uint8Array(await firstExport.arrayBuffer()));
+  assert.equal(JSON.parse(strFromU8(pending['origamix.project.json'])).projectId, projectId);
+  const savedSchema = JSON.parse(
+    strFromU8(pending['src/pages/editing/schema.json']),
+  ) as Working['schema'];
+  assert.equal(savedSchema.elements[savedSchema.layout.root].props.height, 321);
   const desktopOpen = await fetch(new URL('/api/v1/projects/open', origin), {
     method: 'POST',
     headers: { Cookie: cookie, Origin: origin.origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({ directoryGrantId: 'desktop-only' }),
   });
   assert.equal(desktopOpen.status, 404);
-  assert.ok(pending.files.some(({ path }) => path === 'src/pages/editing/schema.json'));
   const draft = await post<Working>(
     '/pages/working-operations/apply',
     update(425, saved.workingVersion),
@@ -141,6 +152,7 @@ try {
 
   host = await startWebTestBackend(mysqlUrl, options);
   await post('/projects/list', {}, 401);
+  await post('/projects/export/zip', { projectId }, 401);
   await login();
   const projects = await post<Project[]>('/projects/list', {});
   assert.ok(
@@ -150,7 +162,7 @@ try {
     ...draft,
     schemaHash: draft.workingHash,
   });
-  await post('/projects/export/snapshot', { projectId }, 409);
+  await post('/projects/export/zip', { projectId }, 409);
   const report = await post<{ disposition: string }>('/pages/runtime-reports/report', {
     ...scope,
     version: '1',
@@ -181,8 +193,6 @@ try {
     ...scope,
     expectedWorkingVersion: restored.workingVersion,
   });
-  const newer = await post<ProjectExportSnapshot>('/projects/export/snapshot', { projectId });
-  assert.notDeepEqual(newer.files, pending.files);
   const archive = join(stateDirectory, 'export.zip');
   const browser = await promisify(execFile)(
     'pnpm',

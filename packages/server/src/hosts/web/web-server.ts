@@ -17,6 +17,7 @@ import { RuntimeDiagnosticCache } from '../../diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
 import { createHttpServer } from '../../http/server';
 import type { TemplateDownload } from '../../http/types';
+import { buildProjectZip } from '../../projects/project-export-zip';
 import { WebProjectService } from '../../projects/web-project-service';
 import { getManifestMaterials } from '../../projects/project-materials';
 import { getWorkingSchemaState } from '../../schema/schema-service';
@@ -102,10 +103,7 @@ export const startWebServer = async (input: {
       recordReportedUsage: usageRepository.record,
       budget,
     });
-    const template = input.templateDownload && {
-      version: input.templateDownload.version,
-      sha256: input.templateDownload.sha256,
-    };
+    const template = input.templateDownload;
     const server = createHttpServer({
       host: 'web',
       productionWeb,
@@ -116,7 +114,13 @@ export const startWebServer = async (input: {
       templateDownload: input.templateDownload,
       ...(template
         ? {
-            exportProject: (projectId: string) => projects.exportProject(projectId, template),
+            exportProject: async (projectId: string) => {
+              const snapshot = await projects.exportProject(projectId, {
+                version: template.version,
+                sha256: template.sha256,
+              });
+              return { code: snapshot.code, body: await buildProjectZip(snapshot, template.body) };
+            },
           }
         : {}),
       allowedOrigins: [],

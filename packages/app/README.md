@@ -86,13 +86,11 @@ pnpm start:web
 
 首次启动会在空的专用库里初始化 v3 结构。MySQL 保存模型设置、项目、页面、Working、Revision 和 Agent 数据。直接通过 Server 环境变量 `DEEPSEEK_API_KEY` 预配置也可使用
 
-ZIP 导出会校验模板及快照文件的路径和内容。 [文件校验](src/services/project-export-files.ts)
-
 用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL`，从仓库根运行 `pnpm test:integration web`。该命令一次构建后验证开发代理与正式宿主鉴权、明暗主题下的预览隔离、草稿重启恢复、ZIP 导出与桌面 Apply，再使用确定性模型验证 Agent 版本冲突和中断恢复。
 
 ## Web 项目 ZIP 导出
 
-为修改过的页面保存版本后，从左侧项目菜单选择「导出项目 ZIP」，再点击「下载 ZIP」。快照包含模板源码、项目清单及全部页面的已保存 Schema。存在未保存的修改时，先按提示保存相关页面。
+为修改过的页面保存版本后，从左侧项目菜单选择「导出项目 ZIP」，再点击「下载 ZIP」。Web Server 将模板源码、项目清单及全部页面的已保存 Schema 打包为 ZIP，浏览器接收后下载。存在未保存的修改时，先按提示保存相关页面。
 
 解压后可在独立目录安装依赖和构建，也可用桌面工作台打开。桌面首次打开某个页面时，从交付的 `schema.json` 初始化本地 Working 和 Revision。此后桌面的保存和 Apply 只影响本地项目。
 

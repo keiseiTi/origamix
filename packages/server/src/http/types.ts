@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DiagnosticLogger } from '../logging/logger';
-import type { ModelProviderOption, ModelSettings, ProjectExportSnapshot } from '@origamix/shared';
+import type { ModelProviderOption, ModelSettings } from '@origamix/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ProjectRepository } from '../projects/project-repository';
 import type { ProjectService } from '../projects/project-service';
@@ -92,7 +92,7 @@ export type HttpServerInput = HttpServerServices &
         host: 'web';
         productionWeb?: ProductionWebBoundary;
         createDatabaseProject: import('../projects/web-project-service').WebProjectService['createDatabaseProject'];
-        exportProject?: (projectId: string) => Promise<ProjectExportSnapshot>;
+        exportProject?: (projectId: string) => Promise<{ code: string; body: Buffer }>;
       }
   );
 

@@ -9,7 +9,7 @@ Server 是不依赖 Electron 或 React 的本地后端，负责项目管理、Sc
 
 两端共用 [Schema 服务](src/schema/schema-service.ts) 和 [Agent 装配](src/agent/page-agent-runtime.ts)。项目清单通过 Shared 解析框架及物料契约，`POST /api/v1/projects/stack/get` 返回兼容性检查结果。桌面读取本地清单文件，Web 用已保存的项目配置和页面记录组装同一格式。校验与 Agent 共用 [物料目录](src/projects/project-materials.ts)。
 
-Web 的 Working 写入与 Agent 回执在同一事务中提交。重启按回执确认 Run 结果，ZIP 导出读取同一时点的项目清单和已保存 Schema。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
+Web 的 Working 写入与 Agent 回执在同一事务中提交。重启按回执确认 Run 结果，ZIP 导出读取同一时点的项目清单和已保存 Schema。项目锁释放后，Server 校验模板及项目文件并打包，通过 `POST /api/v1/projects/export/zip` 返回源码 ZIP。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
 
 ## 代码组织
 
