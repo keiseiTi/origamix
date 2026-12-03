@@ -1,11 +1,14 @@
 import { Monitor, Smartphone } from 'lucide-react';
 import { Button, Input } from '@origamix/ui';
-import { useEditorContext } from '../../hooks/use-editor-context';
-import { useEditorSelector } from '../../hooks/use-editor-selector';
+import { useEditorSelector } from '@origamix/editor';
 
-export const ViewportTools = () => {
-  const editor = useEditorContext();
-  const width = useEditorSelector((state) => state.viewportWidth);
+export const ViewportTools = ({
+  width,
+  onWidthChange,
+}: {
+  width: number;
+  onWidthChange: (width: number) => void;
+}) => {
   const mode = useEditorSelector((state) => state.mode);
   if (mode !== 'view') return null;
   return (
@@ -14,14 +17,14 @@ export const ViewportTools = () => {
         <Button
           size='sm'
           variant={width === 1440 ? 'secondary' : 'ghost'}
-          onClick={() => editor.setViewportWidth(1440)}
+          onClick={() => onWidthChange(1440)}
         >
           <Monitor /> PC
         </Button>
         <Button
           size='sm'
           variant={width === 375 ? 'secondary' : 'ghost'}
-          onClick={() => editor.setViewportWidth(375)}
+          onClick={() => onWidthChange(375)}
         >
           <Smartphone /> MOBILE
         </Button>
@@ -34,9 +37,7 @@ export const ViewportTools = () => {
           value={width}
           className='h-7 w-20'
           aria-label='画布宽度'
-          onChange={(event) =>
-            editor.setViewportWidth(Math.max(240, Number(event.target.value) || 240))
-          }
+          onChange={(event) => onWidthChange(Math.max(240, Number(event.target.value) || 240))}
         />
         px
       </label>

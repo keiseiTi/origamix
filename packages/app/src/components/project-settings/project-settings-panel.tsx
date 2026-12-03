@@ -2,7 +2,7 @@ import { ErrorToast } from '@/components/error-toast';
 import { LayoutAssistantPanel } from './layout-assistant-panel';
 import { useProjectSettingsSession } from './use-project-settings-session';
 import { useState } from 'react';
-import { EditorToolbar } from '@origamix/editor';
+import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
 import { LayoutEffect } from '@/preview/layout-effect';
 import { LayoutOptions } from './layout-options';
 import { ApplicationPreviewFrame } from './application-preview-frame';
@@ -106,7 +106,7 @@ export const ProjectSettingsPanel = ({
             : 'flex min-h-0 min-w-0 flex-1 flex-col bg-white text-foreground dark:bg-zinc-950'
         }
       >
-        <EditorToolbar>
+        <WorkbenchToolbar>
           <div className='flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1'>
             <span className='min-w-0 truncate text-sm font-medium text-zinc-600 dark:text-zinc-300'>
               {draft ? `${draft.name} / 布局配置` : '布局配置'}
@@ -182,7 +182,7 @@ export const ProjectSettingsPanel = ({
               </Button>
             </div>
           </div>
-        </EditorToolbar>
+        </WorkbenchToolbar>
         {session.latest && session.conflicts && draft && !session.assistantRunning && (
           <Dialog
             open

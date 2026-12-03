@@ -1,3 +1,3 @@
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 
-export const useTargetSelection = () => useEditorCore((state) => state.targetSelection);
+export const useTargetSelection = () => useEditorStore((state) => state.targetSelection);

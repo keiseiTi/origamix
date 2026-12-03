@@ -1,13 +1,26 @@
-import { useMemo } from 'react';
-import { useStore } from 'zustand';
+import { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import type { EditorPublicState } from '../interfaces/editor-instance';
-import { useEditorContext } from './use-editor-context';
-import { useEditorStoreApi } from '../session/editor-context';
-import { createPublicSource } from '../session/editor-public-state';
+import type { EditorStoreState } from '../session/editor-store';
+import { useEditorStore } from '../session/editor-context';
+
+const createPublicProjection = () => {
+  let activeElement: EditorPublicState['activeElement'] = null;
+  return (state: EditorStoreState): EditorPublicState => {
+    const active = state.activeElement;
+    if (active?.id !== activeElement?.id || active?.type !== activeElement?.type)
+      activeElement = active ? { id: active.id, type: active.type } : null;
+    return {
+      activeElement,
+      canUndo: state.canUndo,
+      canRedo: state.canRedo,
+      readOnly: state.readOnly,
+      mode: state.mode,
+    };
+  };
+};
 
 export const useEditorSelector = <T>(selector: (state: EditorPublicState) => T): T => {
-  const editor = useEditorContext();
-  const core = useEditorStoreApi();
-  const source = useMemo(() => createPublicSource(editor, core), [editor, core]);
-  return useStore(source, selector);
+  const [project] = useState(createPublicProjection);
+  return useEditorStore(useShallow((state) => selector(project(state))));
 };

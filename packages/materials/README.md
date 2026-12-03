@@ -14,7 +14,7 @@ Origamix 页面物料包，当前只提供 Ant Design。它拥有页面组件、
 | `@origamix/materials/antd/manifest` | Server、Agent 使用的纯数据物料清单 |
 | `@origamix/materials/antd/validation` | 物料字段与跨元素语义校验，不加载组件 |
 
-运行、编辑和清单使用各自的 Ant Design 子入口，物料编写 API 使用根入口，不提供旧入口别名；格式类型直接从 Shared 导入。`antd/editor` 导出 `materialGroups`、`antdMaterialManifest` 与空的 `propertyEditors`；列与选项编辑器通过 editor-only custom 属性控件提供。
+运行、编辑和清单使用各自的 Ant Design 子入口，物料编写 API 使用根入口，不提供旧入口别名；格式类型直接从 Shared 导入。`antd/editor` 导出 `materialGroups`、`antdMaterialManifest` 与 `editorPlugins`；列与选项编辑器通过 editor-only custom 属性控件提供。
 
 `runtime` 同时导出轻量的 `materialSet` 身份/版本，供按需加载时核对安装包；它与 Manifest 引用同一份包内声明，不会因此加载编辑配置。
 

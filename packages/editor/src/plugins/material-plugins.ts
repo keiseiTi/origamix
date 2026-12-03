@@ -1,7 +1,7 @@
 import { equalJson, type MaterialManifest } from '@origamix/shared';
 import type { Material, PanelConfig } from '../interfaces/material';
 import type { EditorPlugin, EditorPluginMaterialNodeContext } from '../interfaces/plugin';
-import { editorSnapshot } from '../session/editor-snapshots';
+import { editorSnapshot } from '../core/editor-snapshots';
 
 /** UI additions may only address fields already accepted by the installed Manifest. */
 const validatePanels = (panels: readonly PanelConfig[], manifest: MaterialManifest): void => {
@@ -46,6 +46,7 @@ export const extendEditorMaterial = (
       editorConfig: { ...current.editorConfig, panels },
     };
   }, material);
+  validatePanels(result.editorConfig?.panels ?? [], manifest);
   return result;
 };
 

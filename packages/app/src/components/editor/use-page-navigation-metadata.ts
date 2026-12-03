@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PageNavigationMetadata } from '@origamix/shared';
 import { projectsService } from '@/services/projects';
 import { subscribeProjectPagesChanged } from '@/services/project-page-events';
+
 export const usePageNavigationMetadata = (projectId: string, active: boolean) => {
   const [result, setResult] = useState<{
     projectId: string;

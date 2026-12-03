@@ -3,7 +3,7 @@ import { Toaster } from '@origamix/ui';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { SCHEMA_VERSION, type OrigamixPageSchema } from '@origamix/shared';
-import type { EditorInstance, EditorMode, CreateEditorOptions } from '@origamix/editor';
+import type { CreateEditorOptions, EditorInstance, EditorMode } from '@origamix/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePendingOperations } from '@/store/pending-operations';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -37,50 +37,62 @@ const mocks = vi.hoisted(() => ({
 }));
 // Model the public editor hooks while keeping the host persistence/recovery real.
 type TestEditor = EditorInstance & { mode: EditorMode };
-const TestModeTools = () => {
-  const editor = useContext(EditorTestContext)!;
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      {(['view', 'logic'] as const).map((mode) => (
-        <button
-          key={mode}
-          aria-pressed={editor.mode === mode}
-          onClick={() => {
-            void editor.setMode(mode).catch((reason: Error) => setError(reason.message));
-          }}
-        >
-          {mode === 'view' ? '视图' : '逻辑'}
-        </button>
-      ))}
-      {error && <span role='alert'>{error}</span>}
-    </>
-  );
-};
 const EditorTestContext = createContext<TestEditor | null>(null);
 vi.mock('@origamix/editor', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@origamix/editor')>()),
-  useCreateEditor: ({ beforeModeChange }: CreateEditorOptions) => {
-    const [mode, setMode] = useState<EditorMode>('view');
+  useEditor: (options: CreateEditorOptions) => {
+    const [mode, setMode] = useState<EditorMode>(options.initialMode ?? 'view');
     return {
+      ...options,
       mode,
-      save: vi.fn(),
       setMode: async (next: EditorMode) => {
-        await beforeModeChange?.();
+        await options.beforeViewChange?.(next);
         setMode(next);
       },
-      undo: vi.fn(),
-      redo: vi.fn(),
-      setSchema: vi.fn(),
-      setViewportWidth: vi.fn(),
-    };
+    } as TestEditor & CreateEditorOptions;
   },
-  ModeTools: () => <TestModeTools />,
-  ViewportTools: () => null,
-  HistoryTools: () => null,
+  Editor: ({ editor: instance, children }: { editor: EditorInstance; children: ReactNode }) => {
+    const editor = instance as TestEditor & CreateEditorOptions;
+    useEffect(() => mocks.editorMounted(), []);
+    return (
+      <EditorTestContext.Provider value={editor}>
+        <div data-testid='editor-toolbar'>{children}</div>
+      </EditorTestContext.Provider>
+    );
+  },
+  EditorSurface: () => {
+    const editor = useContext(EditorTestContext)! as TestEditor & CreateEditorOptions;
+    const { initialSchema, readOnly, readOnlyMessage, onChange } = editor;
+    return (
+      <>
+        <output aria-label='画布 Schema'>{JSON.stringify(initialSchema)}</output>
+        <button
+          disabled={readOnly}
+          aria-label='编辑画布'
+          onClick={() => {
+            onChange?.(
+              {
+                ...initialSchema,
+                elements: {
+                  ...initialSchema.elements,
+                  element_root: {
+                    ...initialSchema.elements.element_root!,
+                    props: { ...initialSchema.elements.element_root!.props, padding: 24 },
+                  },
+                },
+              },
+              { mode: 'logic' },
+            );
+          }}
+        >
+          {readOnlyMessage ?? '画布'}
+        </button>
+      </>
+    );
+  },
   useEditorSelector: (selector: (state: object) => unknown) => {
     const editor = useContext(EditorTestContext)!;
-    return selector({ mode: editor.mode, canUndo: false, canRedo: false, viewportWidth: 1440 });
+    return selector({ mode: editor.mode, canUndo: false, canRedo: false, readOnly: false });
   },
   useEditorContext: () => useContext(EditorTestContext)!,
 }));
@@ -92,69 +104,27 @@ const schema: OrigamixPageSchema = {
   context: { globalVariables: [] },
   extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
 };
-vi.mock('@/materials/use-editor-materials', () => ({
-  useEditorMaterials: () => ({ registration: {} }),
-}));
+vi.mock('@/materials/use-editor-materials', () => {
+  const Provider = ({ children }: { children: import('react').ReactNode }) => children;
+  const materials = {
+    registration: { catalog: { materialSet: { id: 'antd', version: '1.0.0' } } },
+    Provider,
+  };
+  return { useEditorMaterials: () => materials };
+});
 vi.mock('@/services/agent', () => mocks);
 vi.mock('@/services/schema', () => ({ schemaService: mocks }));
-vi.mock('@/components/editor/index', () => ({
-  PageEditor: ({
-    readOnly,
-    readOnlyMessage,
-    working,
-    visible,
-    editor,
-    toolbar,
-  }: {
-    visible: boolean;
-    working: ReturnType<typeof import('@/components/editor/use-editor-session').useEditorSession>;
-    editor: TestEditor;
-    toolbar?: ReactNode;
-    readOnly: boolean;
-    readOnlyMessage?: string;
-  }) => {
-    useEffect(() => mocks.editorMounted(), []);
-    return (
-      <EditorTestContext.Provider value={editor}>
-        <div data-testid='editor-toolbar'>{visible && toolbar}</div>
-        {visible && (
-          <output aria-label='画布 Schema'>{JSON.stringify(working.snapshot?.schema)}</output>
-        )}
-        <button
-          disabled={readOnly || working.loading || working.refreshing}
-          aria-label='编辑画布'
-          onClick={() => {
-            const current = working.snapshot?.schema;
-            if (!current) return;
-            working.onChange(
-              {
-                ...current,
-                elements: {
-                  ...current.elements,
-                  element_root: {
-                    ...current.elements.element_root,
-                    props: { ...current.elements.element_root.props, padding: 24 },
-                  },
-                },
-              },
-              { immediate: true },
-            );
-          }}
-        >
-          {readOnlyMessage ?? '画布'}
-        </button>
-      </EditorTestContext.Provider>
-    );
-  },
+vi.mock('@/components/editor/use-page-navigation-metadata', () => ({
+  usePageNavigationMetadata: () => undefined,
 }));
 import { PageSession } from '@/components/workspace/page-session';
 
 const editorRef = { current: null };
-vi.mock('@/components/editor/use-editor-session', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/editor/use-editor-session')>();
+vi.mock('@/components/editor/use-working-draft', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/editor/use-working-draft')>();
   return {
-    useEditorSession: (...args: Parameters<typeof actual.useEditorSession>) => {
-      const working = actual.useEditorSession(...args);
+    useWorkingDraft: (...args: Parameters<typeof actual.useWorkingDraft>) => {
+      const working = actual.useWorkingDraft(...args);
       return { ...working, flush: async () => mocks.flush() ?? working.flush() };
     },
   };
@@ -233,7 +203,7 @@ describe('workspace recovery controls', () => {
     mocks.flush.mockRejectedValueOnce(new Error('草稿保存失败'));
     render(<PageSession {...props} active />, { wrapper: Toaster });
     await waitFor(() => expect(screen.getAllByText('与项目一致')).toHaveLength(2));
-    fireEvent.click(screen.getByRole('button', { name: '逻辑' }));
+    fireEvent.click(await screen.findByRole('button', { name: '逻辑' }));
     await waitFor(() => expect(screen.getByText('草稿保存失败')).toBeTruthy());
     expect(screen.getByRole('button', { name: '视图' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '逻辑' }));
@@ -336,7 +306,7 @@ describe('workspace recovery controls', () => {
 
     render(<PageSession {...props} active />);
     await waitFor(() => expect(listener).toBeDefined());
-    expect(mocks.editorMounted).toHaveBeenCalledTimes(1);
+    expect(mocks.editorMounted).not.toHaveBeenCalled();
 
     const agentSchema = {
       ...schema,
@@ -362,7 +332,7 @@ describe('workspace recovery controls', () => {
     });
 
     await waitFor(() => expect(mocks.workingState).toHaveBeenCalledWith('project_1', 'page_a'));
-    expect(mocks.editorMounted).toHaveBeenCalledTimes(1);
+    expect(mocks.editorMounted).not.toHaveBeenCalled();
     await act(async () => useWorkspaceStore.getState().changePageMode('page_a', 'edit'));
     await waitFor(() =>
       expect(screen.getByLabelText('画布 Schema').textContent).toBe(JSON.stringify(agentSchema)),
@@ -391,13 +361,14 @@ describe('workspace recovery controls', () => {
       workingVersion: 4,
       schema: finalSchema,
     });
-    const toolbar = within(screen.getByTestId('editor-toolbar'));
-    const save = () => toolbar.getByRole<HTMLButtonElement>('button', { name: '保存版本' });
-    const apply = () => toolbar.getByRole<HTMLButtonElement>('button', { name: '应用到项目' });
-    const canvas = screen.getByRole<HTMLButtonElement>('button', { name: '编辑画布' });
-    await waitFor(() => expect(canvas.disabled).toBe(false));
+    const toolbar = () => within(screen.getByTestId('editor-toolbar'));
+    const save = () => toolbar().getByRole<HTMLButtonElement>('button', { name: '保存版本' });
+    const apply = () => toolbar().getByRole<HTMLButtonElement>('button', { name: '应用到项目' });
+    const canvas = () => screen.getByRole<HTMLButtonElement>('button', { name: '编辑画布' });
+    await waitFor(() => expect(canvas().disabled).toBe(false));
+    const editorMountCount = mocks.editorMounted.mock.calls.length;
     mocks.applyState.mockResolvedValue({ status: 'draft_unsaved' });
-    fireEvent.click(canvas);
+    fireEvent.click(canvas());
     await waitFor(() =>
       expect(mocks.applyWorkingOperations).toHaveBeenCalledWith('project_1', 'page_a', 3, [
         {
@@ -429,6 +400,6 @@ describe('workspace recovery controls', () => {
         expect.any(String),
       ),
     );
-    expect(mocks.editorMounted).toHaveBeenCalledTimes(1);
+    expect(mocks.editorMounted).toHaveBeenCalledTimes(editorMountCount);
   });
 });

@@ -1,8 +1,7 @@
 import { SCHEMA_VERSION } from '@origamix/shared';
 import { describe, expect, it } from 'vitest';
 import type { OrigamixPageSchema } from '@origamix/shared';
-import { SchemaUtils } from '@/schema/schema-utils';
-import { deriveSchemaOperations } from '@/transactions/derive-schema-operations';
+import { deriveSchemaOperations } from '@/components/editor/derive-schema-operations';
 
 const schema = (): OrigamixPageSchema => ({
   elements: {
@@ -44,7 +43,8 @@ describe('visual editor Operation Batch', () => {
       alias: '主操作',
       layoutWidth: 'fill',
     };
-    const edited = SchemaUtils.setElementProps(after, 'button_one', { text: '保存' }).schema;
+    const edited = structuredClone(after);
+    edited.elements.button_one!.props.text = '保存';
     expect(edited.elements.button_one!.props).toEqual({
       text: '保存',
       htmlType: 'submit',

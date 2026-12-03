@@ -1,6 +1,6 @@
 import { ErrorToast } from '@/components/error-toast';
 import { useWorkspaceStore } from '@/store/workspace';
-import { EditorToolbar } from '@origamix/editor';
+import { WorkbenchToolbar } from './toolbar/workbench-toolbar';
 import {
   Button,
   DropdownMenu,
@@ -49,6 +49,11 @@ export interface PageToolbarProps {
   canRestore: boolean;
   onOpenEditorTool?: (tool: EditorTool | null) => void;
 }
+export type PageToolbarSharedProps = Omit<
+  PageToolbarProps,
+  'navigation' | 'children' | 'onOpenEditorTool'
+>;
+
 export const PageToolbarShell = ({
   active,
   canPreview = true,
@@ -89,7 +94,7 @@ export const PageToolbarShell = ({
   };
   return (
     <>
-      <EditorToolbar>
+      <WorkbenchToolbar>
         <div className='flex min-w-0 items-center gap-1'>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -194,7 +199,7 @@ export const PageToolbarShell = ({
             <TooltipContent side='bottom'>预览当前页面</TooltipContent>
           </Tooltip>
         </div>
-      </EditorToolbar>
+      </WorkbenchToolbar>
       {historyOpen && (
         <RevisionHistoryDialog
           isOpen

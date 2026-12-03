@@ -56,7 +56,6 @@ export const materialGroups = [
 ];
 
 export { antdMaterialManifest } from './manifest';
-export const propertyEditors = [] as const;
 
 export default materialGroups;
 

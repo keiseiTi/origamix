@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EnhancedComponentProps } from './index';
 import { useTargetSelection } from './target-selection-context';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 
 /** Candidate decorations never participate in the material's layout. */
 export const TargetSelectionMarker = ({
@@ -11,7 +11,7 @@ export const TargetSelectionMarker = ({
 }: EnhancedComponentProps): React.JSX.Element => {
   const elementId = elementProps['data-element-id'];
   const selection = useTargetSelection();
-  const canvasRoot = useEditorCore((state) => state.canvasRoot);
+  const canvasRoot = useEditorStore((state) => state.canvasRoot);
   const candidateIndex =
     selection?.candidates.findIndex((item) => item.elementId === elementId) ?? -1;
   const [rect, setRect] = useState<{

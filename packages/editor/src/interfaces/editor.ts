@@ -1,45 +1,10 @@
 import type { ReactNode } from 'react';
-import type { EditorInstance, EditorSaveOptions } from './editor-instance';
 import type { EditorPlugin } from './plugin';
 import type { Material } from './material';
-import {
-  type MaterialManifestCatalog,
-  type OrigamixPageSchema,
-  type WorkingSchemaOperation,
-} from '@origamix/shared';
-
-import type { PropertyEditorRegistration } from './property-editor';
+import { type MaterialManifestCatalog, type OrigamixPageSchema } from '@origamix/shared';
 
 export type EditorTheme = 'light' | 'dark';
 export type EditorMode = 'view' | 'logic';
-export type EditorHistoryState = Readonly<{ canUndo: boolean; canRedo: boolean }>;
-
-/** App binds the callback to this page; late results must be ignored after a scope change. */
-export type EditorPageScope = Readonly<{ projectId: string; pageId: string }>;
-export type EditorWorkingState = Readonly<{
-  scope: EditorPageScope;
-  workingVersion: number;
-  schema: OrigamixPageSchema;
-}>;
-
-/** One transaction becomes one atomic Working update, never a Revision or Apply. */
-export type EditorTransaction = Readonly<{
-  scope: EditorPageScope;
-  baseWorkingVersion: number;
-  operations: readonly [WorkingSchemaOperation, ...WorkingSchemaOperation[]];
-}>;
-
-/** App owns HTTP, version checks and recovery. Rejection must leave the local draft intact. */
-export type CommitEditorTransaction = (
-  transaction: EditorTransaction,
-) => Promise<EditorWorkingState>;
-
-export type EditorHandle = Readonly<{
-  flush: () => Promise<void>;
-  getConfirmedWorking?: () => Pick<EditorWorkingState, 'scope' | 'workingVersion'> | null;
-  /** Acknowledge a host-confirmed version of the same Schema without replacing the draft. */
-  acknowledgeWorking?: (working: EditorWorkingState) => void;
-}>;
 
 /** Supplied by App after resolving the project's material set. No loader or concrete family here. */
 export type EditorMaterialRegistration = Readonly<{
@@ -47,7 +12,6 @@ export type EditorMaterialRegistration = Readonly<{
   blocks?: readonly import('@origamix/shared').BlockDefinition[];
   plugins?: readonly EditorPlugin[];
   groups: readonly Readonly<{ title: string; children: readonly Material[] }>[];
-  propertyEditors: readonly PropertyEditorRegistration[];
   rootMaterials?: readonly Material[];
 }>;
 
@@ -59,23 +23,25 @@ export type EditorTargetSelection = Readonly<{
   onSelect: (elementId: string) => void;
 }>;
 
-export interface EditorProps {
+export interface CreateEditorOptions {
+  plugins?: readonly EditorPlugin[];
   pageNavigation?: import('@origamix/shared').PageNavigationMetadata;
-  editor: EditorInstance;
-  onSave?: EditorSaveOptions['onSave'];
-  onFlush?: EditorSaveOptions['onFlush'];
-  canSave?: boolean;
-  /** Complete toolbar rendered inside the Editor provider. Omit for the default toolbar. */
-  toolbar?: ReactNode;
-  children?: ReactNode;
-  schema: OrigamixPageSchema;
-  sessionKey: string;
-  registration: EditorMaterialRegistration;
-  theme: EditorTheme;
-  onChange: (schema: OrigamixPageSchema, options?: { immediate: boolean }) => void;
+  beforeViewChange?: (mode: EditorMode) => Promise<void> | void;
+  onViewChange?: (mode: EditorMode) => void;
+  initialMode?: EditorMode;
+  initialSchema: OrigamixPageSchema;
+  materials: EditorMaterialRegistration;
+  theme?: EditorTheme;
+  onChange?: (schema: OrigamixPageSchema, context: { mode: EditorMode }) => void;
   readOnly?: boolean;
   validateSchema?: (schema: OrigamixPageSchema) => void;
   readOnlyMessage?: string;
   targetSelection?: EditorTargetSelection;
+}
+
+export interface EditorProps {
+  editor: import('./editor-instance').EditorInstance;
+  /** Host layout inside the editor context. Omit to render the default surface. */
+  children?: ReactNode;
   classNames?: string;
 }

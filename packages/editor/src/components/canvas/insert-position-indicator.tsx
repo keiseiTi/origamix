@@ -1,11 +1,11 @@
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getGridCell } from './layout-axis';
 
 export const InsertPositionIndicator = (): React.JSX.Element | null => {
-  const canvasRoot = useEditorCore((state) => state.canvasRoot);
-  const insertPosition = useEditorCore((state) => state.insertPosition);
+  const canvasRoot = useEditorStore((state) => state.canvasRoot);
+  const insertPosition = useEditorStore((state) => state.insertPosition);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const frameRef = useRef<number | null>(null);
 

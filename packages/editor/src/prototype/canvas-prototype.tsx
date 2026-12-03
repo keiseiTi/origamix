@@ -1,20 +1,13 @@
 import { createEditorElementId } from '../schema/create-editor-element-id';
 import { getInsertionAxis } from '../components/canvas/layout-axis';
-import {
-  useCallback,
-  type Ref,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { CanvasEditor } from '../components/canvas';
 import { DragOverlay } from '../components/canvas/canvas-drag-controls';
-import { EditorProvider } from '../session/editor-provider';
-import { useEditorCore, useEditorStoreApi } from '../session/editor-context';
+import { EditorSessionProvider } from '../session/editor-session-provider';
+import { useEditorStore, useEditorStoreApi } from '../session/editor-context';
 import { SchemaUtils } from '../schema/schema-utils';
-import { type OrigamixPageSchema as Schema } from '@origamix/shared';
+import { createEditorStore } from '../session/editor-store';
+import { createEditorCommands } from '../session/editor-instance';
 import { TooltipProvider } from '@origamix/ui';
 import type { OrigamixPageSchema } from '@origamix/shared';
 import type { EditorMaterialRegistration } from '../interfaces/editor';
@@ -45,8 +38,8 @@ interface Props {
   onSnapshot: (snapshot: CanvasPrototypeSnapshot) => void;
 }
 const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
-  const schema = useEditorCore((state) => state.schema);
-  const selected = useEditorCore((state) => state.activeElement?.id ?? null);
+  const schema = useEditorStore((state) => state.schema);
+  const selected = useEditorStore((state) => state.activeElement?.id ?? null);
   const store = useEditorStoreApi();
   const history = store.getState();
   const viewport = useRef<HTMLDivElement>(null);
@@ -215,18 +208,21 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
 
 /** Experimental surface: one frame owns the engine/history; no persistence or host authority. */
 export const CanvasPrototypeSurface = ({ ref, schema, registration, onSnapshot }: Props) => {
-  const materials = useMemo(
-    () => [
+  const [{ store, connect }] = useState(() => {
+    const materials = [
       ...(registration.rootMaterials ?? []),
       ...registration.groups.flatMap((group) => group.children),
-    ],
-    [registration],
-  );
+    ];
+    const store = createEditorStore(structuredClone(schema), materials);
+    const commands = createEditorCommands(store);
+    store.setState({ editor: commands.editor });
+    return { store, connect: commands.connect };
+  });
   return (
     <TooltipProvider>
-      <EditorProvider schema={schema as Schema} materials={materials}>
+      <EditorSessionProvider store={store} connect={connect}>
         <Surface ref={ref} registration={registration} onSnapshot={onSnapshot} />
-      </EditorProvider>
+      </EditorSessionProvider>
     </TooltipProvider>
   );
 };

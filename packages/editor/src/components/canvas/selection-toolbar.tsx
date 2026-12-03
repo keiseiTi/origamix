@@ -3,12 +3,12 @@ import { getElementLabel, getMaterialDisplay } from '@origamix/shared';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, useToastManager } from '@origamix/ui';
 import { Move, Trash2 } from 'lucide-react';
 import { Movable } from './canvas-drag-controls';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { SchemaUtils } from '../../schema/schema-utils';
 
 export const SelectionToolbar = (): React.JSX.Element | null => {
   const notifications = useToastManager();
-  const { activeElement, schema, setSchema, setActiveElement } = useEditorCore(
+  const { activeElement, schema, setSchema, setActiveElement } = useEditorStore(
     useShallow((state) => ({
       activeElement: state.activeElement,
       schema: state.schema,

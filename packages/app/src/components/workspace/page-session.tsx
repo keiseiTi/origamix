@@ -9,7 +9,6 @@ import { useWorkspaceStore, type PageItem } from '@/store/workspace';
 import { ChatWorkspace } from '@/components/agent-chat';
 import { isRunActive } from '@/components/agent-chat/agent-chat-state';
 import { PageEditor } from '@/components/editor';
-import { useCreateEditor } from '@origamix/editor';
 import { AgentChatToolbar } from './agent-chat-toolbar';
 import { WorkspaceToolbar } from './workspace-toolbar';
 import { usePageSession } from './hooks/use-page-session';
@@ -94,6 +93,7 @@ const PageSessionContent = ({
     return true;
   };
 
+  const [viewportWidth, setViewportWidth] = useState(1440);
   const setPageStatus = useWorkspaceStore((state) => state.setPageStatus);
   useImperativeHandle(editorRef, () => ({ flush: working.flush }), [working.flush]);
 
@@ -130,10 +130,6 @@ const PageSessionContent = ({
     canReload: capabilities.canReload,
     canRestore: capabilities.canEdit,
   };
-
-  const editor = useCreateEditor({
-    beforeModeChange: working.flush,
-  });
 
   return (
     <section className='relative flex min-w-0 flex-1 flex-col bg-white dark:bg-zinc-950'>
@@ -176,8 +172,15 @@ const PageSessionContent = ({
           visible={active && mode === 'edit'}
           working={working}
           materials={materials}
-          editor={editor}
-          toolbar={<WorkspaceToolbar {...toolbarProps} active={active && mode === 'edit'} />}
+          viewportWidth={viewportWidth}
+          toolbar={
+            <WorkspaceToolbar
+              {...toolbarProps}
+              active={active && mode === 'edit'}
+              viewportWidth={viewportWidth}
+              onViewportWidthChange={setViewportWidth}
+            />
+          }
           projectId={projectId}
           pageId={page.id}
           readOnly={!capabilities.canEdit}

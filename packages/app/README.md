@@ -139,11 +139,11 @@ Web 开发的 MySQL 配置位于 Server 的 `.env.local`。根启动器向独立
 
 ## 编辑器工具栏插件
 
-PageSession 通过 PageEditor 的 `toolbar` 插槽传入 WorkspaceToolbar。工具栏在 EditorProvider 内复用 ModeTools、ViewportTools 和 HistoryTools。页面名称、权限和回调通过 React props 更新。
+PageEditor 在 Editor 内组合 WorkspaceToolbar 和 EditorSurface。App 实现模式、设备宽度与历史控件，通过 Editor 命令和状态驱动交互。PageSession 持有画布宽度，并将它传给 EditorSurface。
 
-编辑器保存按钮和保存快捷键通过 editor.save() 进入现有 saveVersion（内含 flush → 读取 Working version → 显式保存 Revision → 确认返回的 Working 版本）。保存只推进宿主保存队列的版本，不替换画布或清空撤销历史。对话与编辑模式的 Toolbar 仅在当前模式和活动页响应快捷键。历史栈及画布/逻辑流快捷键保持现有实现；不引入新的保存或 Apply 路径。
+编辑器保存按钮和保存快捷键使用 App 的 `saveVersion`。该动作先 flush Working，再显式创建 Revision。普通保存只推进宿主队列的版本，继续使用当前画布会话及撤销历史。只有当前模式和活动页响应保存快捷键。
 
-插件生命周期、公开操作与通知、预留物料 API 的完整说明见 [Editor 插件开发指南](../editor/PLUGINS.md)。setup 阶段仅查询和注册监听，文档修改应由初始化后的明确操作发起，避免被 Working 会话的初始化过滤忽略。
+PageEditor 将 React `key` 放在调用 `useEditor` 的组件上，按 Working 草稿会话创建稳定实例。它通过 `beforeViewChange` 安装视图切换前的 flush，按 Editor 发布的 `mode` 决定队列时机，并保留视图模式和宽度。Operation Batch 由 App 页面会话基于最后确认的 Working 快照生成。
 
 ## 项目设置与页面预览
 

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@origamix/ui';
-import { useEditorContext } from '../../hooks/use-editor-context';
-import { useEditorSelector } from '../../hooks/use-editor-selector';
+import { useEditorContext, useEditorSelector } from '@origamix/editor';
 
 export const ModeTools = () => {
   const editor = useEditorContext();

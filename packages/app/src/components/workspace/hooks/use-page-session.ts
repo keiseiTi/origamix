@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useAgentChat } from '@/components/agent-chat/use-agent-chat';
-import { useEditorSession } from '@/components/editor/use-editor-session';
+import { useWorkingDraft } from '@/components/editor/use-working-draft';
 import { useEditorMaterials } from '@/materials/use-editor-materials';
 import { usePageApplyState } from './use-page-apply-state';
 
@@ -67,7 +67,7 @@ export const usePageSession = ({
       agentVersion,
     });
 
-  const working = useEditorSession(
+  const working = useWorkingDraft(
     projectId,
     pageId,
     agent.activity !== 'idle',

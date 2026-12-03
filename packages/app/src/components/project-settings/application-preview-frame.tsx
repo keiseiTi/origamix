@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
-import { EditorToolbar } from '@origamix/editor';
+import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
 import { EyeOff } from 'lucide-react';
 import {
   defaultProjectShell,
@@ -161,7 +161,7 @@ export const ApplicationPreviewFrame = ({
 
   return (
     <section className='flex min-h-0 min-w-0 flex-1 flex-col bg-background'>
-      <EditorToolbar>
+      <WorkbenchToolbar>
         <span className='min-w-0 truncate text-sm font-medium text-muted-foreground'>
           {settings.name} / 应用预览
         </span>
@@ -181,7 +181,7 @@ export const ApplicationPreviewFrame = ({
             退出预览
           </Button>
         </div>
-      </EditorToolbar>
+      </WorkbenchToolbar>
       <div className='relative min-h-0 flex-1 bg-background'>
         {page && (
           <iframe

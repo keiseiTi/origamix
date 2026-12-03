@@ -12,15 +12,15 @@ import {
   DialogFooter,
 } from '@origamix/ui';
 import { instantiateBlock, type BlockDefinition } from '@origamix/shared';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { Draggable } from '../canvas/canvas-drag-controls';
 
 const BlockItem = ({ block }: { block: BlockDefinition }) => {
-  const materials = useEditorCore((state) => state.materials);
-  const schema = useEditorCore((state) => state.schema);
-  const active = useEditorCore((state) => state.activeElement);
-  const setSchema = useEditorCore((state) => state.setSchema);
-  const readOnly = useEditorCore((state) => state.readOnly);
+  const materials = useEditorStore((state) => state.materials);
+  const schema = useEditorStore((state) => state.schema);
+  const active = useEditorStore((state) => state.activeElement);
+  const setSchema = useEditorStore((state) => state.setSchema);
+  const readOnly = useEditorStore((state) => state.readOnly);
   const [open, setOpen] = useState(false);
   const [parameters, setParameters] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +105,7 @@ const BlockItem = ({ block }: { block: BlockDefinition }) => {
   );
 };
 export const BlockPanel = () => {
-  const blocks = useEditorCore((state) => state.blocks);
+  const blocks = useEditorStore((state) => state.blocks);
   return (
     <div className='h-full space-y-3 overflow-auto p-3' aria-label='组合模块'>
       {blocks.length ? (

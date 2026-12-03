@@ -4,7 +4,7 @@ import { schemaService } from '@/services/schema';
 import type { ReloadFromProjectRequest } from '@origamix/shared';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
 import { ApiRequestError, isMutationRejected, subscribeBackendReady } from '@/services/request';
-import type { useEditorSession } from '@/components/editor/use-editor-session';
+import type { useWorkingDraft } from '@/components/editor/use-working-draft';
 
 export type PageApplyStatus =
   | 'loading'
@@ -35,7 +35,7 @@ export const usePageApplyState = ({
   active?: boolean;
   isWeb?: boolean;
   working: Pick<
-    ReturnType<typeof useEditorSession>,
+    ReturnType<typeof useWorkingDraft>,
     'flush' | 'getConfirmedWorking' | 'acknowledgeWorking'
   >;
   onSchemaCommitted: (signal: number | symbol) => void;

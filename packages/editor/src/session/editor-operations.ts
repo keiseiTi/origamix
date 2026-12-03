@@ -1,24 +1,25 @@
 import { createEditorElementId } from '../schema/create-editor-element-id';
-import type { EditorCore } from './editor-store';
+import type { EditorStoreState } from './editor-store';
 import type {
   EditorElementPosition,
   EditorOperations,
   EditorResolvedPosition,
 } from '../interfaces/editor-operation';
-import { editorSnapshot } from './editor-snapshots';
+import { editorSnapshot } from '../core/editor-snapshots';
 import { SchemaUtils } from '../schema/schema-utils';
 
 /** All mutations return through the session's validated history/Working callback path. */
 export const createEditorOperations = (
-  read: () => EditorCore,
-  write: () => EditorCore,
+  read: () => EditorStoreState,
+  write: () => EditorStoreState,
+  beforeSelect?: () => void,
 ): Omit<EditorOperations, 'on'> => {
   const element = (id: string) => {
     const value = read().schema.elements[id];
     return value ? editorSnapshot({ id, ...value }) : undefined;
   };
   const resolve = (
-    state: EditorCore,
+    state: EditorStoreState,
     input: EditorElementPosition,
     movingId?: string,
   ): EditorResolvedPosition => {
@@ -48,7 +49,7 @@ export const createEditorOperations = (
     return { parentId, index };
   };
   const placement = (
-    state: EditorCore,
+    state: EditorStoreState,
     materialType: string,
     input: EditorElementPosition,
     movingId?: string,
@@ -152,6 +153,7 @@ export const createEditorOperations = (
       );
     },
     selectElement: (id) => {
+      beforeSelect?.();
       const state = read();
       if (id === null) {
         state.setActiveElement(null, 'plugin');

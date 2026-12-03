@@ -6,7 +6,7 @@ Applies to `packages/materials/`. Read the [root guide](../../AGENTS.md) first.
 
 - `antd/runtime.ts`: Ant Design runtime registry.
 - `src/index.ts` aggregates internal material helpers for this package. Consumers use the declared Ant Design runtime, editor, manifest and validation entries.
-- `antd/editor.ts`: public `/antd/editor` entry for editor groups, Manifest catalog and property-editor registrations. Runtime and Manifest retain their separate public subpaths; Server must never load the root or editor entry.
+- `antd/editor.ts`: public `/antd/editor` entry for editor groups, Manifest catalog and material panel plugins. Runtime and Manifest retain their separate public subpaths; Server must never load the root or editor entry.
 - `antd/*/material-config.ts`: the sole material definition, using `defineMaterial`; `antd/manifest.ts` publishes the generated pure-data catalog and named manifests. Catalog order follows sorted definition directories, with basicPage kept separate. Editor palette grouping stays in antd/editor.ts.
 - Define metadata, capabilities, defaults and panels together. Infer simple property schemas from controls; custom/JSON fields and exceptional constraints supply `schema`. `hidden` fields retain protocol-only properties without displaying controls. Never duplicate field rules in a hand-maintained Manifest.
 - `src/origamix-material.ts`: the single `defineMaterial({ type, title, ..., Component, editorConfig })` assembly path. `Material` is its output type, not a hand-written parallel definition. Keep React rendering helpers out of Server-facing Manifest imports.

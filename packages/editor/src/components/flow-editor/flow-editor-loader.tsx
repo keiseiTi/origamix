@@ -1,5 +1,5 @@
 import { useEffect, useState, useContext } from 'react';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { Button, Spinner } from '@origamix/ui';
 import { useMaterialCatalog } from '../../session/editor-environment';
 import { EditorPageNavigationContext, FlowEditorSessionContext } from './flow-editor-context';
@@ -26,13 +26,13 @@ export const FlowEditorLoader = ({
   onTargetChange: (target: EventTarget) => void;
 }): React.JSX.Element => {
   const pageNavigation = useContext(EditorPageNavigationContext);
-  const schema = useEditorCore((state) => state.schema);
-  const materials = useEditorCore((state) => state.materials);
-  const setSchema = useEditorCore((state) => state.setSchema);
-  const canUndo = useEditorCore((state) => state.canUndo);
-  const canRedo = useEditorCore((state) => state.canRedo);
-  const undo = useEditorCore((state) => state.undo);
-  const redo = useEditorCore((state) => state.redo);
+  const schema = useEditorStore((state) => state.schema);
+  const materials = useEditorStore((state) => state.materials);
+  const setSchema = useEditorStore((state) => state.setSchema);
+  const canUndo = useEditorStore((state) => state.canUndo);
+  const canRedo = useEditorStore((state) => state.canRedo);
+  const undo = useEditorStore((state) => state.undo);
+  const redo = useEditorStore((state) => state.redo);
   const catalog = useMaterialCatalog();
   const [View, setView] = useState<FlowComponent | null>(null);
   const [error, setError] = useState<string | null>(null);

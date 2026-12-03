@@ -2,7 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { getElementLabel } from '@origamix/shared';
 import { ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import { SchemaUtils } from '../../schema/schema-utils';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { type ActiveElement } from '../../session/editor-store';
 import { useMemo, useState } from 'react';
 import { BlockPanel } from './block-panel';
@@ -111,7 +111,7 @@ export const NavigationPanel = ({
   groups: MaterialGroup[];
   onEditEvent: (target: EventTarget) => void;
 } & EventFocusProps): React.JSX.Element => {
-  const { schema, materials, activeElement, setActiveElement } = useEditorCore(
+  const { schema, materials, activeElement, setActiveElement } = useEditorStore(
     useShallow((state) => ({
       schema: state.schema,
       materials: state.materials,

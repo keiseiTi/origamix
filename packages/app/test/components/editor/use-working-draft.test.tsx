@@ -11,7 +11,7 @@ const schemaMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/services/schema', () => ({ schemaService: schemaMocks }));
-import { useEditorSession } from '@/components/editor/use-editor-session';
+import { useWorkingDraft } from '@/components/editor/use-working-draft';
 
 const schema: OrigamixPageSchema = {
   elements: { element_root: { type: 'container', props: {} } },
@@ -22,7 +22,7 @@ const schema: OrigamixPageSchema = {
   extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
 };
 
-describe('useEditorSession', () => {
+describe('useWorkingDraft', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     schemaMocks.workingState.mockResolvedValue({
@@ -47,7 +47,7 @@ describe('useEditorSession', () => {
     });
     const onWorkingCommitted = vi.fn();
     const hook = renderHook(
-      ({ ready }) => useEditorSession('project_one', 'page_one', false, onWorkingCommitted, ready),
+      ({ ready }) => useWorkingDraft('project_one', 'page_one', false, onWorkingCommitted, ready),
       { initialProps: { ready: false } },
     );
     await act(async () => Promise.resolve());
@@ -110,7 +110,7 @@ describe('useEditorSession', () => {
           revisionId: 'revision_saved',
           workingVersion: committed ? 6 : 5,
         });
-      const hook = renderHook(() => useEditorSession('project_one', 'page_one', false));
+      const hook = renderHook(() => useWorkingDraft('project_one', 'page_one', false));
       await waitFor(() => expect(hook.result.current.initial).not.toBeNull());
       await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
       vi.useFakeTimers();
@@ -143,7 +143,7 @@ describe('useEditorSession', () => {
   // Only the browser owns external refresh sequencing and local draft retention.
   it('reloads external Working updates without replacing a rejected local draft', async () => {
     const hook = renderHook(
-      ({ refresh }) => useEditorSession('project_one', 'page_one', false, undefined, true, refresh),
+      ({ refresh }) => useWorkingDraft('project_one', 'page_one', false, undefined, true, refresh),
       { initialProps: { refresh: null as number | null } },
     );
     await waitFor(() => expect(hook.result.current.initial).not.toBeNull());
@@ -208,7 +208,7 @@ describe('useEditorSession', () => {
       .mockResolvedValueOnce({ schema: next, revisionId: 'revision_second', workingVersion: 10 });
     const onWorkingCommitted = vi.fn();
     const hook = renderHook(
-      ({ pageId }) => useEditorSession('project_one', pageId, false, onWorkingCommitted),
+      ({ pageId }) => useWorkingDraft('project_one', pageId, false, onWorkingCommitted),
       { initialProps: { pageId: 'page_one' } },
     );
     await waitFor(() => expect(hook.result.current.initial).not.toBeNull());

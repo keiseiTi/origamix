@@ -41,9 +41,11 @@ export const PagePreviewFrame = ({
     (state) => state.openPages.find((tab) => tab.id === pageId)?.mode ?? 'chat',
   );
   const previousMode = useRef<'chat' | 'edit'>('chat');
+
   useEffect(() => {
     if (mode !== 'preview') previousMode.current = mode;
   }, [mode]);
+
   const [frameKey, setFrameKey] = useState<string | null>(active ? '' : null);
   if (active && frameKey === null) setFrameKey('');
   const iframeRef = useRef<HTMLIFrameElement>(null);

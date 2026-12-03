@@ -1,11 +1,13 @@
 import { equalJson } from '@origamix/shared';
 import { isMutationRejected, subscribeBackendReady } from '@/services/request';
 import type { OrigamixPageSchema } from '@origamix/shared';
-import type { EditorTransaction, EditorWorkingState } from '@origamix/editor';
-import { createEditorTransaction } from '@origamix/editor';
+import type { WorkingTransaction, WorkingSnapshot } from './working-transaction';
+import { createWorkingTransaction } from './create-working-transaction';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { schemaService } from '@/services/schema';
+
 type WorkingState = Awaited<ReturnType<typeof schemaService.workingState>>;
+
 type Session = {
   scope: {
     projectId: string;
@@ -22,7 +24,8 @@ type Session = {
   failed: boolean;
   uncertainSchema: OrigamixPageSchema | null;
 };
-export const useEditorSession = (
+
+export const useWorkingDraft = (
   projectId: string,
   pageId: string,
   readOnly: boolean,
@@ -65,10 +68,13 @@ export const useEditorSession = (
     };
     message: string;
   } | null>(null);
+
   const onWorkingCommittedRef = useRef(onWorkingCommitted);
+
   useEffect(() => {
     onWorkingCommittedRef.current = onWorkingCommitted;
   }, [onWorkingCommitted]);
+
   const explicitReload = useRef(false);
   const [retry, setRetry] = useState(0);
 
@@ -233,7 +239,7 @@ export const useEditorSession = (
         if (!draft || equalJson(draft, sessionRef.current.savedSchema)) return;
         if (readOnly) throw new Error('当前页面暂时只读，请稍后再试');
         const candidate = structuredClone(draft);
-        const transaction: EditorTransaction = createEditorTransaction(
+        const transaction: WorkingTransaction = createWorkingTransaction(
           {
             scope: sessionRef.current.scope,
             workingVersion: sessionRef.current.workingVersion,
@@ -321,7 +327,7 @@ export const useEditorSession = (
   }, [sessionRef]);
 
   const acknowledgeWorking = useCallback(
-    (working: EditorWorkingState): void => {
+    (working: WorkingSnapshot): void => {
       const current = sessionRef.current;
       if (
         !current.active ||

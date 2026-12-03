@@ -2,17 +2,12 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
 import { MessageSquarePlus } from 'lucide-react';
 import type { AgentChatSession } from '@/components/agent-chat/use-agent-chat';
 import { ConversationHistoryDialog } from '@/components/agent-chat/conversation-history-dialog';
-import { PageToolbarShell, type PageToolbarProps } from './page-toolbar';
-
-export type WorkspaceToolbarProps = Omit<
-  PageToolbarProps,
-  'navigation' | 'children' | 'onOpenEditorTool'
->;
+import { PageToolbarShell, type PageToolbarSharedProps } from './page-toolbar';
 
 export const AgentChatToolbar = ({
   agent,
   ...props
-}: WorkspaceToolbarProps & {
+}: PageToolbarSharedProps & {
   agent: Pick<AgentChatSession, 'activity' | 'conversationId' | 'selectConversation'>;
 }) => (
   <PageToolbarShell

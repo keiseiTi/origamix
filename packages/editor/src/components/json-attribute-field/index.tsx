@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Button } from '@origamix/ui';
-import { CodeEditor } from './code-editor';
+import { CodeEditor } from '../code-editor';
 
 interface Props {
   label: string;

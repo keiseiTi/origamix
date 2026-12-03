@@ -1,3 +1,4 @@
+import { historyPlugin } from './history-plugin';
 import type { EditorPlugin } from '../interfaces/plugin';
 import { subscribeSchemaPlugin } from './schema-plugins';
 import type { EditorInstance } from '../interfaces/editor-instance';
@@ -6,7 +7,7 @@ import type { EditorInstance } from '../interfaces/editor-instance';
 export const snapshotEditorPlugins = (
   plugins: readonly EditorPlugin[],
 ): readonly EditorPlugin[] => {
-  const ids = new Set<string>();
+  const ids = new Set([historyPlugin.id]);
   return Object.freeze(
     plugins.map((plugin) => {
       if (!plugin.id.trim() || ids.has(plugin.id))
@@ -16,7 +17,6 @@ export const snapshotEditorPlugins = (
         ...plugin,
         schema: plugin.schema && Object.freeze({ ...plugin.schema }),
         material: plugin.material && Object.freeze({ ...plugin.material }),
-        editor: plugin.editor && Object.freeze({ ...plugin.editor }),
       });
     }),
   );

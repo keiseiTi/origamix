@@ -1,7 +1,7 @@
 import type { ReactNode, CSSProperties, MouseEvent } from 'react';
 import { useDraggable, DragOverlay as DndDragOverlay } from '@dnd-kit/core';
 import type { Material } from '../../interfaces/material';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 
 export const Draggable = ({
   material,
@@ -39,7 +39,7 @@ export const Movable = ({
   className?: string;
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
 }): React.JSX.Element => {
-  const active = useEditorCore((state) => state.activeElement);
+  const active = useEditorStore((state) => state.activeElement);
   const { setNodeRef, listeners, attributes } = useDraggable({
     id: `${active?.id}-move`,
     data: active ?? undefined,
@@ -59,6 +59,6 @@ export const Movable = ({
   );
 };
 export const DragOverlay = ({ children }: { children: ReactNode }): React.JSX.Element => {
-  const drag = useEditorCore((state) => state.dragElement);
+  const drag = useEditorStore((state) => state.dragElement);
   return <DndDragOverlay dropAnimation={null}>{drag ? children : null}</DndDragOverlay>;
 };

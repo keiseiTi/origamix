@@ -1,13 +1,12 @@
-import { defineEditorPlugin } from '@/plugins/define-editor-plugin';
+import { createEditorCore } from '@/core/editor-core';
 import { extendEditorMaterial } from '@/plugins/material-plugins';
 import type { MaterialManifest } from '@origamix/shared';
 import type { EditorPlugin } from '@/interfaces/plugin';
 import type { EditorEvents } from '@/interfaces/editor-operation';
 import { describe, expect, it, vi } from 'vitest';
 import { SCHEMA_VERSION, type OrigamixPageSchema } from '@origamix/shared';
-import { createEditorSession } from '@/session/editor-store';
-import { bindEditorSession, createEditorInstance } from '@/session/editor-instance';
-import type { EditorInstance } from '@/interfaces/editor-instance';
+import { createEditorStore } from '@/session/editor-store';
+import { createEditorCommands } from '@/session/editor-instance';
 import { SchemaUtils } from '@/schema/schema-utils';
 
 const document = (): OrigamixPageSchema => ({
@@ -30,137 +29,77 @@ const document = (): OrigamixPageSchema => ({
   },
 });
 
-describe('editor draft sessions', () => {
-  it('starts right-to-left and invalidates old commands before reverse cleanup', () => {
-    const calls: string[] = [];
-    const captured: EditorInstance[] = [];
-    const editor = createEditorInstance({
-      plugins: ['A', 'B'].map((id) => ({
-        id,
-        setup: ({ editor: scoped, signal }) => {
-          calls.push(id);
-          captured.push(scoped);
-          return () => {
-            expect(signal.aborted).toBe(true);
-            expect(() => scoped.setSchema(document())).toThrow('unavailable');
-            calls.push(`dispose:${id}`);
-          };
-        },
-      })),
-    });
-    const detach = bindEditorSession(editor, createEditorSession(document(), []), false);
-    detach();
-    expect(calls).toEqual(['B', 'A', 'dispose:A', 'dispose:B']);
-    const second = createEditorSession(document(), []);
-    const detachSecond = bindEditorSession(editor, second, false);
-    expect(() => captured[0]!.setSchema(document())).toThrow('unavailable');
-    expect(second.getState().canUndo).toBe(false);
-    detachSecond();
-  });
-
-  it('aborts partial setup and releases the binding after initialization fails', () => {
-    let signal: AbortSignal | undefined;
-    let stale: EditorInstance | undefined;
-    let initializationError: unknown;
-    const edits = vi.fn();
-    const store = createEditorSession(document(), []);
-    const editor = createEditorInstance({
-      plugins: [
-        {
-          id: 'broken',
-          setup: (context) => {
-            signal = context.signal;
-            stale = context.editor;
-            context.editor.on('change', edits);
-            try {
-              context.editor.setSchema({
-                ...document(),
-                context: { globalVariables: [{ name: 'untracked', defaultValue: true }] },
-              });
-            } catch (error) {
-              initializationError = error;
-              throw error;
-            }
-          },
-        },
-      ],
-    });
-    expect(() => bindEditorSession(editor, store, false)).toThrow('broken');
-    expect((initializationError as Error).message).toContain('初始化期间');
-    expect(store.getState().schema).toEqual(document());
-    store.getState().setSchema({
-      ...document(),
-      context: { globalVariables: [{ name: 'later', defaultValue: true }] },
-    });
-    expect(edits).not.toHaveBeenCalled();
-    expect(signal?.aborted).toBe(true);
-    expect(() => stale!.setSchema(document())).toThrow('unavailable');
-    expect(() => editor.setSchema(document())).toThrow('unavailable');
-  });
+it('edits, rejects an invalid material and replays history without a view', () => {
+  const core = createEditorCore(document(), ['container', 'button']);
+  const { setSchema, undo, redo } = core.getState();
+  const candidate = document();
+  candidate.elements.button!.props.text = 'updated';
+  setSchema(candidate);
+  const invalid = structuredClone(candidate);
+  invalid.elements.button!.type = 'unregistered';
+  expect(() => setSchema(invalid)).toThrow('未知物料');
+  expect(core.getState().schema).toEqual(candidate);
+  undo();
+  expect(core.getState().schema).toEqual(document());
+  redo();
+  expect(core.getState().schema).toEqual(candidate);
 });
 
-// Server cannot protect the browser's flush-before-save sequence or stale callback dispatch.
-describe('editor save boundary', () => {
-  it('preserves drafts on flush failure, rejects duplicate saves and stops stale dispatch', async () => {
-    const editor = createEditorInstance();
-    const store = createEditorSession(document(), []);
-    const draft = {
-      ...document(),
-      context: {
-        globalVariables: [{ name: 'draft', type: 'string' as const, defaultValue: 'retained' }],
-      },
-    };
-    store.getState().setSchema(draft);
-    let saves = 0;
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const detach = bindEditorSession(editor, store, false, {
-      onFlush: () => pending,
-      onSave: async () => {
-        saves++;
-      },
-    });
-    const saving = editor.save();
-    await expect(editor.save()).rejects.toThrow('正在保存');
-    detach();
-    const detachNext = bindEditorSession(editor, createEditorSession(document(), []), false, {
-      onSave: async () => {
-        saves++;
-      },
-    });
-    release();
-    await expect(saving).rejects.toThrow('会话已切换');
-    expect(saves).toBe(0);
-    detachNext();
-    const detachFailure = bindEditorSession(editor, store, false, {
-      onFlush: async () => {
-        throw new Error('flush rejected');
-      },
-      onSave: async () => {
-        saves++;
-      },
-    });
-    await expect(editor.save()).rejects.toThrow('flush rejected');
-    expect(store.getState().schema).toEqual(draft);
-    expect(saves).toBe(0);
-    detachFailure();
-    let failSave = true;
-    const detachRetry = bindEditorSession(editor, store, true, {
-      onSave: async () => {
-        if (failSave) throw new Error('save rejected');
-        saves++;
-      },
-    });
-    await expect(editor.save()).rejects.toThrow('save rejected');
-    expect(store.getState().schema).toEqual(draft);
-    failSave = false;
-    await editor.save();
-    expect(saves).toBe(1);
-    expect(store.getState().schema).toEqual(draft);
-    detachRetry();
+it('replays a merged edit atomically and keeps both history stacks on rejection', () => {
+  const core = createEditorCore(document(), ['container', 'button']);
+  const { setSchema, undo, redo } = core.getState();
+  const first = document();
+  first.elements.button!.props.text = 'editing';
+  const final = document();
+  final.elements.button!.props.text = 'finished';
+  setSchema(first, { historyGroup: 'button:text' });
+  setSchema(final, { historyGroup: 'button:text' });
+
+  core.setState({
+    validateSchema: () => {
+      throw new Error('Rejected history');
+    },
   });
+  expect(() => undo()).toThrow('Rejected history');
+  expect(core.getState()).toMatchObject({ schema: final, canUndo: true, canRedo: false });
+
+  core.setState({ validateSchema: undefined });
+  undo();
+  expect(core.getState().schema).toEqual(document());
+
+  core.setState({
+    validateSchema: () => {
+      throw new Error('Rejected history');
+    },
+  });
+  expect(() => redo()).toThrow('Rejected history');
+  expect(core.getState()).toMatchObject({ schema: document(), canUndo: false, canRedo: true });
+
+  core.setState({ validateSchema: undefined });
+  redo();
+  expect(core.getState().schema).toEqual(final);
+});
+
+it('ignores a view transition that finishes after the editor detaches', async () => {
+  const first = createEditorStore(document(), []);
+  const firstCommands = createEditorCommands(first);
+  const detach = firstCommands.connect();
+  let finishFlush!: () => void;
+  firstCommands.updateCallbacks({
+    beforeViewChange: () =>
+      new Promise<void>((resolve) => {
+        finishFlush = resolve;
+      }),
+  });
+  const switching = firstCommands.editor.setMode('logic');
+  detach();
+  const second = createEditorStore(document(), []);
+  const detachSecond = createEditorCommands(second).connect();
+  finishFlush();
+  await expect(switching).rejects.toThrow('编辑会话已切换');
+  expect(() => firstCommands.editor.setSchema(document())).toThrow('unavailable');
+  expect(second.getState().mode).toBe('view');
+  detachSecond();
 });
 
 // Plugin mutations introduce a browser-owned path into Working; Server cannot prove
@@ -176,33 +115,17 @@ describe('public editor operations', () => {
     const removes: EditorEvents['elementRemove'][] = [];
     const moves: EditorEvents['elementMove'][] = [];
     const props: EditorEvents['elementPropsChange'][] = [];
-    const editor = createEditorInstance({
-      plugins: [
-        defineEditorPlugin({
-          id: 'schema.events',
-          schema: {
-            change: (event) => {
-              changes.push(event);
-            },
-            elementInsert: (event, { editor }) => {
-              expect(editor.getElement(event.element.id)).toBeTruthy();
-              inserts.push(event);
-            },
-            elementRemove: (event) => {
-              removes.push(event);
-            },
-            elementMove: (event) => {
-              moves.push(event);
-            },
-            elementPropsChange: (event) => {
-              props.push(event);
-            },
-          },
-        }),
-      ],
+    const store = createEditorStore(document(), materials);
+    const { editor, connect } = createEditorCommands(store);
+    const detach = connect();
+    editor.on('change', (event) => changes.push(event));
+    editor.on('elementInsert', (event) => {
+      expect(editor.getElement(event.element.id)).toBeTruthy();
+      inserts.push(event);
     });
-    const store = createEditorSession(document(), materials);
-    const detach = bindEditorSession(editor, store, false);
+    editor.on('elementRemove', (event) => removes.push(event));
+    editor.on('elementMove', (event) => moves.push(event));
+    editor.on('elementPropsChange', (event) => props.push(event));
     const id = editor.insertElement({ materialType: 'button', position: { beforeId: 'button' } });
     expect(inserts[0]).toMatchObject({
       source: 'plugin',
@@ -276,89 +199,54 @@ describe('public editor operations', () => {
     detach();
   });
 
-  it('converts one candidate atomically before validation and preserves draft/history on rejection', () => {
-    const calls: string[] = [];
-    const accepted: EditorEvents['change'][] = [];
-    let reject = false;
-    let reentrant: unknown;
-    let scoped!: EditorInstance;
-    const editor = createEditorInstance({
+  it('applies plugin transformations before validation and cleans up scoped commands', () => {
+    let scopedEditor: import('@/interfaces/editor-instance').EditorInstance | undefined;
+    const cleanup = vi.fn();
+    const accepted = vi.fn();
+    const validateSchema = (candidate: OrigamixPageSchema) => {
+      if (candidate.elements.button?.props.text === 'normalized:rejected')
+        throw new Error('Invalid value');
+    };
+    const store = createEditorStore(document(), materials, 100, {
+      validateSchema,
       plugins: [
-        defineEditorPlugin({
-          id: 'outer',
+        {
+          id: 'normalize',
+          setup: ({ editor }) => {
+            scopedEditor = editor;
+            editor.on('change', accepted);
+            return cleanup;
+          },
           schema: {
             beforeChange: ({ candidate }) => {
-              calls.push('outer');
-              expect(candidate.elements.root!.props.prepared).toBe(true);
-              if (reject)
-                return {
-                  ...structuredClone(candidate),
-                  layout: { root: 'missing', structure: {} },
-                };
-            },
-            change: (event) => {
-              accepted.push(event);
+              const snapshot = structuredClone(candidate) as OrigamixPageSchema;
+              const button = snapshot.elements.button!;
+              button.props.text = `normalized:${button.props.text}`;
+              return snapshot;
             },
           },
-        }),
-        defineEditorPlugin({
-          id: 'inner',
-          setup: ({ editor }) => {
-            scoped = editor;
-          },
-          schema: {
-            beforeChange: ({ before, candidate }) => {
-              calls.push('inner');
-              expect(Object.isFrozen(candidate.elements.root!.props)).toBe(true);
-              expect(before.elements.root!.props.prepared).toBeUndefined();
-              try {
-                scoped.removeElement('button');
-              } catch (error) {
-                reentrant = error;
-              }
-              return {
-                ...structuredClone(candidate),
-                elements: {
-                  ...structuredClone(candidate.elements),
-                  root: {
-                    ...structuredClone(candidate.elements.root!),
-                    props: { ...candidate.elements.root!.props, prepared: true },
-                  },
-                },
-              };
-            },
-          },
-        }),
+        },
       ],
     });
-    const store = createEditorSession(document(), materials);
-    const detach = bindEditorSession(editor, store, false);
-    editor.updateElementProps('button', { text: 'changed' });
-    expect(calls).toEqual(['inner', 'outer']);
-    expect(reentrant).toBeInstanceOf(Error);
-    expect(accepted).toHaveLength(1);
-    expect(
-      accepted[0]!.changes.filter((event) => event.type === 'elementPropsChange'),
-    ).toHaveLength(2);
-    const draft = store.getState().schema;
+    const { editor, connect } = createEditorCommands(store);
+    const detach = connect();
+    editor.updateElementProps('button', { text: 'accepted' });
+    expect(editor.getElement('button')?.props.text).toBe('normalized:accepted');
     editor.undo();
+    expect(() => editor.updateElementProps('button', { text: 'rejected' })).toThrow(
+      'Invalid value',
+    );
+    expect(accepted).toHaveBeenCalledTimes(2);
     expect(editor.getSchema()).toEqual(document());
-    editor.redo();
-    expect(editor.getSchema()).toEqual(draft);
-    expect(calls).toHaveLength(2);
-    // Undo leaves a redo entry that failed conversion must not erase.
-    editor.undo();
-    reject = true;
-    const count = accepted.length;
-    expect(() => editor.updateElementProps('button', { text: 'rejected' })).toThrow('编辑结果无效');
-    expect(editor.getSchema()).toEqual(document());
-    expect(accepted).toHaveLength(count);
-    expect(store.getState().canUndo).toBe(false);
     expect(store.getState().canRedo).toBe(true);
+    editor.redo();
+    expect(editor.getElement('button')?.props.text).toBe('normalized:accepted');
+    const scopedEditorBeforeDetach = scopedEditor;
     detach();
-    const unboundCalls = calls.length;
-    store.getState().setSchema(draft);
-    expect(calls).toHaveLength(unboundCalls);
+    expect(cleanup).toHaveBeenCalledOnce();
+    const detachAgain = connect();
+    expect(() => scopedEditorBeforeDetach!.undo()).toThrow('unavailable');
+    detachAgain();
   });
 
   it('isolates failed/reentrant observers and unsubscribes them at the session boundary', () => {
@@ -367,35 +255,23 @@ describe('public editor operations', () => {
       const observed: string[] = [];
       let reentrantError: unknown;
       let immutableError: unknown;
-      let scoped!: EditorInstance;
-      const editor = createEditorInstance({
-        plugins: [
-          {
-            id: 'observer',
-            schema: {
-              elementInsert: (event, { editor: instance }) => {
-                try {
-                  instance.removeElement('button');
-                } catch (error) {
-                  reentrantError = error;
-                }
-                try {
-                  (event.element.props as Record<string, unknown>).text = 'tampered';
-                } catch (error) {
-                  immutableError = error;
-                }
-                throw new Error('observer failure');
-              },
-            },
-            setup: ({ editor: instance }) => {
-              scoped = instance;
-              instance.on('elementInsert', (event) => observed.push(event.element.id));
-            },
-          },
-        ],
+      const first = createEditorStore(document(), materials);
+      const { editor, connect } = createEditorCommands(first);
+      const detach = connect();
+      editor.on('elementInsert', (event) => {
+        try {
+          editor.removeElement('button');
+        } catch (error) {
+          reentrantError = error;
+        }
+        try {
+          (event.element.props as Record<string, unknown>).text = 'tampered';
+        } catch (error) {
+          immutableError = error;
+        }
+        throw new Error('observer failure');
       });
-      const first = createEditorSession(document(), materials);
-      const detach = bindEditorSession(editor, first, false);
+      editor.on('elementInsert', (event) => observed.push(event.element.id));
       // The canvas uses the same accepted-snapshot entry, with drag source metadata.
       const inserted = SchemaUtils.insertElement(first.getState().schema, 'root', {
         id: 'dragged',
@@ -407,13 +283,13 @@ describe('public editor operations', () => {
       expect((reentrantError as Error).message).toContain('同步修改');
       expect(immutableError).toBeInstanceOf(TypeError);
       expect(first.getState().schema.elements.dragged).toBeTruthy();
-      const oldScoped = scoped;
       detach();
-      const second = createEditorSession(document(), materials);
-      const detachSecond = bindEditorSession(editor, second, true);
-      expect(() => oldScoped.getSchema()).toThrow('unavailable');
-      expect(() => oldScoped.on('change', () => undefined)).toThrow('unavailable');
-      expect(() => editor.removeElement('button')).toThrow('不可编辑');
+      const second = createEditorStore(document(), materials, 100, { readOnly: true });
+      const secondCommands = createEditorCommands(second);
+      const detachSecond = secondCommands.connect();
+      expect(() => editor.getSchema()).toThrow('unavailable');
+      expect(() => editor.on('change', () => undefined)).toThrow('unavailable');
+      expect(() => secondCommands.editor.removeElement('button')).toThrow('不可编辑');
       first.getState().setSchema(document());
       first.getState().setSchema(inserted);
       expect(observed).toEqual(['dragged']);

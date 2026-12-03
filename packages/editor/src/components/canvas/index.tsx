@@ -3,7 +3,7 @@ import { useMemo, type ReactNode, type MouseEvent } from 'react';
 import { DesignRenderer, type DesignElementProps } from '@origamix/runtime';
 import { useDroppable } from '@dnd-kit/core';
 import type { Material } from '../../interfaces/material';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { SchemaUtils } from '../../schema/schema-utils';
 import { SelectionOverlay } from './selection-overlay';
 
@@ -28,10 +28,10 @@ export const CanvasEditor = ({
   renderElement,
   renderOverlayContent,
 }: CanvasProps): React.JSX.Element => {
-  const canvasRoot = useEditorCore((state) => state.canvasRoot);
-  const schema = useEditorCore((state) => state.schema);
-  const materials = useEditorCore((state) => state.materials);
-  const setCanvasRoot = useEditorCore((state) => state.setCanvasRoot);
+  const canvasRoot = useEditorStore((state) => state.canvasRoot);
+  const schema = useEditorStore((state) => state.schema);
+  const materials = useEditorStore((state) => state.materials);
+  const setCanvasRoot = useEditorStore((state) => state.setCanvasRoot);
   const components = useMemo(
     () => Object.fromEntries(materials.map((material) => [material.type, material.Component])),
     [materials],
@@ -75,7 +75,7 @@ const EditableMaterial = ({
   CanvasProps,
   'renderDropIndicator' | 'renderElement'
 >): ReactNode => {
-  const { schema, materials, setActiveElement, openOverlayIds, closeOverlay } = useEditorCore(
+  const { schema, materials, setActiveElement, openOverlayIds, closeOverlay } = useEditorStore(
     useShallow((state) => ({
       schema: state.schema,
       materials: state.materials,
@@ -142,8 +142,8 @@ const ElementWrapper = ({
   material: Material;
   select: (event: MouseEvent) => void;
 } & Pick<CanvasProps, 'renderDropIndicator'>): ReactNode => {
-  const openOverlayIds = useEditorCore((state) => state.openOverlayIds);
-  const rootId = useEditorCore((state) => state.schema.layout.root);
+  const openOverlayIds = useEditorStore((state) => state.openOverlayIds);
+  const rootId = useEditorStore((state) => state.schema.layout.root);
   const { setNodeRef } = useDroppable({ id: element.id, data: { id: element.id, material } });
   // The shared Runtime layout node owns geometry in both design and run modes.
   return element.renderMaterial(

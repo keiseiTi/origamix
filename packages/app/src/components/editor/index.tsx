@@ -1,25 +1,43 @@
 import { ErrorToast } from '@/components/error-toast';
 import { usePageNavigationMetadata } from './use-page-navigation-metadata';
-import { Editor as EditorView } from '@origamix/editor';
-import type { EditorInstance, EditorTargetSelection } from '@origamix/editor';
+import { Editor, EditorSurface, useEditor } from '@origamix/editor';
+import type { CreateEditorOptions, EditorMode, EditorTargetSelection } from '@origamix/editor';
 import { Spinner, Button } from '@origamix/ui';
 import { useState, type ReactNode } from 'react';
 import { useWorkspaceStore } from '@/store/workspace';
 import { usePreferencesStore } from '@/store/preferences';
 import type { useEditorMaterials } from '@/materials/use-editor-materials';
-import type { useEditorSession } from './use-editor-session';
+import type { useWorkingDraft } from './use-working-draft';
 interface EditorProps {
   visible: boolean;
   projectId: string;
   pageId: string;
   readOnly?: boolean;
   readOnlyMessage?: string;
-  editor: EditorInstance;
   toolbar?: ReactNode;
-  working: ReturnType<typeof useEditorSession>;
+  viewportWidth?: number;
+  working: ReturnType<typeof useWorkingDraft>;
   materials: ReturnType<typeof useEditorMaterials>;
   targetSelection?: EditorTargetSelection;
 }
+const MountedPageEditor = ({
+  options,
+  toolbar,
+  viewportWidth,
+}: {
+  options: CreateEditorOptions;
+  toolbar?: ReactNode;
+  viewportWidth?: number;
+}) => {
+  const editor = useEditor(options);
+  return (
+    <Editor editor={editor} classNames='border-none'>
+      {toolbar}
+      <EditorSurface viewportWidth={viewportWidth} />
+    </Editor>
+  );
+};
+
 export const PageEditor = ({
   projectId,
   pageId,
@@ -27,10 +45,14 @@ export const PageEditor = ({
   working: session,
   materials,
   readOnly = false,
-  ...viewProps
+  readOnlyMessage,
+  targetSelection,
+  toolbar,
+  viewportWidth,
 }: EditorProps) => {
   const navigation = usePageNavigationMetadata(projectId, visible);
   const changePageMode = useWorkspaceStore((state) => state.changePageMode);
+  const [initialMode, setMode] = useState<EditorMode>('view');
   const [returningToChat, setReturningToChat] = useState(false);
   const returnToChat = async (): Promise<void> => {
     setReturningToChat(true);
@@ -66,7 +88,7 @@ export const PageEditor = ({
         </div>
       </div>
     );
-  if (session.loading || !materials.registration || !MaterialProvider)
+  if (session.loading || !registration || !MaterialProvider)
     return (
       <div className='grid min-h-0 flex-1 place-items-center'>
         <Spinner aria-label='加载编辑器' />
@@ -105,19 +127,24 @@ export const PageEditor = ({
         />
       )}
       <MaterialProvider mode={theme}>
-        <EditorView
-          {...viewProps}
-          classNames='border-none'
-          schema={session.snapshot.schema}
-          sessionKey={session.snapshot.sessionKey}
-          registration={registration!}
-          pageNavigation={navigation?.value}
-          theme={theme}
-          readOnlyMessage={
-            session.refreshing ? '正在加载最新页面，请稍候' : viewProps.readOnlyMessage
-          }
-          readOnly={readOnly || session.refreshing}
-          onChange={session.onChange}
+        <MountedPageEditor
+          key={`${session.snapshot.sessionKey}:${registration.catalog.materialSet.id}@${registration.catalog.materialSet.version}`}
+          toolbar={toolbar}
+          viewportWidth={viewportWidth}
+          options={{
+            initialSchema: session.snapshot.schema,
+            materials: registration,
+            initialMode,
+            beforeViewChange: session.flush,
+            onViewChange: setMode,
+            pageNavigation: navigation?.value,
+            theme,
+            readOnlyMessage: session.refreshing ? '正在加载最新页面，请稍候' : readOnlyMessage,
+            readOnly: readOnly || session.refreshing,
+            targetSelection,
+            onChange: (schema, { mode }) =>
+              session.onChange(schema, { immediate: mode === 'logic' }),
+          }}
         />
       </MaterialProvider>
     </>

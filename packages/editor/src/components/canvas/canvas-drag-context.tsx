@@ -36,14 +36,17 @@ export const CanvasDragContext = ({
   children?: ReactNode;
 }) => {
   const store = useEditorStoreApi();
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor),
   );
+
   const cancel = () => {
     store.getState().setDragElement(null);
     store.getState().setInsertPosition(null);
   };
+
   const collision: CollisionDetection = (args) => {
     const pointer = pointerWithin(args);
     const hits = pointer.length ? pointer : rectIntersection(args);
@@ -61,6 +64,7 @@ export const CanvasDragContext = ({
           })
           .slice(0, 1);
   };
+
   const locate = (event: DragOverEvent | DragEndEvent) => {
     const { over } = event;
     const state = store.getState();
@@ -121,6 +125,7 @@ export const CanvasDragContext = ({
         : 'after';
     return { target, position } as const;
   };
+
   return (
     <DndContext
       sensors={sensors}

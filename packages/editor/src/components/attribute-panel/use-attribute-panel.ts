@@ -1,18 +1,19 @@
-import { resolveMaterialPanels } from '../../plugins/material-plugins';
 import { useEditorContext } from '../../hooks/use-editor-context';
-import { editorSnapshot } from '../../session/editor-snapshots';
+import { useToastManager } from '@origamix/ui';
+import { resolveMaterialPanels } from '../../plugins/material-plugins';
+import { editorSnapshot } from '../../core/editor-snapshots';
 import type { EventFocusProps } from '../editor-layout/event-focus-target';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useMaterialCatalog } from '../../session/editor-environment';
 import { SchemaUtils } from '../../schema/schema-utils';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { type ActiveElement } from '../../session/editor-store';
 import type { AttributeConfig, Material } from '../../interfaces/material';
 import { isVisible } from './attribute-rules';
 
 export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) => {
-  const { activeElement, materials, schema, plugins, setActiveElement, setSchema } = useEditorCore(
+  const { activeElement, materials, schema, plugins, setActiveElement, setSchema } = useEditorStore(
     useShallow((state) => ({
       activeElement: state.activeElement,
       materials: state.materials,
@@ -23,6 +24,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
     })),
   );
   const editor = useEditorContext();
+  const notifications = useToastManager();
   const [activePanel, setActivePanel] = useState(focusTarget ? 'events' : '0');
   const previousElementId = useRef(activeElement?.id);
   const material = activeElement?.material;
@@ -130,7 +132,15 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
   const update = (field: string, value: unknown): void => {
     if (!activeElement) return;
     const result = SchemaUtils.setElementProps(schema, activeElement.id, { [field]: value });
-    setSchema(result.schema, { historyGroup: `props:${activeElement.id}:${field}` });
+    try {
+      setSchema(result.schema, { historyGroup: `props:${activeElement.id}:${field}` });
+    } catch (reason) {
+      notifications.add({
+        id: 'editor-attribute-error',
+        type: 'error',
+        title: reason instanceof Error ? reason.message : '属性修改失败',
+      });
+    }
   };
 
   return {

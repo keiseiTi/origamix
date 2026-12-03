@@ -28,7 +28,6 @@ it('ignores late material loads from another project and retries a failed curren
       materials: [],
     },
     groups: [],
-    propertyEditors: [],
   } as EditorMaterialRegistration;
   const currentRegistration = { ...oldRegistration };
   mocks.stack.mockResolvedValue(BUILTIN_PROJECT_STACK);

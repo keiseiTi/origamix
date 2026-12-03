@@ -9,7 +9,7 @@ import type {
   EditorPluginSchemaContext,
   EditorSchemaEventName,
 } from '../interfaces/plugin';
-import { editorSnapshot } from '../session/editor-snapshots';
+import { editorSnapshot } from '../core/editor-snapshots';
 
 export const subscribeSchemaPlugin = (
   plugin: EditorPlugin,

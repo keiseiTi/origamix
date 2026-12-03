@@ -3,14 +3,14 @@ import { CodeEditor } from '../code-editor';
 import { CopyToClipboard } from 'react-copy-to-clipboard';
 import { SchemaUtils } from '../../schema/schema-utils';
 import { type OrigamixPageSchema as Schema } from '@origamix/shared';
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import { useEditorSelector } from '../../hooks/use-editor-selector';
 import { Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 export const SchemaEditor = ({ onDone }: { onDone: () => void }): React.JSX.Element => {
-  const schema = useEditorCore((state) => state.schema);
+  const schema = useEditorStore((state) => state.schema);
   const editor = useEditorContext();
   const readOnly = useEditorSelector((state) => state.readOnly);
   const [code, setCode] = useState(() => JSON.stringify(schema, null, 2));

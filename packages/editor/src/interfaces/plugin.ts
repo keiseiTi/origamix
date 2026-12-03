@@ -1,13 +1,8 @@
 import type { EditorEvents, EditorReadonly, EditorChangeSource } from './editor-operation';
-import type { ReactNode } from 'react';
 import type { MaterialManifest, OrigamixPageSchema } from '@origamix/shared';
 import type { Material, PanelConfig } from './material';
 import type { EditorInstance } from './editor-instance';
 
-export type EditorPluginRenderContext = Readonly<{
-  editor: EditorInstance;
-  children: ReactNode;
-}>;
 /** Read-only snapshots; material identity and component registration stay with the host. */
 export type EditorPluginMaterialContext = Readonly<{
   material: Readonly<Material>;
@@ -36,10 +31,6 @@ export type EditorPluginMaterialApi = Readonly<{
   getPanels?: (
     context: EditorPluginMaterialNodeContext & Readonly<{ panels: readonly PanelConfig[] }>,
   ) => readonly PanelConfig[];
-  /** Design-only material content, inside the kernel-owned selection and drag frame. */
-  render?: (
-    context: EditorPluginMaterialNodeContext & Readonly<{ children: ReactNode }>,
-  ) => ReactNode;
 }>;
 /** Post-commit observers share the existing immutable event stream. */
 export type EditorSchemaEventName = Exclude<keyof EditorEvents, 'selectionChange'>;
@@ -69,8 +60,4 @@ export type EditorPlugin = Readonly<{
   ) => void | (() => void);
   material?: EditorPluginMaterialApi;
   schema?: EditorPluginSchemaApi;
-  editor?: Readonly<{
-    renderTop?: (context: EditorPluginRenderContext) => ReactNode;
-    renderBottom?: (context: EditorPluginRenderContext) => ReactNode;
-  }>;
 }>;

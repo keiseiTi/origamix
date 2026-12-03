@@ -1,7 +1,6 @@
 import { Redo2, Undo2 } from 'lucide-react';
 import { Button } from '@origamix/ui';
-import { useEditorContext } from '../../hooks/use-editor-context';
-import { useEditorSelector } from '../../hooks/use-editor-selector';
+import { useEditorContext, useEditorSelector } from '@origamix/editor';
 
 export const HistoryTools = () => {
   const editor = useEditorContext();
@@ -34,5 +33,3 @@ export const HistoryTools = () => {
     </div>
   );
 };
-
-/** Toolbar contribution only; history storage and shortcuts remain owned by the existing session. */

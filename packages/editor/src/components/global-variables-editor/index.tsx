@@ -10,7 +10,7 @@ import {
   Textarea,
 } from '@origamix/ui';
 
-import { useEditorCore } from '../../session/editor-context';
+import { useEditorStore } from '../../session/editor-context';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import { useEditorSelector } from '../../hooks/use-editor-selector';
 import type { GlobalVariable } from '@origamix/shared';
@@ -38,7 +38,7 @@ const isEmptyTemporaryRow = ({ temporary, variable }: VariableRow): boolean =>
   variable.defaultValue === '';
 
 export const GlobalVariablesEditor = ({ onDone }: { onDone: () => void }): React.JSX.Element => {
-  const schema = useEditorCore((state) => state.schema);
+  const schema = useEditorStore((state) => state.schema);
   const editor = useEditorContext();
   const readOnly = useEditorSelector((state) => state.readOnly);
   const [rows, setRows] = useState<VariableRow[]>(() =>
