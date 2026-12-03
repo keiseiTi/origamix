@@ -3,6 +3,7 @@ import { checkWebSession, isProductionWeb, subscribeWebSession } from '@/service
 
 export const WebSessionNotice = () => {
   const [expired, setExpired] = useState(false);
+
   useEffect(() => {
     if (!isProductionWeb()) return;
     const unsubscribe = subscribeWebSession(setExpired);
@@ -21,6 +22,7 @@ export const WebSessionNotice = () => {
   }, []);
 
   if (!expired) return null;
+
   return (
     <div
       role='status'

@@ -181,6 +181,7 @@ export const createBackendLifecycle = (options: {
       throw error;
     });
   };
+
   const resumeBackend = async (): Promise<void> => {
     if (quitting) throw new Error('应用正在退出');
     backendPaused = false;

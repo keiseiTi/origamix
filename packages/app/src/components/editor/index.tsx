@@ -3,7 +3,7 @@ import { usePageNavigationMetadata } from './use-page-navigation-metadata';
 import { Editor as EditorView } from '@origamix/editor';
 import type { EditorInstance, EditorTargetSelection } from '@origamix/editor';
 import { Spinner, Button } from '@origamix/ui';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useWorkspaceStore } from '@/store/workspace';
 import { usePreferencesStore } from '@/store/preferences';
 import type { useEditorMaterials } from '@/materials/use-editor-materials';
@@ -15,6 +15,7 @@ interface EditorProps {
   readOnly?: boolean;
   readOnlyMessage?: string;
   editor: EditorInstance;
+  toolbar?: ReactNode;
   working: ReturnType<typeof useEditorSession>;
   materials: ReturnType<typeof useEditorMaterials>;
   targetSelection?: EditorTargetSelection;
@@ -39,16 +40,20 @@ export const PageEditor = ({
       setReturningToChat(false);
     }
   };
+
   const returnToChatButton = (
     <Button variant='outline' disabled={returningToChat} onClick={() => void returnToChat()}>
       {returningToChat ? '正在返回…' : '返回对话'}
     </Button>
   );
+
   const theme = usePreferencesStore((state) => state.theme);
   const registration = materials.registration;
   const MaterialProvider = materials.Provider;
+
   // Canvas portals only mount for the active editor.
   if (!visible) return null;
+
   if (materials.error)
     return (
       <div className='grid min-h-0 flex-1 place-content-center gap-3 p-6 text-sm'>

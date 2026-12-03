@@ -4,9 +4,7 @@ import type { MaterialManifest, OrigamixPageSchema } from '@origamix/shared';
 import type { Material, PanelConfig } from './material';
 import type { EditorInstance } from './editor-instance';
 
-export type EditorToolbarArea = 'all' | 'start' | 'center' | 'end';
-export type EditorPluginRenderContext<Props = undefined> = Readonly<{
-  props: Props;
+export type EditorPluginRenderContext = Readonly<{
   editor: EditorInstance;
   children: ReactNode;
 }>;
@@ -64,7 +62,7 @@ export type EditorPluginSchemaApi = Readonly<{
       context: EditorPluginSchemaContext,
     ) => void;
   }>;
-export type EditorPlugin<Props = undefined> = Readonly<{
+export type EditorPlugin = Readonly<{
   id: string;
   setup?: (
     context: Readonly<{ editor: EditorInstance; signal: AbortSignal }>,
@@ -72,16 +70,7 @@ export type EditorPlugin<Props = undefined> = Readonly<{
   material?: EditorPluginMaterialApi;
   schema?: EditorPluginSchemaApi;
   editor?: Readonly<{
-    renderToolbar?: (
-      context: EditorPluginRenderContext<Props> & Readonly<{ area: EditorToolbarArea }>,
-    ) => ReactNode;
-    renderTop?: (context: EditorPluginRenderContext<Props>) => ReactNode;
-    renderBottom?: (context: EditorPluginRenderContext<Props>) => ReactNode;
+    renderTop?: (context: EditorPluginRenderContext) => ReactNode;
+    renderBottom?: (context: EditorPluginRenderContext) => ReactNode;
   }>;
 }>;
-
-/** A definition stays fixed; withProps binds the latest render inputs. */
-export type EditorPluginDefinition<Props> = EditorPlugin<Props> &
-  Readonly<{
-    withProps: (props: Props) => EditorPlugin;
-  }>;

@@ -11,11 +11,9 @@ import { isRunActive } from '@/components/agent-chat/agent-chat-state';
 import { PageEditor } from '@/components/editor';
 import { useCreateEditor } from '@origamix/editor';
 import { AgentChatToolbar } from './agent-chat-toolbar';
-import { createWorkspaceToolbarPlugin } from './workspace-toolbar-plugin';
+import { WorkspaceToolbar } from './workspace-toolbar';
 import { usePageSession } from './hooks/use-page-session';
 import { PagePreviewFrame } from './preview/page-preview-frame';
-
-const workspaceToolbarPlugin = createWorkspaceToolbarPlugin();
 
 export interface PageSessionProps {
   active?: boolean;
@@ -134,12 +132,6 @@ const PageSessionContent = ({
   };
 
   const editor = useCreateEditor({
-    plugins: [
-      workspaceToolbarPlugin.withProps({
-        ...toolbarProps,
-        active: active && mode === 'edit',
-      }),
-    ],
     beforeModeChange: working.flush,
   });
 
@@ -185,6 +177,7 @@ const PageSessionContent = ({
           working={working}
           materials={materials}
           editor={editor}
+          toolbar={<WorkspaceToolbar {...toolbarProps} active={active && mode === 'edit'} />}
           projectId={projectId}
           pageId={page.id}
           readOnly={!capabilities.canEdit}

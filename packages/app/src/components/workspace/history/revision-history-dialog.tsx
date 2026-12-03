@@ -52,12 +52,14 @@ const RevisionHistoryContent = ({
   const [viewAttempt, setViewAttempt] = useState(0);
   const mounted = useRef(false);
   const restorePending = useRef(false);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+
   useEffect(() => {
     let active = true;
     schemaService
@@ -84,6 +86,7 @@ const RevisionHistoryContent = ({
       active = false;
     };
   }, [projectId, pageId, listAttempt, offset]);
+
   useEffect(() => {
     if (!selected) return;
     let active = true;
@@ -104,6 +107,7 @@ const RevisionHistoryContent = ({
       active = false;
     };
   }, [projectId, pageId, selected, viewAttempt]);
+
   const view = (revision: RevisionHistoryItem): void => {
     setSelected(revision);
     setSchema(null);
@@ -112,6 +116,7 @@ const RevisionHistoryContent = ({
     setViewing(true);
     setViewAttempt((attempt) => attempt + 1);
   };
+
   const restore = async (revisionId: string): Promise<void> => {
     if (!canRestore || restorePending.current) return;
     restorePending.current = true;
@@ -128,6 +133,7 @@ const RevisionHistoryContent = ({
       if (mounted.current) setRestoring(null);
     }
   };
+
   const changeSummary =
     schema && workingSchema
       ? (
@@ -144,6 +150,7 @@ const RevisionHistoryContent = ({
           return { label, added, removed, modified };
         })
       : [];
+
   const summary = changeSummary.length > 0 && (
     <ul className='space-y-1 text-xs text-muted-foreground' aria-label='恢复后相对当前草稿的变化'>
       {changeSummary.map(({ label, added, removed, modified }) => (
@@ -159,6 +166,7 @@ const RevisionHistoryContent = ({
       )}
     </ul>
   );
+
   return (
     <>
       <Dialog

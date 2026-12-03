@@ -76,6 +76,7 @@ export const SettingsPage = ({
     productionWeb && initialSection === 'profile' ? 'appearance' : initialSection,
   );
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
   return (
     <section className='flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-950'>
       <header className='window-no-drag-region relative flex h-10 min-h-10 items-center border-b border-zinc-200 px-4.5 dark:border-zinc-800'>

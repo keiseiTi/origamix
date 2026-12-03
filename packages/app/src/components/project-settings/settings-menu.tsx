@@ -39,6 +39,7 @@ const AddMenuDialog = ({
   const validPage = !pageId || pages.some((page) => page.value === pageId);
   const validParent = !parentId || parents.some((parent) => parent.value === parentId);
   const canAdd = validPage && validParent && Boolean(pageId || title.trim());
+
   return (
     <Dialog
       open={open}

@@ -1,17 +1,10 @@
 import { useEditorCore } from '../../session/editor-context';
-import type { EditorPlugin } from '../../interfaces/plugin';
 import type { ReactNode } from 'react';
 import { Save } from 'lucide-react';
 import { Button } from '@origamix/ui';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import { useEditorSelector } from '../../hooks/use-editor-selector';
-import { type EditorInstance } from '../../interfaces/editor-instance';
 import { composePluginRenderers } from '../../plugins/compose-plugin-renderers';
-import type { EditorToolbarArea as ToolbarArea } from '../../interfaces/plugin';
-
-export type EditorToolbarArea = ToolbarArea;
-
-/** Layout only: custom toolbars can reuse it without invoking the all renderer recursively. */
 export const EditorToolbar = ({ children }: { children: ReactNode }) => (
   <header
     aria-label='编辑器工具栏'
@@ -49,54 +42,27 @@ export const EditorSaveButton = () => {
   );
 };
 
-const renderToolbarArea = (
-  editor: EditorInstance,
-  plugins: readonly EditorPlugin[],
-  area: Exclude<ToolbarArea, 'all'>,
-  children?: ReactNode,
-): ReactNode => {
-  const initial = children === undefined && area === 'end' ? <EditorSaveButton /> : children;
-  return (
-    <div
-      key={area}
-      className={
-        area === 'center'
-          ? 'flex min-w-0 flex-1 items-center justify-center gap-2'
-          : 'flex min-w-0 items-center gap-2'
-      }
-    >
-      {composePluginRenderers(plugins, editor, 'renderToolbar', initial, area)}
+const DefaultToolbar = () => (
+  <EditorToolbar>
+    <div className='ml-auto flex min-w-0 items-center gap-2'>
+      <EditorSaveButton />
     </div>
-  );
-};
+  </EditorToolbar>
+);
 
-/** Local regions only; safe to reuse from a plugin replacing area=all. */
-export const EditorToolbarArea = ({
-  area,
+export const EditorChrome = ({
+  toolbar = <DefaultToolbar />,
   children,
 }: {
-  area: Exclude<ToolbarArea, 'all'>;
-  children?: ReactNode;
+  toolbar?: ReactNode;
+  children: ReactNode;
 }) => {
   const editor = useEditorContext();
   const plugins = useEditorCore((state) => state.plugins) ?? [];
-  return renderToolbarArea(editor, plugins, area, children);
-};
-
-export const EditorChrome = ({ children }: { children: ReactNode }) => {
-  const editor = useEditorContext();
-  const plugins = useEditorCore((state) => state.plugins) ?? [];
-  const defaultToolbar = (
-    <EditorToolbar>
-      {renderToolbarArea(editor, plugins, 'start')}
-      {renderToolbarArea(editor, plugins, 'center')}
-      {renderToolbarArea(editor, plugins, 'end')}
-    </EditorToolbar>
-  );
   return (
     <>
       {composePluginRenderers(plugins, editor, 'renderTop', null)}
-      {composePluginRenderers(plugins, editor, 'renderToolbar', defaultToolbar, 'all')}
+      {toolbar}
       {children}
       {composePluginRenderers(plugins, editor, 'renderBottom', null)}
     </>

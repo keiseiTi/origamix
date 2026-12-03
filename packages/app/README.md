@@ -139,7 +139,7 @@ Web 开发的 MySQL 配置位于 Server 的 `.env.local`。根启动器向独立
 
 ## 编辑器工具栏插件
 
-PageSession 在 useCreateEditor 中组合 workspace.toolbar、editor.mode、editor.viewport 和 editor.history。Editor 不再接收 toolbar prop；App 的插件统一组合页面工具菜单及弹窗、标题、版本操作、返回对话和预览，中间区域复用 EditorToolbarArea。宿主名称、权限和回调通过页面级 WorkspaceToolbarProvider 更新，不改变插件身份。
+PageSession 通过 PageEditor 的 `toolbar` 插槽传入 WorkspaceToolbar。工具栏在 EditorProvider 内复用 ModeTools、ViewportTools 和 HistoryTools。页面名称、权限和回调通过 React props 更新。
 
 编辑器保存按钮和保存快捷键通过 editor.save() 进入现有 saveVersion（内含 flush → 读取 Working version → 显式保存 Revision → 确认返回的 Working 版本）。保存只推进宿主保存队列的版本，不替换画布或清空撤销历史。对话与编辑模式的 Toolbar 仅在当前模式和活动页响应快捷键。历史栈及画布/逻辑流快捷键保持现有实现；不引入新的保存或 Apply 路径。
 

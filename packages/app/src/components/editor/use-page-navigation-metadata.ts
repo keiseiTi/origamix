@@ -8,6 +8,7 @@ export const usePageNavigationMetadata = (projectId: string, active: boolean) =>
     value?: PageNavigationMetadata;
     error?: string;
   }>();
+
   useEffect(() => {
     if (!active) return;
     let current = true,
@@ -38,5 +39,6 @@ export const usePageNavigationMetadata = (projectId: string, active: boolean) =>
       unsubscribe();
     };
   }, [projectId, active]);
+
   return result?.projectId === projectId ? result : undefined;
 };

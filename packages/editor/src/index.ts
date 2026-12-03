@@ -32,18 +32,10 @@ export type * from './interfaces/editor-operation';
 export { SchemaEditor } from './components/schema-editor';
 export { GlobalVariablesEditor } from './components/global-variables-editor';
 export { CodeEditor, type CodeEditorProps } from './components/code-editor';
-export {
-  EditorToolbar,
-  EditorToolbarArea,
-  EditorSaveButton,
-} from './components/editor-layout/editor-toolbar';
+export { EditorToolbar, EditorSaveButton } from './components/editor-layout/editor-toolbar';
 
 export { defineEditorPlugin } from './plugins/define-editor-plugin';
 export type * from './interfaces/plugin';
-
-export { createEditorModePlugin } from './plugins/toolbar/mode-plugin';
-export { createViewportPlugin } from './plugins/toolbar/viewport-plugin';
-export { createHistoryPlugin } from './plugins/toolbar/history-plugin';
 
 export { ModeTools } from './plugins/toolbar/mode-tools';
 export { ViewportTools } from './plugins/toolbar/viewport-tools';

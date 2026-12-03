@@ -15,6 +15,7 @@ export const LayoutIconPicker = ({
   const matches = layoutIconNames.filter((name) =>
     name.toLowerCase().includes(search.trim().toLowerCase()),
   );
+
   return (
     <Field>
       <FieldLabel htmlFor={id}>菜单图标</FieldLabel>

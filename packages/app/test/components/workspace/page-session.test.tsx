@@ -3,12 +3,7 @@ import { Toaster } from '@origamix/ui';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { SCHEMA_VERSION, type OrigamixPageSchema } from '@origamix/shared';
-import type {
-  EditorInstance,
-  EditorMode,
-  CreateEditorOptions,
-  EditorPlugin,
-} from '@origamix/editor';
+import type { EditorInstance, EditorMode, CreateEditorOptions } from '@origamix/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePendingOperations } from '@/store/pending-operations';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -41,7 +36,7 @@ const mocks = vi.hoisted(() => ({
   flush: vi.fn<() => Promise<void> | undefined>(),
 }));
 // Model the public editor hooks while keeping the host persistence/recovery real.
-type TestEditor = EditorInstance & { mode: EditorMode; plugins: readonly EditorPlugin[] };
+type TestEditor = EditorInstance & { mode: EditorMode };
 const TestModeTools = () => {
   const editor = useContext(EditorTestContext)!;
   const [error, setError] = useState<string | null>(null);
@@ -65,11 +60,10 @@ const TestModeTools = () => {
 const EditorTestContext = createContext<TestEditor | null>(null);
 vi.mock('@origamix/editor', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@origamix/editor')>()),
-  useCreateEditor: ({ beforeModeChange, plugins = [] }: CreateEditorOptions) => {
+  useCreateEditor: ({ beforeModeChange }: CreateEditorOptions) => {
     const [mode, setMode] = useState<EditorMode>('view');
     return {
       mode,
-      plugins,
       save: vi.fn(),
       setMode: async (next: EditorMode) => {
         await beforeModeChange?.();
@@ -81,17 +75,6 @@ vi.mock('@origamix/editor', async (importOriginal) => ({
       setViewportWidth: vi.fn(),
     };
   },
-  defineEditorPlugin: <Props,>(plugin: EditorPlugin<Props>) => ({
-    ...plugin,
-    withProps: (props: Props) => ({
-      ...plugin,
-      editor: {
-        renderToolbar: (
-          context: Parameters<NonNullable<NonNullable<EditorPlugin['editor']>['renderToolbar']>>[0],
-        ) => plugin.editor?.renderToolbar?.({ ...context, props }),
-      },
-    }),
-  }),
   ModeTools: () => <TestModeTools />,
   ViewportTools: () => null,
   HistoryTools: () => null,
@@ -121,29 +104,19 @@ vi.mock('@/components/editor/index', () => ({
     working,
     visible,
     editor,
+    toolbar,
   }: {
     visible: boolean;
     working: ReturnType<typeof import('@/components/editor/use-editor-session').useEditorSession>;
     editor: TestEditor;
+    toolbar?: ReactNode;
     readOnly: boolean;
     readOnlyMessage?: string;
   }) => {
     useEffect(() => mocks.editorMounted(), []);
     return (
       <EditorTestContext.Provider value={editor}>
-        <div data-testid='editor-toolbar'>
-          {visible &&
-            editor.plugins.reduceRight<ReactNode>(
-              (children, plugin) =>
-                plugin.editor?.renderToolbar?.({
-                  editor,
-                  area: 'all',
-                  children,
-                  props: undefined,
-                }) ?? children,
-              null,
-            )}
-        </div>
+        <div data-testid='editor-toolbar'>{visible && toolbar}</div>
         {visible && (
           <output aria-label='画布 Schema'>{JSON.stringify(working.snapshot?.schema)}</output>
         )}

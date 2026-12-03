@@ -68,6 +68,7 @@ export const ProjectSettingsPanel = ({
   const layoutPages = draft?.pages.filter(
     (page) => !draft.shell.standalonePageIds.includes(page.pageId),
   );
+
   const selectedPage = draft?.layout.enabled
     ? (previewPages.find((page) => page.pageId === previewPageId) ??
       layoutPages?.find((page) => page.pageId === draft.shell.homePageId) ??
@@ -78,6 +79,7 @@ export const ProjectSettingsPanel = ({
   const previewHasLayout = Boolean(
     draft?.layout.enabled && !draft.shell.standalonePageIds.includes(selectedPage?.pageId ?? ''),
   );
+
   const [section, setSection] = useState('appearance');
   const initialPageId = !draft?.layout.enabled
     ? draft?.pages[0]?.pageId
@@ -86,6 +88,7 @@ export const ProjectSettingsPanel = ({
       draft?.pages[0]?.pageId);
 
   const showingPreview = Boolean(draft && applicationPreviewPage);
+
   return (
     <>
       {draft && applicationPreviewPage && (

@@ -55,6 +55,7 @@ const ConversationHistory = ({ projectId, pageId, agent }: ConversationActionsPr
 
   const nextOffset = history?.nextOffset;
   const loading = !failure && (!history || nextOffset === offset);
+
   return (
     <>
       <ErrorToast message={failure} />

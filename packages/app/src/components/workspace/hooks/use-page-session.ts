@@ -76,6 +76,7 @@ export const usePageSession = ({
     editing && Boolean(materials.registration),
     refresh.signal,
   );
+
   const pageApply = usePageApplyState({
     projectId,
     pageId,

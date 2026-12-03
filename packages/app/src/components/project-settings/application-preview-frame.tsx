@@ -142,6 +142,7 @@ export const ApplicationPreviewFrame = ({
   const awaitingRender = Boolean(snapshotId && renderResult?.snapshotId !== snapshotId);
   const renderError = renderResult?.snapshotId === snapshotId ? renderResult?.error : undefined;
   const previewError = issue || result?.error || renderError;
+
   useEffect(() => {
     if (!snapshotId || !awaitingRender || busy || previewError) return;
     const timer = window.setTimeout(() => {

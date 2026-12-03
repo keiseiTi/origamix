@@ -53,8 +53,6 @@ const createWindow = (): BrowserWindow => {
   });
 
   mainWindow.on('ready-to-show', () => {
-    // mainWindow.webContents.openDevTools();
-
     mainWindow.show();
   });
   mainWindow.webContents.on('will-prevent-unload', (event) => {

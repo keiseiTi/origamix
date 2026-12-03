@@ -60,6 +60,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     publish({ ...form, draft: next });
     setSaved(false);
   };
+
   useEffect(() => {
     generation.current += 1;
     current.current = undefined;
@@ -88,6 +89,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       assistantRequest.current = null;
     };
   }, [projectId, attempt, publish]);
+
   const readDraft = () => {
     const form = current.current;
     return form?.draft.projectId === projectId &&
@@ -97,6 +99,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       ? form
       : undefined;
   };
+
   const runAssistant = async (
     message: string,
     history: LayoutAssistantRequest['history'],
@@ -154,6 +157,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       }
     }
   };
+
   const undoAssistantChange = () => {
     const form = readDraft();
     if (!form || !lastChange || form.draft !== lastChange.after) return;
@@ -161,6 +165,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     setLastChange(undefined);
     setSaved(false);
   };
+
   const save = async () => {
     const form = readDraft();
     if (!form || !hasChanges(form)) return;
@@ -217,10 +222,12 @@ export const useProjectSettingsSession = (projectId: string) => {
       }
     }
   };
+
   const review =
     latest && draft?.projectId === projectId && baseline
       ? reconcileProjectSettings(baseline, draft, latest)
       : undefined;
+
   const applyLatest = (next: ProjectSettings, merged: ProjectSettings) => {
     const form = current.current;
     if (!form || form.draft.projectId !== projectId) return;
@@ -228,6 +235,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     setSaved(false);
     setError(projectShellIssue(merged.shell, merged.pages) ?? undefined);
   };
+
   const reviewLatest = async () => {
     const form = current.current;
     if (!form || form.draft.projectId !== projectId || saving.current || assistantRequest.current)
@@ -252,6 +260,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       }
     }
   };
+
   const resolveReview = (keepDraft: boolean) => {
     const form = current.current;
     if (
@@ -264,6 +273,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     const result = reconcileProjectSettings(form.baseline, form.draft, form.latest, keepDraft);
     applyLatest(form.latest, result.draft);
   };
+
   return {
     draft,
     setDraft,

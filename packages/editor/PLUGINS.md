@@ -4,13 +4,6 @@
 
 ## 当前范围与归属
 
-| 插件              | 归属   | 能力                                                                         |
-| ----------------- | ------ | ---------------------------------------------------------------------------- |
-| workspace.toolbar | App    | 标题、完整页面工具菜单及弹窗、Revision 历史、Apply、重新读取、返回对话、预览 |
-| editor.mode       | Editor | 视图/逻辑模式切换，等待宿主 beforeModeChange                                 |
-| editor.viewport   | Editor | PC/Mobile 和画布宽度工具，仅 view 模式展示                                   |
-| editor.history    | Editor | 撤销/重做工具，仅 view 模式展示                                              |
-
 History 的存储、600ms 合并与快捷键仍属于共享会话。逻辑流编辑继续共享页面历史，本轮不迁移其内核，也不开放 flow 插件 API。
 
 物料 `material.extend/getPanels` 已接入，内置 antd.form 通过它们扩展字段物料。`material.render` 暂未执行；属性区与物料区的整体替换、逻辑流扩展仍未接入。画布不能整体替换。
@@ -18,76 +11,25 @@ History 的存储、600ms 合并与快捷键仍属于共享会话。逻辑流编
 ## 装配与生命周期
 
 ```tsx
-import {
-  useCreateEditor,
-  createEditorModePlugin,
-  createViewportPlugin,
-  createHistoryPlugin,
-} from '@origamix/editor';
+import { useCreateEditor } from '@origamix/editor';
 
 const editor = useCreateEditor({
-  plugins: [createEditorModePlugin(), createViewportPlugin(), createHistoryPlugin()],
+  plugins: [observerPlugin],
   beforeModeChange: () => workingSession.flush(),
 });
 ```
 
-宿主插件定义在实例创建时固定；修改宿主列表需要新实例。物料注册可携带 registration.plugins，Editor 将它们追加到宿主插件后，合并成一个会话级列表、交给同一个插件宿主；更换物料注册或其插件需要新的 sessionKey。ID 不可为空或重复，不提供依赖排序。`[A, B, C]` 按 C → B → A 初始化和组合，按 A → B → C 清理。宿主权限、名称与回调更新不会重跑 setup；动态渲染参数通过 `withProps` 更新，App 不再需要页面级 Context。
+宿主插件定义在实例创建时固定；修改宿主列表需要新实例。物料注册可携带 registration.plugins，Editor 将它们追加到宿主插件后，合并成一个会话级列表、交给同一个插件宿主；更换物料注册或其插件需要新的 sessionKey。ID 不可为空或重复，不提供依赖排序。`[A, B, C]` 按 C → B → A 初始化和组合，按 A → B → C 清理。宿主权限、名称与回调更新不会重跑 setup。
 
 `setup({ editor, signal })` 可查询节点、注册监听并返回清理函数。文档修改、保存、模式切换在全部插件初始化完成后才可执行；setup 内提前调用会明确拒绝，避免本地修改被宿主的初始化过滤遗漏。需要编辑的行为应由初始化后的用户操作或明确命令发起。
 
 每次画布绑定建立新的插件作用域。解绑或初始化失败会使 setup 接收的接口失效，并自动移除其订阅。分配资源后立即监听 signal 的 abort，保证 setup 中途抛错、无法返回清理函数时也能释放资源。清理异常不会阻止其他清理函数执行；已开始的外部异步工作仍需使用 signal/会话身份自行终止。
 
-## 动态渲染参数
+## 工具栏与外围区域
 
-```tsx
-// 定义保持稳定，放在组件外；每个 Editor 实例独立保存参数。
-const toolbarPlugin = defineEditorPlugin<{ title: string }>({
-  id: 'example.title',
-  editor: {
-    renderToolbar: ({ area, children, props }) =>
-      area === 'start' ? <span>{props.title}</span> : children,
-  },
-});
+宿主通过 Editor 的 `toolbar` 插槽提供完整工具栏，实时状态与回调直接通过 React props 传递。省略插槽时，默认工具栏提供保存按钮。宿主可复用布局组件 `EditorToolbar` 以及 `ModeTools`、`ViewportTools`、`HistoryTools` 和 `EditorSaveButton`。
 
-// 在宿主组件内，每次渲染绑定最新值。
-const editor = useCreateEditor({
-  plugins: [toolbarPlugin.withProps({ title })],
-});
-```
-
-withProps 只为 renderToolbar/renderTop/renderBottom 提供参数，不改变 setup 或物料配置。参数在提交阶段发布，各插件的渲染边界独立订阅；不会写入 Schema、替换物料注册或重新执行 setup。普通父组件渲染仍遵循 React 的更新规则。不要原地修改参数对象；传入新对象触发更新。绑定定义及顺序必须保持固定，更换定义需要新 Editor 实例。物料注册插件仍为会话级静态定义，不使用宿主 Hook 的动态绑定。
-
-## Toolbar、顶部和底部
-
-```tsx
-import { defineEditorPlugin } from '@origamix/editor';
-
-const plugin = defineEditorPlugin({
-  id: 'example.toolbar',
-  editor: {
-    renderToolbar: ({ area, children }) => {
-      if (area !== 'end') return children;
-      return <div className='flex items-center gap-2'>{children}</div>;
-    },
-    renderTop: ({ children }) => children,
-    renderBottom: ({ children }) => children,
-  },
-});
-```
-
-`renderToolbar` 接收 `{ area, editor, children, props }`，area 为 start/center/end/all。先分别组合三个局部区域，再将完整 Toolbar 传入 all。每一步都从右到左，children 是右侧插件已处理的内容：保留 children 表示保留，包装或追加 children 表示扩展，自定义内容表示替换，null 表示隐藏。
-
-默认 start/center 为空，end 提供保存按钮。`EditorToolbar` 仅提供布局；`EditorToolbarArea` 只组合局部区域，不执行 all。替换整个工具栏时可继续复用其他插件的局部内容：
-
-```tsx
-<EditorToolbar>
-  <EditorToolbarArea area='start' />
-  <EditorToolbarArea area='center' />
-  <EditorToolbarArea area='end' />
-</EditorToolbar>
-```
-
-上述组件均从统一入口导出。`renderTop/renderBottom` 只扩展外围区域；它们与 Toolbar 都位于同一 Editor 上下文内。渲染回调中不能调用 Hook，应返回独立组件，再在组件中使用 `useEditorContext/useEditorSelector`。替换界面不会撤销操作权限或卸载其他插件的 setup。
+`editor.renderTop/renderBottom` 扩展工具栏外的外围区域，接收 `{ editor, children }`，按从右到左组合。children 是右侧插件已处理的内容。这两个区域和工具栏均在 EditorProvider 内。插件渲染回调应返回组件，在组件中调用 `useEditorContext/useEditorSelector`。
 
 ## 保存边界
 

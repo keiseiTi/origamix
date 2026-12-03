@@ -14,6 +14,7 @@ export const Editor = ({
   onSave,
   onFlush,
   canSave,
+  toolbar,
   children,
   schema,
   sessionKey,
@@ -31,6 +32,7 @@ export const Editor = ({
     mountedSession.sessionKey !== sessionKey ||
     mountedSession.registration !== registration ||
     mountedSession.editor !== editor;
+
   useEffect(() => {
     if (!switching) return;
     // Commit an empty boundary first so all old bindings, portals and plugins
@@ -41,7 +43,9 @@ export const Editor = ({
     );
     return () => window.clearTimeout(timer);
   }, [switching, sessionKey, registration, editor]);
+
   const readySession = useRef<typeof mountedSession | null>(null);
+
   useLayoutEffect(() => {
     readySession.current = null;
     if (switching) return;
@@ -54,6 +58,7 @@ export const Editor = ({
       readySession.current = null;
     };
   }, [switching, mountedSession]);
+
   const mode = useEditorView(editor, (state) => state.mode);
   const viewportWidth = useEditorView(editor, (state) => state.viewportWidth);
   const { plugins, groups, rootMaterialTypes, materials } = useEditorRegistration(
@@ -63,9 +68,11 @@ export const Editor = ({
 
   // Host status updates must not rerun the engine's change effect for an unchanged schema.
   const onChangeRef = useRef({ sessionKey, onChange });
+
   useLayoutEffect(() => {
     onChangeRef.current = { sessionKey, onChange };
   }, [sessionKey, onChange]);
+
   const onEngineChange = useCallback(
     (next: OrigamixPageSchema): void => {
       if (
@@ -104,7 +111,7 @@ export const Editor = ({
             schema={schema}
             onChange={onEngineChange}
           >
-            <EditorChrome>
+            <EditorChrome toolbar={toolbar}>
               <div className='relative flex min-h-0 flex-1 flex-col'>
                 <EditorCanvas
                   groups={groups}

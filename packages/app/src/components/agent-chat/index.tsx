@@ -9,6 +9,7 @@ import { isRunActive, messageText } from './agent-chat-state';
 import { MessageMarkdown } from './message-markdown';
 import type { AgentChatSession } from './use-agent-chat';
 import type { PageApplyStatus } from '@/components/workspace/hooks/use-page-apply-state';
+
 const stageLabels = {
   queued: '已排队',
   preparing: '正在准备',
@@ -24,9 +25,11 @@ const stageLabels = {
   cancelled: '已停止',
   interrupted: '已中断',
 } as const;
+
 const ProgressSteps = ({ messages }: { messages: string[] }): React.JSX.Element => {
   const [expanded, setExpanded] = useState(false);
   const latest = messages.at(-1);
+
   return (
     <div className='max-w-[88%] text-xs text-zinc-500 dark:text-zinc-400' aria-label='处理进度'>
       {expanded && messages.length > 1 && (
@@ -55,6 +58,7 @@ const ProgressSteps = ({ messages }: { messages: string[] }): React.JSX.Element 
     </div>
   );
 };
+
 export const ChatWorkspace = ({
   pageId,
   pageName,
@@ -105,6 +109,7 @@ export const ChatWorkspace = ({
   const [interactionError, setInteractionError] = useState<string | null>(null);
   const reportError = (error: unknown) =>
     setInteractionError(error instanceof Error ? error.message : '操作失败，请重试');
+
   const retryButton = (label: string, disabled = false) => (
     <Button
       size='xs'
@@ -119,6 +124,7 @@ export const ChatWorkspace = ({
       {label}
     </Button>
   );
+
   const conversationId = session.conversationId;
   const tailId = state.messages.at(-1)?.messageId;
   const firstId = state.messages[0]?.messageId;

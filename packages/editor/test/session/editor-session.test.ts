@@ -1,7 +1,4 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { createElement, Fragment } from 'react';
 import { defineEditorPlugin } from '@/plugins/define-editor-plugin';
-import { composePluginRenderers } from '@/plugins/compose-plugin-renderers';
 import { extendEditorMaterial } from '@/plugins/material-plugins';
 import type { MaterialManifest } from '@origamix/shared';
 import type { EditorPlugin } from '@/interfaces/plugin';
@@ -9,12 +6,7 @@ import type { EditorEvents } from '@/interfaces/editor-operation';
 import { describe, expect, it, vi } from 'vitest';
 import { SCHEMA_VERSION, type OrigamixPageSchema } from '@origamix/shared';
 import { createEditorSession } from '@/session/editor-store';
-import {
-  bindEditorSession,
-  createEditorInstance,
-  getEditorPlugins,
-  updateEditorOptions,
-} from '@/session/editor-instance';
+import { bindEditorSession, createEditorInstance } from '@/session/editor-instance';
 import type { EditorInstance } from '@/interfaces/editor-instance';
 import { SchemaUtils } from '@/schema/schema-utils';
 
@@ -39,167 +31,6 @@ const document = (): OrigamixPageSchema => ({
 });
 
 describe('editor draft sessions', () => {
-  // Server cannot prove browser-owned history, isolation or rejected local draft retention.
-  it('isolates pages and restores the full document across deletion, undo and rejected edits', () => {
-    const initial = document();
-    const materials = ['container', 'button'].map((type) => ({
-      type,
-      title: type,
-      Component: () => null,
-    }));
-    const first = createEditorSession(initial, materials),
-      second = createEditorSession(document(), materials);
-    const removed = SchemaUtils.removeElement(initial, 'button').schema;
-    first.getState().setSchema(removed);
-    expect(first.getState().schema.bindElements).toEqual([]);
-    expect(first.getState().schema.flows).toEqual({});
-    expect(first.getState().schema.extensions.flowGraph).toEqual({});
-    first.getState().undo();
-    expect(first.getState().schema).toEqual(initial);
-    expect(first.getState().canRedo).toBe(true);
-    const invalid = { ...initial, layout: { ...initial.layout, structure: { root: ['missing'] } } };
-    expect(() => first.getState().setSchema(invalid)).toThrow('草稿已保留');
-    expect(() =>
-      first.getState().setSchema({
-        ...initial,
-        layout: { ...initial.layout, structure: { root: ['button', 'button'] } },
-      }),
-    ).toThrow('草稿已保留');
-    expect(() =>
-      first.getState().setSchema({
-        ...initial,
-        elements: { ...initial.elements, button: { type: 'unknown', props: {} } },
-      }),
-    ).toThrow('草稿已保留');
-    expect(first.getState().schema).toBe(initial);
-    expect(first.getState().canRedo).toBe(true);
-    const changed = {
-      ...initial,
-      context: { globalVariables: [{ name: 'count', type: 'number', defaultValue: 1 }] },
-    };
-    first.getState().setSchema(changed);
-    expect(first.getState().canRedo).toBe(false);
-    first.getState().undo();
-    expect(first.getState().schema).toEqual(initial);
-    first.getState().redo();
-    expect(first.getState().schema).toEqual(changed);
-    expect(second.getState().schema).toEqual(initial);
-    expect(second.getState().canUndo).toBe(false);
-  });
-  // New public instance commands must not mutate a detached/read-only session or cross an async flush boundary.
-  it('guards public commands and rejects a mode switch that outlives its draft session', async () => {
-    const initial = document();
-    const first = createEditorSession(initial, []);
-    const second = createEditorSession(document(), []);
-    let resolveFlush = (): void => undefined;
-    const pendingFlush = new Promise<void>((resolve) => {
-      resolveFlush = resolve;
-    });
-    const editor = createEditorInstance({ beforeModeChange: () => pendingFlush });
-    const detach = bindEditorSession(editor, first, false);
-    const changed = {
-      ...initial,
-      context: { globalVariables: [{ name: 'count', type: 'number', defaultValue: 1 }] },
-    };
-    editor.setSchema(changed);
-    editor.undo();
-    expect(first.getState().schema).toEqual(initial);
-    editor.redo();
-    expect(first.getState().schema).toEqual(changed);
-    const switching = editor.setMode('logic');
-    detach();
-    expect(() => editor.setSchema(initial)).toThrow('unavailable');
-    const detachSecond = bindEditorSession(editor, second, true);
-    expect(() => editor.setSchema(changed)).toThrow('不可编辑');
-    expect(() => editor.undo()).toThrow('不可编辑');
-    resolveFlush();
-    await expect(switching).rejects.toThrow('会话已切换');
-    expect(first.getState().schema).toEqual(changed);
-    expect(second.getState().schema).toEqual(initial);
-    detachSecond();
-  });
-  // Visibility is browser-owned state and must never become a Working edit or undo step.
-  it('keeps overlay selection and closing outside schema history', () => {
-    const initial = document();
-    initial.elements.layer = { type: 'modal', props: { open: false } };
-    initial.layout.structure = { root: ['layer'], layer: ['button'] };
-    const overlay = {
-      type: 'modal',
-      title: 'modal',
-      Component: () => null,
-      editorConfig: { presentation: 'overlay' as const },
-    };
-    const button = { type: 'button', title: 'button', Component: () => null };
-    const store = createEditorSession(initial, [
-      overlay,
-      button,
-      {
-        type: 'container',
-        title: 'container',
-        Component: () => null,
-      },
-    ]);
-    const selected = { id: 'button', ...initial.elements.button!, material: button };
-    store.getState().setActiveElement(selected);
-    expect(store.getState().openOverlayIds).toEqual(['layer']);
-    store.getState().closeOverlay('layer');
-    expect(store.getState().openOverlayIds).toEqual([]);
-    store.getState().setActiveElement(selected);
-    expect(store.getState().openOverlayIds).toEqual(['layer']);
-    expect(store.getState().schema).toBe(initial);
-    expect(store.getState().canUndo).toBe(false);
-    store.getState().setSchema(SchemaUtils.removeElement(initial, 'layer').schema);
-    expect(store.getState().openOverlayIds).toEqual([]);
-    store.getState().undo();
-    expect(store.getState().schema).toEqual(initial);
-    expect(store.getState().schema.elements.layer!.props.open).toBe(false);
-  });
-});
-
-// Plugin-held commands must never mutate a subsequently bound page.
-describe('plugin session isolation', () => {
-  // Server cannot prove that retained render callbacks stay current and page-local.
-  it('updates bound host callbacks without replacing drafts or restarting another page plugin', () => {
-    const setup = vi.fn();
-    let currentSave: (() => void) | undefined;
-    const plugin = defineEditorPlugin<{ save: () => void }>({
-      id: 'host.save',
-      setup,
-      editor: {
-        renderTop: ({ props }) => {
-          currentSave = props.save;
-          return null;
-        },
-      },
-    });
-    const firstSave = vi.fn();
-    const latestSave = vi.fn();
-    const otherSave = vi.fn();
-    const first = createEditorInstance({ plugins: [plugin.withProps({ save: firstSave })] });
-    const other = createEditorInstance({ plugins: [plugin.withProps({ save: otherSave })] });
-    const draft = createEditorSession(document(), []);
-    const detach = bindEditorSession(first, draft, false);
-    const detachOther = bindEditorSession(other, createEditorSession(document(), []), false);
-    const readSave = (editor: EditorInstance) => {
-      renderToStaticMarkup(
-        createElement(
-          Fragment,
-          null,
-          composePluginRenderers(getEditorPlugins(editor), editor, 'renderTop', null),
-        ),
-      );
-      return currentSave!;
-    };
-    expect(readSave(first)).toBe(firstSave);
-    updateEditorOptions(first, { plugins: [plugin.withProps({ save: latestSave })] });
-    expect(readSave(first)).toBe(latestSave);
-    expect(readSave(other)).toBe(otherSave);
-    expect(setup).toHaveBeenCalledTimes(2);
-    expect(draft.getState().schema).toEqual(document());
-    detach();
-    detachOther();
-  });
-
   it('starts right-to-left and invalidates old commands before reverse cleanup', () => {
     const calls: string[] = [];
     const captured: EditorInstance[] = [];

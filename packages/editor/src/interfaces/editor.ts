@@ -65,6 +65,8 @@ export interface EditorProps {
   onSave?: EditorSaveOptions['onSave'];
   onFlush?: EditorSaveOptions['onFlush'];
   canSave?: boolean;
+  /** Complete toolbar rendered inside the Editor provider. Omit for the default toolbar. */
+  toolbar?: ReactNode;
   children?: ReactNode;
   schema: OrigamixPageSchema;
   sessionKey: string;
