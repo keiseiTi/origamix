@@ -75,6 +75,7 @@ export const EventTree = ({
   onSelect: (target: EventTarget) => void;
 }): React.JSX.Element => {
   const { schema, materials } = useFlowEditorSession();
+
   const build = (id: string, ancestors: Set<string>): EventTreeNode | null => {
     const element = schema.elements[id];
     if (!element || ancestors.has(id)) return null;
@@ -98,6 +99,7 @@ export const EventTree = ({
     };
   };
   const root = build(schema.layout.root, new Set());
+
   return root ? (
     <ul className='p-2' aria-label='页面事件树'>
       <EventTreeItem node={root} selected={selected} onSelect={onSelect} />

@@ -5,6 +5,7 @@ import type { Material } from '../../interfaces/material';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import type { MaterialGroup } from '../../interfaces/material';
 import { EditorLayout } from './index';
+
 export const EditorCanvas = ({
   groups,
   viewportWidth,

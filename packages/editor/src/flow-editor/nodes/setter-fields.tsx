@@ -31,6 +31,7 @@ export const SettersFields = ({
       setters: setters.map((setter, i) => (i === index ? { ...setter, ...value } : setter)),
     });
   const label = global ? '全局变量设置' : method ? '触发元素方法' : '元素属性设置';
+
   return (
     <div className='space-y-3'>
       {global && !schema.context?.globalVariables?.length && (

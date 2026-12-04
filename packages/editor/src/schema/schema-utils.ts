@@ -1,6 +1,7 @@
 import { isPageSchema, type OrigamixPageSchema as Schema, type PageFlow } from '@origamix/shared';
 
 type InsertElement = { id: string; type: string; props?: Record<string, unknown> };
+
 const getParents = (schema: Schema, id: string): string[] => {
   const parents: string[] = [];
   const visited = new Set([id]);
@@ -17,6 +18,7 @@ const getParents = (schema: Schema, id: string): string[] => {
   }
   return parents;
 };
+
 const insertAt = (
   schema: Schema,
   parentId: string,
@@ -36,6 +38,7 @@ const insertAt = (
     layout: { ...schema.layout, structure: { ...schema.layout.structure, [parentId]: children } },
   };
 };
+
 const insertElement = (schema: Schema, parentId: string, element: InsertElement) => {
   const index = schema.layout.structure[parentId]?.length ?? 0;
   return {
@@ -43,6 +46,7 @@ const insertElement = (schema: Schema, parentId: string, element: InsertElement)
     operation: { elementId: element.id, parentId, index, element },
   };
 };
+
 const insertAdjacentElement = (
   schema: Schema,
   targetId: string,
@@ -59,6 +63,7 @@ const insertAdjacentElement = (
     operation: { elementId: element.id, parentId, index, element },
   };
 };
+
 const removeElement = (schema: Schema, id: string) => {
   const parentId = getParents(schema, id)[0];
   if (!parentId || !schema.elements[id]) throw new Error('根元素不能删除');
@@ -115,6 +120,7 @@ const removeElement = (schema: Schema, id: string) => {
     },
   };
 };
+
 const moveElement = (
   schema: Schema,
   id: string,
@@ -151,6 +157,7 @@ const moveElement = (
     },
   };
 };
+
 const setElementProps = (schema: Schema, id: string, props: Record<string, unknown>) => {
   const element = schema.elements[id];
   if (!element) throw new Error('元素不存在');
@@ -162,10 +169,12 @@ const setElementProps = (schema: Schema, id: string, props: Record<string, unkno
     operation: { elementId: id, props, oldProps: element.props },
   };
 };
+
 const normalizeSchema = (candidate: Schema): Schema => {
   if (!isPageSchema(candidate)) throw new Error('页面 Schema 无效');
   return candidate;
 };
+
 export const SchemaUtils = {
   getParents,
   insertElement,

@@ -5,7 +5,7 @@ import { useEditorContext } from './hooks/use-editor-context';
 import { useEditorStore } from './session/editor-context';
 import { getEditorDocument } from './session/editor-document';
 
-export const EditorSurface = ({
+export const EditorView = ({
   children,
   viewportWidth,
 }: {
@@ -17,6 +17,7 @@ export const EditorSurface = ({
   const { readOnly, readOnlyMessage } = useEditorStore(
     useShallow(({ readOnly, readOnlyMessage }) => ({ readOnly, readOnlyMessage })),
   );
+
   return (
     <div className='relative flex min-h-0 flex-1 flex-col'>
       <EditorCanvas groups={assembly!.groups} viewportWidth={viewportWidth} />

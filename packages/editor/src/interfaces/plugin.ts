@@ -8,6 +8,7 @@ export type EditorPluginMaterialContext = Readonly<{
   material: Readonly<Material>;
   manifest: MaterialManifest;
 }>;
+
 export type EditorPluginMaterialNodeContext = EditorPluginMaterialContext &
   Readonly<{
     editor: EditorInstance;
@@ -20,10 +21,12 @@ export type EditorPluginMaterialNodeContext = EditorPluginMaterialContext &
       material: Readonly<Material>;
     }>[];
   }>;
+
 export type EditorPluginMaterialExtension = Readonly<{
   defaultProps?: Readonly<Record<string, unknown>>;
   panels?: readonly PanelConfig[];
 }>;
+
 export type EditorPluginMaterialApi = Readonly<{
   /** Additive editor configuration. New persisted fields require a matching published Manifest. */
   extend?: (context: EditorPluginMaterialContext) => EditorPluginMaterialExtension | void;
@@ -32,17 +35,21 @@ export type EditorPluginMaterialApi = Readonly<{
     context: EditorPluginMaterialNodeContext & Readonly<{ panels: readonly PanelConfig[] }>,
   ) => readonly PanelConfig[];
 }>;
+
 /** Post-commit observers share the existing immutable event stream. */
 export type EditorSchemaEventName = Exclude<keyof EditorEvents, 'selectionChange'>;
+
 export type EditorPluginSchemaContext = Readonly<{
   editor: EditorInstance;
   signal: AbortSignal;
 }>;
+
 export type EditorPluginSchemaChange = Readonly<{
   before: EditorReadonly<OrigamixPageSchema>;
   candidate: EditorReadonly<OrigamixPageSchema>;
   source: EditorChangeSource;
 }>;
+
 export type EditorPluginSchemaApi = Readonly<{
   /** Synchronous candidate conversion; throwing rejects the entire local edit. */
   beforeChange?: (context: EditorPluginSchemaChange) => EditorReadonly<OrigamixPageSchema> | void;
@@ -53,6 +60,7 @@ export type EditorPluginSchemaApi = Readonly<{
       context: EditorPluginSchemaContext,
     ) => void;
   }>;
+
 export type EditorPlugin = Readonly<{
   id: string;
   setup?: (

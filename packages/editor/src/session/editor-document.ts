@@ -63,6 +63,7 @@ const createEditorDocumentState = (initial: CreateEditorOptions) => {
   };
 
   updateOptions(initial);
+
   return {
     ...result,
     editor: commands.editor,

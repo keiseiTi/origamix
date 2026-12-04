@@ -30,6 +30,7 @@ export const Draggable = ({
     </div>
   );
 };
+
 export const Movable = ({
   children,
   className,
@@ -58,6 +59,7 @@ export const Movable = ({
     </div>
   );
 };
+
 export const DragOverlay = ({ children }: { children: ReactNode }): React.JSX.Element => {
   const drag = useEditorStore((state) => state.dragElement);
   return <DndDragOverlay dropAnimation={null}>{drag ? children : null}</DndDragOverlay>;

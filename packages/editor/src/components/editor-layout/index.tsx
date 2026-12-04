@@ -1,7 +1,7 @@
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@origamix/ui';
 import { useEventNavigation } from './use-event-navigation';
-import { FlowEditorLoader } from '../flow-editor/flow-editor-loader';
+import { FlowEditorLoader } from '../../flow-editor/flow-editor-loader';
 import type { EditorMode } from '../../interfaces/editor';
 import { CanvasEditor } from '../canvas';
 import { AttributePanel } from '../attribute-panel';

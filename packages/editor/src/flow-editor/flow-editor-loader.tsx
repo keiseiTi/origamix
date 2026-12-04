@@ -1,7 +1,7 @@
 import { useEffect, useState, useContext } from 'react';
-import { useEditorStore } from '../../session/editor-context';
 import { Button, Spinner } from '@origamix/ui';
-import { useMaterialCatalog } from '../../session/editor-environment';
+import { useEditorStore } from '../session/editor-context';
+import { useMaterialCatalog } from '../session/editor-environment';
 import { EditorPageNavigationContext, FlowEditorSessionContext } from './flow-editor-context';
 import type { EventTarget } from './flow-graph';
 

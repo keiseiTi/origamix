@@ -61,6 +61,7 @@ export interface EditorStoreState extends EditorEnvironment {
   undo: () => void;
   redo: () => void;
 }
+
 /** Each mounted provider owns its draft projection and complete document history. */
 export const createEditorStore = (
   schema: OrigamixPageSchema,
@@ -79,6 +80,7 @@ export const createEditorStore = (
   );
   const document = core.getState();
   const pendingSelection: { value?: ActiveElement | null } = {};
+
   const store = createStore<EditorStoreState>((set) => ({
     theme: 'light',
     materialCatalog: [],
@@ -137,6 +139,7 @@ export const createEditorStore = (
                   ?.presentation === 'overlay',
             )
           : [];
+
     store.setState({
       schema: next.schema,
       activeElement: activeElement && element ? { ...activeElement, ...element } : null,
@@ -145,9 +148,11 @@ export const createEditorStore = (
       canRedo: next.canRedo,
     });
   });
+
   store.subscribe((next, previous) => {
     if (next.readOnly !== previous.readOnly || next.transformSchema !== previous.transformSchema)
       core.setState({ readOnly: next.readOnly, transformSchema: next.transformSchema });
   });
+
   return store;
 };

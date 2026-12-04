@@ -35,9 +35,11 @@ export const CanvasPrototypeSession = ({
   const [dragging, setDragging] = useState<string | null>(null);
   const drag = useRef<{ type: string; x: number; y: number } | null>(null);
   const notify = useRef(onSnapshot);
+
   useEffect(() => {
     notify.current = onSnapshot;
   }, [onSnapshot]);
+
   const send = useCallback(
     (command: CanvasPrototypeCommand) => {
       if (!port.current) return;
@@ -52,11 +54,13 @@ export const CanvasPrototypeSession = ({
     },
     [scope],
   );
+
   const cancel = useCallback(() => {
     drag.current = null;
     setDragging(null);
     send({ kind: 'cancel' });
   }, [send]);
+
   useEffect(() => {
     const blur = () => cancel();
     const key = (event: KeyboardEvent) => {
@@ -72,6 +76,7 @@ export const CanvasPrototypeSession = ({
       clearTimeout(timeoutRef.current);
     };
   }, [cancel]);
+
   useEffect(() => {
     if (!dragging) return;
     let frame = 0;
@@ -90,6 +95,7 @@ export const CanvasPrototypeSession = ({
     frame = requestAnimationFrame(move);
     return () => cancelAnimationFrame(frame);
   }, [dragging, send]);
+
   const initialize = () => {
     port.current?.close();
     current.current = { version: 0, command: 0 };
@@ -131,6 +137,7 @@ export const CanvasPrototypeSession = ({
       [channel.port2],
     );
   };
+
   const selected = snapshot?.selectedId ? snapshot.schema.elements[snapshot.selectedId] : undefined;
   const field =
     selected?.type === 'button' ? 'text' : selected?.type === 'input' ? 'placeholder' : null;
@@ -153,6 +160,7 @@ export const CanvasPrototypeSession = ({
       else send({ kind: 'cancel' });
     }
   };
+
   return (
     <>
       <div className='flex flex-wrap items-center gap-2 border-b p-3'>

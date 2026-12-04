@@ -1,14 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import { nanoid } from 'nanoid';
 import { equalJson, getElementLabel } from '@origamix/shared';
 import { useToastManager } from '@origamix/ui';
 import LogicFlow from '@logicflow/core';
 import { SelectionSelect } from '@logicflow/extension';
-import { useEffect, useRef, useState } from 'react';
 import { useFlowEditorSession } from '../flow-editor-context';
-import { SchemaUtils } from '../../../schema/schema-utils';
+import { SchemaUtils } from '../../schema/schema-utils';
 import { nodeKinds, readGraph, toFlow, type EventTarget } from '../flow-graph';
 import { createReactNode } from '../flow-node-renderer';
 import { defaultNodeProps } from '../nodes/node-catalog';
+
 export const useFlowCanvas = (target: EventTarget | null) => {
   const { schema, materials, onChange, history } = useFlowEditorSession();
   const container = useRef<HTMLDivElement>(null);
@@ -16,14 +17,18 @@ export const useFlowCanvas = (target: EventTarget | null) => {
   const lastGraph = useRef<LogicFlow.GraphData>({ nodes: [], edges: [] });
   const [selected, setSelected] = useState<LogicFlow.NodeData | null>(null);
   const historyRef = useRef(history);
+
   useEffect(() => {
     historyRef.current = history;
   }, [history]);
+
   const notifications = useToastManager();
   const schemaRef = useRef(schema);
+
   useEffect(() => {
     schemaRef.current = schema;
   }, [schema]);
+
   const commit = (): void => {
     const schema = schemaRef.current;
     const lf = lfRef.current;
@@ -61,7 +66,9 @@ export const useFlowCanvas = (target: EventTarget | null) => {
       });
     }
   };
+
   const initialGraph = useRef(target ? readGraph(schema, target) : null);
+
   useEffect(() => {
     if (!container.current || !initialGraph.current) return;
     const lf = new LogicFlow({
@@ -178,6 +185,7 @@ export const useFlowCanvas = (target: EventTarget | null) => {
     lf.setProperties(selected.id, patch);
     setSelected(lf.getNodeDataById(selected.id) ?? null);
   };
+
   const addWithKeyboard = (type: string): void => {
     const lf = lfRef.current;
     if (!lf || !container.current) return;
@@ -188,6 +196,7 @@ export const useFlowCanvas = (target: EventTarget | null) => {
     );
     lf.addNode({ type, ...canvasOverlayPosition, properties: defaultNodeProps(type) });
   };
+
   return {
     schema,
     materials,

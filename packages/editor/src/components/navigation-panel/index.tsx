@@ -9,7 +9,7 @@ import { BlockPanel } from './block-panel';
 import { MaterialPanel } from './material-panel';
 import type { MaterialGroup } from '../../interfaces/material';
 import type { EventFocusProps } from '../editor-layout/event-focus-target';
-import type { EventTarget } from '../flow-editor/flow-graph';
+import type { EventTarget } from '../../flow-editor/flow-graph';
 
 interface OutlineNode {
   activeElement: ActiveElement;

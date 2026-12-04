@@ -2,7 +2,7 @@ import { useState, type PropsWithChildren } from 'react';
 import {
   CodeEditor,
   Editor,
-  EditorSurface,
+  EditorView,
   GlobalVariablesEditor,
   useEditorContext,
   useEditorSelector,
@@ -138,7 +138,7 @@ export const BasicEditorExample = () => {
         )}
       </nav>
       <Editor editor={editor}>
-        <EditorSurface />
+        <EditorView />
         <div className='flex border-t border-border px-2 py-1'>
           <button
             type='button'

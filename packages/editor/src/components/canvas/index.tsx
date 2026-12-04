@@ -11,17 +11,20 @@ export interface DropPlaceholderProps {
   isDragOver: boolean;
   material: Material;
 }
+
 export interface EnhancedComponentProps {
   children: React.JSX.Element;
   elementProps: Record<string, unknown>;
   material: Material;
 }
+
 interface CanvasProps {
   className?: string;
   renderDropIndicator?: (props: DropPlaceholderProps) => ReactNode;
   renderElement?: (props: EnhancedComponentProps) => ReactNode;
   renderOverlayContent?: () => ReactNode;
 }
+
 export const CanvasEditor = ({
   className,
   renderDropIndicator,
@@ -36,6 +39,7 @@ export const CanvasEditor = ({
     () => Object.fromEntries(materials.map((material) => [material.type, material.Component])),
     [materials],
   );
+
   return (
     <div
       ref={setCanvasRoot}

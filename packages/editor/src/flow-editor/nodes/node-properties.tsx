@@ -35,6 +35,7 @@ export const NodeProperties = ({
       'overlay',
   );
   const ids = Array.isArray(properties.elementIds) ? properties.elementIds : [];
+
   return (
     <div className='space-y-3'>
       <div className='space-y-1.5'>

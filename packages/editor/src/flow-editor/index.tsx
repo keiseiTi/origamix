@@ -9,10 +9,12 @@ import { EventTree } from './event-tree';
 import { defaultNodeProps, getNodeDefinition } from './nodes/node-catalog';
 import { NodeProperties } from './nodes/node-properties';
 import { useFlowCanvas } from './hooks/use-flow-canvas';
+
 interface FlowEditorProps {
   target: EventTarget | null;
   onTargetChange: (target: EventTarget) => void;
 }
+
 export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.JSX.Element => {
   const {
     schema,

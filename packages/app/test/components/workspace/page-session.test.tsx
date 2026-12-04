@@ -60,7 +60,7 @@ vi.mock('@origamix/editor', async (importOriginal) => ({
       </EditorTestContext.Provider>
     );
   },
-  EditorSurface: () => {
+  EditorView: () => {
     const editor = useContext(EditorTestContext)! as TestEditor & CreateEditorOptions;
     const { initialSchema, readOnly, readOnlyMessage, onChange } = editor;
     return (

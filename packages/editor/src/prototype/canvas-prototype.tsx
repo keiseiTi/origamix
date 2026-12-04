@@ -49,6 +49,7 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
     width: number;
     height: number;
   } | null>(null);
+
   const snapshot = useCallback(
     (): CanvasPrototypeSnapshot => ({
       schema: store.getState().schema as OrigamixPageSchema,
@@ -62,6 +63,7 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
     }),
     [store],
   );
+
   const locate = (x: number, y: number) => {
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) throw new Error('落点在画布之外');
     const state = store.getState();
@@ -91,6 +93,7 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
     if (!parent) throw new Error('落点没有可用父容器');
     return { id, parent, inside, position, rect } as const;
   };
+
   useImperativeHandle(ref, () => ({
     run: (command) => {
       const state = store.getState();
@@ -172,9 +175,11 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
       return snapshot();
     },
   }));
+
   useEffect(() => {
     onSnapshot(snapshot());
   }, [schema, selected, onSnapshot, snapshot]);
+
   return (
     <div
       ref={viewport}

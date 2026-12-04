@@ -3,7 +3,7 @@
 /// <reference path="./styles.d.ts" />
 /* eslint-enable @typescript-eslint/triple-slash-reference */
 export { Editor } from './editor';
-export { EditorSurface } from './editor-surface';
+export { EditorView } from './editor-view';
 export { useEditor } from './hooks/use-editor';
 export { useEditorContext } from './hooks/use-editor-context';
 export { useEditorSelector } from './hooks/use-editor-selector';

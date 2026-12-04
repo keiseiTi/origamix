@@ -7,16 +7,20 @@ export type EditorReadonly<T> = T extends (...args: never[]) => unknown
     ? { readonly [K in keyof T]: EditorReadonly<T[K]> }
     : T;
 export type EditorElement = { id: string } & OrigamixPageSchema['elements'][string];
+
 export type EditorChangeSource = 'drag' | 'canvas' | 'panel' | 'plugin' | 'history' | 'external';
+
 export type EditorElementPosition =
   { parentId: string; index?: number } | { beforeId: string } | { afterId: string };
 export type EditorResolvedPosition = Readonly<{ parentId: string; index: number }>;
+
 export type EditorChangeOptions = {
   source?: EditorChangeSource;
   historyGroup?: string;
   movedElementId?: string;
 };
 export type EditorChangeMeta = Readonly<{ transactionId: string; source: EditorChangeSource }>;
+
 export type EditorElementChange =
   | {
       type: 'elementInsert';
@@ -45,6 +49,7 @@ export type EditorElementChange =
       props: EditorReadonly<Record<string, unknown>>;
       fields: readonly string[];
     };
+
 export type EditorEvents = {
   [K in EditorElementChange['type']]: EditorChangeMeta &
     Omit<Extract<EditorElementChange, { type: K }>, 'type'>;
@@ -60,7 +65,9 @@ export type EditorEvents = {
     historyGroup?: string;
   };
 };
+
 export type EditorEventListener<K extends keyof EditorEvents> = (event: EditorEvents[K]) => void;
+
 export interface EditorOperations {
   getSchema: () => EditorReadonly<OrigamixPageSchema>;
   getElement: (elementId: string) => EditorReadonly<EditorElement> | undefined;

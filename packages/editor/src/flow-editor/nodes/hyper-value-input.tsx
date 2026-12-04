@@ -16,7 +16,7 @@ import {
   Textarea,
 } from '@origamix/ui';
 import { Plus, Trash2 } from 'lucide-react';
-import { CodeEditor } from '../../code-editor';
+import { CodeEditor } from '../../components/code-editor';
 import { useFlowEditorSession } from '../flow-editor-context';
 import { FlowSelect } from '../flow-select';
 import { asRecord } from './hyper-value-utils';
@@ -68,6 +68,7 @@ export const HyperInput = ({
     body: '',
   });
   const [error, setError] = useState<string | null>(null);
+
   const options: ContextSourceOption[] = Object.entries(schema.elements)
     .flatMap(([id, element]) => {
       const material = materials.find((item) => item.type === element.type);
@@ -142,6 +143,7 @@ export const HyperInput = ({
           })),
       ),
     );
+
   const patchParam = (
     index: number,
     patch: Partial<FunctionValue['value']['params'][number]>,
@@ -150,6 +152,7 @@ export const HyperInput = ({
       ...current,
       params: current.params.map((param, i) => (i === index ? { ...param, ...patch } : param)),
     }));
+
   return (
     <div className='space-y-2'>
       <FieldLabel>{label}</FieldLabel>

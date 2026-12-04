@@ -30,12 +30,14 @@ export const mountCanvasPrototypeFrame = (registration: EditorMaterialRegistrati
   ) => {
     if (scope) channel?.postMessage({ ...scope, ...message });
   };
+
   const publish = (snapshot: CanvasPrototypeSnapshot) => {
     const serialized = JSON.stringify(snapshot.schema);
     if (lastSchema && serialized !== lastSchema) version++;
     lastSchema = serialized;
     send({ kind: 'snapshot', commandId: responding, version, snapshot });
   };
+
   class FrameBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
     state = { failed: false };
     static getDerivedStateFromError() {
@@ -52,6 +54,7 @@ export const mountCanvasPrototypeFrame = (registration: EditorMaterialRegistrati
       );
     }
   }
+
   const Frame = ({
     schema,
   }: {
@@ -76,6 +79,7 @@ export const mountCanvasPrototypeFrame = (registration: EditorMaterialRegistrati
       document.addEventListener('keydown', key);
       return () => document.removeEventListener('keydown', key);
     }, []);
+
     return (
       <CanvasPrototypeSurface
         ref={handle}
@@ -85,6 +89,7 @@ export const mountCanvasPrototypeFrame = (registration: EditorMaterialRegistrati
       />
     );
   };
+
   window.addEventListener(
     'message',
     (event: MessageEvent) => {

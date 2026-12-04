@@ -77,6 +77,7 @@ export const createReactNode = (
       ].filter((id): id is string => typeof id === 'string' && id.length > 0);
       const targetLabel = [...new Set(targetIds)].map(resolveElementLabel).join('、');
       const Icon = String(model.type) === 'start' ? Play : Workflow;
+
       this.reactRoot.render(
         <div
           className={`flex h-[48px] w-[148px] items-center gap-2 rounded-md border bg-white px-2.5 dark:bg-zinc-950 text-card-foreground shadow-sm ${model.isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-border'}`}

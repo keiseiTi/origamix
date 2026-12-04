@@ -1,13 +1,14 @@
 import { getElementLabel } from '@origamix/shared';
 import { ChevronRight } from 'lucide-react';
 import type { EventFocusProps } from '../editor-layout/event-focus-target';
-import type { EventTarget } from '../flow-editor/flow-graph';
+import type { EventTarget } from '../../flow-editor/flow-graph';
 import { AttributeField } from './attribute-field';
 import { EventFields } from './event-fields';
 import { useAttributePanel } from './use-attribute-panel';
 interface AttributePanelProps extends EventFocusProps {
   onEditEvent: (target: EventTarget) => void;
 }
+
 export const AttributePanel = ({
   onEditEvent,
   focusTarget,
@@ -26,6 +27,7 @@ export const AttributePanel = ({
     setActiveElement,
     update,
   } = useAttributePanel(focusTarget);
+
   return (
     <aside
       className='flex h-full w-70 shrink-0 flex-col border-l border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950'

@@ -1,12 +1,13 @@
 import { createContext, useContext } from 'react';
 import type { OrigamixPageSchema as Schema } from '@origamix/shared';
-import type { Material } from '../../interfaces/material';
+import type { Material } from '../interfaces/material';
 import type { MaterialManifest } from '@origamix/shared';
 
 /** Internal view contract; the parent Editor owns the engine and edit session. */
 export const EditorPageNavigationContext = createContext<
   import('@origamix/shared').PageNavigationMetadata | undefined
 >(undefined);
+
 export interface FlowEditorSession {
   pageNavigation?: import('@origamix/shared').PageNavigationMetadata;
   schema: Schema;

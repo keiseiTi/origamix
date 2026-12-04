@@ -1,6 +1,6 @@
 import { ErrorToast } from '@/components/error-toast';
 import { usePageNavigationMetadata } from './use-page-navigation-metadata';
-import { Editor, EditorSurface, useEditor } from '@origamix/editor';
+import { Editor, EditorView, useEditor } from '@origamix/editor';
 import type { CreateEditorOptions, EditorMode, EditorTargetSelection } from '@origamix/editor';
 import { Spinner, Button } from '@origamix/ui';
 import { useState, type ReactNode } from 'react';
@@ -8,6 +8,7 @@ import { useWorkspaceStore } from '@/store/workspace';
 import { usePreferencesStore } from '@/store/preferences';
 import type { useEditorMaterials } from '@/materials/use-editor-materials';
 import type { useWorkingDraft } from './use-working-draft';
+
 interface EditorProps {
   visible: boolean;
   projectId: string;
@@ -20,7 +21,8 @@ interface EditorProps {
   materials: ReturnType<typeof useEditorMaterials>;
   targetSelection?: EditorTargetSelection;
 }
-const MountedPageEditor = ({
+
+const OrigamixEditor = ({
   options,
   toolbar,
   viewportWidth,
@@ -33,7 +35,7 @@ const MountedPageEditor = ({
   return (
     <Editor editor={editor} classNames='border-none'>
       {toolbar}
-      <EditorSurface viewportWidth={viewportWidth} />
+      <EditorView viewportWidth={viewportWidth} />
     </Editor>
   );
 };
@@ -127,7 +129,7 @@ export const PageEditor = ({
         />
       )}
       <MaterialProvider mode={theme}>
-        <MountedPageEditor
+        <OrigamixEditor
           key={`${session.snapshot.sessionKey}:${registration.catalog.materialSet.id}@${registration.catalog.materialSet.version}`}
           toolbar={toolbar}
           viewportWidth={viewportWidth}

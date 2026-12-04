@@ -17,6 +17,7 @@ export interface PanelConfig {
   title?: ReactNode;
   configs?: AttributeConfig[];
 }
+
 export interface EditorConfig {
   panels?: PanelConfig[];
   presentation?: 'overlay';

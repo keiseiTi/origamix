@@ -18,6 +18,7 @@ export const createEditorOperations = (
     const value = read().schema.elements[id];
     return value ? editorSnapshot({ id, ...value }) : undefined;
   };
+
   const resolve = (
     state: EditorStoreState,
     input: EditorElementPosition,
@@ -48,6 +49,7 @@ export const createEditorOperations = (
     if (!Number.isInteger(index) || index < 0 || index > length) throw new Error('无效的插入索引');
     return { parentId, index };
   };
+
   const placement = (
     state: EditorStoreState,
     materialType: string,
@@ -82,6 +84,7 @@ export const createEditorOperations = (
       throw new Error('不能移动根元素或放入自身子树');
     return position;
   };
+
   return {
     getSchema: () => editorSnapshot(read().schema),
     getElement: element,

@@ -9,7 +9,6 @@ import {
   Switch,
   Textarea,
 } from '@origamix/ui';
-
 import { useEditorStore } from '../../session/editor-context';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import { useEditorSelector } from '../../hooks/use-editor-selector';

@@ -1,14 +1,17 @@
 import { Button } from '@origamix/ui';
 import type { Material } from '../../interfaces/material';
 import type { EventFocusProps } from '../editor-layout/event-focus-target';
-import type { EventTarget } from '../flow-editor/flow-graph';
+import type { EventTarget } from '../../flow-editor/flow-graph';
+
 type MaterialEvent = NonNullable<NonNullable<Material['contextConfig']>['events']>[number];
+
 interface EventFieldsProps extends EventFocusProps {
   elementId: string;
   events: MaterialEvent[];
   hiddenBindings: MaterialEvent[] | undefined;
   onEditEvent: (target: EventTarget) => void;
 }
+
 export const EventFields = ({
   elementId,
   events,
