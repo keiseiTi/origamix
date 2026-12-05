@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Save } from 'lucide-react';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
+import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
 
 export type ApplyStatus =
   | 'loading'
@@ -53,7 +53,7 @@ export const RevisionActions = ({
     try {
       await onSaveVersion();
     } catch (reason) {
-      onErrorChange(reason instanceof Error ? reason.message : '保存版本失败');
+      onErrorChange(reason instanceof Error ? reason.message : '保存失败');
     } finally {
       savingVersionRef.current = false;
       setSavingVersion(false);
@@ -96,29 +96,29 @@ export const RevisionActions = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  const statusText = {
+    saved_pending_apply: isWeb ? undefined : '待应用',
+    external_change: '项目文件已变化',
+    result_pending: '应用结果待确认',
+    error: '状态不可用',
+    loading: undefined,
+    in_sync: undefined,
+    draft_unsaved: undefined,
+  }[applyStatus];
+
   return (
     <>
-      {applyStatus !== 'draft_unsaved' && (
+      {applyStatus === 'loading' && <Spinner role='status' aria-label='检查状态' />}
+      {statusText && (
         <span
+          role='status'
           className={
             applyStatus === 'external_change' || applyStatus === 'error'
               ? 'text-danger'
               : 'text-zinc-500 dark:text-zinc-400'
           }
         >
-          {applyStatus === 'loading'
-            ? '检查状态…'
-            : applyStatus === 'in_sync'
-              ? isWeb
-                ? '版本已保存'
-                : '与项目一致'
-              : applyStatus === 'saved_pending_apply'
-                ? '版本已保存 · 待应用'
-                : applyStatus === 'external_change'
-                  ? '项目文件已变化'
-                  : applyStatus === 'result_pending'
-                    ? '应用结果待确认'
-                    : '状态不可用'}
+          {statusText}
         </span>
       )}
       <Tooltip>
@@ -134,7 +134,7 @@ export const RevisionActions = ({
           }
         >
           <Save size={14} />
-          {savingVersion || saveBusy ? '保存中…' : '保存版本'}
+          {savingVersion || saveBusy ? '保存中…' : '保存'}
         </TooltipTrigger>
         <TooltipContent side='bottom'>把当前草稿保存为可恢复的历史版本</TooltipContent>
       </Tooltip>

@@ -576,7 +576,7 @@ it('saves project settings without layout drafts and preserves configuration on 
   const { database, service, project, page, projects } = await deletionFixture();
   try {
     const before = await service.getSettings(project.id);
-    expect(before.layout.initialVariant).toBe('mix');
+    expect(before.layout.initialVariant).toBe('side');
     const update = {
       name: 'Updated project',
       projectId: project.id,

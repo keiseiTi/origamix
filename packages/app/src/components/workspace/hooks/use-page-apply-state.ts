@@ -1,3 +1,4 @@
+import { toast } from '@origamix/ui';
 import { nanoid } from 'nanoid';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { schemaService } from '@/services/schema';
@@ -162,6 +163,7 @@ export const usePageApplyState = ({
       );
       operations.finishApply(requestPageKey, request.clientRequestId, true);
       if (pageKeyRef.current !== requestPageKey) return;
+      toast.add({ title: '已应用到项目', type: 'success' });
       await refreshApplyState();
     } catch (error) {
       const rejected = isMutationRejected(error);
@@ -196,6 +198,7 @@ export const usePageApplyState = ({
       schema: saved.schema,
       workingVersion: saved.workingVersion,
     });
+    toast.add({ title: '已保存', type: 'success' });
     // Saving a checkpoint advances Working metadata without resetting canvas/history.
     await refreshApplyState();
   };

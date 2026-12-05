@@ -52,7 +52,7 @@ export const ProjectSettingsPanel = ({
   onConfigureModel?: () => void;
 }) => {
   const session = useProjectSettingsSession(projectId);
-  const { draft, setDraft, error, busy, saved, save } = session;
+  const { draft, setDraft, error, busy, save } = session;
   const [mode, setMode] = useState<'form' | 'assistant'>('form');
   const locked = busy || session.assistantRunning;
   const [previewPageId, setSelectedPage] = useState('');
@@ -98,12 +98,16 @@ export const ProjectSettingsPanel = ({
           onExit={() => setApplicationPreviewPage(undefined)}
         />
       )}
-      <section
+      <Tabs
+        value={mode}
+        onValueChange={(value) => {
+          if (!locked && (value === 'form' || value === 'assistant')) setMode(value);
+        }}
         hidden={showingPreview}
         className={
           showingPreview
             ? 'hidden'
-            : 'flex min-h-0 min-w-0 flex-1 flex-col bg-white text-foreground dark:bg-zinc-950'
+            : 'flex min-h-0 min-w-0 flex-1 flex-col gap-0 bg-white text-foreground dark:bg-zinc-950'
         }
       >
         <WorkbenchToolbar>
@@ -112,42 +116,16 @@ export const ProjectSettingsPanel = ({
               {draft ? `${draft.name} / 布局配置` : '布局配置'}
             </span>
             {draft && (
-              <div
-                role='group'
-                aria-label='布局编辑模式'
-                className='flex shrink-0 gap-0.5 rounded-md bg-muted p-0.5'
-              >
-                <Button
-                  size='sm'
-                  variant={mode === 'form' ? 'secondary' : 'ghost'}
-                  aria-pressed={mode === 'form'}
-                  disabled={locked}
-                  onClick={() => setMode('form')}
-                >
+              <TabsList aria-label='布局编辑模式'>
+                <TabsTrigger value='form' disabled={locked}>
                   表单
-                </Button>
-                <Button
-                  size='sm'
-                  variant={mode === 'assistant' ? 'secondary' : 'ghost'}
-                  aria-pressed={mode === 'assistant'}
-                  disabled={locked}
-                  onClick={() => setMode('assistant')}
-                >
+                </TabsTrigger>
+                <TabsTrigger value='assistant' disabled={locked}>
                   AI 助手
-                </Button>
-              </div>
+                </TabsTrigger>
+              </TabsList>
             )}
             <div className='flex shrink-0 items-center gap-1'>
-              {session.dirty && !error && (
-                <span role='status' className='text-zinc-500 dark:text-zinc-400'>
-                  有未保存的修改
-                </span>
-              )}
-              {saved && !error && (
-                <span role='status' className='text-zinc-500 dark:text-zinc-400'>
-                  配置已保存
-                </span>
-              )}
               {draft && error && <ErrorToast message={error} />}
               {draft && session.stale && (
                 <Button
@@ -265,192 +243,201 @@ export const ProjectSettingsPanel = ({
                 </div>
               </LayoutEffect>
             </section>
-            <div className={mode === 'assistant' ? 'min-h-96 min-w-0 lg:min-h-0' : 'hidden'}>
+            <TabsContent value='assistant' keepMounted className='min-h-96 lg:min-h-0'>
               <LayoutAssistantPanel session={session} onConfigureModel={onConfigureModel} />
-            </div>
-            {mode === 'form' && !draft.layout.enabled && (
-              <section className='grid content-start justify-items-start gap-3 rounded-xl border border-border bg-card p-4'>
-                <p className='text-sm text-muted-foreground'>
-                  保存后，首页、404 和部署路由将使用模板默认配置。
-                </p>
-                <Button
-                  size='sm'
-                  variant='outline'
-                  disabled={locked}
-                  onClick={() =>
-                    setDraft(
-                      (current) =>
-                        current && {
-                          ...current,
-                          layout: { ...current.layout, enabled: true },
-                        },
-                    )
-                  }
-                >
-                  恢复启用布局
-                </Button>
-              </section>
-            )}
-            <Tabs
-              value={draft.layout.enabled ? section : 'routing'}
-              onValueChange={setSection}
-              className={
-                mode === 'form' && draft.layout.enabled
-                  ? 'min-h-0 min-w-0 gap-3 rounded-xl border border-border bg-card p-3 lg:overflow-hidden'
-                  : 'hidden'
-              }
-            >
-              <TabsList aria-label='布局配置'>
+            </TabsContent>
+            <TabsContent value='form' keepMounted>
+              {!draft.layout.enabled && (
+                <section className='grid content-start justify-items-start gap-3 rounded-xl border border-border bg-card p-4'>
+                  <p className='text-sm text-muted-foreground'>
+                    保存后，首页、404 和部署路由将使用模板默认配置。
+                  </p>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={locked}
+                    onClick={() =>
+                      setDraft(
+                        (current) =>
+                          current && {
+                            ...current,
+                            layout: { ...current.layout, enabled: true },
+                          },
+                      )
+                    }
+                  >
+                    恢复启用布局
+                  </Button>
+                </section>
+              )}
+              <Tabs
+                value={draft.layout.enabled ? section : 'routing'}
+                onValueChange={setSection}
+                className={
+                  draft.layout.enabled
+                    ? 'h-full min-h-0 min-w-0 gap-3 rounded-xl border border-border bg-card p-3 lg:overflow-hidden'
+                    : 'hidden'
+                }
+              >
+                <TabsList aria-label='布局配置'>
+                  {draft.layout.enabled && (
+                    <>
+                      <TabsTrigger value='appearance'>外观</TabsTrigger>
+                      <TabsTrigger value='navigation'>导航菜单</TabsTrigger>
+                    </>
+                  )}
+                  <TabsTrigger value='routing'>页面与路由</TabsTrigger>
+                </TabsList>
                 {draft.layout.enabled && (
                   <>
-                    <TabsTrigger value='appearance'>外观</TabsTrigger>
-                    <TabsTrigger value='navigation'>导航菜单</TabsTrigger>
+                    <TabsContent value='appearance' className='overflow-y-auto p-1'>
+                      <fieldset
+                        disabled={locked}
+                        className='grid min-w-0 gap-5 disabled:opacity-60'
+                      >
+                        <LayoutOptions
+                          value={draft.layout.initialVariant}
+                          onChange={(initialVariant) =>
+                            setDraft({ ...draft, layout: { ...draft.layout, initialVariant } })
+                          }
+                        />
+                        <Field>
+                          <FieldLabel htmlFor='shell-title'>标题</FieldLabel>
+                          <Input
+                            id='shell-title'
+                            maxLength={80}
+                            placeholder={draft.name}
+                            value={draft.shell.title}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                shell: { ...draft.shell, title: event.target.value },
+                              })
+                            }
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor='shell-logo'>Logo 地址</FieldLabel>
+                          <Input
+                            id='shell-logo'
+                            placeholder='/logo.png 或 https://…'
+                            value={draft.shell.logo}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                shell: { ...draft.shell, logo: event.target.value },
+                              })
+                            }
+                          />
+                        </Field>
+                      </fieldset>
+                    </TabsContent>
+                    <TabsContent value='navigation' className='overflow-y-auto p-1'>
+                      <fieldset disabled={locked} className='min-w-0 disabled:opacity-60'>
+                        <SettingsMenu
+                          navigation={draft.shell.navigation}
+                          pages={draft.pages}
+                          onChange={(navigation) =>
+                            setDraft(
+                              (current) =>
+                                current && { ...current, shell: { ...current.shell, navigation } },
+                            )
+                          }
+                        />
+                      </fieldset>
+                    </TabsContent>
                   </>
                 )}
-                <TabsTrigger value='routing'>页面与路由</TabsTrigger>
-              </TabsList>
-              {draft.layout.enabled && (
-                <>
-                  <TabsContent value='appearance' className='overflow-y-auto p-1'>
-                    <fieldset disabled={locked} className='grid min-w-0 gap-5 disabled:opacity-60'>
-                      <LayoutOptions
-                        value={draft.layout.initialVariant}
-                        onChange={(initialVariant) =>
-                          setDraft({ ...draft, layout: { ...draft.layout, initialVariant } })
-                        }
-                      />
-                      <Field>
-                        <FieldLabel htmlFor='shell-title'>标题</FieldLabel>
-                        <Input
-                          id='shell-title'
-                          maxLength={80}
-                          placeholder={draft.name}
-                          value={draft.shell.title}
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              shell: { ...draft.shell, title: event.target.value },
-                            })
-                          }
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor='shell-logo'>Logo 地址</FieldLabel>
-                        <Input
-                          id='shell-logo'
-                          placeholder='/logo.png 或 https://…'
-                          value={draft.shell.logo}
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              shell: { ...draft.shell, logo: event.target.value },
-                            })
-                          }
-                        />
-                      </Field>
-                    </fieldset>
-                  </TabsContent>
-                  <TabsContent value='navigation' className='overflow-y-auto p-1'>
-                    <fieldset disabled={locked} className='min-w-0 disabled:opacity-60'>
-                      <SettingsMenu
-                        navigation={draft.shell.navigation}
-                        pages={draft.pages}
-                        onChange={(navigation) =>
-                          setDraft(
-                            (current) =>
-                              current && { ...current, shell: { ...current.shell, navigation } },
-                          )
-                        }
-                      />
-                    </fieldset>
-                  </TabsContent>
-                </>
-              )}
-              <TabsContent value='routing' className='overflow-y-auto p-1'>
-                <fieldset disabled={locked} className='grid min-w-0 gap-4 disabled:opacity-60'>
-                  <SettingsChoice
-                    label='首页'
-                    value={draft.shell.homePageId ?? ''}
-                    items={pageItems}
-                    onChange={(homePageId) =>
-                      setDraft({
-                        ...draft,
-                        shell: { ...draft.shell, homePageId: homePageId || undefined },
-                      })
-                    }
-                  />
-                  <SettingsChoice
-                    label='登录页'
-                    value={draft.shell.loginPageId ?? ''}
-                    items={[{ value: '', label: '未设置' }, ...pageOptions]}
-                    onChange={(loginPageId) =>
-                      setDraft({
-                        ...draft,
-                        shell: { ...draft.shell, loginPageId: loginPageId || undefined },
-                      })
-                    }
-                  />
-                  <SettingsChoice
-                    label='404 页面'
-                    value={draft.shell.notFoundPageId ?? ''}
-                    items={pageItems}
-                    onChange={(notFoundPageId) =>
-                      setDraft({
-                        ...draft,
-                        shell: { ...draft.shell, notFoundPageId: notFoundPageId || undefined },
-                      })
-                    }
-                  />
-                  <p className='text-xs text-muted-foreground'>
-                    未知地址保留原路径，显示指定页面；未选择时使用模板默认 404。
-                  </p>
-                  <section className='grid gap-2'>
-                    <h3 className='text-sm font-medium'>页面使用应用布局</h3>
-                    {!draft.pages.length && (
-                      <p className='text-xs text-muted-foreground'>
-                        创建页面后可单独关闭页面布局。
-                      </p>
-                    )}
-                    {draft.pages.map((page) => (
-                      <Field key={page.pageId} orientation='horizontal'>
-                        <Switch
-                          id={`page-layout-${page.pageId}`}
-                          checked={!draft.shell.standalonePageIds.includes(page.pageId)}
-                          onCheckedChange={(enabled) =>
-                            setDraft({
-                              ...draft,
-                              shell: {
-                                ...draft.shell,
-                                standalonePageIds: enabled
-                                  ? draft.shell.standalonePageIds.filter((id) => id !== page.pageId)
-                                  : [...draft.shell.standalonePageIds, page.pageId],
-                              },
-                            })
-                          }
-                        />
-                        <FieldLabel htmlFor={`page-layout-${page.pageId}`}>{page.name}</FieldLabel>
-                        <Button
-                          size='sm'
-                          variant='ghost'
-                          type='button'
-                          onClick={() => setSelectedPage(page.pageId)}
-                        >
-                          查看效果
-                        </Button>
-                      </Field>
-                    ))}
-                  </section>
-                  <RoutingFields
-                    value={draft.routing}
-                    onChange={(routing) => setDraft({ ...draft, routing })}
-                    disabled={locked}
-                  />
-                </fieldset>
-              </TabsContent>
-            </Tabs>
+                <TabsContent value='routing' className='overflow-y-auto p-1'>
+                  <fieldset disabled={locked} className='grid min-w-0 gap-4 disabled:opacity-60'>
+                    <SettingsChoice
+                      label='首页'
+                      value={draft.shell.homePageId ?? ''}
+                      items={pageItems}
+                      onChange={(homePageId) =>
+                        setDraft({
+                          ...draft,
+                          shell: { ...draft.shell, homePageId: homePageId || undefined },
+                        })
+                      }
+                    />
+                    <SettingsChoice
+                      label='登录页'
+                      value={draft.shell.loginPageId ?? ''}
+                      items={[{ value: '', label: '未设置' }, ...pageOptions]}
+                      onChange={(loginPageId) =>
+                        setDraft({
+                          ...draft,
+                          shell: { ...draft.shell, loginPageId: loginPageId || undefined },
+                        })
+                      }
+                    />
+                    <SettingsChoice
+                      label='404 页面'
+                      value={draft.shell.notFoundPageId ?? ''}
+                      items={pageItems}
+                      onChange={(notFoundPageId) =>
+                        setDraft({
+                          ...draft,
+                          shell: { ...draft.shell, notFoundPageId: notFoundPageId || undefined },
+                        })
+                      }
+                    />
+                    <p className='text-xs text-muted-foreground'>
+                      未知地址保留原路径，显示指定页面；未选择时使用模板默认 404。
+                    </p>
+                    <section className='grid gap-2'>
+                      <h3 className='text-sm font-medium'>页面使用应用布局</h3>
+                      {!draft.pages.length && (
+                        <p className='text-xs text-muted-foreground'>
+                          创建页面后可单独关闭页面布局。
+                        </p>
+                      )}
+                      {draft.pages.map((page) => (
+                        <Field key={page.pageId} orientation='horizontal'>
+                          <Switch
+                            id={`page-layout-${page.pageId}`}
+                            checked={!draft.shell.standalonePageIds.includes(page.pageId)}
+                            onCheckedChange={(enabled) =>
+                              setDraft({
+                                ...draft,
+                                shell: {
+                                  ...draft.shell,
+                                  standalonePageIds: enabled
+                                    ? draft.shell.standalonePageIds.filter(
+                                        (id) => id !== page.pageId,
+                                      )
+                                    : [...draft.shell.standalonePageIds, page.pageId],
+                                },
+                              })
+                            }
+                          />
+                          <FieldLabel htmlFor={`page-layout-${page.pageId}`}>
+                            {page.name}
+                          </FieldLabel>
+                          <Button
+                            size='sm'
+                            variant='ghost'
+                            type='button'
+                            onClick={() => setSelectedPage(page.pageId)}
+                          >
+                            查看效果
+                          </Button>
+                        </Field>
+                      ))}
+                    </section>
+                    <RoutingFields
+                      value={draft.routing}
+                      onChange={(routing) => setDraft({ ...draft, routing })}
+                      disabled={locked}
+                    />
+                  </fieldset>
+                </TabsContent>
+              </Tabs>
+            </TabsContent>
           </div>
         )}
-      </section>
+      </Tabs>
     </>
   );
 };

@@ -1,3 +1,4 @@
+import { toast } from '@origamix/ui';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
   PROJECT_SETTINGS_AGENT_ACTIVE,
@@ -50,7 +51,6 @@ export const useProjectSettingsSession = (projectId: string) => {
     setAssistantRunning(false);
   };
   const [attempt, setAttempt] = useState(0);
-  const [saved, setSaved] = useState(false);
   const setDraft = (update: SetStateAction<ProjectSettings | undefined>) => {
     const form = current.current;
     if (!form || form.draft.projectId !== projectId || saving.current || assistantRequest.current)
@@ -58,7 +58,6 @@ export const useProjectSettingsSession = (projectId: string) => {
     const next = typeof update === 'function' ? update(form.draft) : update;
     if (!next || next.projectId !== projectId) return;
     publish({ ...form, draft: next });
-    setSaved(false);
   };
 
   useEffect(() => {
@@ -72,8 +71,8 @@ export const useProjectSettingsSession = (projectId: string) => {
         if (!controller.signal.aborted) {
           if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
           publish({ draft: next, baseline: next, stale: false });
+          toast.add({ title: '配置已保存', type: 'success' });
           setError(undefined);
-          setSaved(false);
           setBusy(false);
           setAssistantRunning(false);
         }
@@ -144,7 +143,6 @@ export const useProjectSettingsSession = (projectId: string) => {
       publish({ ...form, draft: after });
       setLastChange({ before, after });
       setError(undefined);
-      setSaved(false);
       return { result, before, after };
     } catch (reason) {
       if (assistantRequest.current !== controller || generation.current !== requestGeneration)
@@ -163,7 +161,6 @@ export const useProjectSettingsSession = (projectId: string) => {
     if (!form || !lastChange || form.draft !== lastChange.after) return;
     publish({ ...form, draft: lastChange.before });
     setLastChange(undefined);
-    setSaved(false);
   };
 
   const save = async () => {
@@ -189,7 +186,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       if (generation.current !== saveGeneration || current.current !== form) return;
       if (next.projectId !== projectId) throw new Error('保存结果与当前项目不一致');
       publish({ draft: next, baseline: next, stale: false });
-      setSaved(true);
+      toast.add({ title: '配置已保存', type: 'success' });
       const workspace = useWorkspaceStore.getState();
       if (!next.layout.enabled) workspace.removePages([projectSettingsTabId(projectId)]);
       workspace.setProjects((projects) =>
@@ -232,7 +229,6 @@ export const useProjectSettingsSession = (projectId: string) => {
     const form = current.current;
     if (!form || form.draft.projectId !== projectId) return;
     publish({ draft: merged, baseline: next, stale: false });
-    setSaved(false);
     setError(projectShellIssue(merged.shell, merged.pages) ?? undefined);
   };
 
@@ -286,7 +282,6 @@ export const useProjectSettingsSession = (projectId: string) => {
     undoAssistantChange,
     error,
     busy,
-    saved,
     dirty: activeForm ? hasChanges(activeForm) : false,
     stale: Boolean(stale),
     reviewLatest,

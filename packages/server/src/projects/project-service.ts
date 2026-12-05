@@ -101,7 +101,7 @@ export class ProjectService {
         runtime: 'origamix',
         layout: {
           enabled: input.layoutEnabled ?? false,
-          initialVariant: 'mix',
+          initialVariant: 'side',
         },
         name,
         code,

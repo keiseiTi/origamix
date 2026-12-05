@@ -32,11 +32,7 @@ export const LayoutOptions = ({
           aria-hidden='true'
           className='flex aspect-[5/3] flex-col gap-1 rounded-md border border-border bg-background p-1'
         >
-          <span
-            className={
-              layout.value === 'side' ? 'h-1 rounded bg-muted' : 'h-2 rounded bg-primary/35'
-            }
-          />
+          {layout.value !== 'side' && <span className='h-2 rounded bg-primary/35' />}
           <span className='flex min-h-0 flex-1 gap-1'>
             {layout.value !== 'top' && <span className='w-1/4 rounded bg-primary/30' />}
             <span className='flex-1 rounded bg-muted' />

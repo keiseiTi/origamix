@@ -252,7 +252,7 @@ export class WebProjectService {
       pageDirectory: normalizePageDirectory(input.pageDirectory),
       layout: {
         enabled: input.layoutEnabled ?? false,
-        initialVariant: 'mix',
+        initialVariant: 'side',
       },
     });
     if (!isProjectManifest(manifest)) throw invalid('项目配置无效');

@@ -23,7 +23,7 @@ export const Editor = ({ editor, children, classNames }: EditorProps): React.JSX
 
   return (
     <div
-      className={`origamix-ui relative flex min-h-0 flex-1 flex-col border-t bg-white dark:bg-zinc-950 ${theme === 'dark' ? 'dark' : ''} ${classNames ?? ''}`}
+      className={`origamix-ui relative flex min-h-0 flex-1 flex-col border-t bg-white! dark:bg-zinc-950 ${theme === 'dark' ? 'dark' : ''} ${classNames ?? ''}`}
     >
       <TooltipProvider>
         <EditorPageNavigationContext.Provider value={pageNavigation}>

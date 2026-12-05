@@ -120,5 +120,5 @@ it('locks the layout draft during generation and commits it only on manual save'
   mocks.updateSettings.mockResolvedValueOnce(hook.result.current.draft);
   await act(async () => hook.result.current.save());
   expect(mocks.updateSettings).toHaveBeenCalledOnce();
-  expect(hook.result.current.saved).toBe(true);
+  expect(hook.result.current.dirty).toBe(false);
 });

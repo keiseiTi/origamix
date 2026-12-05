@@ -202,7 +202,6 @@ describe('workspace recovery controls', () => {
     await act(async () => useWorkspaceStore.getState().changePageMode('page_a', 'edit'));
     mocks.flush.mockRejectedValueOnce(new Error('草稿保存失败'));
     render(<PageSession {...props} active />, { wrapper: Toaster });
-    await waitFor(() => expect(screen.getAllByText('与项目一致')).toHaveLength(2));
     fireEvent.click(await screen.findByRole('button', { name: '逻辑' }));
     await waitFor(() => expect(screen.getByText('草稿保存失败')).toBeTruthy());
     expect(screen.getByRole('button', { name: '视图' }).getAttribute('aria-pressed')).toBe('true');
@@ -241,7 +240,7 @@ describe('workspace recovery controls', () => {
     await waitFor(() =>
       expect(
         screen
-          .getAllByRole('button', { name: '保存版本' })
+          .getAllByRole('button', { name: '保存' })
           .some((button) => !(button as HTMLButtonElement).disabled),
       ).toBe(true),
     );
@@ -262,7 +261,7 @@ describe('workspace recovery controls', () => {
     );
     await waitFor(() => {
       const save = within(screen.getByTestId('second-page')).getByRole('button', {
-        name: '保存版本',
+        name: '保存',
       });
       expect((save as HTMLButtonElement).disabled).toBe(false);
     });
@@ -362,7 +361,7 @@ describe('workspace recovery controls', () => {
       schema: finalSchema,
     });
     const toolbar = () => within(screen.getByTestId('editor-toolbar'));
-    const save = () => toolbar().getByRole<HTMLButtonElement>('button', { name: '保存版本' });
+    const save = () => toolbar().getByRole<HTMLButtonElement>('button', { name: '保存' });
     const apply = () => toolbar().getByRole<HTMLButtonElement>('button', { name: '应用到项目' });
     const canvas = () => screen.getByRole<HTMLButtonElement>('button', { name: '编辑画布' });
     await waitFor(() => expect(canvas().disabled).toBe(false));

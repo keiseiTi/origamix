@@ -28,7 +28,7 @@ export const createProjectManifest = (input: ProjectManifestInput): ProjectManif
   materialSet: { ...BUILTIN_PROJECT_STACK.materialSet },
   pages: [],
   shell: defaultProjectShell(),
-  layout: input.layout ?? { enabled: false, initialVariant: 'mix' },
+  layout: input.layout ?? { enabled: false, initialVariant: 'side' },
   routing: input.routing ?? { ...DEFAULT_PROJECT_ROUTING },
 });
 
