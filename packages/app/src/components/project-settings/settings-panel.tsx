@@ -3,6 +3,7 @@ import { LayoutAssistantPanel } from './layout-assistant-panel';
 import { useProjectSettingsSession } from './use-project-settings-session';
 import { useState } from 'react';
 import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
+import { usePreferencesStore } from '@/store/preferences';
 import { LayoutEffect } from '@/preview/layout-effect';
 import { LayoutOptions } from './layout-options';
 import { ApplicationPreviewFrame } from './application-preview-frame';
@@ -22,6 +23,9 @@ import {
   TabsList,
   TabsTrigger,
   TabsContent,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
 } from '@origamix/ui';
 import { Eye, Save } from 'lucide-react';
 import { SettingsChoice } from './settings-choice';
@@ -44,13 +48,14 @@ const exampleMenu: ProjectMenuItem[] = [
   },
 ];
 
-export const ProjectSettingsPanel = ({
+export const SettingsPanel = ({
   projectId,
   onConfigureModel,
 }: {
   projectId: string;
   onConfigureModel?: () => void;
 }) => {
+  const theme = usePreferencesStore((state) => state.theme);
   const session = useProjectSettingsSession(projectId);
   const { draft, setDraft, error, busy, save } = session;
   const [mode, setMode] = useState<'form' | 'assistant'>('form');
@@ -139,16 +144,6 @@ export const ProjectSettingsPanel = ({
               )}
               <Button
                 size='sm'
-                variant='ghost'
-                className='px-2 text-xs'
-                disabled={!initialPageId || locked}
-                onClick={() => setApplicationPreviewPage(initialPageId)}
-              >
-                <Eye size={15} />
-                预览应用
-              </Button>
-              <Button
-                size='sm'
                 variant='secondary'
                 className='px-2 text-xs'
                 aria-busy={busy}
@@ -156,8 +151,25 @@ export const ProjectSettingsPanel = ({
                 onClick={() => void save()}
               >
                 <Save size={14} />
-                {busy ? '保存中…' : '保存配置'}
+                {busy ? '保存中…' : '保存'}
               </Button>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size='icon-sm'
+                      variant='ghost'
+                      className='text-zinc-500 dark:text-zinc-400'
+                      aria-label={'预览'}
+                      disabled={!initialPageId || locked}
+                      onClick={() => setApplicationPreviewPage(initialPageId)}
+                    />
+                  }
+                >
+                  <Eye size={15} />
+                </TooltipTrigger>
+                <TooltipContent side='bottom'>预览应用</TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </WorkbenchToolbar>
@@ -225,6 +237,7 @@ export const ProjectSettingsPanel = ({
               className='min-h-48 min-w-0 overflow-auto rounded-xl border border-border bg-card lg:min-h-0'
             >
               <LayoutEffect
+                mode={theme}
                 config={{ ...draft.shell, navigation: draft.shell.navigation ?? exampleMenu }}
                 title={draft.name}
                 enabled={previewHasLayout}
@@ -335,6 +348,7 @@ export const ProjectSettingsPanel = ({
                     <TabsContent value='navigation' className='overflow-y-auto p-1'>
                       <fieldset disabled={locked} className='min-w-0 disabled:opacity-60'>
                         <SettingsMenu
+                          disabled={locked}
                           navigation={draft.shell.navigation}
                           pages={draft.pages}
                           onChange={(navigation) =>

@@ -5,7 +5,7 @@ import { PageNavigationProvider } from '@origamix/runtime';
 import { RuntimeProvider } from '@origamix/materials/antd';
 import { projectConfig } from './project-config';
 import { projectPages } from './project-pages';
-import { ApplicationShell } from './application-shell';
+import { ApplicationShell } from '@origamix/materials/antd/layout';
 const subscribeTheme = (notify: () => void) => {
   const observer = new MutationObserver(notify);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });

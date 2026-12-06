@@ -2,18 +2,22 @@ import { AppstoreOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons
 import { useState, type ReactNode } from 'react';
 import { Button, ConfigProvider, Layout, Menu, Typography, theme, type MenuProps } from 'antd';
 import { LayoutIcon } from './layout-icon';
-import type { ProjectShell } from '@origamix/runtime';
+import { isProjectLogo, type ProjectShell } from '@origamix/shared';
 
-type ShellPage = { pageId: string; name: string; href: string };
+export { LayoutIcon } from './layout-icon';
+export { RuntimeProvider } from './runtime-provider';
+
+type ShellPage = { pageId: string; name: string; href?: string };
 type MenuEntry = NonNullable<MenuProps['items']>[number];
 
-interface ApplicationShellProps {
+export interface ApplicationShellProps {
   config: ProjectShell;
   title: string;
   enabled: boolean;
   variant: 'side' | 'top' | 'mix';
   pages: readonly ShellPage[];
-  currentPageId: string;
+  currentPageId?: string;
+  minHeight?: string;
   onNavigate: (pageId: string) => void;
   children: ReactNode;
 }
@@ -25,6 +29,7 @@ export const ApplicationShell = ({
   variant,
   pages,
   currentPageId,
+  minHeight = '100vh',
   onNavigate,
   children,
 }: ApplicationShellProps): React.JSX.Element => {
@@ -42,9 +47,12 @@ export const ApplicationShell = ({
     menu.set(item.parentId, siblings);
   }
   const activeItem = [...entries.values()].find((item) => {
-    if (item.hidden || item.pageId !== currentPageId) return false;
+    if (!currentPageId || item.hidden || item.pageId !== currentPageId) return false;
     let parent = item.parentId;
+    const seen = new Set([item.id]);
     while (parent) {
+      if (seen.has(parent)) return false;
+      seen.add(parent);
       const ancestor = entries.get(parent);
       if (!ancestor || ancestor.hidden) return false;
       parent = ancestor.parentId;
@@ -61,7 +69,7 @@ export const ApplicationShell = ({
     (menu.get(parentId) ?? []).map((item) => {
       const page = item.pageId ? pagesById.get(item.pageId) : undefined;
       const label = item.title || page?.name || '未选择页面';
-      const link = page && (
+      const link = page?.href ? (
         <a
           href={page.href}
           aria-current={page.pageId === currentPageId ? 'page' : undefined}
@@ -80,6 +88,10 @@ export const ApplicationShell = ({
         >
           {label}
         </a>
+      ) : (
+        <span aria-current={page?.pageId && page.pageId === currentPageId ? 'page' : undefined}>
+          {label}
+        </span>
       );
       const children = renderItems(item.id);
       if (children.length)
@@ -105,8 +117,8 @@ export const ApplicationShell = ({
       items={renderItems()}
       selectedKeys={activeKey ? [activeKey] : []}
       defaultOpenKeys={activeParents}
-      className={variant === 'top' ? 'min-w-0 flex-1' : undefined}
       style={{
+        ...(variant === 'top' && { minWidth: 0, flex: 1 }),
         background: 'transparent',
         border: 0,
         lineHeight: variant === 'top' ? '54px' : undefined,
@@ -119,13 +131,25 @@ export const ApplicationShell = ({
     />
   );
   const brand = (
-    <div className='flex min-w-0 shrink-0 items-center gap-2'>
-      {config.logo ? (
-        <img src={config.logo} alt='' className='size-7 object-contain' />
+    <div style={{ display: 'flex', minWidth: 0, alignItems: 'center', gap: 8 }}>
+      {config.logo && isProjectLogo(config.logo) ? (
+        <img
+          src={config.logo}
+          alt=''
+          style={{ width: 28, height: 28, objectFit: 'contain', flexShrink: 0 }}
+        />
       ) : (
         <span
-          className='grid size-7 shrink-0 place-items-center rounded-md'
-          style={{ background: token.colorPrimaryBg, color: token.colorPrimary }}
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 28,
+            height: 28,
+            flexShrink: 0,
+            borderRadius: 6,
+            background: token.colorPrimaryBg,
+            color: token.colorPrimary,
+          }}
         >
           <AppstoreOutlined />
         </span>
@@ -148,11 +172,14 @@ export const ApplicationShell = ({
         },
       }}
     >
-      <Layout style={{ minHeight: '100vh', background: token.colorFillQuaternary }}>
+      <Layout style={{ minHeight, background: token.colorFillQuaternary }}>
         {variant !== 'side' && (
           <Layout.Header
-            className='flex min-w-0 items-center gap-4'
             style={{
+              display: 'flex',
+              minWidth: 0,
+              alignItems: 'center',
+              gap: 16,
               height: 56,
               paddingInline: 16,
               background: token.colorBgContainer,
@@ -170,16 +197,22 @@ export const ApplicationShell = ({
               width={192}
               collapsedWidth={56}
               collapsed={collapsed}
-              className='relative z-10'
               style={{
+                position: 'relative',
+                zIndex: 10,
                 background: token.colorBgContainer,
                 borderInlineEnd: `1px solid ${token.colorBorderSecondary}`,
               }}
             >
               {variant === 'side' && !collapsed && (
                 <div
-                  className='flex h-14 items-center px-4'
-                  style={{ borderBottom: `1px solid ${token.colorBorderSecondary}` }}
+                  style={{
+                    display: 'flex',
+                    height: 56,
+                    alignItems: 'center',
+                    paddingInline: 16,
+                    borderBottom: `1px solid ${token.colorBorderSecondary}`,
+                  }}
                 >
                   {brand}
                 </div>
@@ -199,16 +232,20 @@ export const ApplicationShell = ({
                   zIndex: 1,
                 }}
               />
-              <div className={collapsed ? 'pt-10' : variant === 'mix' ? 'pt-7' : 'pt-2'}>
+              <div style={{ paddingTop: collapsed ? 40 : variant === 'mix' ? 28 : 8 }}>
                 {navigation}
               </div>
             </Layout.Sider>
           )}
-          <Layout className='min-w-0' style={{ background: 'transparent' }}>
-            <Layout.Content className='min-w-0'>{children}</Layout.Content>
+          <Layout style={{ minWidth: 0, background: 'transparent' }}>
+            <Layout.Content style={{ minWidth: 0 }}>{children}</Layout.Content>
             <Layout.Footer
-              className='flex h-10 items-center justify-center text-xs'
               style={{
+                display: 'flex',
+                minHeight: 40,
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 12,
                 padding: '0 16px',
                 background: 'transparent',
                 color: token.colorTextSecondary,

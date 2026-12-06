@@ -196,7 +196,7 @@ export const PageToolbarShell = ({
             >
               <Eye size={15} />
             </TooltipTrigger>
-            <TooltipContent side='bottom'>预览当前页面</TooltipContent>
+            <TooltipContent side='bottom'>预览页面</TooltipContent>
           </Tooltip>
         </div>
       </WorkbenchToolbar>

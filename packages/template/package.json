@@ -10,7 +10,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@ant-design/icons": "^6.3.4",
     "@origamix/materials": "workspace:*",
     "@origamix/runtime": "workspace:*",
     "react": "^19.2.8",

@@ -13,7 +13,6 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@ant-design/icons": "^6.3.4",
     "@origamix/materials": "workspace:*",
     "@origamix/runtime": "workspace:*",
     "@origamix/shared": "workspace:*",

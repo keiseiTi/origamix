@@ -1,5 +1,5 @@
 import type { AgentUsageScope } from '@origamix/shared';
-import { ProjectSettingsPanel } from '@/components/project-settings/project-settings-panel';
+import { SettingsPanel } from '@/components/project-settings/settings-panel';
 import { WorkspaceRecoveryView } from './workspace-recovery-view';
 import { editorRefForPage, useWorkspaceStore } from '@/store/workspace';
 import { EmptyWorkspace } from './empty-workspace';
@@ -39,8 +39,8 @@ export const WorkspaceContent = ({
             aria-hidden={!active}
             inert={active ? undefined : true}
           >
-            {tab?.kind === 'project-settings' ? (
-              <ProjectSettingsPanel projectId={tab.projectId} onConfigureModel={onConfigureModel} />
+            {tab?.type === 'project-settings' ? (
+              <SettingsPanel projectId={tab.projectId} onConfigureModel={onConfigureModel} />
             ) : (
               <PageSession
                 active={active}

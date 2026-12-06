@@ -22,3 +22,5 @@ Tailwind v4 项目需要扫描安装包的 `dist/public` 目录；Origamix 生�
 编辑注册、属性编辑控件和物料编写辅助只用于 Origamix 内部工作区，不属于此 npm 包的公开接口。UI 保持私有。
 
 ## 应用布局
+
+`@origamix/materials/antd/layout` 提供 Ant Design 的 `ApplicationShell`，用于渲染应用导航及页面外壳。

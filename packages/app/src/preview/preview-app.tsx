@@ -128,6 +128,7 @@ export const PreviewApp = (): React.JSX.Element => {
       <div className='h-screen overflow-auto bg-background text-foreground'>
         <PageNavigationProvider pages={layout.pages} onNavigate={navigate}>
           <LayoutEffect
+            mode={snapshot.theme}
             config={layout.shell}
             title={layout.title}
             enabled={layout.enabled && !layout.shell.standalonePageIds.includes(snapshot.pageId)}

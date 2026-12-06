@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { layoutIconNames, type LayoutIconName } from '@origamix/shared';
-import { LayoutIcon } from '@/preview/layout-icon';
+import { LayoutIcon } from '@origamix/materials/antd/layout';
 import { Button, Field, FieldLabel, Input } from '@origamix/ui';
 
 export const LayoutIconPicker = ({

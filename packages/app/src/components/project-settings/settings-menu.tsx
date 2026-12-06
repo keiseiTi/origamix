@@ -1,8 +1,8 @@
 import { ErrorToast } from '@/components/error-toast';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { nanoid } from 'nanoid';
 import type { LayoutIconName, ProjectMenuItem, ProjectSettings } from '@origamix/shared';
-import { ArrowUp, ArrowDown, ChevronDown, ChevronRight, EyeOff, Plus, Trash2 } from 'lucide-react';
+import { ArrowUp, ArrowDown, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -17,19 +17,26 @@ import {
   Input,
   Switch,
 } from '@origamix/ui';
-import { LayoutIcon } from '@/preview/layout-icon';
+import { LayoutIcon } from '@origamix/materials/antd/layout';
 import { LayoutIconPicker } from './layout-icon-picker';
 import { SettingsChoice } from './settings-choice';
 
-const AddMenuDialog = ({
+const MenuDialog = ({
   pages,
   parents,
-  onAdd,
+  item,
+  onSubmit,
+  onDelete,
+  disabled,
 }: {
   pages: { value: string; label: string }[];
   parents: { value: string; label: string }[];
-  onAdd: (item: ProjectMenuItem) => void;
+  item?: ProjectMenuItem;
+  onSubmit: (item: ProjectMenuItem) => void;
+  onDelete?: { label: string; action: () => void };
+  disabled?: boolean;
 }) => {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [pageId, setPageId] = useState('');
   const [title, setTitle] = useState('');
@@ -38,34 +45,50 @@ const AddMenuDialog = ({
   const [hidden, setHidden] = useState(false);
   const validPage = !pageId || pages.some((page) => page.value === pageId);
   const validParent = !parentId || parents.some((parent) => parent.value === parentId);
-  const canAdd = validPage && validParent && Boolean(pageId || title.trim());
+  const canSubmit = !disabled && validPage && validParent && Boolean(pageId || title.trim());
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         if (next) {
-          setPageId('');
-          setTitle('');
-          setParentId('');
-          setHidden(false);
-          setIcon(undefined);
+          setPageId(item?.pageId ?? '');
+          setTitle(item?.title ?? '');
+          setParentId(item?.parentId ?? '');
+          setHidden(item?.hidden ?? false);
+          setIcon(item?.icon);
         }
         setOpen(next);
       }}
     >
-      <DialogTrigger render={<Button size='sm' type='button' variant='outline' />}>
-        <Plus size={14} />
-        添加菜单
+      <DialogTrigger
+        render={
+          <Button
+            size={item ? 'icon-xs' : 'sm'}
+            type='button'
+            variant={item ? 'ghost' : 'outline'}
+            disabled={disabled}
+            aria-label={item ? '编辑菜单' : undefined}
+          />
+        }
+      >
+        {item ? (
+          <Pencil size={14} />
+        ) : (
+          <>
+            <Plus size={14} />
+            添加菜单
+          </>
+        )}
       </DialogTrigger>
       <DialogContent className='sm:max-w-md'>
         <form
           className='grid gap-4'
           onSubmit={(event) => {
             event.preventDefault();
-            if (!canAdd) return;
-            onAdd({
-              id: nanoid(),
+            if (!canSubmit) return;
+            onSubmit({
+              id: item?.id ?? nanoid(),
               title: title.trim(),
               pageId: pageId || undefined,
               parentId: parentId || undefined,
@@ -76,7 +99,7 @@ const AddMenuDialog = ({
           }}
         >
           <DialogHeader>
-            <DialogTitle>添加菜单</DialogTitle>
+            <DialogTitle>{item ? '编辑菜单' : '添加菜单'}</DialogTitle>
           </DialogHeader>
           <SettingsChoice
             label='关联页面'
@@ -85,9 +108,9 @@ const AddMenuDialog = ({
             onChange={setPageId}
           />
           <Field>
-            <FieldLabel htmlFor='new-menu-title'>菜单标题</FieldLabel>
+            <FieldLabel htmlFor={`${id}-title`}>菜单标题</FieldLabel>
             <Input
-              id='new-menu-title'
+              id={`${id}-title`}
               maxLength={80}
               required={!pageId}
               placeholder={pageId ? '留空跟随页面名称' : '输入分组名称'}
@@ -103,16 +126,29 @@ const AddMenuDialog = ({
           />
           <LayoutIconPicker value={icon} onChange={setIcon} />
           <Field orientation='horizontal'>
-            <Switch id='new-menu-hidden' checked={hidden} onCheckedChange={setHidden} />
-            <FieldLabel htmlFor='new-menu-hidden'>隐藏菜单及子菜单</FieldLabel>
+            <Switch id={`${id}-hidden`} checked={hidden} onCheckedChange={setHidden} />
+            <FieldLabel htmlFor={`${id}-hidden`}>隐藏菜单及子菜单</FieldLabel>
           </Field>
           {(!validPage || !validParent) && (
             <ErrorToast message='页面或父级菜单已变化，请重新选择。' />
           )}
+          {onDelete && (
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              disabled={disabled}
+              className='justify-self-start text-destructive'
+              onClick={onDelete.action}
+            >
+              <Trash2 size={14} />
+              {onDelete.label}
+            </Button>
+          )}
           <DialogFooter>
             <DialogClose render={<Button type='button' variant='outline' />}>取消</DialogClose>
-            <Button type='submit' disabled={!canAdd}>
-              添加
+            <Button type='submit' disabled={!canSubmit}>
+              {item ? '确定' : '添加'}
             </Button>
           </DialogFooter>
         </form>
@@ -139,20 +175,19 @@ export const SettingsMenu = ({
   navigation,
   pages: projectPages,
   onChange,
+  disabled,
 }: {
   navigation: ProjectMenuItem[] | undefined;
   pages: ProjectSettings['pages'];
+  disabled?: boolean;
   onChange: (navigation: ProjectMenuItem[]) => void;
 }) => {
-  const [selectedId, setSelectedId] = useState<string>();
   const menu = navigation ?? [];
   const pages = projectPages.map((page) => ({ value: page.pageId, label: page.name }));
   const pageNames = new Map(pages.map(({ value, label }) => [value, label]));
   const labelOf = (item: ProjectMenuItem) =>
     item.title || pageNames.get(item.pageId ?? '') || '未命名';
   const parents = menu.map((item) => ({ value: item.id, label: labelOf(item) }));
-  const updateItem = (id: string, change: Partial<ProjectMenuItem>) =>
-    onChange(menu.map((item) => (item.id === id ? { ...item, ...change } : item)));
   const move = (item: ProjectMenuItem, sibling: ProjectMenuItem | undefined) => {
     if (!sibling) return;
     const next = [...menu];
@@ -167,22 +202,13 @@ export const SettingsMenu = ({
     return (
       <ul className={parentId ? 'ml-3 grid gap-1 border-l border-border pl-2' : 'grid gap-1'}>
         {siblings.map((item, index) => {
-          const open = selectedId === item.id;
           const hidden = parentHidden || item.hidden;
           const label = labelOf(item);
-          const subtree = open ? descendantsOf(item.id, menu) : undefined;
+          const subtree = descendantsOf(item.id, menu);
           return (
             <li key={item.id} className='min-w-0'>
-              <div className='flex min-w-0 items-center gap-1 rounded-md border border-transparent focus-within:border-border hover:bg-muted/60 has-aria-expanded:bg-muted'>
-                <Button
-                  type='button'
-                  size='sm'
-                  variant='ghost'
-                  aria-expanded={open}
-                  className='min-w-0 flex-1 justify-start gap-1.5 px-2'
-                  onClick={() => setSelectedId(open ? undefined : item.id)}
-                >
-                  {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <div className='flex min-w-0 items-center gap-1 rounded-md border border-transparent focus-within:border-border hover:bg-muted/60'>
+                <div className='flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm'>
                   <LayoutIcon name={item.icon} />
                   <span className='truncate'>{label}</span>
                   <span className='min-w-0 truncate text-xs text-muted-foreground'>
@@ -197,13 +223,26 @@ export const SettingsMenu = ({
                       <EyeOff size={14} aria-hidden='true' />
                     </span>
                   )}
-                </Button>
+                </div>
+                <MenuDialog
+                  item={item}
+                  disabled={disabled}
+                  pages={pages}
+                  parents={parents.filter((parent) => !subtree.has(parent.value))}
+                  onSubmit={(next) =>
+                    onChange(menu.map((candidate) => (candidate.id === item.id ? next : candidate)))
+                  }
+                  onDelete={{
+                    label: subtree.size > 1 ? '删除菜单及其子菜单' : '删除菜单',
+                    action: () => onChange(menu.filter((candidate) => !subtree.has(candidate.id))),
+                  }}
+                />
                 <Button
                   size='icon-xs'
                   variant='ghost'
                   type='button'
                   aria-label={`上移 ${label}`}
-                  disabled={index === 0}
+                  disabled={disabled || index === 0}
                   onClick={() => move(item, siblings[index - 1])}
                 >
                   <ArrowUp size={14} />
@@ -213,68 +252,12 @@ export const SettingsMenu = ({
                   variant='ghost'
                   type='button'
                   aria-label={`下移 ${label}`}
-                  disabled={index === siblings.length - 1}
+                  disabled={disabled || index === siblings.length - 1}
                   onClick={() => move(item, siblings[index + 1])}
                 >
                   <ArrowDown size={14} />
                 </Button>
               </div>
-              {subtree && (
-                <div className='my-2 grid gap-3 rounded-md border border-border bg-background p-3'>
-                  <SettingsChoice
-                    label='关联页面'
-                    value={item.pageId ?? ''}
-                    items={[{ value: '', label: '仅作为分组' }, ...pages]}
-                    onChange={(pageId) => updateItem(item.id, { pageId: pageId || undefined })}
-                  />
-                  <Field>
-                    <FieldLabel htmlFor={`menu-title-${item.id}`}>菜单标题</FieldLabel>
-                    <Input
-                      id={`menu-title-${item.id}`}
-                      value={item.title}
-                      maxLength={80}
-                      placeholder={item.pageId ? '留空跟随页面名称' : '输入分组名称'}
-                      onChange={(event) => updateItem(item.id, { title: event.target.value })}
-                    />
-                  </Field>
-                  <SettingsChoice
-                    label='父级菜单'
-                    value={item.parentId ?? ''}
-                    items={[
-                      { value: '', label: '顶级菜单' },
-                      ...parents.filter((parent) => !subtree.has(parent.value)),
-                    ]}
-                    onChange={(parentId) =>
-                      updateItem(item.id, { parentId: parentId || undefined })
-                    }
-                  />
-                  <LayoutIconPicker
-                    value={item.icon}
-                    onChange={(icon) => updateItem(item.id, { icon })}
-                  />
-                  <Field orientation='horizontal'>
-                    <Switch
-                      id={`menu-hidden-${item.id}`}
-                      checked={item.hidden}
-                      onCheckedChange={(hidden) => updateItem(item.id, { hidden })}
-                    />
-                    <FieldLabel htmlFor={`menu-hidden-${item.id}`}>隐藏菜单及子菜单</FieldLabel>
-                  </Field>
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    type='button'
-                    className='justify-self-start text-destructive'
-                    onClick={() => {
-                      setSelectedId(undefined);
-                      onChange(menu.filter((candidate) => !subtree.has(candidate.id)));
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    {subtree.size > 1 ? '删除菜单及其子菜单' : '删除菜单'}
-                  </Button>
-                </div>
-              )}
               {renderItems(item.id, hidden)}
             </li>
           );
@@ -287,13 +270,11 @@ export const SettingsMenu = ({
     <section className='grid min-w-0 gap-3' aria-label='菜单配置'>
       <div className='flex items-center justify-between gap-2'>
         <h3 className='text-sm font-medium'>菜单结构</h3>
-        <AddMenuDialog
+        <MenuDialog
           pages={pages}
           parents={parents}
-          onAdd={(item) => {
-            onChange([...menu, item]);
-            setSelectedId(item.id);
-          }}
+          disabled={disabled}
+          onSubmit={(item) => onChange([...menu, item])}
         />
       </div>
       {navigation === undefined && (

@@ -7,7 +7,7 @@ export type PageLifecycleStatus =
 export const projectSettingsTabId = (projectId: string): string => `project-settings:${projectId}`;
 
 export interface PageItem {
-  kind?: 'page' | 'project-settings';
+  type?: 'page' | 'project-settings';
   id: string;
   name: string;
   fileName: string;
@@ -96,7 +96,7 @@ export const parseWorkspaceSession = (raw: string | null): WorkspaceSession => {
           typeof tab.projectId !== 'string' ||
           typeof tab.name !== 'string' ||
           typeof tab.fileName !== 'string' ||
-          (tab.kind === 'project-settings' && tab.id !== projectSettingsTabId(tab.projectId))
+          (tab.type === 'project-settings' && tab.id !== projectSettingsTabId(tab.projectId))
         )
           continue;
         seen.add(tab.id);
@@ -106,13 +106,13 @@ export const parseWorkspaceSession = (raw: string | null): WorkspaceSession => {
           name: tab.name,
           fileName: tab.fileName,
           mode:
-            tab.kind === 'project-settings'
+            tab.type === 'project-settings'
               ? 'chat'
               : isMode(tab.mode) && tab.mode !== 'preview'
                 ? tab.mode
                 : 'chat',
-          ...(tab.kind === 'project-settings'
-            ? { kind: 'project-settings' as const, name: '布局配置' }
+          ...(tab.type === 'project-settings'
+            ? { type: 'project-settings' as const, name: '布局配置' }
             : {}),
           status: null,
         });
@@ -156,7 +156,7 @@ export const pageLocation = (projects: ProjectItem[], pageId: string) => {
     )
       return {
         project,
-        page: { id: pageId, name: '布局配置', fileName: '', kind: 'project-settings' as const },
+        page: { id: pageId, name: '布局配置', fileName: '', type: 'project-settings' as const },
       };
     const page = project.pages.find((item) => item.id === pageId);
     if (page) return { project, page };
@@ -174,7 +174,7 @@ const reconcileTabs = (projects: ProjectItem[], tabs: OpenPageTab[]): OpenPageTa
             projectId: location.project.id,
             name: location.page.name,
             fileName: location.page.fileName,
-            ...(location.page.kind ? { kind: location.page.kind } : {}),
+            ...(location.page.type ? { type: location.page.type } : {}),
           },
         ]
       : [];
@@ -313,7 +313,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }),
   changePageMode: async (pageId, mode) => {
     const target = get().openPages.find((tab) => tab.id === pageId);
-    if (!target || target.kind === 'project-settings' || target.mode === mode) return;
+    if (!target || target.type === 'project-settings' || target.mode === mode) return;
     await runWorkspaceTransition(
       pageId,
       () =>

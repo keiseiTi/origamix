@@ -71,7 +71,6 @@ export const useProjectSettingsSession = (projectId: string) => {
         if (!controller.signal.aborted) {
           if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
           publish({ draft: next, baseline: next, stale: false });
-          toast.add({ title: '配置已保存', type: 'success' });
           setError(undefined);
           setBusy(false);
           setAssistantRunning(false);

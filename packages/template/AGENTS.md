@@ -49,7 +49,7 @@ pnpm --filter @origamix/server test:template
 
 - routing-config.ts is a pure local reader shared by Vite and runtime configuration. project-config.ts parses the browser application settings once for the router and application shell. project-pages.ts maps the single manifest page directory for router/navigation. Browser uses basename; Hash keeps the prefix outside the hash. Both use the same Vite asset base. No automatic source upgrade of existing projects.
 
-- `application.tsx` consumes the required manifest shell through the template-owned Ant Design `application-shell.tsx`. Router owns home/404 and standalonePageIds policy, including unknown-route 404 page identity without redirect. No layout Schema projection, compatibility branch or project-preview transport.
+- `application.tsx` consumes the required manifest shell through the shared Ant Design shell from `@origamix/materials/antd/layout`. Router owns home/404 and standalonePageIds policy, including unknown-route 404 page identity without redirect. No layout Schema projection, compatibility branch or project-preview transport.
 
 - The router loads managed page modules on demand. The configured 404 page uses the same lazy route contract.
 
