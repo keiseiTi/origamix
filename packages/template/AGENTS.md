@@ -8,14 +8,14 @@ Applies to `packages/template/` in this workspace. Read the [root guide](../../A
 - `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.mjs`: standalone tools and build configuration.
 - The template README is also the generated-project usage documentation; ProjectSource only customizes its heading and project code.
 - Copying is owned by `../server/src/templates/copy-template.ts`; coverage starts in `../server/test/templates/copy-template.test.ts` and `../server/test/integration/template.ts`.
-- Runtime/Materials package preparation and dependency rewriting use Server template-artifact tooling from template smoke and Desktop resource assembly; do not reintroduce separate packing recipes.
+- Shared/Runtime/Materials package preparation and dependency rewriting use Server template-artifact tooling from template smoke and Desktop resource assembly; do not reintroduce separate packing recipes.
 
 ## Portability contract
 
 - Generated projects must install, typecheck and build outside the monorepo. Declare runtime/dev dependencies locally; no `workspace:*`, cross-package source imports, root-only tsconfig inheritance or absolute developer paths.
 - Do not import Electron, the desktop bridge, Origamix's local backend or privileged credentials. Generated runtime is independent of the editor.
 - Generated page code is a stable shell: it loads the page's managed `schema.json`, registers the declared `@origamix/materials/*` package and renders through `@origamix/runtime`. Origamix applies Schema only; it must not regenerate or overwrite the shell during ordinary editing.
-- Keep Origamix page data compatible with Shared Schema without a runtime dependency on `@origamix/shared`. Coordinate format changes with Server project/page generation and the Apply-to-Project pipeline.
+- Import project configuration helpers directly from `@origamix/shared`. Keep Origamix page data compatible with Shared Schema. Coordinate format changes with Server project/page generation and the Apply-to-Project pipeline.
 - Use strict TypeScript and Tailwind. Use the existing Ant Design shell controls and declare imported packages directly. Do not add packages for unused future plans.
 - `src/index.css` includes the installed Materials `dist` in Tailwind scanning so generated projects compile material-owned canvas classes independently of the monorepo.
 - Changed pages support light/dark themes and accessible states. Do not copy workbench navigation, editor chrome or mock persistence into generated applications.
@@ -30,7 +30,7 @@ The base scaffold reserves the `project_template` ID. Project instantiation assi
 
 Generated page shells consume `@origamix/materials/antd`. Template smoke verifies that standalone installation does not pull editor engines. Ant Design provides the scaffold UI controls.
 
-The scaffold manifest records framework and materialSet { id, version }; no project version or uiLibrary. Artifact preparation checks Runtime/Materials/template package release alignment separately from the material contract. Opening/checking a project never changes dependencies. Existing page shells are never rewritten to implement stack selection.
+The scaffold manifest records framework and materialSet { id, version }; no project version or uiLibrary. Artifact preparation checks Shared/Runtime/Materials/template package release alignment separately from the material contract. Opening/checking a project never changes dependencies. Existing page shells are never rewritten to implement stack selection.
 
 From the repository root:
 

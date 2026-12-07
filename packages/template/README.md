@@ -11,7 +11,7 @@ pnpm install
 pnpm dev
 ```
 
-如果安装时遇到 `workspace:*`，检查当前目录是不是仓库里的模板源码。Origamix 生成项目时会替换成固定的 npm 版本。
+如果安装时遇到 `workspace:*`，检查当前目录是不是仓库里的模板源码。Origamix 生成项目时会把 Shared、Runtime 和 Materials 固定到对应的 npm 版本。
 
 ## 职责与入口
 

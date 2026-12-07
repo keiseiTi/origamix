@@ -23,7 +23,7 @@ assert.equal(
 const templatePackage = JSON.parse(
   readFileSync(join(resources, 'template', 'package.json'), 'utf8'),
 );
-for (const name of ['runtime', 'materials'])
+for (const name of ['shared', 'runtime', 'materials'])
   assert.equal(templatePackage.dependencies[`@origamix/${name}`], templatePackage.version);
 assert.equal(existsSync(join(resources, 'template', 'vendor')), false);
 const desktopDist = join(resources, 'app.asar', 'dist');

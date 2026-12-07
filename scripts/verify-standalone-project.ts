@@ -17,7 +17,7 @@ export const verifyStandaloneProject = async (project: string, archives: string)
   manifest.pnpm = { ...manifest.pnpm, overrides: { ...manifest.pnpm?.overrides } };
   const sharedArchives = process.env.ORIGAMIX_TEST_ARCHIVE_DIR;
   const archiveDirectory = sharedArchives ?? archives;
-  for (const kind of ['runtime', 'materials']) {
+  for (const kind of ['shared', 'runtime', 'materials']) {
     const name = `@origamix/${kind}`;
     const archive = join(archiveDirectory, `origamix-${kind}-${manifest.dependencies[name]}.tgz`);
     if (!sharedArchives || !existsSync(archive))

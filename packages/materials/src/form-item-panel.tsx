@@ -2,12 +2,15 @@ import { lazy, Suspense } from 'react';
 import { formRuleSchema } from './form-field-schema';
 import type { PanelConfig } from './material';
 import type { CollectionEditorProps } from '../components/collection-editor';
+
 const RuleEditor = lazy(() => import('../components/form-rules-editor'));
+
 const FormRulesControl = (props: CollectionEditorProps) => (
   <Suspense fallback={<span className='text-xs'>正在加载校验规则…</span>}>
     <RuleEditor {...props} />
   </Suspense>
 );
+
 export const formItemPanel: PanelConfig = {
   title: '表单项',
   id: 'antd.form.item',

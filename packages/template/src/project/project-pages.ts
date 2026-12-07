@@ -1,4 +1,4 @@
-import { applicationPages } from '@origamix/runtime';
+import { applicationPages } from '@origamix/shared';
 import manifest from '../../origamix.project.json';
 import { projectConfig } from './project-config';
 

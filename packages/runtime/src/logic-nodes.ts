@@ -17,15 +17,18 @@ type NodeContext<T extends RuntimeFlowNodeType> = Omit<Context, 'data'> & {
 type NodeHandlers = {
   [T in RuntimeFlowNodeType]: (context: NodeContext<T>) => unknown;
 };
+
 const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+
 const requestRecord = (value: unknown, field: string): Record<string, unknown> => {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
     throw new Error(`${field} must resolve to an object`);
   return record(value);
 };
+
 const safeKey = (value: string): boolean =>
   !['__proto__', 'prototype', 'constructor'].includes(value);
 
@@ -33,6 +36,7 @@ const elementId = (context: Context, value: unknown): string | undefined =>
   typeof value === 'string' && safeKey(value) && Object.hasOwn(context.engine.elements, value)
     ? value
     : undefined;
+
 const portal =
   (open: boolean) =>
   (context: NodeContext<'openModalDrawer' | 'closeModalDrawer'>): void => {

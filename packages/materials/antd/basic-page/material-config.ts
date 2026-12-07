@@ -1,6 +1,7 @@
 import { getContainerLayoutConfigs } from '../container-layout-panel';
 import { lazy } from 'react';
 import { defineMaterial } from '@';
+
 const BasicPageMaterial = defineMaterial({
   type: 'basicPage',
   layout: { display: 'block' },
@@ -26,4 +27,5 @@ const BasicPageMaterial = defineMaterial({
     ],
   },
 });
+
 export default BasicPageMaterial;

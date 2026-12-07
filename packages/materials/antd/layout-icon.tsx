@@ -30,7 +30,7 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
 } from '@ant-design/icons';
-import type { ProjectShell } from '@origamix/runtime';
+import type { ProjectShell } from '@origamix/shared';
 
 type LayoutIconName = NonNullable<NonNullable<ProjectShell['navigation']>[number]['icon']>;
 

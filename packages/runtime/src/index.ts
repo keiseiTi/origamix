@@ -6,11 +6,5 @@ export type { MaterialRegistry, RuntimeMaterialProps, RuntimeSchema } from './co
 
 export type { RuntimeDiagnosticsProps, ElementErrorPresentation } from './diagnostics';
 
-export { applicationPages } from '@origamix/shared';
-
-export type { ProjectShell } from '@origamix/shared';
-
-export { readProjectShell } from '@origamix/shared';
-
 export { PageNavigationProvider } from './page-navigation';
 export type { RuntimeObservation } from './observation';

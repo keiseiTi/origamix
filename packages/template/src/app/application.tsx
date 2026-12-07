@@ -6,15 +6,19 @@ import { RuntimeProvider } from '@origamix/materials/antd';
 import { projectConfig } from '../project/project-config';
 import { projectPages } from '../project/project-pages';
 import { ApplicationShell } from '@origamix/materials/antd/layout';
+
 const subscribeTheme = (notify: () => void) => {
   const observer = new MutationObserver(notify);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   return () => observer.disconnect();
 };
+
 const readTheme = (): 'light' | 'dark' =>
   document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 const readServerTheme = (): 'light' | 'dark' => 'light';
+
 const { shell, name, layoutEnabled, layoutVariant } = projectConfig;
+
 const Application = (): React.JSX.Element => {
   const matches = useMatches(),
     navigate = useNavigate(),
@@ -33,6 +37,7 @@ const Application = (): React.JSX.Element => {
     },
     [pages, navigate],
   );
+
   return (
     <RuntimeProvider mode={mode}>
       <div className='min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'>

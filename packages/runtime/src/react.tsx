@@ -248,10 +248,13 @@ export const OrigamixPage = ({
   renderElementError,
 }: OrigamixPageProps): React.JSX.Element => {
   const observationSink = useRef(onObservation);
+
   useLayoutEffect(() => {
     observationSink.current = onObservation;
   }, [onObservation]);
+
   const enabled = Boolean(onObservation);
+
   const observation = useMemo(() => {
     if (!enabled) return null;
     const started = performance.now();
@@ -276,6 +279,7 @@ export const OrigamixPage = ({
       },
     };
   }, [enabled, schema, materials]);
+
   return (
     <DiagnosticsProvider
       onOutcome={onOutcome}

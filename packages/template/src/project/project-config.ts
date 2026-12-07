@@ -1,4 +1,4 @@
-import { readProjectShell } from '@origamix/runtime';
+import { readProjectShell } from '@origamix/shared';
 import manifest from '../../origamix.project.json';
 import { readLayoutVariant, readRoutingConfig } from './routing-config';
 
