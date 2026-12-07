@@ -1,6 +1,6 @@
 # Runtime
 
-独立页面渲染适配器，App 预览和生成项目共用。不绑定物料库，不包含工作台路由、编辑器、后端传输或持久化。
+App 预览和生成项目用同一个 Runtime 渲染页面。调用方传入页面 Schema 和要用的物料。
 
 ## 代码结构
 
@@ -17,8 +17,6 @@ src/
 test/                 核心流程测试
 ```
 
-包根保留构建配置、说明文档和许可声明。
-
 ## 接口
 
 ```tsx
@@ -27,7 +25,7 @@ import { OrigamixPage } from '@origamix/runtime';
 <OrigamixPage key={revisionId} schema={schema} materials={materials} />;
 ```
 
-调用者提供 Schema 和物料注册表。Runtime 负责本地运行会话 与按元素订阅的 React 渲染装配、未知物料检测和渲染错误捕获；可选 `onOutcome` 返回诊断，`renderError` 允许调用者提供重试界面。调用方可以通过改变 `OrigamixPage` 的 React `key` 开启新会话。
+调用者提供 Schema 和物料注册表。Runtime 负责页面运行状态和 React 渲染。组件按元素订阅更新，渲染时会检查物料并捕获错误；可选 `onOutcome` 返回诊断，`renderError` 允许调用者提供重试界面。调用方可以通过改变 `OrigamixPage` 的 React `key` 开启新会话。
 
 该根入口也导出 `DesignRenderer`、`MaterialRegistry`、`RuntimeMaterialProps`、`RuntimeDiagnostic`、`RuntimeOutcome` 和 `findUnknownMaterialTypes`。UI 风格、诊断上传及页面刷新属于调用方；生成项目无需依赖 App、Shared 或 Server。
 

@@ -4,7 +4,7 @@ Applies to `packages/template/` in this workspace. Read the [root guide](../../A
 
 ## Ownership and entry points
 
-- `src/main.tsx`, `src/router.ts`, and the manifest-configured page directory (default `src/pages/`): portable React/Origamix scaffold.
+- `src/main.tsx` mounts React. `src/app/` owns the application shell and routing. `src/project/` reads the project manifest. The configured page directory (default `src/pages/`) holds managed pages.
 - `package.json`, `vite.config.ts`, `tsconfig*.json`, `eslint.config.mjs`: standalone tools and build configuration.
 - The template README is also the generated-project usage documentation; ProjectSource only customizes its heading and project code.
 - Copying is owned by `../server/src/templates/copy-template.ts`; coverage starts in `../server/test/templates/copy-template.test.ts` and `../server/test/integration/template.ts`.
@@ -38,11 +38,11 @@ From the repository root:
 pnpm --filter @origamix/template lint
 pnpm --filter @origamix/template typecheck
 pnpm --filter @origamix/template build
-pnpm --filter @origamix/server test:template
+pnpm test:integration template
 ```
 
 - This package has no `test` script; root `pnpm test` does not establish template behavior coverage. Do not invent a test command. Prefer the existing Server copy flow and standalone smoke checks; add a scenario only for a distinct portability or packaging risk those checks cannot express.
-- `test:template` installs dependencies into an isolated generated project and needs registry access or populated cache. Report missing prerequisites; never substitute a real user project.
+- `pnpm test:integration template` prepares build artifacts and invokes the Server template smoke check, which installs dependencies into an isolated generated project and needs registry access or populated cache. Report missing prerequisites; never substitute a real user project.
 - For UI changes run the template dev server and verify both themes. Run root gates for source changes; coordinate Desktop resource checks when scaffold packaging changes.
 
 - Keep eslint.config.mjs in the scaffold copy allowlist and standalone installation checks.

@@ -1,6 +1,6 @@
 ---
 title: Materials：页面物料
-description: Materials：页面物料的职责、使用与开发说明
+description: Ant Design 物料的运行、编辑和校验入口。
 ---
 
 # Materials：页面物料

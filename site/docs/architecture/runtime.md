@@ -1,6 +1,6 @@
 ---
 title: Runtime：页面渲染
-description: Runtime：页面渲染的职责、使用与开发说明
+description: 从页面 Schema 到 React 渲染与事件执行。
 ---
 
 # Runtime：页面渲染

@@ -26,11 +26,9 @@ pnpm package dir
 pnpm package
 ```
 
-开发脚本按依赖顺序构建库、Server、Main/Preload 和固定 npm 版本的模板，再启动 Vite 与 Electron。App、Editor、UI 保持前端 HMR。仅 Server 源码或构建配置变化时，先构建新产物，再通过监督器与 Main 的私有标准输入／输出管道协调关闭旧后端、替换产物和启动新后端，保留 Vite、Electron 窗口及网页上下文。Shared、Runtime、Main/Preload、模板或 Desktop 环境文件变化时，仍按依赖顺序构建并准备资源，正常退出并重启 Vite 与 Electron。Server 的模板复制实现变化也重新准备模板并整端重启。Materials／Shared／Runtime 在 Desktop 模式下不提前 HMR，以免页面与运行中的后端采用不同契约。修改开发启动脚本或安装新依赖后，也需重启。
+App、Editor 和 UI 修改后走 Vite HMR。仅更新 Server 时会重启后端，保留窗口和页面。改 Shared、Runtime 或 Main/Preload 可能重启整个桌面应用，未提交的编辑和正在跑的 Agent 也可能中断。完整规则见[开发与验证](../../site/docs/architecture/development.md#源码更新与自动重启)。
 
-多次保存会合并处理，构建期间的新变化进入下一轮；构建或资源准备失败时保留当前实例，修复源码后重试，也可在终端按 Enter 重试。输入 `p` 并回车可暂停／恢复自动重启，适合调试 Agent 或长时间编辑；暂停时可以继续构建，恢复后应用待更新内容。退出超时则暂停更新，不强制杀掉桌面实例。
-
-完整重启会重新创建窗口，可能中断活动 Agent、未提交的编辑和聊天输入；只保证已持久化的 Working 由既有机制恢复。后端独立重启保留页面本地草稿，不自动重放保存、Agent 或 Apply 请求；活动 Agent 由 Server 的既有启动恢复机制确认结果，不继续旧模型调用。开发停启命令不进入 Renderer 桥接。已有用户项目仍需显式升级，不由源码监听自动改写。
+调试时可以在终端输入 `p` 并回车，暂停或恢复自动重启。构建失败会保留当前实例，修好后按 Enter 重试。
 
 后端在 `127.0.0.1` 使用系统分配的端口，Renderer 开发服务默认使用 `9685`。后端重启前先关闭旧监听；每次启动仍生成新的 Token 和服务实例 ID。Main 仅向可信工作台发送 restarting/ready/unavailable 状态，工作台通过既有 getConnection 能力重新取得认证信息、恢复安全读取和 SSE；事件不携带凭据，预览 iframe 不接收该能力。旧实例的晚到响应不会确认当前写入，失败的草稿及请求身份仍保留给显式重试。配置的前端来源会同步到后端校验，支持自定义开发端口。
 

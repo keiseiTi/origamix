@@ -14,7 +14,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-`pnpm dev` 先准备库、Server、Main/Preload 和固定 npm 版本的模板，再启动 Vite 与 Electron。默认前端地址为 `http://127.0.0.1:9685`；后端默认监听本机端口 1029，由 Main 向工作台提供连接。
+`pnpm dev` 先准备库、Server、Main/Preload 和固定 npm 版本的模板，再启动 Vite 与 Electron。默认前端地址为 `http://127.0.0.1:9685`；后端使用系统分配的本机端口，由 Main 向工作台提供连接。
 
 ### 源码更新与自动重启
 
@@ -101,7 +101,5 @@ pnpm site:build
 先阅读根 `AGENTS.md` 与要修改目录的包级指导，保持公开导入边界。业务规则放在 Server 服务，持久化放在 Repository 或文件服务；不要在 UI 或 Main 新增目标 Schema 写入路径。
 
 [仓库 README](https://github.com/keiseiTi/origamix/blob/main/README.md) 是当前命令总览，包 README 提供详细接口与验证说明。
-
-模板交付使用已发布的固定 npm 依赖版本，不再携带 vendor 归档。源码更新不自动更新已有用户项目；升级完成后由用户重新安装依赖。发布前本地归档验证不等同于 npm registry 已可安装。
 
 物料的 `antd/manifest` 保持纯数据；`antd/validation` 提供不依赖 React 的物料语义检查，供 Server 和属性控件共用。字段类型、枚举及默认值从物料定义生成；Server 的通用校验测试使用固定测试清单，避免物料配置变更牵动无关用例。

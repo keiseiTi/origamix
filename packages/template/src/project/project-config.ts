@@ -1,5 +1,5 @@
 import { readProjectShell } from '@origamix/runtime';
-import manifest from '../origamix.project.json';
+import manifest from '../../origamix.project.json';
 import { readLayoutVariant, readRoutingConfig } from './routing-config';
 
 const routing = readRoutingConfig(manifest);

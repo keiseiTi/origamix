@@ -1,6 +1,6 @@
 ---
 title: 项目与页面
-description: 项目与页面的职责、使用与开发说明
+description: 打开项目、创建页面和找回草稿。
 ---
 
 # 项目与页面
@@ -28,5 +28,3 @@ description: 项目与页面的职责、使用与开发说明
 生成项目使用创建时的固定 npm 依赖版本。
 
 相关文档：[草稿、版本与历史](/guide/history)、[运行生成项目](/start/generated-project)。
-
-模板交付使用已发布的固定 npm 依赖版本，不再携带 vendor 归档。源码更新不自动更新已有用户项目。发布前本地归档验证不等同于 npm registry 已可安装。

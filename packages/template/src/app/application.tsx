@@ -3,8 +3,8 @@ import { useSyncExternalStore, useMemo, useCallback } from 'react';
 import { Outlet, useMatches, useNavigate, useHref } from 'react-router';
 import { PageNavigationProvider } from '@origamix/runtime';
 import { RuntimeProvider } from '@origamix/materials/antd';
-import { projectConfig } from './project-config';
-import { projectPages } from './project-pages';
+import { projectConfig } from '../project/project-config';
+import { projectPages } from '../project/project-pages';
 import { ApplicationShell } from '@origamix/materials/antd/layout';
 const subscribeTheme = (notify: () => void) => {
   const observer = new MutationObserver(notify);

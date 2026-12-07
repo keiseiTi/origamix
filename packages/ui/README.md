@@ -1,37 +1,52 @@
-# UI
+# @origamix/ui
 
-Origamix 共用的 shadcn/ui 基础控件、工具与主题基础，保持 Base UI 原有 API。当前是私有工作区包，App、未来的 Editor 和物料属性编辑器通过声明入口复用同一份源码。
+App、Editor 和物料属性面板共用的工作区 UI 包。组件基于 shadcn/ui 和 Base UI，使用 Tailwind v4。
 
-## 使用
+## 怎么用
+
+在使用它的包里声明 `"@origamix/ui": "workspace:*"`。组件和 `cn` 都从 [包入口](src/components/index.ts) 导入。
 
 ```tsx
-import { Button, Dialog, DialogContent, cn } from '@origamix/ui';
+import { Button, cn } from '@origamix/ui';
 ```
 
-已有控件包括 badge、button、card、checkbox、dialog、dropdown-menu、field、input、label、radio-group、select、separator、spinner、switch、textarea、tooltip。组件与 `cn` 统一从根入口导入，不提供组件或工具子路径入口。
-
-组件不会自动导入全局 CSS。Tailwind v4 消费方在样式入口中组合：
+在应用的 CSS 入口引入 Tailwind 和 UI 样式。UI 样式已经包含组件目录的扫描配置。
 
 ```css
 @import 'tailwindcss';
 @import '@origamix/ui/styles.css';
 ```
 
-在消费文档的 `<html>` 上显式添加 `origamix-ui`，深色时再添加 `dark`。主题变量和基础规则限定在这个作用域，默认挂到 body 的弹窗、下拉菜单与提示也能继承。导入样式不会给所有文档的 `:root` 或 body 强制设置工作台配色。样式中的 `@source` 自动包含本包控件，消费方无需跨包路径扫描。
+在 `<html>` 上加 `origamix-ui`，深色主题再加 `dark`。这样挂到 `body` 的弹窗和下拉菜单也能用同一套主题。iframe 里的文档需要单独引入样式、设置类名。
 
-工作台通过 App 偏好切换主题；预览使用独立 iframe 文档，并显式接收预览快照的主题。生成项目不导入此工作台样式。UI 不包含业务状态色、聊天滚动条、桌面窗口拖拽或产品布局。
+## 通知
 
-## 开发与生成
+应用里挂一次 `Toaster`，之后可以调用 `toast.add`。
 
-从仓库根目录执行：
+```tsx
+import { Button, Toaster, toast } from '@origamix/ui';
+
+const App = () => (
+  <Toaster>
+    <Button onClick={() => toast.add({ title: '已保存', type: 'success' })}>显示通知</Button>
+  </Toaster>
+);
+```
+
+## 加组件
+
+从仓库根目录执行，把 `<component>` 换成组件名。
 
 ```sh
 pnpm --filter @origamix/ui exec shadcn add <component>
+```
+
+生成后补上 [根入口导出](src/components/index.ts)。包内用相对路径导入，其他包从 `@origamix/ui` 导入。
+
+```sh
 pnpm --filter @origamix/ui lint
 pnpm --filter @origamix/ui typecheck
 pnpm --filter @origamix/ui build
 ```
 
-两份 `components.json` 将 UI 与 utils 指向本包，App 的业务组合仍在 App。新增控件后更新根入口导出；检查生成的代码，将消费方导入统一为 `@origamix/ui`，包内导入使用相对路径。不新增组件子路径出口，不在 App 中再次生成同一份控件。
-
-工作区出口指向源码以支持 HMR；构建生成 ESM 和声明供集成验证。本包尚未配置独立发布，CSS 保留为 Tailwind 输入，不在本包重复编译 Tailwind。完整架构见 [架构边界](../../site/docs/architecture/index.md)，维护要求见 [AGENTS.md](AGENTS.md)。
+维护约定见 [AGENTS.md](AGENTS.md)。

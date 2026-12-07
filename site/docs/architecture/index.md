@@ -1,11 +1,11 @@
 ---
 title: 整体架构
-description: Origamix 的源码分为九个主要职责包。桌面宿主负责本机能力，工作台负责交互，本地后端负责页面数据；生成项目通过 Runtime 与 Materials 独立渲染。
+description: 从工作台到项目文件，主要经过 App、Editor 和 Server。生成项目使用 Runtime 和 Materials 渲染页面。
 ---
 
 # 整体架构
 
-Origamix 的源码分为九个主要职责包。桌面宿主负责本机能力，工作台负责交互，本地后端负责页面数据；生成项目通过 Runtime 与 Materials 独立渲染。
+从工作台到项目文件，主要经过 App、Editor 和 Server。生成项目使用 Runtime 和 Materials 渲染页面。
 
 ## 包的分工
 
@@ -29,6 +29,6 @@ Desktop 通过命名能力提供目录授权和模型凭据，项目业务经 HT
 
 ## 数据归属
 
-SQLite 由 Server 管理，保存索引、会话与 Run 等应用记录。Working 与 Revision 是可编辑页面数据；目标 `schema.json` 是运行投影。Zustand 保存界面投影与临时状态。
+SQLite 由 Server 管理，保存索引、会话与 Run 等应用记录。Working 是可编辑草稿，Revision 是已保存的快照，生成项目读取目标 `schema.json`。Web 使用 MySQL 保存草稿和版本。App 的 Zustand store 保存界面状态。
 
 更多开发入口见[开发与验证](/architecture/development)。

@@ -1,6 +1,6 @@
 ---
 title: Desktop：桌面宿主
-description: Desktop：桌面宿主的职责、使用与开发说明
+description: Electron 窗口、目录授权和本地 Server。
 ---
 
 # Desktop：桌面宿主

@@ -1,19 +1,18 @@
 # Materials
 
-Origamix 页面物料包，当前只提供 Ant Design。它拥有页面组件、物料默认值、编辑配置和可序列化清单，不包含 Origamix 工作台、项目服务或持久化。
+这里放 Ant Design 页面组件、编辑配置和校验规则。添加物料时，把组件和配置放到同一个物料目录，再生成清单。
 
 属性面板、事件与逻辑流读值的完整配置契约，见 [物料定义实现](src/material-definition.ts)。
 
 ## 公开接口
 
-| 入口                              | 消费方与用途                     |
-| --------------------------------- | -------------------------------- |
-| `@origamix/materials/antd`        | Runtime/生成页面使用的组件注册表 |
-| `@origamix/materials/antd/editor` | 编辑器使用的分组、清单与扩展注册 |
-
-| `@origamix/materials/antd/layout` | 基于 Ant Design 的共享应用外壳，供布局预览和生成项目使用 |
-| `@origamix/materials/antd/manifest` | Server、Agent 使用的纯数据物料清单 |
-| `@origamix/materials/antd/validation` | 物料字段与跨元素语义校验，不加载组件 |
+| 入口                                  | 消费方与用途                                             |
+| ------------------------------------- | -------------------------------------------------------- |
+| `@origamix/materials/antd`            | Runtime/生成页面使用的组件注册表                         |
+| `@origamix/materials/antd/editor`     | 编辑器使用的分组、清单与扩展注册                         |
+| `@origamix/materials/antd/layout`     | 基于 Ant Design 的共享应用外壳，供布局预览和生成项目使用 |
+| `@origamix/materials/antd/manifest`   | Server、Agent 使用的纯数据物料清单                       |
+| `@origamix/materials/antd/validation` | 物料字段与跨元素语义校验，不加载组件                     |
 
 运行、编辑和清单使用各自的 Ant Design 子入口，物料编写 API 使用根入口，不提供旧入口别名；格式类型直接从 Shared 导入。`antd/editor` 导出 `materialGroups`、`antdMaterialManifest` 与 `editorPlugins`；列与选项编辑器通过 editor-only custom 属性控件提供。
 

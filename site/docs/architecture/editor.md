@@ -21,15 +21,13 @@ import {
 import '@origamix/editor/styles.css';
 ```
 
-`src/editor.tsx` 装配共享 EditorProvider；`src/components/canvas/`、`src/components/editor-layout/` 和 `src/components/attribute-panel/` 组织画布与面板；`src/components/flow-editor/` 包含事件树、LogicFlow、节点表单与图转换；`src/session/` 管理共享会话和历史；`src/schema/` 提供编辑操作；`src/transactions/` 负责快照到操作事务的转换。逻辑模式通过内部适配层动态加载，保留加载和重试反馈。
+编辑器的公共入口在 `src/index.ts`。想跟踪一次修改，可以从 `src/core/editor-core.ts` 看文档状态和历史，再到 `src/flow-editor/` 看流程图如何更新 Schema。
 
 ## 宿主与编辑会话
 
-App 提供 Schema、稳定的 `sessionKey`、物料注册、主题、修改与 flush 回调。Editor 不导入具体物料，也不持有 HTTP、Working 恢复、Revision、Apply 或 Agent Run 生命周期。AI 目标选择通过宿主提供的通用 `targetSelection` 契约呈现。
+宿主用 `useEditor({ initialSchema, materials, onChange })` 创建实例，然后交给 `<Editor editor={editor} />`。切换文档时，通过调用组件的 React `key` 创建新会话。工具栏由宿主组装，读状态可用 `useEditorSelector`。
 
-Schema 是某次编辑会话的初始投影，普通 Working 提交不会重置画布历史。切页、切模式和进入预览前，由宿主等待 flush；失败时保留草稿并阻止离开。
-
-逻辑图变更在模型操作完成后提交完整快照，执行参数保存到流程，位置和尺寸保留在 `extensions.flowGraph`。逻辑模式通过 `onChange(schema, { immediate: true })` 请求立即进入宿主的同一个 Working 队列；Editor 不新增保存通道。
+App 收到 `onChange(schema, { mode })` 后，从快照生成操作并提交 Working。切模式之前，App 用 `beforeViewChange` 等待待提交编辑；提交失败时留在当前视图。
 
 ## 契约与执行
 

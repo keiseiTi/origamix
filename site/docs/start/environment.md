@@ -1,6 +1,6 @@
 ---
 title: 环境准备
-description: 环境准备的职责、使用与开发说明
+description: 启动工作台需要的 Node.js、pnpm 和桌面环境。
 ---
 
 # 环境准备

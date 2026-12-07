@@ -1,6 +1,6 @@
 ---
 title: Server：本地后端
-description: Server：本地后端的职责、使用与开发说明
+description: Desktop 和 Web 如何启动后端，以及草稿、版本和应用由谁处理。
 ---
 
 # Server：本地后端

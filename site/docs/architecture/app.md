@@ -1,6 +1,6 @@
 ---
 title: App：编辑工作台
-description: App：编辑工作台的职责、使用与开发说明
+description: 工作台怎样装配编辑器、提交草稿和打开预览。
 ---
 
 # App：编辑工作台

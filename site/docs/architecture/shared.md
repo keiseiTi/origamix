@@ -1,6 +1,6 @@
 ---
 title: Shared：公共契约
-description: Shared：公共契约的职责、使用与开发说明
+description: 页面 Schema、项目清单、流程和 Agent 的公共类型与校验。
 ---
 
 # Shared：公共契约

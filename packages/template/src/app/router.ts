@@ -9,12 +9,12 @@ import {
 } from 'react-router';
 import Application from './application';
 import ApplicationError from './application-error';
-import { projectConfig } from './project-config';
-import { projectPages as pages } from './project-pages';
+import { projectConfig } from '../project/project-config';
+import { projectPages as pages } from '../project/project-pages';
 
-const modules = import.meta.glob<{ default: ComponentType }>('./**/index.tsx');
+const modules = import.meta.glob<{ default: ComponentType }>('../**/index.tsx');
 const routes: RouteObject[] = pages.map((page) => {
-  const load = modules[`./${projectConfig.pageDirectory}/${page.slug}/index.tsx`];
+  const load = modules[`../${projectConfig.pageDirectory}/${page.slug}/index.tsx`];
   if (!load) throw new Error(`页面入口不存在：${page.slug}`);
   return {
     handle: page.pageId,
@@ -31,7 +31,7 @@ if (pages.length && !pages.some((page) => page.path === '/'))
 const notFoundPageId = projectConfig.shell.notFoundPageId;
 const notFound = pages.find((page) => page.pageId === notFoundPageId);
 const loadNotFound = notFound
-  ? modules[`./${projectConfig.pageDirectory}/${notFound.slug}/index.tsx`]
+  ? modules[`../${projectConfig.pageDirectory}/${notFound.slug}/index.tsx`]
   : undefined;
 const { routing } = projectConfig;
 const createRouter = routing.mode === 'hash' ? createHashRouter : createBrowserRouter;

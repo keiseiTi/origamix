@@ -1,6 +1,6 @@
 # Editor
 
-`@origamix/editor` 是可嵌入的 React 页面 Schema 编辑器。画布、属性面板和按需加载的流程编辑器共享一份草稿和撤销历史。
+用 `@origamix/editor` 在 React 应用里编辑页面 Schema。画布和流程图共用一份草稿，撤销和重做也走同一套历史。
 
 ## 接入
 
@@ -43,7 +43,7 @@ const PageEditor = () => {
 
 ### Core 与 React UI
 
-`src/core/editor-core.ts` 是包内文档引擎。它管理 Schema、选中节点 ID、校验、历史和变更事件，可脱离 React 和画布运行。React 会话将 Core 状态投影给视图与流程编辑器，并持有拖拽、Overlay、DOM、主题和视图模式。现有实例 Hook 与组件入口负责连接这两层。
+`src/core/editor-core.ts` 是包内文档引擎。它管理 Schema、选中节点 ID、校验、历史和变更事件，可脱离 React 和画布运行。React 会话将 Core 状态投影给视图与流程编辑器，并持有拖拽、Overlay、DOM、主题和视图模式。
 
 ### 会话
 

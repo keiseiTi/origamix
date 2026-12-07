@@ -1,6 +1,6 @@
-# Server 阅读指南
+# Server
 
-Server 是不依赖 Electron 或 React 的本地后端，负责项目管理、Schema 编辑与应用、会话和 Agent 执行。HTTP 只监听 `127.0.0.1`，目录授权和模型凭据由宿主提供。
+Server 处理项目请求、页面草稿、版本、Apply 和 Agent。桌面和 Web 都通过本机 HTTP 访问后端，监听地址为 `127.0.0.1`。
 
 | 宿主 | 启动入口                                                                                                     | 持久化                                                                                        |
 | ---- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -11,47 +11,9 @@ Server 是不依赖 Electron 或 React 的本地后端，负责项目管理、Sc
 
 Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重启时都可按回执确认 Run 结果。ZIP 导出在项目锁内读取同一时点的项目清单和已保存 Schema。释放锁后，Server 生成源文件、计算哈希并打包，通过 `POST /api/v1/projects/export/zip` 返回源码 ZIP。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
 
-## 代码组织
-
-生产实现统一放在 `src/`，包根保留环境配置、构建脚本、测试和说明。桌面和 Web 的包出口分别为 `@origamix/server/runtime` 和 `@origamix/server/web-runtime`。
-
-```text
-src/
-  server.ts                  桌面 Server 装配
-  hosts/
-    utility-process.ts       Electron 控制消息适配
-    server-lifecycle.ts      两端共用的监听和关闭流程
-    web/                     Web 装配、会话和模型设置
-  projects/                  项目与页面用例、目录和清单
-  schema/                    唯一 Working 写入管线、Revision 与 Apply
-    validation/              属性安全、物料语义和流程引用校验
-  agent/                     Run 执行、状态、模型适配与工具
-  conversations/             会话与消息
-  http/                      认证和具名业务路由
-  database/                  SQLite／MySQL 表结构与启动校验
-  diagnostics/               Runtime 诊断
-  infrastructure/            队列与原子文件操作
-  templates/copy-template.ts 白名单复制模板
-  evaluation/                评估与发布门禁
-  tooling.ts                 独立评估出口
-  errors.ts                  领域错误
-scripts/                     构建、开发与独立 Server 配置
-test/
-  http/                     鉴权、请求适配和代表性端到端流程
-  hosts/                    宿主启动、关闭和恢复
-  tooling/                  架构与构建检查
-  integration/              由 pnpm 脚本运行的独立集成检查
-  fixtures/、helpers/       夹具和测试辅助工具
-```
-
-文件页面通过 [Schema 服务](src/schema/schema-service.ts) 检查项目和页面归属，Web 页面在项目事务内解析。Working 预检与操作提交共用版本检查。两个项目服务通过 [project-settings.ts](src/projects/project-settings.ts) 共用设置校验、导航投影和页面引用规则，持久化仍由各宿主负责。
-
 ## 从哪里开始
 
-1. 从 [桌面入口](src/server.ts) 或 [Web 入口](src/hosts/web/web-server.ts) 查看依赖装配，再读两端共用的 [生命周期](src/hosts/server-lifecycle.ts)。
-2. [http/server.ts](src/http/server.ts)：查看统一鉴权、响应封装和路由注册。
-3. 按要理解的业务进入下表对应目录，先读 Service，再读它调用的 Repository 或 Store。
-4. 阅读 `test/` 中与实现目录对应的测试，了解成功、拒绝和恢复场景。
+先看对应宿主的启动入口，再从 [HTTP 路由](src/http/server.ts) 找请求落到了哪个服务。下面是改项目、草稿和 Agent 时最常用的入口。
 
 | 目录                  | 职责与入口                                                                                                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
