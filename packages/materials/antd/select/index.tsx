@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import { Select as AntdSelect, type SelectProps } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
 

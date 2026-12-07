@@ -1,6 +1,6 @@
 import { Col, Row } from 'antd';
 import { Children, type ReactNode } from 'react';
-import type { gridColumnCounts } from './grid-layout-config';
+import type { gridColumnCounts } from './config';
 
 export type GridColumns = (typeof gridColumnCounts)[number];
 

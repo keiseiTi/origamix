@@ -33,7 +33,7 @@ export default defineConfig([
   {
     ...options,
     entry: {
-      'antd/layout': 'antd/layout.tsx',
+      'antd/layout': 'antd/layout/index.tsx',
       'antd/runtime': 'antd/runtime.ts',
       'antd/manifest': 'antd/manifest.ts',
       'antd/validation': 'antd/validation.ts',

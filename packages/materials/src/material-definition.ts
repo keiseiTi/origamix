@@ -1,10 +1,11 @@
-import { formFieldProperties } from './form-field-schema';
 import { equalJson } from '@origamix/shared';
 import type { JsonSchema, MaterialManifest } from '@origamix/shared';
-import type { AttributeConfig } from './material';
-import type { MaterialDefinition } from './origamix-material';
+import type { AttributeConfig, Material } from './material';
 import { withCommonMaterialManifest } from './material-manifest';
-import { materialSet } from '../antd/material-set';
+export type MaterialDefinition = Pick<Material, 'Component' | 'editorConfig'> &
+  Omit<MaterialManifest, 'version' | 'propsSchema' | 'defaultProps'> & {
+    defaultProps?: MaterialManifest['defaultProps'];
+  };
 
 const inferSchema = (config: AttributeConfig): JsonSchema => {
   if (config.schema) return config.schema;
@@ -63,14 +64,12 @@ const scopeSchema = (schema: JsonSchema, field: string): JsonSchema => {
 };
 
 /** Extract only protocol data; never copy components, controls or validators. */
-export const createMaterialManifest = (definition: MaterialDefinition): MaterialManifest => {
-  const {
-    Component: _Component,
-    editorConfig,
-    defaultProps = {},
-    formField,
-    ...metadata
-  } = definition;
+export const createMaterialManifest = (
+  definition: MaterialDefinition,
+  version: MaterialManifest['version'],
+  additionalProperties: Readonly<Record<string, JsonSchema>> = {},
+): MaterialManifest => {
+  const { Component: _Component, editorConfig, defaultProps = {}, ...metadata } = definition;
   const properties: Record<string, JsonSchema> = {};
   const defaults = { ...defaultProps };
   const required: string[] = [];
@@ -107,18 +106,13 @@ export const createMaterialManifest = (definition: MaterialDefinition): Material
       }
     }
   }
-  if (formField) {
-    for (const [field, schema] of Object.entries({
-      fieldName: { type: 'string' },
-      ...formFieldProperties,
-    })) {
-      if (Object.hasOwn(properties, field)) throw new Error(`${metadata.type}: 重复属性 ${field}`);
-      properties[field] = scopeSchema(schema, field);
-    }
+  for (const [field, schema] of Object.entries(additionalProperties)) {
+    if (Object.hasOwn(properties, field)) throw new Error(`${metadata.type}: 重复属性 ${field}`);
+    properties[field] = scopeSchema(schema, field);
   }
   return withCommonMaterialManifest({
     ...metadata,
-    version: materialSet.version,
+    version,
     defaultProps: defaults,
     propsSchema: {
       type: 'object',

@@ -1,7 +1,7 @@
-import { PaginationEditor } from '../../components/structured-editors';
-import { ColumnsEditor } from '../../components/collection-editor';
+import { PaginationEditor } from '../components/structured-editors';
+import { ColumnsEditor } from '../components/columns-editor';
 import { lazy } from 'react';
-import { defineMaterial } from '@';
+import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({
   type: 'table',
   layout: { display: 'block' },

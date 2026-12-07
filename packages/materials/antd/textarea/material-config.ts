@@ -1,5 +1,5 @@
 import { lazy } from 'react';
-import { defineMaterial } from '@';
+import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({
   formField: true,
   type: 'textarea',

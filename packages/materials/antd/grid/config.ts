@@ -1,4 +1,4 @@
-import type { AttributeConfig } from '../src/material';
+import type { AttributeConfig } from '@/material';
 
 export const gridColumnCounts = ['2', '3', '4', '6'] as const;
 

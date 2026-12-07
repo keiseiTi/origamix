@@ -1,4 +1,4 @@
-import { getContainerStyle, type ContainerLayoutProps } from '../container-layout';
+import { getContainerStyle, type ContainerLayoutProps } from '../utils/container-layout';
 import React from 'react';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
 import { cn } from '@';

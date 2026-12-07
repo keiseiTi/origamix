@@ -1,5 +1,5 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
-import { MaterialGrid, type GridColumns } from '../grid-layout';
+import type { MaterialEventProps } from '@/runtime-material';
+import { MaterialGrid, type GridColumns } from '../grid';
 import { FormRuntimeContext } from '../runtime-state';
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Form as AntdForm, theme, type FormProps } from 'antd';

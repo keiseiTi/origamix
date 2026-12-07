@@ -1,5 +1,5 @@
 import type { EditorPlugin } from '@origamix/editor';
-import { formItemPanel } from '../../src/form-item-panel';
+import { formItemPanel } from '../form/form-item-panel';
 
 /** Manifest fields are composed at definition time; this plugin owns their editor UI. */
 export const createAntdFormPlugin = (): EditorPlugin => ({

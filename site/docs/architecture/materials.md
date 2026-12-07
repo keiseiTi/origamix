@@ -11,11 +11,11 @@ description: Ant Design 物料的运行、编辑和校验入口。
 
 ## 关键入口
 
-`src/index.ts` 作为包根入口导出物料定义/转换 API；`antd/editor.ts` 导出编辑分组与配置；`antd/runtime.ts` 导出运行注册表；`antd/manifest.ts` 汇总纯数据清单；各组件目录包含运行组件、定义与编辑配置。
+Ant Design 物料的组件和配置在 `antd/<material>/`。新增 Ant Design 物料时，使用 `antd/definition/define-material.ts`。跨物料的专用编辑控件放在 `antd/components/`，物料栅格和应用外壳分别在 `antd/grid/` 和 `antd/layout/`。通用的 Schema 提取、Manifest 和编辑元数据装配在 `src/`。
 
 ## 协作边界
 
-App 从 `@origamix/materials/antd/editor` 加载编辑注册并注入 Editor；Runtime 与生成项目使用 `@origamix/materials/antd`；Server 只读取 `@origamix/materials/antd/manifest`。根入口提供物料编写类型和辅助函数，不汇总具体物料组件。注册键与 Schema 的 type 必须一致，改名或删除需考虑保留的页面与历史。
+App 从 `@origamix/materials/antd/editor` 加载编辑注册并注入 Editor；Runtime 与生成项目使用 `@origamix/materials/antd`；Server 读取 `@origamix/materials/antd/manifest` 和 `@origamix/materials/antd/validation`。注册键与 Schema 的 type 必须一致，改名或删除需考虑保留的页面与历史。
 
 项目当前固定 React + Antd，物料集为 `official-antd@1.0.0`，缺失或不受支持的配置会报错，不静默回退。第二套 React 物料、Vue 和物料市场尚未接入；列、分页、选项、树、页签与表单初始值有各自的专用属性编辑器；逻辑流读取、运行时写入和事件分别按 Manifest 白名单配置。
 

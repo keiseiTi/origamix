@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import { Choice } from './choice';
+import { Choice } from '@/editor-controls/choice';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Settings2, Trash2 } from 'lucide-react';
 import {
@@ -14,7 +14,7 @@ import {
   DialogTrigger,
   Input,
 } from '@origamix/ui';
-import { validateColumns } from '../antd/structured-data-validation';
+import { validateColumns } from '../utils/structured-data-validation';
 import type { CollectionEditorProps } from './collection-editor';
 
 type Column = Record<string, unknown>;

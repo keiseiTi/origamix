@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
-import { Choice } from './choice';
-import { validateAntdMaterialProps } from '../antd/validation';
+import { Choice } from '@/editor-controls/choice';
+import { validateAntdMaterialProps } from '../validation';
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Settings2, Trash2 } from 'lucide-react';
 import {
@@ -327,7 +327,6 @@ const CollectionEditor = ({
 };
 
 export const OptionsEditor = (props: CollectionEditorProps) => <CollectionEditor {...props} />;
-export { ColumnsEditor } from './columns-editor';
 export const SelectOptionsEditor = (props: CollectionEditorProps) => (
   <CollectionEditor {...props} allowBoolean={false} />
 );

@@ -1,7 +1,7 @@
-import { getContainerLayoutConfigs } from '../container-layout-panel';
-import { gridColumnsConfig } from '../grid-layout-config';
+import { getContainerLayoutConfigs } from './layout-panel';
+import { gridColumnsConfig } from '../grid/config';
 import { lazy } from 'react';
-import { defineMaterial } from '@';
+import { defineMaterial } from '../definition/define-material';
 const ContainerMaterial = defineMaterial({
   type: 'container',
   layout: { display: 'block' },

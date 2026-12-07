@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import { Children, isValidElement } from 'react';
 import { Tabs as AntdTabs, theme, type TabsProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';

@@ -1,6 +1,6 @@
-import { TreeDataEditor, KeysEditor } from '../../components/structured-editors';
+import { TreeDataEditor, KeysEditor } from '../components/structured-editors';
 import { lazy } from 'react';
-import { defineMaterial } from '@';
+import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({
   type: 'tree',
   layout: { display: 'block' },

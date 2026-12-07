@@ -1,7 +1,7 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import { TimePicker as AntdTimePicker, type TimePickerProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';
-import { parseTimeValue, serializeTimeValue } from '../date-value';
+import { parseTimeValue, serializeTimeValue } from '../utils/date-value';
 import { useRuntimeValue } from '../runtime-state';
 export type IProps = MaterialEventProps<
   Omit<TimePickerProps, 'value' | 'defaultValue'>,

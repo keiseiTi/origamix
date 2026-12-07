@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import type { Key } from 'react';
 import { Tree as AntdTree, type TreeProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';

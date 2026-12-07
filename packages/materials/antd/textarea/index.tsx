@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import React from 'react';
 import { Input as AntdInput } from 'antd';
 import type { TextAreaProps } from 'antd/es/input/TextArea';

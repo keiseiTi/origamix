@@ -1,6 +1,6 @@
 import { Button, FieldLabel, Input } from '@origamix/ui';
-import { Choice } from './choice';
-import { useLiveProperty } from './use-live-property';
+import { Choice } from '@/editor-controls/choice';
+import { useLiveProperty } from '@/editor-controls/use-live-property';
 import type { CollectionEditorProps } from './collection-editor';
 
 type Rule = { type: string; value?: string | number; message?: string };

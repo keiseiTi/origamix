@@ -1,6 +1,6 @@
-import { useLiveProperty } from './use-live-property';
-import { Choice } from './choice';
-import { validateAntdMaterialProps } from '../antd/validation';
+import { useLiveProperty } from '@/editor-controls/use-live-property';
+import { Choice } from '@/editor-controls/choice';
+import { validateAntdMaterialProps } from '../validation';
 import { useState } from 'react';
 import {
   Button,

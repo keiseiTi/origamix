@@ -1,4 +1,4 @@
-import { formFieldProperties } from '../src/form-field-schema';
+import { formFieldProperties } from '../antd/form/field-schema';
 import { compileJsonSchema, equalJson } from '@origamix/shared';
 import { validateAntdMaterialProps } from '../antd/validation';
 import { readdir, readFile, mkdir, rename, writeFile, rm, stat } from 'node:fs/promises';
@@ -171,15 +171,7 @@ if (process.argv.includes('--watch')) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     };
-    for (const path of [
-      'antd',
-      'src',
-      'components',
-      'utils',
-      'scripts',
-      'package.json',
-      'tsconfig.json',
-    ]) {
+    for (const path of ['antd', 'src', 'scripts', 'package.json', 'tsconfig.json']) {
       await collect(join(root, path));
     }
     return files.join('\n');

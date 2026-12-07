@@ -5,7 +5,7 @@ import { LayoutIcon } from './layout-icon';
 import { isProjectLogo, type ProjectShell } from '@origamix/shared';
 
 export { LayoutIcon } from './layout-icon';
-export { RuntimeProvider } from './runtime-provider';
+export { RuntimeProvider } from '../runtime-provider';
 
 type ShellPage = { pageId: string; name: string; href?: string };
 type MenuEntry = NonNullable<MenuProps['items']>[number];

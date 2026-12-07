@@ -1,5 +1,5 @@
-import { getContainerStyle, type ContainerLayoutProps } from '../container-layout';
-import { MaterialGrid, type GridColumns } from '../grid-layout';
+import { getContainerStyle, type ContainerLayoutProps } from '../utils/container-layout';
+import { MaterialGrid, type GridColumns } from '../grid';
 import React from 'react';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
 

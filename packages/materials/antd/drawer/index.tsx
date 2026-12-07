@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import { useRuntimeValue } from '../runtime-state';
 import { Drawer as AntdDrawer, type DrawerProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';

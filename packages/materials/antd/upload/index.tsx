@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import { Button, Upload as AntdUpload, type UploadProps } from 'antd';
 import { useLayoutEffect, useState } from 'react';
 import type { RuntimeMaterialProps } from '@';

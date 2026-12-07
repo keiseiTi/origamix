@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import React from 'react';
 import { Checkbox as AntdCheckbox } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';

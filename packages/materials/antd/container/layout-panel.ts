@@ -1,4 +1,4 @@
-import type { AttributeConfig } from '../src/material';
+import type { AttributeConfig } from '@/material';
 
 export const getContainerLayoutConfigs = (supportsGrid = false): AttributeConfig[] => [
   {

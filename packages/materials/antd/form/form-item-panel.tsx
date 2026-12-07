@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { formRuleSchema } from './form-field-schema';
-import type { PanelConfig } from './material';
+import { formRuleSchema } from './field-schema';
+import type { PanelConfig } from '@/material';
 import type { CollectionEditorProps } from '../components/collection-editor';
 
 const RuleEditor = lazy(() => import('../components/form-rules-editor'));

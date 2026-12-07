@@ -1,4 +1,4 @@
-import type { MaterialEventProps } from '../../src/runtime-material';
+import type { MaterialEventProps } from '@/runtime-material';
 import { useLayoutEffect } from 'react';
 import { Table as AntdTable, theme, type TableProps, type TablePaginationConfig } from 'antd';
 import type { RuntimeMaterialProps } from '@';

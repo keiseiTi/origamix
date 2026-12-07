@@ -27,9 +27,6 @@
   },
   "include": [
     "antd",
-    "components",
-    "antd/interfaces",
-    "utils",
     "*.ts",
     "src",
     "test",

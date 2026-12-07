@@ -1,30 +1,11 @@
-import { registerRuntimeMaterial } from '../antd/runtime-state';
+import type { MaterialManifest } from '@origamix/shared';
 import { layoutPanel } from './layout-panel';
 import type { Material, PanelConfig, InputAttributeConfig, AttributeConfig } from './material';
-import type { MaterialManifest } from '@origamix/shared';
-import { createMaterialManifest } from './material-definition';
 
-export type MaterialDefinition = Pick<Material, 'Component' | 'editorConfig'> &
-  Omit<MaterialManifest, 'version' | 'propsSchema' | 'defaultProps'> & {
-    defaultProps?: MaterialManifest['defaultProps'];
-    formField?: boolean;
-  };
-
-const editorMaterials = new WeakSet<object>();
-
-/** Assemble editor metadata from a Manifest, including context mapping and the alias control. */
-export const defineMaterial = ({
-  Component,
-  editorConfig,
-  formField,
-  ...metadata
-}: MaterialDefinition): Material => {
-  const manifest = createMaterialManifest({
-    ...metadata,
-    Component,
-    editorConfig,
-    formField,
-  });
+export const createEditorMaterial = (
+  { Component, editorConfig }: Pick<Material, 'Component' | 'editorConfig'>,
+  manifest: MaterialManifest,
+): Material => {
   const panels = [...(editorConfig?.panels ?? []), layoutPanel].map((panel) => ({
     ...panel,
     configs: panel.configs?.filter((config) => !config.hidden),
@@ -35,10 +16,9 @@ export const defineMaterial = ({
     uiType: 'input',
     required: false,
   };
-  const editorMaterial: Material = {
+  return {
     manifest,
-    formField: Boolean(formField),
-    Component: registerRuntimeMaterial(Component, manifest),
+    Component,
     title: manifest.title,
     type: manifest.type,
     defaultProps: manifest.defaultProps,
@@ -72,9 +52,4 @@ export const defineMaterial = ({
         : [{ title: '属性', configs: [aliasConfig] }, ...panels],
     },
   };
-  editorMaterials.add(editorMaterial);
-  return editorMaterial;
 };
-
-export const isOrigamixEditorMaterial = (material: Material): boolean =>
-  editorMaterials.has(material);

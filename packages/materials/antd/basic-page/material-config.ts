@@ -1,6 +1,6 @@
-import { getContainerLayoutConfigs } from '../container-layout-panel';
+import { getContainerLayoutConfigs } from '../container/layout-panel';
 import { lazy } from 'react';
-import { defineMaterial } from '@';
+import { defineMaterial } from '../definition/define-material';
 
 const BasicPageMaterial = defineMaterial({
   type: 'basicPage',

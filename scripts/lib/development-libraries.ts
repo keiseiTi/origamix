@@ -11,14 +11,7 @@ export const libraryWatchPaths = Object.fromEntries(
       `packages/${name}/tsdown.config.ts`,
       `packages/${name}/tsconfig.json`,
       ...(name === 'shared' ? ['tsconfig.base.json'] : []),
-      ...(name === 'materials'
-        ? [
-            'packages/materials/antd',
-            'packages/materials/components',
-            'packages/materials/utils',
-            'packages/materials/scripts',
-          ]
-        : []),
+      ...(name === 'materials' ? ['packages/materials/antd', 'packages/materials/scripts'] : []),
     ],
   ]),
 );

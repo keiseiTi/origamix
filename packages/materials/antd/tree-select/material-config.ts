@@ -1,6 +1,6 @@
-import { TreeSelectDataEditor } from '../../components/structured-editors';
+import { TreeSelectDataEditor } from '../components/structured-editors';
 import { lazy } from 'react';
-import { defineMaterial } from '@';
+import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({
   formField: true,
   type: 'treeSelect',

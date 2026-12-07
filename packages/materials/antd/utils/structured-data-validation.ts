@@ -1,4 +1,4 @@
-import { validateAntdMaterialProps } from './validation';
+import { validateAntdMaterialProps } from '../validation';
 
 /** Inline completeness feedback; persisted types are checked against the generated Manifest. */
 export const validateColumns = (value: unknown): string | undefined => {
