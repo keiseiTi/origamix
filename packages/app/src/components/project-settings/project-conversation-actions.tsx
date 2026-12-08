@@ -25,8 +25,8 @@ export const ProjectConversationActions = ({
             size='icon-sm'
             variant='ghost'
             aria-label='新建对话'
-            disabled={Boolean(assistant.pending)}
-            onClick={() => assistant.selectConversation(null)}
+            disabled={assistant.conversationActionsDisabled}
+            onClick={() => void assistant.selectConversation(null)}
           />
         }
       >
@@ -44,7 +44,7 @@ export const ProjectConversationActions = ({
                   size='icon-sm'
                   variant='ghost'
                   aria-label='对话历史'
-                  disabled={Boolean(assistant.pending)}
+                  disabled={assistant.conversationActionsDisabled}
                 />
               }
             />
@@ -58,7 +58,7 @@ export const ProjectConversationActions = ({
         <DialogTitle>对话历史</DialogTitle>
         <div className='max-h-[50dvh] space-y-1 overflow-y-auto'>
           {!assistant.conversations.length && <p className='text-muted-foreground'>暂无对话记录</p>}
-          {assistant.conversations.map(({ id, turns, updatedAt }) => (
+          {assistant.conversations.map(({ id, title, updatedAt }) => (
             <DialogClose
               key={id}
               render={
@@ -66,12 +66,12 @@ export const ProjectConversationActions = ({
                   className='flex h-auto w-full justify-between gap-3 py-2 text-left'
                   variant={id === assistant.conversationId ? 'secondary' : 'ghost'}
                   aria-current={id === assistant.conversationId}
-                  onClick={() => assistant.selectConversation(id)}
+                  onClick={() => void assistant.selectConversation(id)}
                 />
               }
             >
-              <span className='min-w-0 truncate' title={turns[0]?.message}>
-                {turns[0]?.message}
+              <span className='min-w-0 truncate' title={title}>
+                {title}
               </span>
               <time className='shrink-0 text-xs text-muted-foreground' dateTime={updatedAt}>
                 {new Date(updatedAt).toLocaleString()}

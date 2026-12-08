@@ -63,7 +63,7 @@ export const SettingsPanel = ({
 }) => {
   const theme = usePreferencesStore((state) => state.theme);
   const session = useProjectSettingsSession(projectId);
-  const assistant = useProjectAssistant(projectId);
+  const assistant = useProjectAssistant(projectId, active);
   const { draft, setDraft, error, busy, save } = session;
   const [mode, setMode] = useState<'chat' | 'layout'>('chat');
   const locked = busy;

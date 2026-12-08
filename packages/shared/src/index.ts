@@ -420,11 +420,27 @@ export { layoutIconNames, LayoutIconNameSchema } from './project/layout-icons.ts
 export type { LayoutIconName } from './project/layout-icons.ts';
 
 export {
-  ProjectAssistantRequestSchema,
+  ProjectAssistantStartSchema,
+  ProjectAssistantPlanSchema,
+  ProjectAssistantResumeSchema,
+  ProjectAssistantDecisionSchema,
+  isProjectAssistantPlan,
   ProjectAssistantResultSchema,
+  ProjectAssistantConversationQuerySchema,
+  ProjectAssistantRunQuerySchema,
+  ProjectAssistantClarificationSchema,
+  ProjectAssistantConfirmationSchema,
+  ProjectAssistantStepSchema,
   isProjectAssistantResult,
+  isProjectAssistantRun,
+  isProjectAssistantRunList,
+  isProjectAssistantConversationList,
 } from './project/project-assistant.ts';
 export type {
-  ProjectAssistantRequest,
+  ProjectAssistantStart,
+  ProjectAssistantPlan,
+  ProjectAssistantResume,
+  ProjectAssistantDecision,
+  ProjectAssistantRun,
   ProjectAssistantResult,
 } from './project/project-assistant.ts';

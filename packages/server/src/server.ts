@@ -1,3 +1,6 @@
+import { createProjectAssistantTools } from './agent/project-assistant-tools';
+import { sqliteProjectAssistantRepository } from './agent/project-assistant-repository';
+import { createProjectAssistantService } from './agent/project-assistant-service';
 import { createProjectAssistant } from './agent/project-assistant';
 import { createLogger } from './logging/logger';
 import type { DestinationStream } from 'pino';
@@ -90,6 +93,25 @@ export const startServer = async (input: {
         toolAudits.append(event);
       },
     });
+    const projectAssistant = createProjectAssistantService({
+      authorize: projectService.getSettings,
+      tools: createProjectAssistantTools({
+        getSettings: projectService.getSettings,
+        deletePage: (projectId, pageId, hash) => projectService.deletePage(projectId, pageId, hash),
+        createPage: (projectId, page, pageId) => projectService.createPage(projectId, page, pageId),
+        resolvePage: resolveSchemaPage,
+        pageAgent: agent.http.service,
+        pageRuns: runs,
+      }),
+      repository: sqliteProjectAssistantRepository(database),
+      answer: createProjectAssistant({
+        getSettings: projectService.getSettings,
+        getModel: async () => ({ engine, modelRef: await getModelRef() }),
+        budget: agentBudget,
+      }),
+      logger,
+    });
+    await projectAssistant.recover();
     const server = createHttpServer({
       ...input,
       host: 'desktop',
@@ -104,11 +126,7 @@ export const startServer = async (input: {
       ),
       runtimeDiagnostics,
       resolveSchemaPage,
-      projectAssistant: createProjectAssistant({
-        getSettings: projectService.getSettings,
-        getModel: async () => ({ engine, modelRef: await getModelRef() }),
-        budget: agentBudget,
-      }),
+      projectAssistant,
       agent: agent.http,
     });
     const lifecycle = createServerLifecycle(server, {

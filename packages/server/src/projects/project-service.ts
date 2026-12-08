@@ -221,9 +221,13 @@ export class ProjectService {
       });
     });
 
-  async createPage(projectId: string, input: { name: string; slug: string }): Promise<PageRecord> {
+  async createPage(
+    projectId: string,
+    input: { name: string; slug: string },
+    stepPageId?: string,
+  ): Promise<PageRecord> {
     return withProjectQueue(projectId, () =>
-      this.createPageWithSchemaUnlocked(projectId, input, createInitialPageSchema()),
+      this.createPageWithSchemaUnlocked(projectId, input, createInitialPageSchema(), stepPageId),
     );
   }
 
@@ -231,6 +235,7 @@ export class ProjectService {
     projectId: string,
     input: { name: string; slug: string },
     schema: OrigamixPageSchema,
+    stepPageId?: string,
   ): Promise<PageRecord> {
     const project = this.projects.getProject(projectId);
     if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
@@ -241,6 +246,15 @@ export class ProjectService {
     if (manifest.projectId !== projectId) throw invalid('项目清单归属无效');
     await this.manifest.requireEditable(project.path);
     const pages = manifest.pages;
+    const existing = stepPageId && pages.find((item) => item.pageId === stepPageId);
+    if (existing) {
+      await this.reconcile(project.path);
+      const retained = this.projects.getPage(projectId, existing.pageId);
+      if (!retained) throw conflict('原操作创建的页面索引不可用');
+      return retained;
+    }
+    if (stepPageId && pages.some((item) => item.name === name))
+      throw conflict('已有同名页面，请指定已有页面或换一个名称');
     if (pages.some((item) => item.slug === input.slug)) throw conflict('页面标识已存在');
     const relativePath = join('src', manifest.pageDirectory, input.slug);
     const pagesPath = await ensurePageDirectory(project.path, manifest.pageDirectory);
@@ -251,7 +265,7 @@ export class ProjectService {
     } catch (error) {
       if (error instanceof Error && error.message === '页面文件已经存在') throw error;
     }
-    const id = `page_${nanoid()}`;
+    const id = stepPageId ?? `page_${nanoid()}`;
     const pageRef = { projectPath: project.path, pageId: id, slug: input.slug, relativePath };
     let manifestCommitted = false;
     let pageDirectoryCreated = false;
@@ -338,13 +352,17 @@ export class ProjectService {
     });
   }
 
-  async deletePage(projectId: string, pageId: string): Promise<void> {
+  async deletePage(projectId: string, pageId: string, expectedHash?: string): Promise<void> {
     await withProjectQueue(projectId, async () => {
       const project = this.projects.getProject(projectId);
       const page = this.projects.getPage(projectId, pageId);
       if (!project) throw notFound('页面不存在');
       return withExclusiveProjectActivity(project.path, async () => {
-        const manifest = await this.manifest.readManifest(project.path);
+        const source = await this.manifest.readSource(project.path);
+        const manifest = this.manifest.parseManifest(source);
+        const declaredPage = manifest.pages.find((item) => item.pageId === pageId);
+        if (expectedHash && declaredPage && expectedHash !== manifestHash(source))
+          throw conflict('项目配置已变化，请重新核对并确认删除');
         pagesWithout(
           manifest,
           pageId,

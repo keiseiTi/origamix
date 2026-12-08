@@ -114,3 +114,23 @@ export const webToolAudits = mysqlTable(
   },
   (table) => [index('by_run').on(table.runId, table.id)],
 );
+
+export const webProjectAssistantRuns = mysqlTable(
+  'project_assistant_runs',
+  {
+    projectId: varchar('project_id', { length: 64 }).notNull(),
+    runId: varchar('run_id', { length: 64 }).notNull(),
+    conversationId: varchar('conversation_id', { length: 64 }).notNull(),
+    status: varchar({ length: 24 }).notNull(),
+    createdAt: varchar('created_at', { length: 24 }).notNull(),
+    document: json().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.runId] }),
+    index('project_assistant_conversation').on(
+      table.projectId,
+      table.conversationId,
+      table.createdAt,
+    ),
+  ],
+);

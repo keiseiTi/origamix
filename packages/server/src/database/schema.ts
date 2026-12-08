@@ -1,4 +1,11 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 export const projects = sqliteTable(
   'projects',
@@ -162,3 +169,23 @@ export const databaseSchema = {
   agentRuns,
   agentToolAudits,
 };
+
+export const projectAssistantRuns = sqliteTable(
+  'project_assistant_runs',
+  {
+    projectId: text('project_id').notNull(),
+    runId: text('run_id').notNull(),
+    conversationId: text('conversation_id').notNull(),
+    status: text().notNull(),
+    createdAt: text('created_at').notNull(),
+    document: text({ mode: 'json' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.runId] }),
+    index('project_assistant_conversation').on(
+      table.projectId,
+      table.conversationId,
+      table.createdAt,
+    ),
+  ],
+);

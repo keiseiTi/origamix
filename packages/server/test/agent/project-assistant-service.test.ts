@@ -1,0 +1,372 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { expect, it, vi } from 'vitest';
+import { ApplicationDatabase } from '@/database/database';
+import { sqliteProjectAssistantRepository } from '@/agent/project-assistant-repository';
+import { createProjectAssistantService } from '@/agent/project-assistant-service';
+
+import { fileURLToPath } from 'node:url';
+import type { AgentEngine } from '@/agent/agent-engine';
+import { AgentRunRepository } from '@/agent/run-repository';
+import { createPageAgentRuntime } from '@/agent/page-agent-runtime';
+import { ConversationRepository } from '@/conversations/conversation-repository';
+import { ConversationService } from '@/conversations/conversation-service';
+import { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
+import { RuntimeDiagnosticCache } from '@/diagnostics/diagnostic-cache';
+import { ProjectRepository } from '@/projects/project-repository';
+import { ProjectService } from '@/projects/project-service';
+import { conflict } from '@/errors';
+import {
+  fileSchemaPageResolver,
+  getWorkingSchemaState,
+  saveWorkingRevision,
+} from '@/schema/schema-service';
+import { createProjectAssistant } from '@/agent/project-assistant';
+import { createProjectAssistantTools } from '@/agent/project-assistant-tools';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
+
+it('deduplicates a retained request, isolates project conversations, and recovers an interrupted run', async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), 'origamix-project-chat-'));
+  const path = join(directory, 'app.db');
+  let database = new ApplicationDatabase(path);
+  onTestFinished(async () => {
+    database.close();
+    await rm(directory, { recursive: true });
+  });
+  const authorize = async () => undefined;
+  let resolveAnswer: (result: { text: string }) => void = () => {};
+  const response = new Promise<{ text: string }>((resolve) => {
+    resolveAnswer = resolve;
+  });
+  const answer = vi.fn().mockReturnValue(response);
+  const projectId = 'project_test';
+  const repository = sqliteProjectAssistantRepository(database);
+  const service = createProjectAssistantService({ repository, authorize, answer });
+  const body = { projectId, clientRequestId: 'test_run', message: '列出项目页面' };
+  const first = await service.start(body);
+  await expect(service.start(body)).resolves.toEqual(first);
+  await expect(service.start({ ...body, message: '换一个问题' })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  await expect(
+    service.getConversation('project_other', first.conversationId),
+  ).rejects.toMatchObject({
+    statusCode: 404,
+  });
+  await expect(service.getRun('project_other', first.runId)).rejects.toMatchObject({
+    statusCode: 404,
+  });
+  await expect(
+    service.start({
+      ...body,
+      projectId: 'project_other',
+      clientRequestId: 'other',
+      conversationId: first.conversationId,
+    }),
+  ).rejects.toMatchObject({ statusCode: 404 });
+  expect(answer).toHaveBeenCalledOnce();
+
+  resolveAnswer({ text: '项目有一个页面' });
+  await expect
+    .poll(async () => (await service.getRun(projectId, first.runId)).status)
+    .toBe('completed');
+  await repository.insert({
+    ...first,
+    runId: 'interrupted_run',
+    createdAt: '2026-12-09T00:00:00.000Z',
+  });
+  database.close();
+
+  database = new ApplicationDatabase(path);
+  const restarted = createProjectAssistantService({
+    repository: sqliteProjectAssistantRepository(database),
+    authorize,
+    answer,
+  });
+  await restarted.recover();
+  await expect(restarted.getRun(projectId, 'interrupted_run')).resolves.toMatchObject({
+    status: 'interrupted',
+  });
+  await expect(restarted.getRun(projectId, first.runId)).resolves.toMatchObject({
+    status: 'completed',
+    result: { text: '项目有一个页面' },
+  });
+  expect(answer).toHaveBeenCalledOnce();
+});
+
+it('continues a mixed plan after a failed handoff and records the explicit revision save', async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), 'origamix-project-plan-'));
+  const database = new ApplicationDatabase(':memory:');
+  const projects = new ProjectRepository(database);
+  const projectService = new ProjectService(
+    projects,
+    fileURLToPath(new URL('../../../template', import.meta.url)),
+  );
+  const resolvePage = fileSchemaPageResolver(projects);
+  const runs = new AgentRunRepository(database);
+  const conversations = new ConversationRepository(database);
+  const conversationService = new ConversationService(database, projects, conversations, runs);
+  const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  const target: { page?: ReturnType<typeof resolvePage> } = {};
+  const page = createPageAgentRuntime({
+    projects,
+    resolvePage,
+    runs,
+    conversations: conversationService,
+    history: conversations,
+    diagnostics: new RuntimeDiagnosticService(
+      projects,
+      new RuntimeDiagnosticCache(),
+      (projectId, pageId) => getWorkingSchemaState(resolvePage(projectId, pageId)),
+    ),
+    budget: DEFAULT_AGENT_RUN_BUDGET,
+    audit: () => undefined,
+    recordReportedUsage: () => undefined,
+    engine: {
+      run: async ({ tools, signal, onEvent }) => {
+        const tool = tools?.find(({ name }) => name === 'complete_page_run');
+        if (!tool || !signal || !target.page) throw new Error('missing page execution scope');
+        const current = await getWorkingSchemaState(target.page);
+        const input = {
+          outcome: 'apply_changes',
+          operations: [
+            {
+              operation: 'updateElementProps',
+              elementId: current.schema.layout.root,
+              set: { padding: 16 },
+            },
+          ],
+          response: '已调整页面容器',
+        };
+        await onEvent?.({ type: 'tool_start', toolCallId: 'commit', toolName: tool.name, input });
+        const result = await tool.execute(input, signal);
+        await onEvent?.({
+          type: 'tool_end',
+          toolCallId: 'commit',
+          toolName: tool.name,
+          result,
+          isError: false,
+        });
+        return { text: '', usage };
+      },
+    },
+  });
+
+  const engine: AgentEngine = {
+    run: async ({ tools, signal }) => {
+      const submit = tools?.find(({ name }) => name === 'submit_project_plan');
+      if (!submit || !signal) throw new Error('missing project plan tool');
+      await submit.execute(
+        {
+          steps: [
+            { stepId: 'create', kind: 'create_page', page: { name: '患者管理', slug: 'patients' } },
+            {
+              stepId: 'edit',
+              kind: 'run_page_agent',
+              target: { createdBy: 'create' },
+              instruction: '调整页面容器内边距',
+              acceptance: [],
+            },
+          ],
+        },
+        signal,
+      );
+      return { text: '{"text":"创建页面并调整容器。"}', usage };
+    },
+  };
+  const createPage = vi.fn(projectService.createPage.bind(projectService));
+  const startPage = vi
+    .fn(page.http.service.start.bind(page.http.service))
+    .mockRejectedValueOnce(conflict('页面暂不可执行'));
+  const repository = sqliteProjectAssistantRepository(database);
+  const service = createProjectAssistantService({
+    authorize: projectService.getSettings,
+    repository,
+    answer: createProjectAssistant({
+      getSettings: projectService.getSettings,
+      getModel: async () => ({ engine, modelRef: 'fake/deterministic' }),
+      budget: DEFAULT_AGENT_RUN_BUDGET,
+    }),
+    tools: createProjectAssistantTools({
+      getSettings: projectService.getSettings,
+      createPage,
+      resolvePage,
+      pageAgent: { start: startPage, cancel: page.http.service.cancel.bind(page.http.service) },
+      pageRuns: runs,
+    }),
+  });
+  onTestFinished(async () => {
+    await service.shutdown();
+    await page.http.service.shutdown();
+    database.close();
+    await rm(directory, { recursive: true });
+  });
+  projectService.registerGrant('plan-grant', directory);
+  const project = await projectService.createProject({
+    directoryGrantId: 'plan-grant',
+    name: 'Test',
+    code: 'project-plan',
+  });
+  const existing = await projectService.createPage(project.id, {
+    name: '患者管理',
+    slug: 'patients',
+  });
+  const { runId } = await service.start({
+    projectId: project.id,
+    clientRequestId: 'mixed_plan',
+    message: '创建患者管理页并调整容器',
+  });
+  const read = () => service.getRun(project.id, runId);
+  await expect.poll(read).toMatchObject({
+    status: 'awaiting_clarification',
+    steps: [{ clarification: { candidatePageIds: [existing.id] } }, { status: 'pending' }],
+  });
+  await expect(
+    service.resume({ projectId: project.id, runId, submissionId: 'foreign', pageId: 'page_other' }),
+  ).rejects.toMatchObject({ statusCode: 422 });
+  await service.resume({
+    projectId: project.id,
+    runId,
+    submissionId: 'rename',
+    newPage: { name: '患者管理新版', slug: 'patients-new' },
+  });
+  await expect.poll(async () => (await read()).status).toBe('failed');
+  const first = await read();
+  const pageId = first.steps[0]?.receipt?.pageId;
+  expect(pageId).toBeTruthy();
+  const targetPage = resolvePage(project.id, pageId!);
+  target.page = targetPage;
+  const intent = { projectId: project.id, runId, submissionId: 'resume_edit' };
+  await service.resume(intent);
+  await service.resume(intent);
+  await expect.poll(read).toMatchObject({ status: 'completed' });
+  expect(createPage).toHaveBeenCalledOnce();
+  expect(startPage).toHaveBeenCalledTimes(2);
+  const completed = await read();
+  expect(completed.steps[1]?.receipt).toMatchObject({ pageId, saveState: 'draft' });
+  // Simulate losing the parent checkpoint after the persisted child admission.
+  await repository.finish(
+    {
+      ...completed,
+      status: 'interrupted',
+      steps: completed.steps.map((step) =>
+        step.kind === 'run_page_agent' ? { ...step, status: 'running', receipt: undefined } : step,
+      ),
+    },
+    'completed',
+  );
+  await service.resume({ ...intent, submissionId: 'recover_child' });
+  await expect.poll(read).toMatchObject({ status: 'completed' });
+  expect((await read()).steps[1]?.receipt?.pageRunId).toBe(completed.steps[1]?.receipt?.pageRunId);
+  expect(createPage).toHaveBeenCalledOnce();
+  expect(startPage).toHaveBeenCalledTimes(2);
+  const working = await getWorkingSchemaState(targetPage);
+  expect(working.schema.elements[working.schema.layout.root]?.props.padding).toBe(16);
+  await saveWorkingRevision(targetPage, working.workingVersion);
+  expect((await read()).steps[1]?.receipt?.saveState).toBe('saved');
+});
+
+it('requires a current deletion confirmation and deduplicates the approved operation', async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), 'origamix-confirm-delete-'));
+  const database = new ApplicationDatabase(':memory:');
+  const projects = new ProjectRepository(database);
+  const projectService = new ProjectService(
+    projects,
+    fileURLToPath(new URL('../../../template', import.meta.url)),
+  );
+  const deletePage = vi.fn(projectService.deletePage.bind(projectService));
+  projectService.registerGrant('delete-grant', directory);
+  const { id: projectId } = await projectService.createProject({
+    directoryGrantId: 'delete-grant',
+    name: 'Deletion test',
+    code: 'deletion-test',
+  });
+  const page = await projectService.createPage(projectId, { name: 'Patients', slug: 'patients' });
+  const service = createProjectAssistantService({
+    authorize: projectService.getSettings,
+    repository: sqliteProjectAssistantRepository(database),
+    answer: async () => ({
+      text: '请确认删除',
+      plan: [
+        { kind: 'delete_page', stepId: 'delete', target: { pageId: page.id } },
+        { kind: 'create_page', stepId: 'next', page: { name: 'Replacement', slug: 'replacement' } },
+      ],
+    }),
+    tools: createProjectAssistantTools({
+      getSettings: projectService.getSettings,
+      createPage: projectService.createPage.bind(projectService),
+      deletePage,
+      resolvePage: fileSchemaPageResolver(projects),
+      pageAgent: { start: vi.fn(), cancel: vi.fn() },
+      pageRuns: new AgentRunRepository(database),
+    }),
+  });
+  onTestFinished(async () => {
+    await service.shutdown();
+    database.close();
+    await rm(directory, { recursive: true });
+  });
+  const start = async (runId: string) => {
+    await service.start({ projectId, clientRequestId: runId, message: '删除患者页面' });
+    const read = () => service.getRun(projectId, runId);
+    await expect.poll(read).toMatchObject({ status: 'awaiting_confirmation' });
+    return { read, operationId: (await read()).steps[0]!.confirmation!.operationId };
+  };
+  const { shell } = await projectService.getSettings(projectId);
+  await projectService.updateSettings({ projectId, shell: { ...shell, homePageId: page.id } });
+  await service.start({ projectId, clientRequestId: 'referenced', message: '删除首页' });
+  await expect
+    .poll(() => service.getRun(projectId, 'referenced'))
+    .toMatchObject({
+      status: 'failed',
+      steps: [
+        { status: 'failed', message: expect.stringContaining('仍被项目设置引用') },
+        { status: 'pending' },
+      ],
+    });
+  await projectService.updateSettings({ projectId, shell });
+  const rejected = await start('rejected');
+  await service.decide({
+    projectId,
+    runId: 'rejected',
+    operationId: rejected.operationId,
+    decision: 'reject',
+  });
+  await expect(
+    service.resume({ projectId, runId: 'rejected', submissionId: 'restart' }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(deletePage).not.toHaveBeenCalled();
+
+  const { read, operationId } = await start('delete_run');
+  await expect(
+    service.resume({ projectId, runId: 'delete_run', submissionId: 'bypass' }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  expect(projects.getPage(projectId, page.id)).toBeDefined();
+  await projectService.renamePage(projectId, page.id, 'Patients renamed');
+  await service.decide({ projectId, runId: 'delete_run', operationId, decision: 'approve' });
+  await expect.poll(read).toMatchObject({ status: 'failed' });
+  expect(projects.getPage(projectId, page.id)).toBeDefined();
+  await service.resume({ projectId, runId: 'delete_run', submissionId: 'review_again' });
+  await expect.poll(read).toMatchObject({ status: 'awaiting_confirmation' });
+  const freshId = (await read()).steps[0]!.confirmation!.operationId;
+  expect(freshId).not.toBe(operationId);
+  const decision = {
+    projectId,
+    runId: 'delete_run',
+    operationId: freshId,
+    decision: 'approve' as const,
+  };
+  await service.decide(decision);
+  await service.decide(decision);
+  await expect.poll(read).toMatchObject({ status: 'completed' });
+  expect(projects.getPage(projectId, page.id)).toBeUndefined();
+  expect((await read()).steps[1]).toMatchObject({ status: 'completed' });
+  expect(deletePage).toHaveBeenCalledTimes(2);
+});

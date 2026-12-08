@@ -1,6 +1,10 @@
 import { Type, type Static } from '@sinclair/typebox';
 import {
-  ProjectAssistantRequestSchema,
+  ProjectAssistantStartSchema,
+  ProjectAssistantRunQuerySchema,
+  ProjectAssistantResumeSchema,
+  ProjectAssistantDecisionSchema,
+  ProjectAssistantConversationQuerySchema,
   ProjectSettingsUpdateSchema,
   CreatePageSchema,
   CreateProjectSchema,
@@ -26,26 +30,51 @@ const CreatePageBodySchema = withProjectScope(CreatePageSchema);
 const RenamePageBodySchema = withPageScope(RenamePageSchema);
 
 export const registerProjectRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
-  const propose = input.projectAssistant;
-  if (propose) {
-    const shutdown = new AbortController();
-    server.addHook('preClose', async () => shutdown.abort());
+  const assistant = input.projectAssistant;
+  if (assistant) {
+    server.addHook('preClose', assistant.shutdown);
     server.post(
-      '/api/v1/projects/assistant/chat',
-      { schema: { body: ProjectAssistantRequestSchema } },
-      async (request, reply) => {
-        const controller = new AbortController();
-        const abort = () => controller.abort();
-        reply.raw.once('close', abort);
-        try {
-          const handle = route<Static<typeof ProjectAssistantRequestSchema>>(({ body }) =>
-            propose(body, AbortSignal.any([controller.signal, shutdown.signal])),
-          );
-          await handle(request, reply);
-        } finally {
-          reply.raw.removeListener('close', abort);
-        }
-      },
+      '/api/v1/projects/assistant/runs/start',
+      { schema: { body: ProjectAssistantStartSchema } },
+      route<Static<typeof ProjectAssistantStartSchema>>(({ body }) => assistant.start(body)),
+    );
+    server.post(
+      '/api/v1/projects/assistant/runs/decide',
+      { schema: { body: ProjectAssistantDecisionSchema } },
+      route<Static<typeof ProjectAssistantDecisionSchema>>(({ body }) => assistant.decide(body)),
+    );
+    server.post(
+      '/api/v1/projects/assistant/runs/resume',
+      { schema: { body: ProjectAssistantResumeSchema } },
+      route<Static<typeof ProjectAssistantResumeSchema>>(({ body }) => assistant.resume(body)),
+    );
+    server.post(
+      '/api/v1/projects/assistant/runs/get',
+      { schema: { body: ProjectAssistantRunQuerySchema } },
+      route<Static<typeof ProjectAssistantRunQuerySchema>>(({ body }) =>
+        assistant.getRun(body.projectId, body.runId),
+      ),
+    );
+    server.post(
+      '/api/v1/projects/assistant/runs/cancel',
+      { schema: { body: ProjectAssistantRunQuerySchema } },
+      route<Static<typeof ProjectAssistantRunQuerySchema>>(({ body }) =>
+        assistant.cancel(body.projectId, body.runId),
+      ),
+    );
+    server.post(
+      '/api/v1/projects/assistant/conversations/list',
+      { schema: { body: ProjectScopeSchema } },
+      route<Static<typeof ProjectScopeSchema>>(({ body }) =>
+        assistant.listConversations(body.projectId),
+      ),
+    );
+    server.post(
+      '/api/v1/projects/assistant/conversations/get',
+      { schema: { body: ProjectAssistantConversationQuerySchema } },
+      route<Static<typeof ProjectAssistantConversationQuerySchema>>(({ body }) =>
+        assistant.getConversation(body.projectId, body.conversationId),
+      ),
     );
   }
   server.post(
@@ -130,8 +159,10 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
   server.post(
     '/api/v1/projects/delete',
     { schema: { body: ProjectScopeSchema } },
-    route<Static<typeof ProjectScopeSchema>>(async (request) => {
-      await input.projectService.deleteProject(request.body.projectId);
+    route<Static<typeof ProjectScopeSchema>>(async ({ body }) => {
+      const remove = () => input.projectService.deleteProject(body.projectId);
+      if (assistant) await assistant.deleteProject(body.projectId, remove);
+      else await remove();
       return { deleted: true as const };
     }),
   );

@@ -273,6 +273,7 @@ export class WebProjectService {
     project: WebProject,
     input: CreatePage,
     schema: OrigamixPageSchema,
+    stepPageId?: string,
   ) => {
     const name = input.name.trim();
     if (
@@ -282,9 +283,13 @@ export class WebProjectService {
       !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)
     )
       throw invalid('页面信息无效');
+    const existing = stepPageId && project.pages.find((page) => page.id === stepPageId);
+    if (existing) return toPage(existing, project.manifest);
+    if (stepPageId && project.pages.some((page) => page.name === name))
+      throw conflict('已有同名页面，请指定已有页面或换一个名称');
     if (project.pages.some((page) => page.slug === input.slug)) throw conflict('页面标识已存在');
 
-    const id = `page_${nanoid()}`;
+    const id = stepPageId ?? `page_${nanoid()}`;
     const now = new Date().toISOString();
     const page = {
       id,
@@ -303,9 +308,16 @@ export class WebProjectService {
     return toPage(page, manifest);
   };
 
-  createPage = (projectId: string, input: CreatePage) =>
+  createPage = (projectId: string, input: CreatePage, stepPageId?: string) =>
     this.withProject(projectId, (repository, project, connection) =>
-      this.insertPage(repository, connection, project, input, createInitialPageSchema()),
+      this.insertPage(
+        repository,
+        connection,
+        project,
+        input,
+        createInitialPageSchema(),
+        stepPageId,
+      ),
     );
 
   duplicatePage = (projectId: string, pageId: string) =>
@@ -371,8 +383,11 @@ export class WebProjectService {
       );
     });
 
-  deletePage = (projectId: string, pageId: string) =>
+  deletePage = (projectId: string, pageId: string, expectedHash?: string) =>
     this.withProject(projectId, async (repository, project, connection) => {
+      if (expectedHash && !project.pages.some((page) => page.id === pageId)) return;
+      if (expectedHash && expectedHash !== hashJson(project.manifest))
+        throw conflict('项目配置已变化，请重新核对并确认删除');
       const page = findPage(project, pageId);
       if (!(await repository.assertNoActiveRuns(projectId, pageId)))
         throw conflict('请先停止页面 Agent');

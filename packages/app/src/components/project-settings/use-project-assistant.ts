@@ -2,94 +2,447 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from '@origamix/ui';
 import { nanoid } from 'nanoid';
 import {
-  isProjectAssistantResult,
-  type ProjectAssistantResult,
-  type ProjectAssistantRequest,
+  isProjectAssistantConversationList,
+  isProjectAssistantRun,
+  isProjectAssistantRunList,
+  type ProjectAssistantRun,
+  type ProjectAssistantResume,
+  type ProjectAssistantDecision,
+  type ProjectAssistantStart,
 } from '@origamix/shared';
 import { usePreferencesStore } from '@/store/preferences';
-import { request } from '@/services/request';
+import { projectsService } from '@/services/projects';
+import { useWorkspaceStore } from '@/store/workspace';
+import { ApiRequestError, request } from '@/services/request';
 
-type Turn = { message: string; result: ProjectAssistantResult };
-type Conversation = { id: string; updatedAt: string; turns: Turn[] };
-const emptyTurns: Turn[] = [];
+const endpoint = '/projects/assistant';
+type ConversationList = { id: string; title: string; updatedAt: string }[];
 
-export const useProjectAssistant = (projectId: string) => {
+export const useProjectAssistant = (projectId: string, active: boolean) => {
   const hasModelApiKey = usePreferencesStore((state) => state.hasModelApiKey);
   const configurationRequired = hasModelApiKey === false;
+  const selectionKey = `origamix:project-chat:${projectId}`;
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversations, setConversations] = useState<ConversationList>([]);
+  const [runs, setRuns] = useState<ProjectAssistantRun[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const input = drafts[conversationId ?? 'new'] ?? '';
-  const turns = conversations.find(({ id }) => id === conversationId)?.turns ?? emptyTurns;
-  const setInput = (value: string) => {
-    setDrafts((current) => ({ ...current, [conversationId ?? 'new']: value }));
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const [pollAttempt, setPollAttempt] = useState(0);
+  const requestInFlight = useRef<AbortController | null>(null);
+  const [unresolved, setUnresolved] = useState<ProjectAssistantStart | null>(null);
+  const activeRun = runs.find((run) => run.status === 'running');
+  const key = conversationId ?? 'new';
+  const input = drafts[key] ?? '';
+  const setInput = (text: string) => {
+    setDrafts((current) => ({ ...current, [key]: text }));
   };
-  const [pending, setPending] = useState('');
-  const submitted = useRef<AbortController | null>(null);
-  useEffect(() => () => submitted.current?.abort(), []);
-  const submit = async () => {
-    const message = input.trim();
-    if (!message || message.length > 4000 || submitted.current || configurationRequired) return;
+
+  useEffect(() => {
     const controller = new AbortController();
-    submitted.current = controller;
-    setInput('');
-    setPending(message);
-    try {
-      const result = await request(
-        '/projects/assistant/chat',
-        {
-          projectId,
-          message,
-          history: turns.slice(-4).flatMap((turn) => [
-            { role: 'user' as const, text: turn.message },
-            { role: 'assistant' as const, text: turn.result.text },
-          ]),
-        } satisfies ProjectAssistantRequest,
-        isProjectAssistantResult,
+    const restore = async () => {
+      const items = await request(
+        `${endpoint}/conversations/list`,
+        { projectId },
+        isProjectAssistantConversationList,
         controller.signal,
       );
-      if (submitted.current !== controller || controller.signal.aborted) return;
-      const id = conversationId ?? nanoid();
-      const updatedAt = new Date().toISOString();
-      setConversations((current) => [
-        { id, updatedAt, turns: [...turns, { message, result }] },
-        ...current.filter((item) => item.id !== id),
-      ]);
-      setConversationId(id);
-    } catch (error) {
-      if (submitted.current !== controller || controller.signal.aborted) return;
-      setInput(message);
-      toast.add({
-        title: error instanceof Error ? error.message : '项目助手请求失败，请重试',
-        type: 'error',
+      let selectedId: string | null = null;
+      try {
+        selectedId = sessionStorage.getItem(selectionKey);
+      } catch {
+        // The latest conversation is the fallback when window storage is unavailable.
+      }
+      const latest = items.find(({ id }) => id === selectedId) ?? items[0];
+      const restored = latest
+        ? await request(
+            `${endpoint}/conversations/get`,
+            { projectId, conversationId: latest.id },
+            isProjectAssistantRunList,
+            controller.signal,
+          )
+        : [];
+      controller.signal.throwIfAborted();
+      setConversations(items);
+      setConversationId(latest?.id ?? null);
+      setRuns(restored);
+    };
+    void restore()
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted)
+          setFailure(error instanceof Error ? error.message : '无法恢复项目对话');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
+    return () => controller.abort();
+  }, [projectId, selectionKey, attempt]);
+
+  useEffect(() => {
+    if (!conversationId) return;
+    try {
+      sessionStorage.setItem(selectionKey, conversationId);
+    } catch {
+      // Run records and history remain available on the server.
+    }
+  }, [conversationId, selectionKey]);
+
+  useEffect(() => () => requestInFlight.current?.abort(), []);
+
+  const activeRunId = activeRun?.runId;
+  useEffect(() => {
+    if (!activeRunId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const run = await request(
+          `${endpoint}/runs/get`,
+          { projectId, runId: activeRunId },
+          isProjectAssistantRun,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setFailure(undefined);
+        setRuns((current) =>
+          current.map((item) =>
+            item.runId === run.runId &&
+            (item.status !== run.status || item.updatedAt !== run.updatedAt)
+              ? run
+              : item,
+          ),
+        );
+        if (run.status !== 'running') {
+          setConversations((current) =>
+            current.map((item) =>
+              item.id === run.conversationId ? { ...item, updatedAt: run.updatedAt } : item,
+            ),
+          );
+          return;
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setFailure(error instanceof Error ? error.message : '无法读取项目运行状态');
+      }
+      timer = setTimeout(() => void poll(), 1500);
+    };
+    void poll();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [projectId, activeRunId, pollAttempt]);
+
+  const submit = async (message = input.trim()) => {
+    if (
+      !message ||
+      message.length > 4000 ||
+      requestInFlight.current ||
+      configurationRequired ||
+      loading ||
+      activeRun
+    )
+      return;
+    const previous = unresolved;
+    if (
+      previous &&
+      (previous.message !== message || previous.conversationId !== (conversationId ?? undefined))
+    ) {
+      setFailure('上一条消息的提交结果尚未确认，请先重试原消息。');
+      return;
+    }
+    const body = previous ?? {
+      projectId,
+      clientRequestId: nanoid(),
+      conversationId: conversationId ?? undefined,
+      message,
+    };
+    setUnresolved(body);
+    const controller = new AbortController();
+    requestInFlight.current = controller;
+    setSending(true);
+    setFailure(undefined);
+    try {
+      let run: ProjectAssistantRun | undefined;
+      if (previous) {
+        try {
+          run = await request(
+            `${endpoint}/runs/get`,
+            { projectId, runId: body.clientRequestId },
+            isProjectAssistantRun,
+            controller.signal,
+          );
+        } catch (error) {
+          if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
+        }
+      }
+      run ??= await request(
+        `${endpoint}/runs/start`,
+        body,
+        isProjectAssistantRun,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      setUnresolved(null);
+      setInput('');
+      setConversationId(run.conversationId);
+      setRuns((current) =>
+        current.some(({ runId }) => runId === run.runId) ? current : [...current, run],
+      );
+      setConversations((current) => [
+        {
+          id: run.conversationId,
+          title: current.find(({ id }) => id === run.conversationId)?.title ?? message,
+          updatedAt: run.updatedAt,
+        },
+        ...current.filter(({ id }) => id !== run.conversationId),
+      ]);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (
+        error instanceof ApiRequestError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 409
+      )
+        setUnresolved(null);
+      setFailure(error instanceof Error ? error.message : '项目助手请求失败，请重试');
     } finally {
-      if (submitted.current === controller && !controller.signal.aborted) {
-        submitted.current = null;
-        setPending('');
+      if (requestInFlight.current === controller) {
+        requestInFlight.current = null;
+        if (!controller.signal.aborted) setSending(false);
       }
     }
   };
 
+  const selectConversation = async (id: string | null) => {
+    if (requestInFlight.current || activeRun || loading || unresolved) return;
+    setFailure(undefined);
+    if (id === null) {
+      setConversationId(null);
+      setRuns([]);
+      setDrafts((current) => ({ ...current, new: '' }));
+      return;
+    }
+    const controller = new AbortController();
+    requestInFlight.current = controller;
+    setLoading(true);
+    try {
+      const items = await request(
+        `${endpoint}/conversations/get`,
+        { projectId, conversationId: id },
+        isProjectAssistantRunList,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      setConversationId(id);
+      setRuns(items);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setFailure(error instanceof Error ? error.message : '无法加载该项目对话');
+    } finally {
+      if (requestInFlight.current === controller) requestInFlight.current = null;
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  };
+
+  const resumeIdentity = useRef<ProjectAssistantResume | null>(null);
+  const resume = async (
+    runId: string,
+    selection: Pick<ProjectAssistantResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
+  ) => {
+    if (requestInFlight.current || activeRun || loading) return;
+    const old = resumeIdentity.current;
+    const body =
+      old &&
+      old.runId === runId &&
+      old.pageId === selection.pageId &&
+      old.optionId === selection.optionId &&
+      old.message === selection.message &&
+      old.newPage?.name === selection.newPage?.name &&
+      old.newPage?.slug === selection.newPage?.slug
+        ? old
+        : { projectId, runId, submissionId: nanoid(), ...selection };
+    resumeIdentity.current = body;
+    const controller = new AbortController();
+    requestInFlight.current = controller;
+    setSending(true);
+    setFailure(undefined);
+    try {
+      const revised = await request(
+        `${endpoint}/runs/resume`,
+        body,
+        isProjectAssistantRun,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      setRuns((current) => current.map((item) => (item.runId === runId ? revised : item)));
+      resumeIdentity.current = null;
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setFailure(error instanceof Error ? error.message : '无法继续项目任务');
+    } finally {
+      if (requestInFlight.current === controller) requestInFlight.current = null;
+      if (!controller.signal.aborted) setSending(false);
+    }
+  };
+
+  const decide = async (
+    runId: string,
+    operationId: string,
+    decision: ProjectAssistantDecision['decision'],
+  ) => {
+    if (requestInFlight.current || activeRun || loading) return;
+    const controller = new AbortController();
+    requestInFlight.current = controller;
+    setSending(true);
+    setFailure(undefined);
+    try {
+      const revised = await request(
+        `${endpoint}/runs/decide`,
+        { projectId, runId, operationId, decision },
+        isProjectAssistantRun,
+        controller.signal,
+      );
+      controller.signal.throwIfAborted();
+      setRuns((current) => current.map((item) => (item.runId === runId ? revised : item)));
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setFailure(error instanceof Error ? error.message : '无法提交删除确认');
+    } finally {
+      if (requestInFlight.current === controller) requestInFlight.current = null;
+      if (!controller.signal.aborted) setSending(false);
+    }
+  };
+
+  // Update saved/draft receipts when returning from a page tab.
+  useEffect(() => {
+    if (!active || !conversationId) return;
+    const controller = new AbortController();
+    void request(
+      `${endpoint}/conversations/get`,
+      { projectId, conversationId },
+      isProjectAssistantRunList,
+      controller.signal,
+    )
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setRuns((current) =>
+          current.map((run) => {
+            if (run.status === 'running') return run;
+            return (
+              items.find((item) => item.runId === run.runId && item.updatedAt >= run.updatedAt) ??
+              run
+            );
+          }),
+        );
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [active, projectId, conversationId]);
+
+  const refreshPages = async () => {
+    const pages = await projectsService.pages(projectId);
+    useWorkspaceStore.getState().setProjects((projects) =>
+      projects.map((project) =>
+        project.id === projectId
+          ? {
+              ...project,
+              pages: pages.map((page) => ({ id: page.id, name: page.name, fileName: page.slug })),
+            }
+          : project,
+      ),
+    );
+  };
+
+  const changedPages = runs
+    .flatMap((run) =>
+      run.steps.flatMap((step) =>
+        (step.kind === 'create_page' || step.kind === 'delete_page') &&
+        step.status === 'completed' &&
+        step.receipt
+          ? [`${step.kind}:${step.receipt.pageId}`]
+          : [],
+      ),
+    )
+    .join(',');
+  useEffect(() => {
+    if (!changedPages) return;
+    let detached = false;
+    void projectsService
+      .pages(projectId)
+      .then((pages) => {
+        if (detached) return;
+        const store = useWorkspaceStore.getState();
+        const available = new Set(pages.map((page) => page.id));
+        const removed =
+          store.projects
+            .find((project) => project.id === projectId)
+            ?.pages.filter((page) => !available.has(page.id))
+            .map((page) => page.id) ?? [];
+        if (removed.length) store.removePages(removed);
+        store.setProjects((projects) =>
+          projects.map((project) =>
+            project.id === projectId
+              ? {
+                  ...project,
+                  pages: pages.map((page) => ({
+                    id: page.id,
+                    name: page.name,
+                    fileName: page.slug,
+                  })),
+                }
+              : project,
+          ),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      detached = true;
+    };
+  }, [changedPages, projectId]);
+
   return {
     input,
     setInput,
-    turns,
-    pending,
+    resume,
+    decide,
+    refreshPages,
+    runs,
+    activeRun,
+    loading,
+    sending,
+    failure,
     configurationRequired,
     submit,
     conversationId,
     conversations,
-    selectConversation: (id: string | null) => {
-      if (submitted.current) return;
-      if (id === null) setDrafts((current) => ({ ...current, new: '' }));
-      setConversationId(id);
+    selectConversation,
+    conversationActionsDisabled: loading || sending || Boolean(activeRun || unresolved),
+    retryLoad: () => {
+      setLoading(true);
+      setFailure(undefined);
+      setAttempt((value) => value + 1);
     },
-    cancel: () => {
-      submitted.current?.abort();
-      submitted.current = null;
-      setInput(pending);
-      setPending('');
+    retrySubmit: unresolved ? () => submit(unresolved.message) : undefined,
+    retryStatus: () => setPollAttempt((value) => value + 1),
+    cancel: async () => {
+      if (!activeRun) return;
+      try {
+        await request(
+          `${endpoint}/runs/cancel`,
+          { projectId, runId: activeRun.runId },
+          isProjectAssistantRun,
+        );
+      } catch (error) {
+        toast.add({
+          title: error instanceof Error ? error.message : '无法停止项目助手',
+          type: 'error',
+        });
+      }
     },
   };
 };

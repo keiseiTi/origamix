@@ -8,6 +8,8 @@ import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { createHttpServer } from '@/http/server';
 import { createProjectAssistant } from '@/agent/project-assistant';
+import { createProjectAssistantService } from '@/agent/project-assistant-service';
+import { sqliteProjectAssistantRepository } from '@/agent/project-assistant-repository';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -25,20 +27,24 @@ describe('Project and Schema HTTP flows', () => {
       serviceInstanceId: 'service-instance',
       projects,
       projectService: service,
-      projectAssistant: createProjectAssistant({
-        getSettings: service.getSettings,
-        budget: DEFAULT_AGENT_RUN_BUDGET,
-        getModel: async () => ({
-          modelRef: 'fake/deterministic',
-          engine: {
-            run: async () => ({
-              text: JSON.stringify({
-                text: '可以在布局配置里改成左侧菜单。',
-                actions: [{ kind: 'layout' }],
+      projectAssistant: createProjectAssistantService({
+        authorize: service.getSettings,
+        repository: sqliteProjectAssistantRepository(database),
+        answer: createProjectAssistant({
+          getSettings: service.getSettings,
+          budget: DEFAULT_AGENT_RUN_BUDGET,
+          getModel: async () => ({
+            modelRef: 'fake/deterministic',
+            engine: {
+              run: async () => ({
+                text: JSON.stringify({
+                  text: '可以在布局配置里改成左侧菜单。',
+                  actions: [{ kind: 'layout' }],
+                }),
+                usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
               }),
-              usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
-            }),
-          },
+            },
+          }),
         }),
       }),
     });
@@ -79,16 +85,27 @@ describe('Project and Schema HTTP flows', () => {
     const { layout } = await service.getSettings(project.id);
     const chat = await server.inject({
       method: 'POST',
-      url: '/api/v1/projects/assistant/chat',
+      url: '/api/v1/projects/assistant/runs/start',
       headers,
       payload: {
         projectId: project.id,
         message: '改成左侧菜单',
-        history: [],
+        clientRequestId: 'first_request',
       },
     });
     expect(chat.statusCode, chat.body).toBe(200);
-    expect(chat.json().data.actions).toEqual([{ kind: 'layout' }]);
+    expect(chat.json().data).toMatchObject({ runId: 'first_request', status: 'running' });
+    await expect
+      .poll(async () => {
+        const response = await server.inject({
+          method: 'POST',
+          url: '/api/v1/projects/assistant/runs/get',
+          headers,
+          payload: { projectId: project.id, runId: 'first_request' },
+        });
+        return response.json().data?.result;
+      })
+      .toMatchObject({ actions: [{ kind: 'layout' }] });
     expect((await service.getSettings(project.id)).layout).toEqual(layout);
 
     expect(

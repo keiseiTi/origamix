@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { Button } from '@origamix/ui';
+import { Button, toast } from '@origamix/ui';
 import { ChatComposer } from '@/components/agent-chat/chat-composer';
 import { ChatWelcome } from '@/components/agent-chat/chat-welcome';
 import { MessageMarkdown } from '@/components/agent-chat/message-markdown';
 import { useWorkspaceStore } from '@/store/workspace';
+import { ProjectRunSteps } from './project-run-steps';
 import type { useProjectAssistant } from './use-project-assistant';
 
 export const ProjectAssistantPanel = ({
@@ -20,11 +21,36 @@ export const ProjectAssistantPanel = ({
   onSelectPage: (pageId: string) => void;
 }) => {
   const project = useWorkspaceStore((state) => state.projects.find(({ id }) => id === projectId));
-  const { turns, pending, input, setInput, configurationRequired, submit } = assistant;
+  const {
+    runs,
+    activeRun,
+    input,
+    setInput,
+    configurationRequired,
+    submit,
+    loading,
+    sending,
+    failure,
+  } = assistant;
   const messages = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
-  }, [turns, pending]);
+  }, [runs, sending]);
+
+  const openPage = async (pageId: string) => {
+    try {
+      if (
+        !useWorkspaceStore
+          .getState()
+          .projects.find(({ id }) => id === projectId)
+          ?.pages.some(({ id }) => id === pageId)
+      )
+        await assistant.refreshPages();
+      onSelectPage(pageId);
+    } catch {
+      toast.add({ type: 'error', title: '无法读取项目页面，请重试' });
+    }
+  };
 
   return (
     <section aria-label='项目助手' className='flex h-full min-h-0 min-w-0 flex-col'>
@@ -35,16 +61,68 @@ export const ProjectAssistantPanel = ({
             description='可以询问项目的页面、导航和路由，或梳理一项需求涉及哪些改动。'
           />
           <div role='log' aria-label='项目对话' className='space-y-4'>
-            {turns.map((turn, index) => (
-              <div key={index} className='space-y-2'>
+            {loading && <p role='status'>正在加载项目对话…</p>}
+            {failure && (
+              <div role='alert' className='space-y-2 text-destructive'>
+                <p>{failure}</p>
+                {activeRun ? (
+                  <Button size='sm' variant='outline' onClick={assistant.retryStatus}>
+                    重新查询
+                  </Button>
+                ) : assistant.retrySubmit ? (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={sending}
+                    onClick={() => void assistant.retrySubmit?.()}
+                  >
+                    重试原请求
+                  </Button>
+                ) : (
+                  !runs.length &&
+                  !input && (
+                    <Button size='sm' variant='outline' onClick={assistant.retryLoad}>
+                      重新加载
+                    </Button>
+                  )
+                )}
+              </div>
+            )}
+            {runs.map((turn) => (
+              <div key={turn.runId} className='space-y-2'>
                 <p className='ml-auto w-fit max-w-[82%] rounded-2xl bg-zinc-100 px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'>
                   {turn.message}
                 </p>
-                <div className='max-w-[88%] min-w-0 wrap-break-word text-zinc-700 dark:text-zinc-200'>
-                  <MessageMarkdown content={turn.result.text} />
-                </div>
+                {turn.result && (
+                  <div className='max-w-[88%] min-w-0 wrap-break-word text-zinc-700 dark:text-zinc-200'>
+                    <MessageMarkdown content={turn.result.text} />
+                  </div>
+                )}
+                {turn.status !== 'completed' && (
+                  <p role='status' className='text-sm text-muted-foreground'>
+                    {turn.error ??
+                      {
+                        running: '正在执行…',
+                        failed: '任务未完成',
+                        interrupted: '执行已中断',
+                        cancelled: '已停止',
+                        awaiting_confirmation: '等待确认删除',
+                        awaiting_clarification: '等待你的补充',
+                      }[turn.status]}
+                  </p>
+                )}
+                <ProjectRunSteps
+                  run={turn}
+                  pages={project?.pages ?? []}
+                  disabled={assistant.conversationActionsDisabled}
+                  onDecide={(operationId, decision) =>
+                    void assistant.decide(turn.runId, operationId, decision)
+                  }
+                  onResume={(selection) => void assistant.resume(turn.runId, selection)}
+                  onOpenPage={(pageId) => void openPage(pageId)}
+                />
                 <div className='flex flex-wrap gap-2'>
-                  {turn.result.actions?.map((action, actionIndex) => {
+                  {turn.result?.actions?.map((action, actionIndex) => {
                     if (action.kind === 'layout')
                       return (
                         <Button
@@ -73,15 +151,10 @@ export const ProjectAssistantPanel = ({
                 </div>
               </div>
             ))}
-            {pending && (
-              <>
-                <p className='ml-auto w-fit max-w-[82%] rounded-2xl bg-zinc-100 px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'>
-                  {pending}
-                </p>
-                <p role='status' className='text-sm text-muted-foreground'>
-                  正在生成…
-                </p>
-              </>
+            {sending && (
+              <p role='status' className='text-sm text-muted-foreground'>
+                正在提交…
+              </p>
             )}
           </div>
         </div>
@@ -91,9 +164,9 @@ export const ProjectAssistantPanel = ({
           value={input}
           onChange={setInput}
           onSubmit={() => void submit()}
-          onCancel={assistant.cancel}
-          running={Boolean(pending)}
-          disabled={Boolean(pending) || configurationRequired}
+          onCancel={() => void assistant.cancel()}
+          running={Boolean(activeRun)}
+          disabled={Boolean(activeRun) || sending || loading || configurationRequired}
           configurationRequired={configurationRequired}
           onConfigureModel={onConfigureModel}
           placeholder='例如：这个项目有哪些页面？首页在哪里设置？'
