@@ -1,11 +1,12 @@
 import { ErrorToast } from '@/components/error-toast';
 import { ChatComposer } from './chat-composer';
 import { Button, Spinner } from '@origamix/ui';
-import { ChevronDown, ChevronUp, RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useWorkspaceStore } from '@/store/workspace';
 import { usePreferencesStore } from '@/store/preferences';
 import { isRunActive, messageText } from './agent-chat-state';
+import { ChatWelcome } from './chat-welcome';
 import { MessageMarkdown } from './message-markdown';
 import type { AgentChatSession } from './use-agent-chat';
 import type { PageApplyStatus } from '@/components/workspace/hooks/use-page-apply-state';
@@ -197,17 +198,10 @@ export const ChatWorkspace = ({
     <div ref={scrollRef} className='agent-chat-scrollbar min-h-0 flex-1 overflow-y-auto'>
       <div className='mx-auto flex min-h-full w-[min(780px,calc(100%-40px))] flex-col sm:w-[min(780px,calc(100%-64px))]'>
         <div className='flex-1 py-8 pb-7'>
-          <div className='mb-7 flex gap-3 leading-relaxed'>
-            <span className='grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-blue-700 text-white dark:bg-zinc-100 dark:text-zinc-900'>
-              <Sparkles size={14} />
-            </span>
-            <div>
-              <strong className='text-sm'>准备好修改“{pageName}”</strong>
-              <p className='mt-1 max-w-165 text-zinc-600 dark:text-zinc-300'>
-                在当前页面搭建和调整内容。页面修改会保留为草稿，由你决定何时保存版本。
-              </p>
-            </div>
-          </div>
+          <ChatWelcome
+            title={`准备好修改“${pageName}”`}
+            description='在当前页面搭建和调整内容。页面修改会保留为草稿，由你决定何时保存版本。'
+          />
           <ErrorToast message={interactionError} />
           {hasOlderMessages && (
             <Button

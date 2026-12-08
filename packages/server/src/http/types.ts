@@ -74,7 +74,7 @@ interface HttpServerServices {
   ) => import('../schema/schema-contracts').SchemaPageRef;
   allowedOrigins?: readonly string[];
   templateDownload?: TemplateDownload;
-  layoutAssistant?: ReturnType<typeof import('../agent/layout-assistant').createLayoutAssistant>;
+  projectAssistant?: ReturnType<typeof import('../agent/project-assistant').createProjectAssistant>;
   agent?: {
     conversations: Pick<AgentConversations, 'list' | 'history' | 'recentHistory'>;
     runs: Pick<AgentRunService, 'get'>;

@@ -1,0 +1,106 @@
+import { useEffect, useRef } from 'react';
+import { Button } from '@origamix/ui';
+import { ChatComposer } from '@/components/agent-chat/chat-composer';
+import { ChatWelcome } from '@/components/agent-chat/chat-welcome';
+import { MessageMarkdown } from '@/components/agent-chat/message-markdown';
+import { useWorkspaceStore } from '@/store/workspace';
+import type { useProjectAssistant } from './use-project-assistant';
+
+export const ProjectAssistantPanel = ({
+  projectId,
+  assistant,
+  onConfigureModel,
+  onOpenLayout,
+  onSelectPage,
+}: {
+  projectId: string;
+  assistant: ReturnType<typeof useProjectAssistant>;
+  onConfigureModel?: () => void;
+  onOpenLayout: () => void;
+  onSelectPage: (pageId: string) => void;
+}) => {
+  const project = useWorkspaceStore((state) => state.projects.find(({ id }) => id === projectId));
+  const { turns, pending, input, setInput, configurationRequired, submit } = assistant;
+  const messages = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
+  }, [turns, pending]);
+
+  return (
+    <section aria-label='项目助手' className='flex h-full min-h-0 min-w-0 flex-col'>
+      <div ref={messages} className='agent-chat-scrollbar min-h-0 flex-1 overflow-y-auto'>
+        <div className='mx-auto min-h-full w-[min(780px,calc(100%-40px))] space-y-4 py-8 pb-7 sm:w-[min(780px,calc(100%-64px))]'>
+          <ChatWelcome
+            title={project ? `聊聊“${project.name}”` : '聊聊当前项目'}
+            description='可以询问项目的页面、导航和路由，或梳理一项需求涉及哪些改动。'
+          />
+          <div role='log' aria-label='项目对话' className='space-y-4'>
+            {turns.map((turn, index) => (
+              <div key={index} className='space-y-2'>
+                <p className='ml-auto w-fit max-w-[82%] rounded-2xl bg-zinc-100 px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'>
+                  {turn.message}
+                </p>
+                <div className='max-w-[88%] min-w-0 wrap-break-word text-zinc-700 dark:text-zinc-200'>
+                  <MessageMarkdown content={turn.result.text} />
+                </div>
+                <div className='flex flex-wrap gap-2'>
+                  {turn.result.actions?.map((action, actionIndex) => {
+                    if (action.kind === 'layout')
+                      return (
+                        <Button
+                          key={actionIndex}
+                          size='sm'
+                          variant='outline'
+                          onClick={onOpenLayout}
+                        >
+                          打开布局配置
+                        </Button>
+                      );
+                    const page = project?.pages.find(({ id }) => id === action.pageId);
+                    return (
+                      page && (
+                        <Button
+                          key={actionIndex}
+                          size='sm'
+                          variant='outline'
+                          onClick={() => onSelectPage(page.id)}
+                        >
+                          打开{page.name}
+                        </Button>
+                      )
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            {pending && (
+              <>
+                <p className='ml-auto w-fit max-w-[82%] rounded-2xl bg-zinc-100 px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'>
+                  {pending}
+                </p>
+                <p role='status' className='text-sm text-muted-foreground'>
+                  正在生成…
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className='mx-auto w-[min(780px,calc(100%-40px))] shrink-0 sm:w-[min(780px,calc(100%-64px))]'>
+        <ChatComposer
+          value={input}
+          onChange={setInput}
+          onSubmit={() => void submit()}
+          onCancel={assistant.cancel}
+          running={Boolean(pending)}
+          disabled={Boolean(pending) || configurationRequired}
+          configurationRequired={configurationRequired}
+          onConfigureModel={onConfigureModel}
+          placeholder='例如：这个项目有哪些页面？首页在哪里设置？'
+          contextLabel='项目'
+          footerContent={input.trim().length > 4000 && <span role='status'>消息最多 4000 字</span>}
+        />
+      </div>
+    </section>
+  );
+};

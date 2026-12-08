@@ -7,7 +7,7 @@ import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { createHttpServer } from '@/http/server';
-import { createLayoutAssistant } from '@/agent/layout-assistant';
+import { createProjectAssistant } from '@/agent/project-assistant';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -25,7 +25,7 @@ describe('Project and Schema HTTP flows', () => {
       serviceInstanceId: 'service-instance',
       projects,
       projectService: service,
-      layoutAssistant: createLayoutAssistant({
+      projectAssistant: createProjectAssistant({
         getSettings: service.getSettings,
         budget: DEFAULT_AGENT_RUN_BUDGET,
         getModel: async () => ({
@@ -33,9 +33,8 @@ describe('Project and Schema HTTP flows', () => {
           engine: {
             run: async () => ({
               text: JSON.stringify({
-                kind: 'proposal',
-                text: '改成左侧菜单',
-                operations: [{ kind: 'appearance', variant: 'side' }],
+                text: '可以在布局配置里改成左侧菜单。',
+                actions: [{ kind: 'layout' }],
               }),
               usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
             }),
@@ -77,20 +76,19 @@ describe('Project and Schema HTTP flows', () => {
     expect(createPage.statusCode).toBe(201);
     const page = createPage.json().data as { id: string; slug: string };
     expect(page.slug).toBe('customer-list');
-    const { shell, layout, routing } = await service.getSettings(project.id);
-    const proposal = await server.inject({
+    const { layout } = await service.getSettings(project.id);
+    const chat = await server.inject({
       method: 'POST',
-      url: '/api/v1/projects/layout-assistant/propose',
+      url: '/api/v1/projects/assistant/chat',
       headers,
       payload: {
         projectId: project.id,
-        draft: { shell, layout, routing },
         message: '改成左侧菜单',
         history: [],
       },
     });
-    expect(proposal.statusCode, proposal.body).toBe(200);
-    expect(proposal.json().data.operations).toEqual([{ kind: 'appearance', variant: 'side' }]);
+    expect(chat.statusCode, chat.body).toBe(200);
+    expect(chat.json().data.actions).toEqual([{ kind: 'layout' }]);
     expect((await service.getSettings(project.id)).layout).toEqual(layout);
 
     expect(

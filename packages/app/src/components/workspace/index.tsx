@@ -5,7 +5,6 @@ import { WorkspaceContent, type WorkspaceContentProps } from './workspace-conten
 import { PageTabs } from './page-tabs';
 
 interface WorkspaceProps extends WorkspaceContentProps {
-  onSelectPage: (pageId: string) => void;
   onClosePage: (pageId: string) => void;
 }
 
@@ -23,7 +22,7 @@ export const Workspace = ({
         <PageTabs onSelect={onSelectPage} onClose={onClosePage} />
       </header>
       <div className='relative flex min-h-0 min-w-0 flex-1'>
-        <WorkspaceContent {...contentProps} />
+        <WorkspaceContent {...contentProps} onSelectPage={onSelectPage} />
         <ErrorToast
           message={transitionError && `操作未完成：${transitionError}。编辑内容已保留，请重试。`}
         />

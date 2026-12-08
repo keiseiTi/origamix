@@ -418,3 +418,13 @@ export type { RuntimeRepairEvidence } from './agent/runtime-repair.ts';
 
 export { layoutIconNames, LayoutIconNameSchema } from './project/layout-icons.ts';
 export type { LayoutIconName } from './project/layout-icons.ts';
+
+export {
+  ProjectAssistantRequestSchema,
+  ProjectAssistantResultSchema,
+  isProjectAssistantResult,
+} from './project/project-assistant.ts';
+export type {
+  ProjectAssistantRequest,
+  ProjectAssistantResult,
+} from './project/project-assistant.ts';

@@ -102,7 +102,7 @@ pnpm --filter @origamix/app build
 
 - Set the login page, home page and not-found page in the layout form. Sidebar page forms manage page names and creation.
 
-- Project settings shares one tab-local draft between the layout form, preview and layout assistant. `project-settings/use-project-settings-session.ts` owns the generation lock, applies validated proposals to the draft, and saves explicitly through ProjectService. The layout assistant uses a project-scoped proposal request. Page Agent Runs remain page-scoped.
+- Click a project name to open its retained workspace tab. The project assistant reads saved settings through its own chat endpoint. The layout form and layout preview share a tab-local draft and save explicitly through ProjectService.
 
 - Layout settings retain a tab-local form draft and save through ProjectService.
 

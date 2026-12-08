@@ -147,4 +147,4 @@ pnpm --filter @origamix/server gate:agent
 
 - Agent prompt policy lives in `src/agent/context/system-policy.ts`. Use the same page tool set for ordinary requests. The model chooses which tools to call based on the request, including when to submit answer_only directly. Server tool policy and validation remain authoritative.
 
-- `src/agent/layout-assistant.ts` validates project-scoped proposals with the shared layout operation contract. The layout assistant has no persistence capability and does not use page Runs. ProjectService owns saving layout settings.
+- `src/agent/project-assistant.ts` reads saved project settings and validates page navigation suggestions. Project chat uses its own HTTP endpoint and has no project mutation capability.

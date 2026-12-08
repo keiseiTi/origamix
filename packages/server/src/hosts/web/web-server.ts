@@ -1,4 +1,4 @@
-import { createLayoutAssistant } from '../../agent/layout-assistant';
+import { createProjectAssistant } from '../../agent/project-assistant';
 import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/agent-engine';
 import { openWebModelSettings, webModelEncryptionKey } from './web-model-settings';
 import { createWebModelSettingsRepository } from './web-model-settings-repository';
@@ -133,7 +133,7 @@ export const startWebServer = async (input: {
         ({ projectId, pageId }) => projects.agentProjects.hasPage(projectId, pageId),
       ),
       runtimeDiagnostics: diagnostics,
-      layoutAssistant: createLayoutAssistant({
+      projectAssistant: createProjectAssistant({
         getSettings: projects.getSettings,
         getModel: async () => getRunModel(),
         budget,

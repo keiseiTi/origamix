@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button } from '@origamix/ui';
+import { Workflow, LayoutTemplate } from 'lucide-react';
+import { ToolbarIconButton } from './toolbar-icon-button';
 import { useEditorContext, useEditorSelector } from '@origamix/editor';
 
 export const ModeTools = () => {
@@ -15,9 +16,9 @@ export const ModeTools = () => {
         className='flex shrink-0 items-center gap-1 rounded-lg border border-border p-0.5'
       >
         {(['view', 'logic'] as const).map((value) => (
-          <Button
+          <ToolbarIconButton
             key={value}
-            size='sm'
+            label={value === 'view' ? '视图' : '逻辑'}
             variant={mode === value ? 'secondary' : 'ghost'}
             aria-pressed={mode === value}
             disabled={switching}
@@ -32,8 +33,8 @@ export const ModeTools = () => {
                 .finally(() => setSwitching(false));
             }}
           >
-            {value === 'view' ? '视图' : '逻辑'}
-          </Button>
+            {value === 'view' ? <LayoutTemplate /> : <Workflow />}
+          </ToolbarIconButton>
         ))}
       </div>
       {error && (

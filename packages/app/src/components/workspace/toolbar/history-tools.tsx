@@ -1,5 +1,5 @@
 import { Redo2, Undo2 } from 'lucide-react';
-import { Button } from '@origamix/ui';
+import { ToolbarIconButton } from './toolbar-icon-button';
 import { useEditorContext, useEditorSelector } from '@origamix/editor';
 
 export const HistoryTools = () => {
@@ -10,26 +10,22 @@ export const HistoryTools = () => {
   if (mode !== 'view') return null;
   return (
     <div className='flex overflow-hidden rounded-lg border border-border'>
-      <Button
-        size='icon-sm'
-        variant='ghost'
+      <ToolbarIconButton
         className='rounded-none border-r border-border'
-        aria-label='撤销'
+        label='撤销'
         disabled={!canUndo}
         onClick={editor.undo}
       >
         <Undo2 />
-      </Button>
-      <Button
-        size='icon-sm'
-        variant='ghost'
+      </ToolbarIconButton>
+      <ToolbarIconButton
         className='rounded-none'
-        aria-label='重做'
+        label='重做'
         disabled={!canRedo}
         onClick={editor.redo}
       >
         <Redo2 />
-      </Button>
+      </ToolbarIconButton>
     </div>
   );
 };

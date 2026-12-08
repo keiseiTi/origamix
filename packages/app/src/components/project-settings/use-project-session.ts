@@ -2,18 +2,14 @@ import { toast } from '@origamix/ui';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
   PROJECT_SETTINGS_AGENT_ACTIVE,
-  applyLayoutOperations,
-  isLayoutAssistantResult,
-  type LayoutAssistantRequest,
-  type LayoutAssistantResult,
   equalJson,
   projectShellIssue,
   type ProjectSettings,
 } from '@origamix/shared';
 import { projectsService } from '@/services/projects';
-import { ApiRequestError, request } from '@/services/request';
-import { projectSettingsTabId, useWorkspaceStore } from '@/store/workspace';
-import { reconcileProjectSettings } from './reconcile-project-settings';
+import { ApiRequestError } from '@/services/request';
+import { useWorkspaceStore } from '@/store/workspace';
+import { reconcileProjectSettings } from './reconcile-project';
 
 const hasChanges = ({ draft, baseline }: { draft: ProjectSettings; baseline: ProjectSettings }) =>
   !equalJson(draft.shell, baseline.shell) ||
@@ -39,22 +35,10 @@ export const useProjectSettingsSession = (projectId: string) => {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
-  const assistantRequest = useRef<AbortController | null>(null);
-  const [assistantRunning, setAssistantRunning] = useState(false);
-  const [lastChange, setLastChange] = useState<{
-    before: ProjectSettings;
-    after: ProjectSettings;
-  }>();
-  const stopAssistant = () => {
-    assistantRequest.current?.abort();
-    assistantRequest.current = null;
-    setAssistantRunning(false);
-  };
   const [attempt, setAttempt] = useState(0);
   const setDraft = (update: SetStateAction<ProjectSettings | undefined>) => {
     const form = current.current;
-    if (!form || form.draft.projectId !== projectId || saving.current || assistantRequest.current)
-      return;
+    if (!form || form.draft.projectId !== projectId || saving.current) return;
     const next = typeof update === 'function' ? update(form.draft) : update;
     if (!next || next.projectId !== projectId) return;
     publish({ ...form, draft: next });
@@ -73,7 +57,6 @@ export const useProjectSettingsSession = (projectId: string) => {
           publish({ draft: next, baseline: next, stale: false });
           setError(undefined);
           setBusy(false);
-          setAssistantRunning(false);
         }
       })
       .catch((reason: unknown) => {
@@ -83,83 +66,12 @@ export const useProjectSettingsSession = (projectId: string) => {
     return () => {
       generation.current += 1;
       controller.abort();
-      assistantRequest.current?.abort();
-      assistantRequest.current = null;
     };
   }, [projectId, attempt, publish]);
 
   const readDraft = () => {
     const form = current.current;
-    return form?.draft.projectId === projectId &&
-      !form.stale &&
-      !saving.current &&
-      !assistantRequest.current
-      ? form
-      : undefined;
-  };
-
-  const runAssistant = async (
-    message: string,
-    history: LayoutAssistantRequest['history'],
-  ): Promise<
-    { result: LayoutAssistantResult; before?: ProjectSettings; after?: ProjectSettings } | undefined
-  > => {
-    const form = readDraft();
-    if (!form) return;
-    const controller = new AbortController();
-    const requestGeneration = generation.current;
-    const before = form.draft;
-    assistantRequest.current = controller;
-    setAssistantRunning(true);
-    try {
-      const result = await request(
-        '/projects/layout-assistant/propose',
-        {
-          projectId,
-          draft: { shell: before.shell, layout: before.layout, routing: before.routing },
-          message,
-          history,
-        } satisfies LayoutAssistantRequest,
-        isLayoutAssistantResult,
-        controller.signal,
-      );
-      if (
-        assistantRequest.current !== controller ||
-        generation.current !== requestGeneration ||
-        current.current !== form
-      )
-        return;
-      if (result.kind !== 'proposal') return { result };
-      const after = {
-        ...before,
-        ...applyLayoutOperations(
-          { shell: before.shell, layout: before.layout, routing: before.routing },
-          result.operations,
-          before.pages,
-        ),
-      };
-      if (!hasChanges({ draft: after, baseline: before })) return { result };
-      publish({ ...form, draft: after });
-      setLastChange({ before, after });
-      setError(undefined);
-      return { result, before, after };
-    } catch (reason) {
-      if (assistantRequest.current !== controller || generation.current !== requestGeneration)
-        return;
-      throw reason;
-    } finally {
-      if (assistantRequest.current === controller) {
-        assistantRequest.current = null;
-        setAssistantRunning(false);
-      }
-    }
-  };
-
-  const undoAssistantChange = () => {
-    const form = readDraft();
-    if (!form || !lastChange || form.draft !== lastChange.after) return;
-    publish({ ...form, draft: lastChange.before });
-    setLastChange(undefined);
+    return form?.draft.projectId === projectId && !form.stale && !saving.current ? form : undefined;
   };
 
   const save = async () => {
@@ -187,7 +99,6 @@ export const useProjectSettingsSession = (projectId: string) => {
       publish({ draft: next, baseline: next, stale: false });
       toast.add({ title: '配置已保存', type: 'success' });
       const workspace = useWorkspaceStore.getState();
-      if (!next.layout.enabled) workspace.removePages([projectSettingsTabId(projectId)]);
       workspace.setProjects((projects) =>
         projects.map((project) =>
           project.id === projectId
@@ -233,8 +144,7 @@ export const useProjectSettingsSession = (projectId: string) => {
 
   const reviewLatest = async () => {
     const form = current.current;
-    if (!form || form.draft.projectId !== projectId || saving.current || assistantRequest.current)
-      return;
+    if (!form || form.draft.projectId !== projectId || saving.current) return;
     const readGeneration = generation.current;
     saving.current = true;
     setBusy(true);
@@ -258,27 +168,15 @@ export const useProjectSettingsSession = (projectId: string) => {
 
   const resolveReview = (keepDraft: boolean) => {
     const form = current.current;
-    if (
-      !form?.latest ||
-      form.draft.projectId !== projectId ||
-      saving.current ||
-      assistantRequest.current
-    )
-      return;
+    if (!form?.latest || form.draft.projectId !== projectId || saving.current) return;
     const result = reconcileProjectSettings(form.baseline, form.draft, form.latest, keepDraft);
     applyLatest(form.latest, result.draft);
   };
 
   return {
+    baseline,
     draft,
     setDraft,
-    assistantRunning,
-    runAssistant,
-    stopAssistant,
-    canUndoAssistantChange: Boolean(
-      lastChange && draft === lastChange.after && !busy && !stale && !assistantRunning,
-    ),
-    undoAssistantChange,
     error,
     busy,
     dirty: activeForm ? hasChanges(activeForm) : false,

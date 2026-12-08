@@ -1,5 +1,6 @@
 import { ErrorToast } from '@/components/error-toast';
 import { useWorkspaceStore } from '@/store/workspace';
+import { ToolbarIconButton } from './toolbar/toolbar-icon-button';
 import { WorkbenchToolbar } from './toolbar/workbench-toolbar';
 import {
   Button,
@@ -18,6 +19,7 @@ import {
   History,
   ListTree,
   MessageSquare,
+  RefreshCw,
   SquarePen,
   TableOfContents,
 } from 'lucide-react';
@@ -97,18 +99,25 @@ export const PageToolbarShell = ({
       <WorkbenchToolbar>
         <div className='flex min-w-0 items-center gap-1'>
           <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  size='icon-sm'
-                  variant='ghost'
-                  aria-label='页面工具'
-                  className='shrink-0 text-zinc-500 dark:text-zinc-400'
-                />
-              }
-            >
-              <TableOfContents size={16} />
-            </DropdownMenuTrigger>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        size='icon-sm'
+                        variant='ghost'
+                        aria-label='页面工具'
+                        className='shrink-0 text-zinc-500 dark:text-zinc-400'
+                      />
+                    }
+                  />
+                }
+              >
+                <TableOfContents size={16} />
+              </TooltipTrigger>
+              <TooltipContent side='bottom'>页面工具</TooltipContent>
+            </Tooltip>
             <DropdownMenuContent align='start'>
               <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
                 <History /> Schema 历史管理
@@ -152,52 +161,34 @@ export const PageToolbarShell = ({
             onErrorChange={setError}
           />
           {applyStatus === 'error' && onRefreshState && (
-            <Button size='sm' variant='outline' onClick={() => void onRefreshState()}>
-              重新检查状态
-            </Button>
+            <ToolbarIconButton
+              label='重新检查状态'
+              variant='outline'
+              onClick={() => void onRefreshState()}
+            >
+              <RefreshCw />
+            </ToolbarIconButton>
           )}
           {error && <ErrorToast message={error} />}
-          {
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size='icon-sm'
-                    aria-label={navigation === 'chat' ? '返回对话' : '编辑'}
-                    variant='ghost'
-                    className='text-zinc-500 dark:text-zinc-400'
-                    disabled={opening}
-                    onClick={() => {
-                      setError(null);
-                      void changePageMode(pageId, navigation);
-                    }}
-                  />
-                }
-              >
-                {navigation === 'chat' ? <MessageSquare size={15} /> : <SquarePen size={15} />}
-              </TooltipTrigger>
-              <TooltipContent side='bottom'>
-                {navigation === 'chat' ? '返回对话' : '编辑'}
-              </TooltipContent>
-            </Tooltip>
-          }
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  size='icon-sm'
-                  variant='ghost'
-                  className='text-zinc-500 dark:text-zinc-400'
-                  aria-label={canPreview ? '预览' : '暂时无法预览'}
-                  disabled={opening || !canPreview}
-                  onClick={() => void openPreview()}
-                />
-              }
-            >
-              <Eye size={15} />
-            </TooltipTrigger>
-            <TooltipContent side='bottom'>预览页面</TooltipContent>
-          </Tooltip>
+          <ToolbarIconButton
+            label={navigation === 'chat' ? '返回对话' : '编辑'}
+            className='text-zinc-500 dark:text-zinc-400'
+            disabled={opening}
+            onClick={() => {
+              setError(null);
+              void changePageMode(pageId, navigation);
+            }}
+          >
+            {navigation === 'chat' ? <MessageSquare size={15} /> : <SquarePen size={15} />}
+          </ToolbarIconButton>
+          <ToolbarIconButton
+            label={canPreview ? '预览页面' : '暂时无法预览'}
+            className='text-zinc-500 dark:text-zinc-400'
+            disabled={opening || !canPreview}
+            onClick={() => void openPreview()}
+          >
+            <Eye size={15} />
+          </ToolbarIconButton>
         </div>
       </WorkbenchToolbar>
       {historyOpen && (

@@ -1,0 +1,85 @@
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@origamix/ui';
+import { History, MessageSquarePlus } from 'lucide-react';
+import type { useProjectAssistant } from './use-project-assistant';
+
+export const ProjectConversationActions = ({
+  assistant,
+}: {
+  assistant: ReturnType<typeof useProjectAssistant>;
+}) => (
+  <>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size='icon-sm'
+            variant='ghost'
+            aria-label='新建对话'
+            disabled={Boolean(assistant.pending)}
+            onClick={() => assistant.selectConversation(null)}
+          />
+        }
+      >
+        <MessageSquarePlus size={16} />
+      </TooltipTrigger>
+      <TooltipContent side='bottom'>新建对话</TooltipContent>
+    </Tooltip>
+    <Dialog>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DialogTrigger
+              render={
+                <Button
+                  size='icon-sm'
+                  variant='ghost'
+                  aria-label='对话历史'
+                  disabled={Boolean(assistant.pending)}
+                />
+              }
+            />
+          }
+        >
+          <History size={16} />
+        </TooltipTrigger>
+        <TooltipContent side='bottom'>对话历史</TooltipContent>
+      </Tooltip>
+      <DialogContent>
+        <DialogTitle>对话历史</DialogTitle>
+        <div className='max-h-[50dvh] space-y-1 overflow-y-auto'>
+          {!assistant.conversations.length && <p className='text-muted-foreground'>暂无对话记录</p>}
+          {assistant.conversations.map(({ id, turns, updatedAt }) => (
+            <DialogClose
+              key={id}
+              render={
+                <Button
+                  className='flex h-auto w-full justify-between gap-3 py-2 text-left'
+                  variant={id === assistant.conversationId ? 'secondary' : 'ghost'}
+                  aria-current={id === assistant.conversationId}
+                  onClick={() => assistant.selectConversation(id)}
+                />
+              }
+            >
+              <span className='min-w-0 truncate' title={turns[0]?.message}>
+                {turns[0]?.message}
+              </span>
+              <time className='shrink-0 text-xs text-muted-foreground' dateTime={updatedAt}>
+                {new Date(updatedAt).toLocaleString()}
+              </time>
+            </DialogClose>
+          ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>
+);

@@ -1,4 +1,4 @@
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
+import { ToolbarIconButton } from './toolbar/toolbar-icon-button';
 import { MessageSquarePlus } from 'lucide-react';
 import type { AgentChatSession } from '@/components/agent-chat/use-agent-chat';
 import { ConversationHistoryDialog } from '@/components/agent-chat/conversation-history-dialog';
@@ -15,22 +15,13 @@ export const AgentChatToolbar = ({
     navigation='edit'
     actions={
       <>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size='icon-sm'
-                variant='ghost'
-                aria-label='新建对话'
-                disabled={agent.activity !== 'idle'}
-                onClick={() => agent.selectConversation(null)}
-              />
-            }
-          >
-            <MessageSquarePlus size={16} />
-          </TooltipTrigger>
-          <TooltipContent side='bottom'>新建对话</TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          label='新建对话'
+          disabled={agent.activity !== 'idle'}
+          onClick={() => agent.selectConversation(null)}
+        >
+          <MessageSquarePlus size={16} />
+        </ToolbarIconButton>
         <ConversationHistoryDialog
           active={props.active}
           projectId={props.projectId}

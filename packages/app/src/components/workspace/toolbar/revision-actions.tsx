@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { LoaderCircle, RefreshCw, Save } from 'lucide-react';
-import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
+import { FileUp, LoaderCircle, RefreshCw, Save } from 'lucide-react';
+import { Spinner } from '@origamix/ui';
+import { ToolbarIconButton } from './toolbar-icon-button';
 
 export type ApplyStatus =
   | 'loading'
@@ -99,63 +100,40 @@ export const RevisionActions = ({
   return (
     <>
       {applyStatus === 'loading' && <Spinner role='status' aria-label='检查状态' />}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              size='sm'
-              variant='secondary'
-              className='px-2 text-xs'
-              aria-busy={savingVersion || saveBusy}
-              disabled={savingVersion || saveBusy || applying || !canSaveVersion}
-              onClick={() => void saveVersion()}
-            />
-          }
-        >
-          {savingVersion || saveBusy ? (
-            <LoaderCircle size={14} className='motion-safe:animate-spin' aria-hidden='true' />
-          ) : (
-            <Save size={14} aria-hidden='true' />
-          )}
-          保存
-        </TooltipTrigger>
-        <TooltipContent side='bottom'>把当前草稿保存为可恢复的历史版本</TooltipContent>
-      </Tooltip>
+      <ToolbarIconButton
+        label={savingVersion || saveBusy ? '保存中' : '保存'}
+        variant='secondary'
+        aria-busy={savingVersion || saveBusy}
+        disabled={savingVersion || saveBusy || applying || !canSaveVersion}
+        onClick={() => void saveVersion()}
+      >
+        {savingVersion || saveBusy ? (
+          <LoaderCircle className='motion-safe:animate-spin' />
+        ) : (
+          <Save />
+        )}
+      </ToolbarIconButton>
       {!isWeb && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size='sm'
-                variant='secondary'
-                className='px-2 text-xs'
-                disabled={previewOpening || savingVersion || saveBusy || applying || !canApply}
-                onClick={() => void apply()}
-              />
-            }
-          >
-            {applying ? '应用中…' : applyStatus === 'result_pending' ? '重试应用' : '应用到项目'}
-          </TooltipTrigger>
-          <TooltipContent side='bottom'>把当前已保存内容写入真实项目</TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          label={applying ? '应用中' : applyStatus === 'result_pending' ? '重试应用' : '应用到项目'}
+          variant='secondary'
+          aria-busy={applying}
+          disabled={previewOpening || savingVersion || saveBusy || applying || !canApply}
+          onClick={() => void apply()}
+        >
+          {applying ? <LoaderCircle className='motion-safe:animate-spin' /> : <FileUp />}
+        </ToolbarIconButton>
       )}
       {applyStatus === 'external_change' && canReload && (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                size='icon-sm'
-                variant='ghost'
-                aria-label='重新读取项目内容'
-                disabled={reloading || savingVersion || saveBusy || applying || !canReload}
-                onClick={() => void reload()}
-              />
-            }
-          >
-            <RefreshCw size={15} />
-          </TooltipTrigger>
-          <TooltipContent side='bottom'>放弃草稿并重新读取项目 Schema</TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          label='重新读取项目内容'
+          tooltip='放弃草稿并重新读取项目 Schema'
+          aria-busy={reloading}
+          disabled={reloading || savingVersion || saveBusy || applying || !canReload}
+          onClick={() => void reload()}
+        >
+          <RefreshCw />
+        </ToolbarIconButton>
       )}
     </>
   );

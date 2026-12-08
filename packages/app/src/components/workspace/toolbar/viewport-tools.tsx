@@ -1,5 +1,6 @@
 import { Monitor, Smartphone } from 'lucide-react';
-import { Button, Input } from '@origamix/ui';
+import { Input } from '@origamix/ui';
+import { ToolbarIconButton } from './toolbar-icon-button';
 import { useEditorSelector } from '@origamix/editor';
 
 export const ViewportTools = ({
@@ -14,20 +15,24 @@ export const ViewportTools = ({
   return (
     <>
       <div className='flex rounded-lg bg-muted p-0.5' aria-label='画布设备'>
-        <Button
-          size='sm'
+        <ToolbarIconButton
+          label='桌面端画布'
+          tooltip='桌面端 · 1440 px'
+          aria-pressed={width === 1440}
           variant={width === 1440 ? 'secondary' : 'ghost'}
           onClick={() => onWidthChange(1440)}
         >
-          <Monitor /> PC
-        </Button>
-        <Button
-          size='sm'
+          <Monitor />
+        </ToolbarIconButton>
+        <ToolbarIconButton
+          label='移动端画布'
+          tooltip='移动端 · 375 px'
+          aria-pressed={width === 375}
           variant={width === 375 ? 'secondary' : 'ghost'}
           onClick={() => onWidthChange(375)}
         >
-          <Smartphone /> MOBILE
-        </Button>
+          <Smartphone />
+        </ToolbarIconButton>
       </div>
       <label className='flex items-center gap-1 text-muted-foreground'>
         画布宽度

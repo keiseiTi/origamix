@@ -10,12 +10,14 @@ export interface WorkspaceContentProps {
   onConfigureModel: () => void;
   onOpenUsage: (scope: AgentUsageScope) => void;
   onCreateProject: () => void;
+  onSelectPage: (pageId: string) => void;
 }
 
 export const WorkspaceContent = ({
   onConfigureModel,
   onOpenUsage,
   onCreateProject,
+  onSelectPage,
 }: WorkspaceContentProps): React.JSX.Element => {
   const workspaceReady = useWorkspaceStore((state) => state.workspaceReady);
   const selectedPageId = useWorkspaceStore((state) => state.activeTabId);
@@ -32,7 +34,7 @@ export const WorkspaceContent = ({
       {mountedPageIds.map((pageId) => {
         const active = pageId === selectedPageId;
         const tab = tabs.find((tab) => tab.id === pageId);
-        const isProjectSettings = tab?.type === 'project-settings';
+        const isProjectSettings = tab?.type === 'project';
         const visibility = active
           ? 'visible flex'
           : isProjectSettings
@@ -46,7 +48,12 @@ export const WorkspaceContent = ({
             inert={active ? undefined : true}
           >
             {isProjectSettings ? (
-              <SettingsPanel projectId={tab.projectId} onConfigureModel={onConfigureModel} />
+              <SettingsPanel
+                active={active}
+                projectId={tab.projectId}
+                onConfigureModel={onConfigureModel}
+                onSelectPage={onSelectPage}
+              />
             ) : (
               <PageSession
                 active={active}

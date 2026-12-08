@@ -2,7 +2,7 @@ import { ErrorToast } from '@/components/error-toast';
 import { useState } from 'react';
 import { projectsService } from '@/services/projects';
 import { useEffect } from 'react';
-import { Folder, File, LogIn, Plus, PanelsTopLeft } from 'lucide-react';
+import { Folder, File, LogIn, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@origamix/ui';
 import { useWorkspaceStore, projectSettingsTabId, type ProjectItem } from '@/store/workspace';
@@ -39,7 +39,6 @@ const ProjectNavigationRow = ({
       .then((state) => {
         if (!current) return;
         const store = useWorkspaceStore.getState();
-        if (!state.layoutEnabled) store.removePages([projectSettingsTabId(project.id)]);
         store.setProjects((projects) =>
           projects.map((item) =>
             item.id === project.id
@@ -65,8 +64,22 @@ const ProjectNavigationRow = ({
   return (
     <section className='mb-1'>
       <div className='group flex h-8.5 items-center gap-2 rounded-lg px-2 text-zinc-700 hover:bg-white dark:text-zinc-300 dark:hover:bg-zinc-900'>
-        <Folder size={14} />
-        <span className='min-w-0 flex-1 truncate'>{project.name}</span>
+        {project.runtime === 'external' ? (
+          <>
+            <Folder size={14} />
+            <span className='min-w-0 flex-1 truncate'>{project.name}</span>
+          </>
+        ) : (
+          <Button
+            variant='ghost'
+            aria-current={activePageId === projectSettingsTabId(project.id) ? 'page' : undefined}
+            className='h-full min-w-0 flex-1 justify-start gap-2 px-0 text-inherit aria-[current=page]:font-semibold'
+            onClick={() => onSelectPage(projectSettingsTabId(project.id))}
+          >
+            <Folder size={14} />
+            <span className='truncate'>{project.name}</span>
+          </Button>
+        )}
         <div>
           <SidebarActionMenu
             label={`${project.name} 项目操作`}
@@ -100,17 +113,6 @@ const ProjectNavigationRow = ({
             重试读取
           </Button>
         </div>
-      )}
-      {project.runtime === 'origamix' && project.layoutEnabled && (
-        <Button
-          variant='ghost'
-          aria-current={activePageId === projectSettingsTabId(project.id) ? 'page' : undefined}
-          className={`ml-2.5 h-8.5 w-[calc(100%-10px)] justify-start gap-2 px-4 text-xs ${activePageId === projectSettingsTabId(project.id) ? 'bg-zinc-200 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100' : 'text-zinc-500 dark:text-zinc-400'}`}
-          onClick={() => onSelectPage(projectSettingsTabId(project.id))}
-        >
-          <PanelsTopLeft size={13} />
-          布局配置
-        </Button>
       )}
       {project.pages.map((page) => {
         const isLoginPage = page.id === project.loginPageId;

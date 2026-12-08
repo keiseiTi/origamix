@@ -14,7 +14,7 @@ import {
 } from '@origamix/ui';
 import type { ProjectSettings } from '@origamix/shared';
 import { projectsService } from '@/services/projects';
-import { projectSettingsTabId, useWorkspaceStore } from '@/store/workspace';
+import { useWorkspaceStore } from '@/store/workspace';
 
 export const EditProjectModal = ({
   projectId,
@@ -69,7 +69,6 @@ export const EditProjectModal = ({
           })
         : await projectsService.rename(projectId, name.trim());
       const store = useWorkspaceStore.getState();
-      if (!enabled) store.removePages([projectSettingsTabId(projectId)]);
       store.setProjects((projects) =>
         projects.map((project) =>
           project.id === projectId

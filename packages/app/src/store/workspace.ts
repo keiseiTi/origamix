@@ -4,10 +4,10 @@ export type WorkspaceMode = 'chat' | 'edit' | 'preview';
 export type PageLifecycleStatus =
   'in_sync' | 'draft_unsaved' | 'saved_pending_apply' | 'external_change';
 
-export const projectSettingsTabId = (projectId: string): string => `project-settings:${projectId}`;
+export const projectSettingsTabId = (projectId: string): string => `project:${projectId}`;
 
 export interface PageItem {
-  type?: 'page' | 'project-settings';
+  type?: 'page' | 'project';
   id: string;
   name: string;
   fileName: string;
@@ -96,7 +96,7 @@ export const parseWorkspaceSession = (raw: string | null): WorkspaceSession => {
           typeof tab.projectId !== 'string' ||
           typeof tab.name !== 'string' ||
           typeof tab.fileName !== 'string' ||
-          (tab.type === 'project-settings' && tab.id !== projectSettingsTabId(tab.projectId))
+          (tab.type === 'project' && tab.id !== projectSettingsTabId(tab.projectId))
         )
           continue;
         seen.add(tab.id);
@@ -106,14 +106,12 @@ export const parseWorkspaceSession = (raw: string | null): WorkspaceSession => {
           name: tab.name,
           fileName: tab.fileName,
           mode:
-            tab.type === 'project-settings'
+            tab.type === 'project'
               ? 'chat'
               : isMode(tab.mode) && tab.mode !== 'preview'
                 ? tab.mode
                 : 'chat',
-          ...(tab.type === 'project-settings'
-            ? { type: 'project-settings' as const, name: '布局配置' }
-            : {}),
+          ...(tab.type === 'project' ? { type: 'project' as const } : {}),
           status: null,
         });
       }
@@ -149,14 +147,10 @@ const readSession = (): WorkspaceSession => {
 
 export const pageLocation = (projects: ProjectItem[], pageId: string) => {
   for (const project of projects) {
-    if (
-      pageId === projectSettingsTabId(project.id) &&
-      project.runtime !== 'external' &&
-      project.layoutEnabled !== false
-    )
+    if (pageId === projectSettingsTabId(project.id) && project.runtime !== 'external')
       return {
         project,
-        page: { id: pageId, name: '布局配置', fileName: '', type: 'project-settings' as const },
+        page: { id: pageId, name: project.name, fileName: '', type: 'project' as const },
       };
     const page = project.pages.find((item) => item.id === pageId);
     if (page) return { project, page };
@@ -313,7 +307,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }),
   changePageMode: async (pageId, mode) => {
     const target = get().openPages.find((tab) => tab.id === pageId);
-    if (!target || target.type === 'project-settings' || target.mode === mode) return;
+    if (!target || target.type === 'project' || target.mode === mode) return;
     await runWorkspaceTransition(
       pageId,
       () =>
