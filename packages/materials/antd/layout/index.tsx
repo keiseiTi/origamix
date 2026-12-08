@@ -18,6 +18,7 @@ export interface ApplicationShellProps {
   pages: readonly ShellPage[];
   currentPageId?: string;
   minHeight?: string;
+  showFooter?: boolean;
   onNavigate: (pageId: string) => void;
   children: ReactNode;
 }
@@ -30,6 +31,7 @@ export const ApplicationShell = ({
   pages,
   currentPageId,
   minHeight = '100vh',
+  showFooter = true,
   onNavigate,
   children,
 }: ApplicationShellProps): React.JSX.Element => {
@@ -239,21 +241,23 @@ export const ApplicationShell = ({
           )}
           <Layout style={{ minWidth: 0, background: 'transparent' }}>
             <Layout.Content style={{ minWidth: 0 }}>{children}</Layout.Content>
-            <Layout.Footer
-              style={{
-                display: 'flex',
-                minHeight: 40,
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 12,
-                padding: '0 16px',
-                background: 'transparent',
-                color: token.colorTextSecondary,
-                borderTop: `1px solid ${token.colorBorderSecondary}`,
-              }}
-            >
-              {config.title || title}
-            </Layout.Footer>
+            {showFooter && (
+              <Layout.Footer
+                style={{
+                  display: 'flex',
+                  minHeight: 40,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  padding: '0 16px',
+                  background: 'transparent',
+                  color: token.colorTextSecondary,
+                  borderTop: `1px solid ${token.colorBorderSecondary}`,
+                }}
+              >
+                {config.title || title}
+              </Layout.Footer>
+            )}
           </Layout>
         </Layout>
       </Layout>

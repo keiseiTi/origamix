@@ -32,14 +32,20 @@ export const WorkspaceContent = ({
       {mountedPageIds.map((pageId) => {
         const active = pageId === selectedPageId;
         const tab = tabs.find((tab) => tab.id === pageId);
+        const isProjectSettings = tab?.type === 'project-settings';
+        const visibility = active
+          ? 'visible flex'
+          : isProjectSettings
+            ? 'hidden'
+            : 'invisible pointer-events-none flex';
         return (
           <div
             key={pageId}
-            className={`absolute inset-0 flex min-h-0 ${active ? 'visible' : 'invisible pointer-events-none'}`}
+            className={`absolute inset-0 min-h-0 ${visibility}`}
             aria-hidden={!active}
             inert={active ? undefined : true}
           >
-            {tab?.type === 'project-settings' ? (
+            {isProjectSettings ? (
               <SettingsPanel projectId={tab.projectId} onConfigureModel={onConfigureModel} />
             ) : (
               <PageSession

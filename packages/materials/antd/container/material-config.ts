@@ -1,3 +1,4 @@
+import { spacingStylePanel } from './spacing-panel';
 import { getContainerLayoutConfigs } from './layout-panel';
 import { gridColumnsConfig } from '../grid/config';
 import { lazy } from 'react';
@@ -23,9 +24,7 @@ const ContainerMaterial = defineMaterial({
       {
         title: '属性',
         configs: [
-          ...getContainerLayoutConfigs(true).map((config) =>
-            config.field === 'padding' ? { ...config, schema: { type: 'number' } } : config,
-          ),
+          ...getContainerLayoutConfigs(true),
           { ...gridColumnsConfig, linkageShow: [{ field: 'display', value: 'grid' }] },
           {
             label: '高度配置',
@@ -45,9 +44,9 @@ const ContainerMaterial = defineMaterial({
             uiType: 'number',
             linkageShow: [{ field: 'heightConfig', value: 'fixed' }],
           },
-          { field: 'margin', hidden: true, schema: { type: 'number' }, uiType: 'input' },
         ],
       },
+      spacingStylePanel,
     ],
   },
 });

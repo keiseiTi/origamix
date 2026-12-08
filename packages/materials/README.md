@@ -72,7 +72,7 @@ Server 消费 Manifest 与不依赖 React 的 validation 入口，不能让清�
 
 ## 属性、事件与运行状态
 
-完整字段清单见 [物料类型](src/material.ts)。属性面板只配置选定的基础类型和中文枚举；原生 ReactNode、style/classNames、函数和回调不放入普通属性控件。Button.text、Text.text、Upload.text 等是物料自己声明的字符串文案。布局容器保留其内部 margin/padding 数据能力，但普通面板不提供 CSS 样式编辑入口。
+完整字段清单见 [物料类型](src/material.ts)。属性面板只配置选定的基础类型和中文枚举；原生 ReactNode、style/classNames、函数和回调不放入普通属性控件。Button.text、Text.text、Upload.text 等是物料自己声明的字符串文案。页面和容器的「样式」面板可按全部或四边设置内外边距。清单接受像素数值或包含 top、right、bottom、left 的对象。
 
 Manifest.context.variables 是逻辑流**读取**白名单，context.writable 是独立的**写入运行状态**白名单，context.actions 声明可调用方法，context.events 是事件入口。propsSchema 只描述设计期配置，不自动成为读写能力。Button 可读 text/loading，Input 只可读 value。Editor、Server 与 Runtime 均遵循该边界。
 

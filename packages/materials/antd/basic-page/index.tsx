@@ -1,3 +1,4 @@
+import { spacingToCss, type Spacing } from '../utils/spacing';
 import { getContainerStyle, type ContainerLayoutProps } from '../utils/container-layout';
 import React from 'react';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
@@ -6,8 +7,8 @@ import { cn } from '@';
 interface BasicPageProps extends MaterialComponentProps, ContainerLayoutProps {
   ref?: React.Ref<HTMLDivElement>;
   children?: React.ReactNode;
-  margin?: number | string;
-  padding?: number | string;
+  margin?: Spacing | string;
+  padding?: Spacing | string;
 }
 
 export const BasicPage = (props: BasicPageProps) => {
@@ -31,8 +32,8 @@ export const BasicPage = (props: BasicPageProps) => {
   } = props;
 
   const style: React.CSSProperties = {
-    margin,
-    padding,
+    margin: spacingToCss(margin),
+    padding: spacingToCss(padding),
     ...getContainerStyle({ display, flexDirection, gap, flexWrap, alignItems, justifyContent }),
     minHeight: '100%',
   };

@@ -78,5 +78,4 @@ export const getContainerLayoutConfigs = (supportsGrid = false): AttributeConfig
     props: { min: 0 },
     linkageShow: [{ field: 'display', value: 'flex' }],
   },
-  { field: 'padding', label: '内边距（px）', uiType: 'number', props: { min: 0 } },
 ];

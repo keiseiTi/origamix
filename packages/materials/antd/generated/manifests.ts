@@ -59,12 +59,63 @@ export const basicPageManifest = withMaterialManifestDefaults({
         title: '间距（px）',
       },
       padding: {
-        type: 'number',
-        minimum: 0,
-        title: '内边距（px）',
+        anyOf: [
+          {
+            type: 'number',
+            minimum: 0,
+          },
+          {
+            type: 'object',
+            properties: {
+              top: {
+                type: 'number',
+                minimum: 0,
+              },
+              right: {
+                type: 'number',
+                minimum: 0,
+              },
+              bottom: {
+                type: 'number',
+                minimum: 0,
+              },
+              left: {
+                type: 'number',
+                minimum: 0,
+              },
+            },
+            required: ['top', 'right', 'bottom', 'left'],
+            additionalProperties: false,
+          },
+        ],
+        title: '',
       },
       margin: {
-        type: 'number',
+        anyOf: [
+          {
+            type: 'number',
+          },
+          {
+            type: 'object',
+            properties: {
+              top: {
+                type: 'number',
+              },
+              right: {
+                type: 'number',
+              },
+              bottom: {
+                type: 'number',
+              },
+              left: {
+                type: 'number',
+              },
+            },
+            required: ['top', 'right', 'bottom', 'left'],
+            additionalProperties: false,
+          },
+        ],
+        title: '',
       },
     },
     required: [],
@@ -516,10 +567,6 @@ export const containerManifest = withMaterialManifestDefaults({
         minimum: 0,
         title: '间距（px）',
       },
-      padding: {
-        type: 'number',
-        title: '内边距（px）',
-      },
       gridColumns: {
         type: 'string',
         enum: ['2', '3', '4', '6'],
@@ -538,8 +585,64 @@ export const containerManifest = withMaterialManifestDefaults({
         title: '高度（px）',
         default: 200,
       },
+      padding: {
+        anyOf: [
+          {
+            type: 'number',
+            minimum: 0,
+          },
+          {
+            type: 'object',
+            properties: {
+              top: {
+                type: 'number',
+                minimum: 0,
+              },
+              right: {
+                type: 'number',
+                minimum: 0,
+              },
+              bottom: {
+                type: 'number',
+                minimum: 0,
+              },
+              left: {
+                type: 'number',
+                minimum: 0,
+              },
+            },
+            required: ['top', 'right', 'bottom', 'left'],
+            additionalProperties: false,
+          },
+        ],
+        title: '',
+      },
       margin: {
-        type: 'number',
+        anyOf: [
+          {
+            type: 'number',
+          },
+          {
+            type: 'object',
+            properties: {
+              top: {
+                type: 'number',
+              },
+              right: {
+                type: 'number',
+              },
+              bottom: {
+                type: 'number',
+              },
+              left: {
+                type: 'number',
+              },
+            },
+            required: ['top', 'right', 'bottom', 'left'],
+            additionalProperties: false,
+          },
+        ],
+        title: '',
       },
     },
     required: [],

@@ -1,3 +1,4 @@
+import { spacingStylePanel } from '../container/spacing-panel';
 import { getContainerLayoutConfigs } from '../container/layout-panel';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
@@ -19,11 +20,9 @@ const BasicPageMaterial = defineMaterial({
     panels: [
       {
         title: '属性',
-        configs: [
-          ...getContainerLayoutConfigs().filter((config) => config.field !== 'layoutMode'),
-          { field: 'margin', hidden: true, schema: { type: 'number' }, uiType: 'input' },
-        ],
+        configs: [...getContainerLayoutConfigs().filter((config) => config.field !== 'layoutMode')],
       },
+      spacingStylePanel,
     ],
   },
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Save } from 'lucide-react';
+import { LoaderCircle, RefreshCw, Save } from 'lucide-react';
 import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
 
 export type ApplyStatus =
@@ -96,31 +96,9 @@ export const RevisionActions = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  const statusText = {
-    saved_pending_apply: isWeb ? undefined : '待应用',
-    external_change: '项目文件已变化',
-    result_pending: '应用结果待确认',
-    error: '状态不可用',
-    loading: undefined,
-    in_sync: undefined,
-    draft_unsaved: undefined,
-  }[applyStatus];
-
   return (
     <>
       {applyStatus === 'loading' && <Spinner role='status' aria-label='检查状态' />}
-      {statusText && (
-        <span
-          role='status'
-          className={
-            applyStatus === 'external_change' || applyStatus === 'error'
-              ? 'text-danger'
-              : 'text-zinc-500 dark:text-zinc-400'
-          }
-        >
-          {statusText}
-        </span>
-      )}
       <Tooltip>
         <TooltipTrigger
           render={
@@ -128,13 +106,18 @@ export const RevisionActions = ({
               size='sm'
               variant='secondary'
               className='px-2 text-xs'
+              aria-busy={savingVersion || saveBusy}
               disabled={savingVersion || saveBusy || applying || !canSaveVersion}
               onClick={() => void saveVersion()}
             />
           }
         >
-          <Save size={14} />
-          {savingVersion || saveBusy ? '保存中…' : '保存'}
+          {savingVersion || saveBusy ? (
+            <LoaderCircle size={14} className='motion-safe:animate-spin' aria-hidden='true' />
+          ) : (
+            <Save size={14} aria-hidden='true' />
+          )}
+          保存
         </TooltipTrigger>
         <TooltipContent side='bottom'>把当前草稿保存为可恢复的历史版本</TooltipContent>
       </Tooltip>

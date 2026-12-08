@@ -30,6 +30,7 @@ export const SidebarToggle = ({
       onClick={collapsed ? onPinOpen : onCollapse}
       aria-expanded={!collapsed || peek}
       aria-controls='project-sidebar'
+      aria-keyshortcuts='Meta+\'
       aria-label={collapsed ? (peek ? '固定展开侧边栏' : '展开侧边栏') : '收起侧边栏'}
     >
       {collapsed ? <PanelLeft size={17} /> : <PanelLeftClose size={17} />}

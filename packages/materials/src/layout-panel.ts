@@ -1,7 +1,7 @@
 import type { PanelConfig } from './material';
 
 export const layoutPanel: PanelConfig = {
-  title: '布局',
+  title: '样式',
   configs: [
     {
       field: 'layoutPosition',

@@ -6,10 +6,15 @@ export const createEditorMaterial = (
   { Component, editorConfig }: Pick<Material, 'Component' | 'editorConfig'>,
   manifest: MaterialManifest,
 ): Material => {
-  const panels = [...(editorConfig?.panels ?? []), layoutPanel].map((panel) => ({
+  const configuredPanels = editorConfig?.panels ?? [];
+  const panels: PanelConfig[] = configuredPanels.map((panel) => ({
     ...panel,
-    configs: panel.configs?.filter((config) => !config.hidden),
-  })) as PanelConfig[];
+    configs: [
+      ...(panel.title === layoutPanel.title ? (layoutPanel.configs ?? []) : []),
+      ...(panel.configs ?? []).filter((config) => !config.hidden),
+    ],
+  }));
+  if (!panels.some((panel) => panel.title === layoutPanel.title)) panels.push(layoutPanel);
   const aliasConfig: InputAttributeConfig = {
     label: '别名',
     field: 'alias',

@@ -27,7 +27,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from '@origamix/ui';
-import { Eye, Save } from 'lucide-react';
+import { Eye, LoaderCircle, Save } from 'lucide-react';
 import { SettingsChoice } from './settings-choice';
 import { SettingsMenu } from './settings-menu';
 import { RoutingFields } from './routing-fields';
@@ -150,8 +150,12 @@ export const SettingsPanel = ({
                 disabled={!session.dirty || locked || session.stale}
                 onClick={() => void save()}
               >
-                <Save size={14} />
-                {busy ? '保存中…' : '保存'}
+                {busy ? (
+                  <LoaderCircle size={14} className='motion-safe:animate-spin' aria-hidden='true' />
+                ) : (
+                  <Save size={14} aria-hidden='true' />
+                )}
+                保存
               </Button>
               <Tooltip>
                 <TooltipTrigger
@@ -241,6 +245,7 @@ export const SettingsPanel = ({
                 config={{ ...draft.shell, navigation: draft.shell.navigation ?? exampleMenu }}
                 title={draft.name}
                 enabled={previewHasLayout}
+                showFooter={false}
                 variant={draft.layout.initialVariant}
                 pages={previewPages}
                 currentPageId={selectedPage?.pageId}
