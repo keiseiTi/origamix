@@ -1,10 +1,10 @@
 import {
-  ProjectAssistantResultSchema,
-  ProjectAssistantPlanSchema,
-  isProjectAssistantPlan,
-  type ProjectAssistantPlan,
-  isProjectAssistantResult,
-  type ProjectAssistantResult,
+  ProjectAgentResultSchema,
+  ProjectAgentPlanSchema,
+  isProjectAgentPlan,
+  type ProjectAgentPlan,
+  isProjectAgentResult,
+  type ProjectAgentResult,
   type ProjectSettings,
   type RunBudget,
 } from '@origamix/shared';
@@ -24,10 +24,10 @@ const systemPrompt = [
   '追加与替换有实质歧义时先澄清。页面任务说明必须包含用户明确提出的要求。',
   '如果用户本次明确选择了页面，所有现有页面修改步骤必须指向被选中的页面。',
   '输出一个 JSON 对象。可在 actions 中提供打开布局配置或页面的建议；页面只能引用项目清单中的 pageId。',
-  JSON.stringify(ProjectAssistantResultSchema),
+  JSON.stringify(ProjectAgentResultSchema),
 ].join('\n');
 
-export const createProjectAssistant =
+export const createProjectAgent =
   (input: {
     getSettings: (projectId: string) => Promise<ProjectSettings>;
     getModel: () => Promise<{ engine: AgentEngine; modelRef: string }>;
@@ -41,7 +41,7 @@ export const createProjectAssistant =
       history: { role: 'user' | 'assistant'; text: string }[];
     },
     signal: AbortSignal,
-  ): Promise<ProjectAssistantResult & { plan?: ProjectAssistantPlan }> => {
+  ): Promise<ProjectAgentResult & { plan?: ProjectAgentPlan }> => {
     if (!request.message.trim()) throw invalid('请输入项目问题');
     const settings = await input.getSettings(request.projectId);
     signal.throwIfAborted();
@@ -52,14 +52,14 @@ export const createProjectAssistant =
     });
     const { engine, modelRef } = await input.getModel();
     let text: string;
-    let plan: ProjectAssistantPlan | undefined;
+    let plan: ProjectAgentPlan | undefined;
     let calls = 0;
     const resolveSchema = Type.Object(
       { name: Type.String({ minLength: 1, maxLength: 128 }) },
       { additionalProperties: false },
     );
     const planSchema = Type.Object(
-      { steps: ProjectAssistantPlanSchema },
+      { steps: ProjectAgentPlanSchema },
       { additionalProperties: false },
     );
     const restrict = (toolSignal: AbortSignal) => {
@@ -69,7 +69,7 @@ export const createProjectAssistant =
         throw new AgentEngineError('BUDGET_EXCEEDED', '项目工具调用次数超限');
     };
     const submit = (steps: unknown) => {
-      if (plan || !isProjectAssistantPlan(steps)) throw invalid('项目步骤无效或已提交');
+      if (plan || !isProjectAgentPlan(steps)) throw invalid('项目步骤无效或已提交');
       plan = steps;
       return { planned: true };
     };
@@ -115,7 +115,7 @@ export const createProjectAssistant =
           {
             name: 'create_page',
             description: '安排创建单个空白页面。包含后续编辑的请求应使用 submit_project_plan。',
-            parameters: ProjectAssistantPlanSchema.items.anyOf[0],
+            parameters: ProjectAgentPlanSchema.items.anyOf[0],
             execute: async (args, toolSignal) => {
               restrict(toolSignal);
               return submit([args]);
@@ -124,7 +124,7 @@ export const createProjectAssistant =
           {
             name: 'run_page_agent',
             description: '将一项工作委派给已明确定位的页面 Agent，结果保留在 Working 草稿。',
-            parameters: ProjectAssistantPlanSchema.items.anyOf[1],
+            parameters: ProjectAgentPlanSchema.items.anyOf[1],
             execute: async (args, toolSignal) => {
               restrict(toolSignal);
               return submit([args]);
@@ -133,7 +133,7 @@ export const createProjectAssistant =
           {
             name: 'request_page_deletion',
             description: '为明确指定的现有页面请求删除确认。此工具不会删除页面。',
-            parameters: ProjectAssistantPlanSchema.items.anyOf[2],
+            parameters: ProjectAgentPlanSchema.items.anyOf[2],
             execute: async (args, toolSignal) => {
               restrict(toolSignal);
               return submit([args]);
@@ -175,7 +175,7 @@ export const createProjectAssistant =
       if (plan) result = { text: '已生成项目执行计划。' };
       else throw invalid('项目助手返回格式无效，请重试');
     }
-    if (!isProjectAssistantResult(result)) throw invalid('项目助手返回格式无效，请重试');
+    if (!isProjectAgentResult(result)) throw invalid('项目助手返回格式无效，请重试');
     const pageActions = result.actions?.filter((action) => action.kind === 'page') ?? [];
     if (pageActions.length) {
       const latest = await input.getSettings(request.projectId);

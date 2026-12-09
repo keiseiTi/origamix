@@ -1,31 +1,31 @@
 import { and, asc, eq } from 'drizzle-orm';
-import { isProjectAssistantRun, type ProjectAssistantRun } from '@origamix/shared';
+import { isProjectAgentRun, type ProjectAgentRun } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
-import { projectAssistantRuns } from '../database/schema';
-import { webProjectAssistantRuns } from '../database/mysql-schema';
+import { projectAgentRuns } from '../database/schema';
+import { webProjectAgentRuns } from '../database/mysql-schema';
 import type { webQueries } from '../database/mysql-web';
 
-export interface ProjectAssistantRepository {
-  list(projectId: string, conversationId?: string): Promise<ProjectAssistantRun[]>;
-  get(projectId: string, runId: string): Promise<ProjectAssistantRun | undefined>;
-  insert(run: ProjectAssistantRun): Promise<void>;
-  finish(run: ProjectAssistantRun, expectedStatus?: ProjectAssistantRun['status']): Promise<void>;
+export interface ProjectAgentRepository {
+  list(projectId: string, conversationId?: string): Promise<ProjectAgentRun[]>;
+  get(projectId: string, runId: string): Promise<ProjectAgentRun | undefined>;
+  insert(run: ProjectAgentRun): Promise<void>;
+  finish(run: ProjectAgentRun, expectedStatus?: ProjectAgentRun['status']): Promise<void>;
   recover(updatedAt: string): Promise<void>;
 }
 
-const read = ({ document }: { document: unknown }): ProjectAssistantRun => {
-  if (!isProjectAssistantRun(document)) throw new Error('项目对话记录格式无效');
+const read = ({ document }: { document: unknown }): ProjectAgentRun => {
+  if (!isProjectAgentRun(document)) throw new Error('项目对话记录格式无效');
   return document;
 };
 
-const interrupted = (run: ProjectAssistantRun, updatedAt: string): ProjectAssistantRun => ({
+const interrupted = (run: ProjectAgentRun, updatedAt: string): ProjectAgentRun => ({
   ...run,
   status: 'interrupted',
   error: '服务已重启，可继续未完成的步骤',
   updatedAt,
 });
 
-const row = (run: ProjectAssistantRun) => ({
+const row = (run: ProjectAgentRun) => ({
   projectId: run.projectId,
   runId: run.runId,
   conversationId: run.conversationId,
@@ -34,15 +34,12 @@ const row = (run: ProjectAssistantRun) => ({
   document: run,
 });
 
-export const sqliteProjectAssistantRepository = (
+export const sqliteProjectAgentRepository = (
   database: ApplicationDatabase,
-): ProjectAssistantRepository => {
-  const table = projectAssistantRuns;
+): ProjectAgentRepository => {
+  const table = projectAgentRuns;
   const db = database.orm;
-  const finish = (
-    run: ProjectAssistantRun,
-    expectedStatus: ProjectAssistantRun['status'] = 'running',
-  ) => {
+  const finish = (run: ProjectAgentRun, expectedStatus: ProjectAgentRun['status'] = 'running') => {
     db.update(table)
       .set(row(run))
       .where(
@@ -87,13 +84,13 @@ export const sqliteProjectAssistantRepository = (
   };
 };
 
-export const mysqlProjectAssistantRepository = (
+export const mysqlProjectAgentRepository = (
   db: ReturnType<typeof webQueries>,
-): ProjectAssistantRepository => {
-  const table = webProjectAssistantRuns;
+): ProjectAgentRepository => {
+  const table = webProjectAgentRuns;
   const finish = async (
-    run: ProjectAssistantRun,
-    expectedStatus: ProjectAssistantRun['status'] = 'running',
+    run: ProjectAgentRun,
+    expectedStatus: ProjectAgentRun['status'] = 'running',
   ) => {
     await db
       .update(table)

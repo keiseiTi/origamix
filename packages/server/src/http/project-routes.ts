@@ -1,10 +1,10 @@
 import { Type, type Static } from '@sinclair/typebox';
 import {
-  ProjectAssistantStartSchema,
-  ProjectAssistantRunQuerySchema,
-  ProjectAssistantResumeSchema,
-  ProjectAssistantDecisionSchema,
-  ProjectAssistantConversationQuerySchema,
+  ProjectAgentStartSchema,
+  ProjectAgentRunQuerySchema,
+  ProjectAgentResumeSchema,
+  ProjectAgentDecisionSchema,
+  ProjectAgentConversationQuerySchema,
   ProjectSettingsUpdateSchema,
   CreatePageSchema,
   CreateProjectSchema,
@@ -30,50 +30,50 @@ const CreatePageBodySchema = withProjectScope(CreatePageSchema);
 const RenamePageBodySchema = withPageScope(RenamePageSchema);
 
 export const registerProjectRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
-  const assistant = input.projectAssistant;
-  if (assistant) {
-    server.addHook('preClose', assistant.shutdown);
+  const projectAgent = input.projectAgent;
+  if (projectAgent) {
+    server.addHook('preClose', projectAgent.shutdown);
     server.post(
-      '/api/v1/projects/assistant/runs/start',
-      { schema: { body: ProjectAssistantStartSchema } },
-      route<Static<typeof ProjectAssistantStartSchema>>(({ body }) => assistant.start(body)),
+      '/api/v1/projects/agent/runs/start',
+      { schema: { body: ProjectAgentStartSchema } },
+      route<Static<typeof ProjectAgentStartSchema>>(({ body }) => projectAgent.start(body)),
     );
     server.post(
-      '/api/v1/projects/assistant/runs/decide',
-      { schema: { body: ProjectAssistantDecisionSchema } },
-      route<Static<typeof ProjectAssistantDecisionSchema>>(({ body }) => assistant.decide(body)),
+      '/api/v1/projects/agent/runs/decide',
+      { schema: { body: ProjectAgentDecisionSchema } },
+      route<Static<typeof ProjectAgentDecisionSchema>>(({ body }) => projectAgent.decide(body)),
     );
     server.post(
-      '/api/v1/projects/assistant/runs/resume',
-      { schema: { body: ProjectAssistantResumeSchema } },
-      route<Static<typeof ProjectAssistantResumeSchema>>(({ body }) => assistant.resume(body)),
+      '/api/v1/projects/agent/runs/resume',
+      { schema: { body: ProjectAgentResumeSchema } },
+      route<Static<typeof ProjectAgentResumeSchema>>(({ body }) => projectAgent.resume(body)),
     );
     server.post(
-      '/api/v1/projects/assistant/runs/get',
-      { schema: { body: ProjectAssistantRunQuerySchema } },
-      route<Static<typeof ProjectAssistantRunQuerySchema>>(({ body }) =>
-        assistant.getRun(body.projectId, body.runId),
+      '/api/v1/projects/agent/runs/get',
+      { schema: { body: ProjectAgentRunQuerySchema } },
+      route<Static<typeof ProjectAgentRunQuerySchema>>(({ body }) =>
+        projectAgent.getRun(body.projectId, body.runId),
       ),
     );
     server.post(
-      '/api/v1/projects/assistant/runs/cancel',
-      { schema: { body: ProjectAssistantRunQuerySchema } },
-      route<Static<typeof ProjectAssistantRunQuerySchema>>(({ body }) =>
-        assistant.cancel(body.projectId, body.runId),
+      '/api/v1/projects/agent/runs/cancel',
+      { schema: { body: ProjectAgentRunQuerySchema } },
+      route<Static<typeof ProjectAgentRunQuerySchema>>(({ body }) =>
+        projectAgent.cancel(body.projectId, body.runId),
       ),
     );
     server.post(
-      '/api/v1/projects/assistant/conversations/list',
+      '/api/v1/projects/agent/conversations/list',
       { schema: { body: ProjectScopeSchema } },
       route<Static<typeof ProjectScopeSchema>>(({ body }) =>
-        assistant.listConversations(body.projectId),
+        projectAgent.listConversations(body.projectId),
       ),
     );
     server.post(
-      '/api/v1/projects/assistant/conversations/get',
-      { schema: { body: ProjectAssistantConversationQuerySchema } },
-      route<Static<typeof ProjectAssistantConversationQuerySchema>>(({ body }) =>
-        assistant.getConversation(body.projectId, body.conversationId),
+      '/api/v1/projects/agent/conversations/get',
+      { schema: { body: ProjectAgentConversationQuerySchema } },
+      route<Static<typeof ProjectAgentConversationQuerySchema>>(({ body }) =>
+        projectAgent.getConversation(body.projectId, body.conversationId),
       ),
     );
   }
@@ -161,7 +161,7 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     { schema: { body: ProjectScopeSchema } },
     route<Static<typeof ProjectScopeSchema>>(async ({ body }) => {
       const remove = () => input.projectService.deleteProject(body.projectId);
-      if (assistant) await assistant.deleteProject(body.projectId, remove);
+      if (projectAgent) await projectAgent.deleteProject(body.projectId, remove);
       else await remove();
       return { deleted: true as const };
     }),

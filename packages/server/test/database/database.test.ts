@@ -77,13 +77,16 @@ describe('ApplicationDatabase', () => {
     current.connection.exec(
       "INSERT INTO projects VALUES (1, 'project_test', '/temporary', 'Keep me', 0, '2026-10-24', '2026-10-24')",
     );
-    current.connection.exec('PRAGMA user_version = 3');
+    const unsupportedVersion = DATABASE_VERSION + 1;
+    current.connection.exec(`PRAGMA user_version = ${unsupportedVersion}`);
     current.close();
     expect(() => new ApplicationDatabase(path)).toThrow('版本不受');
     const preserved = new DatabaseSync(path);
     try {
       expect(preserved.prepare('SELECT name FROM projects').get()).toEqual({ name: 'Keep me' });
-      expect(preserved.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 });
+      expect(preserved.prepare('PRAGMA user_version').get()).toEqual({
+        user_version: unsupportedVersion,
+      });
     } finally {
       preserved.close();
     }

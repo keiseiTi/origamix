@@ -14,13 +14,13 @@ export const isMysqlDuplicate = (error: unknown): boolean => {
   return false;
 };
 
-const version = 4;
+const version = 1;
 const versionTable = 'version';
 const versionDdl = `CREATE TABLE \`${versionTable}\` (
   id TINYINT PRIMARY KEY, version INT NOT NULL, schema_digest CHAR(64) CHARACTER SET ascii NOT NULL
 ) ENGINE=InnoDB`;
 const tables = [
-  `CREATE TABLE project_assistant_runs (
+  `CREATE TABLE project_agent_runs (
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     conversation_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -28,7 +28,7 @@ const tables = [
     created_at VARCHAR(24) NOT NULL,
     document JSON NOT NULL,
     PRIMARY KEY (project_id, run_id),
-    KEY project_assistant_conversation (project_id, conversation_id, created_at)
+    KEY project_agent_conversation (project_id, conversation_id, created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
   `CREATE TABLE projects (

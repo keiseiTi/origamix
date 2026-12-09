@@ -1,53 +1,53 @@
 import { createHash } from 'node:crypto';
 import type {
-  ProjectAssistantDecision,
-  ProjectAssistantResume,
-  ProjectAssistantRun,
-  ProjectAssistantStart,
+  ProjectAgentDecision,
+  ProjectAgentResume,
+  ProjectAgentRun,
+  ProjectAgentStart,
 } from '@origamix/shared';
 import { ApiError, conflict, invalid, notFound } from '../errors';
 import type { DiagnosticLogger } from '../logging/logger';
-import type { createProjectAssistant } from './project-assistant';
-import type { createProjectAssistantTools } from './project-assistant-tools';
-import type { ProjectAssistantRepository } from './project-assistant-repository';
+import type { createProjectAgent } from './project-agent';
+import type { createProjectAgentTools } from './project-agent-tools';
+import type { ProjectAgentRepository } from './project-agent-repository';
 
-export const createProjectAssistantService = ({
+export const createProjectAgentService = ({
   repository,
   authorize,
   answer,
   tools,
   logger,
 }: {
-  repository: ProjectAssistantRepository;
+  repository: ProjectAgentRepository;
   authorize: (projectId: string) => Promise<unknown>;
-  answer: ReturnType<typeof createProjectAssistant>;
-  tools?: ReturnType<typeof createProjectAssistantTools>;
+  answer: ReturnType<typeof createProjectAgent>;
+  tools?: ReturnType<typeof createProjectAgentTools>;
   logger?: DiagnosticLogger;
 }) => {
   type ActiveRun = {
     runId: string;
     controller: AbortController;
     done: Promise<void>;
-    outcome?: ProjectAssistantRun;
+    outcome?: ProjectAgentRun;
   };
   const active = new Map<string, ActiveRun>();
   const deleting = new Set<string>();
   let closing = false;
 
   const execute = async (
-    run: ProjectAssistantRun,
+    run: ProjectAgentRun,
     history: Parameters<typeof answer>[0]['history'],
     task: ActiveRun,
   ) => {
     let working = run;
-    const save = async (patch: Partial<ProjectAssistantRun>) => {
+    const save = async (patch: Partial<ProjectAgentRun>) => {
       const next = { ...working, ...patch, updatedAt: new Date().toISOString() };
       await repository.finish(next);
       working = next;
     };
-    const saveStep = (step: ProjectAssistantRun['steps'][number]) =>
+    const saveStep = (step: ProjectAgentRun['steps'][number]) =>
       save({ steps: working.steps.map((item) => (item.stepId === step.stepId ? step : item)) });
-    let outcome: Pick<ProjectAssistantRun, 'status' | 'error'>;
+    let outcome: Pick<ProjectAgentRun, 'status' | 'error'>;
     try {
       if (!working.steps.length) {
         const { plan, ...result } = await answer(
@@ -119,7 +119,7 @@ export const createProjectAssistantService = ({
     try {
       await persistOutcome(task);
     } catch {
-      logger?.error({ event: 'project_assistant.finish_failed', runId: run.runId });
+      logger?.error({ event: 'project_agent.finish_failed', runId: run.runId });
     }
   };
 
@@ -146,7 +146,7 @@ export const createProjectAssistantService = ({
     return { task, complete, release };
   };
 
-  const context = (runs: ProjectAssistantRun[]) =>
+  const context = (runs: ProjectAgentRun[]) =>
     runs
       .filter((item) => item.result && item.status === 'completed')
       .slice(-4)
@@ -163,7 +163,7 @@ export const createProjectAssistantService = ({
         },
       ]);
 
-  const start = async (body: ProjectAssistantStart) => {
+  const start = async (body: ProjectAgentStart) => {
     const { projectId, clientRequestId: runId, message } = body;
     const conversationId = body.conversationId ?? runId;
     if (!message.trim()) throw invalid('请输入项目问题');
@@ -188,7 +188,7 @@ export const createProjectAssistantService = ({
       if (body.conversationId && !runs.length) throw notFound('项目对话不存在');
       task.controller.signal.throwIfAborted();
       const createdAt = new Date().toISOString();
-      const run: ProjectAssistantRun = {
+      const run: ProjectAgentRun = {
         runId,
         projectId,
         conversationId,
@@ -219,7 +219,7 @@ export const createProjectAssistantService = ({
   return {
     start,
     getRun,
-    resume: async (body: ProjectAssistantResume) => {
+    resume: async (body: ProjectAgentResume) => {
       const { projectId, runId, submissionId, pageId, optionId, newPage } = body;
       await authorize(projectId);
       const run = await repository.get(projectId, runId);
@@ -263,7 +263,7 @@ export const createProjectAssistantService = ({
           clarificationResponse = { submissionId, pageId, message };
         } else if (pending) {
           if (!tools || !tools.canRetry(pending)) throw conflict('页面草稿提交结果尚未确认');
-          let next: ProjectAssistantRun['steps'][number] = { ...pending, status: 'pending' };
+          let next: ProjectAgentRun['steps'][number] = { ...pending, status: 'pending' };
           if (run.status === 'awaiting_clarification' && pending.clarification) {
             if (
               newPage &&
@@ -320,7 +320,7 @@ export const createProjectAssistantService = ({
             !(await tools.getSettings(projectId)).pages.some((page) => page.pageId === pageId))
         )
           throw invalid('页面不存在或不属于项目');
-        const next: ProjectAssistantRun = {
+        const next: ProjectAgentRun = {
           ...run,
           status: 'running',
           error: undefined,
@@ -344,7 +344,7 @@ export const createProjectAssistantService = ({
         throw error;
       }
     },
-    decide: async ({ projectId, runId, operationId, decision }: ProjectAssistantDecision) => {
+    decide: async ({ projectId, runId, operationId, decision }: ProjectAgentDecision) => {
       await authorize(projectId);
       const retained = await repository.get(projectId, runId);
       if (
@@ -373,7 +373,7 @@ export const createProjectAssistantService = ({
         )
           throw conflict('删除确认已处理');
         const expired = decision === 'approve' && Date.parse(confirmation.expiresAt) <= Date.now();
-        const next: ProjectAssistantRun = {
+        const next: ProjectAgentRun = {
           ...run,
           status: expired ? 'failed' : decision === 'approve' ? 'running' : 'cancelled',
           steps: run.steps.map((item) =>

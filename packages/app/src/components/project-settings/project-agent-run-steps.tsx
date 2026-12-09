@@ -1,10 +1,6 @@
 import { useState } from 'react';
 import { Button, Input } from '@origamix/ui';
-import type {
-  ProjectAssistantDecision,
-  ProjectAssistantResume,
-  ProjectAssistantRun,
-} from '@origamix/shared';
+import type { ProjectAgentDecision, ProjectAgentResume, ProjectAgentRun } from '@origamix/shared';
 import type { PageItem } from '@/store/workspace';
 
 const stepTitles = {
@@ -24,7 +20,7 @@ const stepStatus = {
 
 const saveStatus = { draft: '草稿待保存', saved: '已保存', review: '需要核对草稿' };
 
-export const ProjectRunSteps = ({
+export const ProjectAgentRunSteps = ({
   run,
   pages,
   disabled,
@@ -32,13 +28,13 @@ export const ProjectRunSteps = ({
   onDecide,
   onOpenPage,
 }: {
-  run: ProjectAssistantRun;
+  run: ProjectAgentRun;
   pages: PageItem[];
   disabled: boolean;
   onResume: (
-    selection?: Pick<ProjectAssistantResume, 'pageId' | 'optionId' | 'message' | 'newPage'>,
+    selection?: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'>,
   ) => void;
-  onDecide: (operationId: string, decision: ProjectAssistantDecision['decision']) => void;
+  onDecide: (operationId: string, decision: ProjectAgentDecision['decision']) => void;
   onOpenPage: (pageId: string) => void;
 }) => {
   const [answer, setAnswer] = useState('');

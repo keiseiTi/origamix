@@ -10,7 +10,7 @@ const projectId = Type.String({ pattern: '^project_[A-Za-z0-9_-]+$', maxLength: 
 const id = Type.String({ pattern: '^[A-Za-z0-9_-]+$', minLength: 1, maxLength: 64 });
 const pageId = Type.String({ pattern: '^page_[A-Za-z0-9_-]+$', maxLength: 128 });
 
-export const ProjectAssistantStartSchema = Type.Object(
+export const ProjectAgentStartSchema = Type.Object(
   {
     projectId,
     clientRequestId: id,
@@ -20,11 +20,11 @@ export const ProjectAssistantStartSchema = Type.Object(
   strict,
 );
 
-export const ProjectAssistantConversationQuerySchema = Type.Object(
+export const ProjectAgentConversationQuerySchema = Type.Object(
   { projectId, conversationId: id },
   strict,
 );
-export const ProjectAssistantRunQuerySchema = Type.Object({ projectId, runId: id }, strict);
+export const ProjectAgentRunQuerySchema = Type.Object({ projectId, runId: id }, strict);
 
 const pageTarget = Type.Union([
   Type.Object({ pageId }, strict),
@@ -59,15 +59,15 @@ const deletePageAction = Type.Object(
   { kind: Type.Literal('delete_page'), stepId: id, target: Type.Object({ pageId }, strict) },
   strict,
 );
-export const ProjectAssistantPlanSchema = Type.Array(
+export const ProjectAgentPlanSchema = Type.Array(
   Type.Union([createPageAction, runPageAgentAction, deletePageAction]),
   { minItems: 1, maxItems: 8 },
 );
-export type ProjectAssistantPlan = Static<typeof ProjectAssistantPlanSchema>;
-export const isProjectAssistantPlan = (value: unknown): value is ProjectAssistantPlan =>
-  Check(ProjectAssistantPlanSchema, value);
+export type ProjectAgentPlan = Static<typeof ProjectAgentPlanSchema>;
+export const isProjectAgentPlan = (value: unknown): value is ProjectAgentPlan =>
+  Check(ProjectAgentPlanSchema, value);
 
-export const ProjectAssistantClarificationSchema = Type.Object(
+export const ProjectAgentClarificationSchema = Type.Object(
   {
     question: text,
     candidatePageIds: Type.Optional(Type.Array(pageId, { maxItems: 20 })),
@@ -75,10 +75,10 @@ export const ProjectAssistantClarificationSchema = Type.Object(
   strict,
 );
 
-export const ProjectAssistantResultSchema = Type.Object(
+export const ProjectAgentResultSchema = Type.Object(
   {
     text,
-    clarification: Type.Optional(ProjectAssistantClarificationSchema),
+    clarification: Type.Optional(ProjectAgentClarificationSchema),
     actions: Type.Optional(
       Type.Array(
         Type.Union([
@@ -98,12 +98,12 @@ export const ProjectAssistantResultSchema = Type.Object(
   strict,
 );
 
-export type ProjectAssistantResult = Static<typeof ProjectAssistantResultSchema>;
+export type ProjectAgentResult = Static<typeof ProjectAgentResultSchema>;
 
-export const isProjectAssistantResult = (value: unknown): value is ProjectAssistantResult =>
-  Check(ProjectAssistantResultSchema, value) && Boolean(value.text.trim());
+export const isProjectAgentResult = (value: unknown): value is ProjectAgentResult =>
+  Check(ProjectAgentResultSchema, value) && Boolean(value.text.trim());
 
-export const ProjectAssistantConfirmationSchema = Type.Object(
+export const ProjectAgentConfirmationSchema = Type.Object(
   {
     operationId: id,
     kind: Type.Literal('delete_page'),
@@ -118,7 +118,7 @@ export const ProjectAssistantConfirmationSchema = Type.Object(
   strict,
 );
 
-export const ProjectAssistantStepSchema = Type.Object(
+export const ProjectAgentStepSchema = Type.Object(
   {
     stepId: id,
     kind: Type.Union([
@@ -167,13 +167,13 @@ export const ProjectAssistantStepSchema = Type.Object(
         strict,
       ),
     ),
-    clarification: Type.Optional(ProjectAssistantClarificationSchema),
-    confirmation: Type.Optional(ProjectAssistantConfirmationSchema),
+    clarification: Type.Optional(ProjectAgentClarificationSchema),
+    confirmation: Type.Optional(ProjectAgentConfirmationSchema),
   },
   strict,
 );
 
-export const ProjectAssistantRunSchema = Type.Object(
+export const ProjectAgentRunSchema = Type.Object(
   {
     runId: id,
     projectId,
@@ -188,9 +188,9 @@ export const ProjectAssistantRunSchema = Type.Object(
       Type.Literal('awaiting_confirmation'),
       Type.Literal('awaiting_clarification'),
     ]),
-    result: Type.Optional(ProjectAssistantResultSchema),
+    result: Type.Optional(ProjectAgentResultSchema),
     error: Type.Optional(Type.String()),
-    steps: Type.Array(ProjectAssistantStepSchema),
+    steps: Type.Array(ProjectAgentStepSchema),
     clarificationResponse: Type.Optional(
       Type.Object(
         { submissionId: id, pageId: Type.Optional(pageId), message: Type.Optional(text) },
@@ -206,7 +206,7 @@ export const ProjectAssistantRunSchema = Type.Object(
   strict,
 );
 
-export const ProjectAssistantConversationListSchema = Type.Array(
+export const ProjectAgentConversationListSchema = Type.Array(
   Type.Object(
     {
       id,
@@ -217,21 +217,21 @@ export const ProjectAssistantConversationListSchema = Type.Array(
   ),
 );
 
-const projectAssistantRunsSchema = Type.Array(ProjectAssistantRunSchema);
+const projectAgentRunsSchema = Type.Array(ProjectAgentRunSchema);
 
-export type ProjectAssistantStart = Static<typeof ProjectAssistantStartSchema>;
-export type ProjectAssistantRun = Static<typeof ProjectAssistantRunSchema>;
+export type ProjectAgentStart = Static<typeof ProjectAgentStartSchema>;
+export type ProjectAgentRun = Static<typeof ProjectAgentRunSchema>;
 
-export const isProjectAssistantRun = (value: unknown): value is ProjectAssistantRun =>
-  Check(ProjectAssistantRunSchema, value);
-export const isProjectAssistantRunList = (value: unknown): value is ProjectAssistantRun[] =>
-  Check(projectAssistantRunsSchema, value);
-export const isProjectAssistantConversationList = (
+export const isProjectAgentRun = (value: unknown): value is ProjectAgentRun =>
+  Check(ProjectAgentRunSchema, value);
+export const isProjectAgentRunList = (value: unknown): value is ProjectAgentRun[] =>
+  Check(projectAgentRunsSchema, value);
+export const isProjectAgentConversationList = (
   value: unknown,
-): value is Static<typeof ProjectAssistantConversationListSchema> =>
-  Check(ProjectAssistantConversationListSchema, value);
+): value is Static<typeof ProjectAgentConversationListSchema> =>
+  Check(ProjectAgentConversationListSchema, value);
 
-export const ProjectAssistantResumeSchema = Type.Object(
+export const ProjectAgentResumeSchema = Type.Object(
   {
     projectId,
     runId: id,
@@ -243,9 +243,9 @@ export const ProjectAssistantResumeSchema = Type.Object(
   },
   strict,
 );
-export type ProjectAssistantResume = Static<typeof ProjectAssistantResumeSchema>;
+export type ProjectAgentResume = Static<typeof ProjectAgentResumeSchema>;
 
-export const ProjectAssistantDecisionSchema = Type.Object(
+export const ProjectAgentDecisionSchema = Type.Object(
   {
     projectId,
     runId: id,
@@ -254,4 +254,4 @@ export const ProjectAssistantDecisionSchema = Type.Object(
   },
   strict,
 );
-export type ProjectAssistantDecision = Static<typeof ProjectAssistantDecisionSchema>;
+export type ProjectAgentDecision = Static<typeof ProjectAgentDecisionSchema>;

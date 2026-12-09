@@ -1,7 +1,7 @@
-import { createProjectAssistantTools } from './agent/project-assistant-tools';
-import { sqliteProjectAssistantRepository } from './agent/project-assistant-repository';
-import { createProjectAssistantService } from './agent/project-assistant-service';
-import { createProjectAssistant } from './agent/project-assistant';
+import { createProjectAgentTools } from './agent/project-agent-tools';
+import { sqliteProjectAgentRepository } from './agent/project-agent-repository';
+import { createProjectAgentService } from './agent/project-agent-service';
+import { createProjectAgent } from './agent/project-agent';
 import { createLogger } from './logging/logger';
 import type { DestinationStream } from 'pino';
 import { createPageAgentEngine, createPageAgentRuntime } from './agent/page-agent-runtime';
@@ -93,9 +93,9 @@ export const startServer = async (input: {
         toolAudits.append(event);
       },
     });
-    const projectAssistant = createProjectAssistantService({
+    const projectAgent = createProjectAgentService({
       authorize: projectService.getSettings,
-      tools: createProjectAssistantTools({
+      tools: createProjectAgentTools({
         getSettings: projectService.getSettings,
         deletePage: (projectId, pageId, hash) => projectService.deletePage(projectId, pageId, hash),
         createPage: (projectId, page, pageId) => projectService.createPage(projectId, page, pageId),
@@ -103,15 +103,15 @@ export const startServer = async (input: {
         pageAgent: agent.http.service,
         pageRuns: runs,
       }),
-      repository: sqliteProjectAssistantRepository(database),
-      answer: createProjectAssistant({
+      repository: sqliteProjectAgentRepository(database),
+      answer: createProjectAgent({
         getSettings: projectService.getSettings,
         getModel: async () => ({ engine, modelRef: await getModelRef() }),
         budget: agentBudget,
       }),
       logger,
     });
-    await projectAssistant.recover();
+    await projectAgent.recover();
     const server = createHttpServer({
       ...input,
       host: 'desktop',
@@ -126,7 +126,7 @@ export const startServer = async (input: {
       ),
       runtimeDiagnostics,
       resolveSchemaPage,
-      projectAssistant,
+      projectAgent,
       agent: agent.http,
     });
     const lifecycle = createServerLifecycle(server, {

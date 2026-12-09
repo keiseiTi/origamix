@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { sqliteProjectAssistantRepository } from '@/agent/project-assistant-repository';
-import { createProjectAssistantService } from '@/agent/project-assistant-service';
+import { sqliteProjectAgentRepository } from '@/agent/project-agent-repository';
+import { createProjectAgentService } from '@/agent/project-agent-service';
 
 import { fileURLToPath } from 'node:url';
 import type { AgentEngine } from '@/agent/agent-engine';
@@ -22,8 +22,8 @@ import {
   getWorkingSchemaState,
   saveWorkingRevision,
 } from '@/schema/schema-service';
-import { createProjectAssistant } from '@/agent/project-assistant';
-import { createProjectAssistantTools } from '@/agent/project-assistant-tools';
+import { createProjectAgent } from '@/agent/project-agent';
+import { createProjectAgentTools } from '@/agent/project-agent-tools';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
 
 it('deduplicates a retained request, isolates project conversations, and recovers an interrupted run', async ({
@@ -43,8 +43,8 @@ it('deduplicates a retained request, isolates project conversations, and recover
   });
   const answer = vi.fn().mockReturnValue(response);
   const projectId = 'project_test';
-  const repository = sqliteProjectAssistantRepository(database);
-  const service = createProjectAssistantService({ repository, authorize, answer });
+  const repository = sqliteProjectAgentRepository(database);
+  const service = createProjectAgentService({ repository, authorize, answer });
   const body = { projectId, clientRequestId: 'test_run', message: '列出项目页面' };
   const first = await service.start(body);
   await expect(service.start(body)).resolves.toEqual(first);
@@ -81,8 +81,8 @@ it('deduplicates a retained request, isolates project conversations, and recover
   database.close();
 
   database = new ApplicationDatabase(path);
-  const restarted = createProjectAssistantService({
-    repository: sqliteProjectAssistantRepository(database),
+  const restarted = createProjectAgentService({
+    repository: sqliteProjectAgentRepository(database),
     authorize,
     answer,
   });
@@ -183,16 +183,16 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   const startPage = vi
     .fn(page.http.service.start.bind(page.http.service))
     .mockRejectedValueOnce(conflict('页面暂不可执行'));
-  const repository = sqliteProjectAssistantRepository(database);
-  const service = createProjectAssistantService({
+  const repository = sqliteProjectAgentRepository(database);
+  const service = createProjectAgentService({
     authorize: projectService.getSettings,
     repository,
-    answer: createProjectAssistant({
+    answer: createProjectAgent({
       getSettings: projectService.getSettings,
       getModel: async () => ({ engine, modelRef: 'fake/deterministic' }),
       budget: DEFAULT_AGENT_RUN_BUDGET,
     }),
-    tools: createProjectAssistantTools({
+    tools: createProjectAgentTools({
       getSettings: projectService.getSettings,
       createPage,
       resolvePage,
@@ -289,9 +289,9 @@ it('requires a current deletion confirmation and deduplicates the approved opera
     code: 'deletion-test',
   });
   const page = await projectService.createPage(projectId, { name: 'Patients', slug: 'patients' });
-  const service = createProjectAssistantService({
+  const service = createProjectAgentService({
     authorize: projectService.getSettings,
-    repository: sqliteProjectAssistantRepository(database),
+    repository: sqliteProjectAgentRepository(database),
     answer: async () => ({
       text: '请确认删除',
       plan: [
@@ -299,7 +299,7 @@ it('requires a current deletion confirmation and deduplicates the approved opera
         { kind: 'create_page', stepId: 'next', page: { name: 'Replacement', slug: 'replacement' } },
       ],
     }),
-    tools: createProjectAssistantTools({
+    tools: createProjectAgentTools({
       getSettings: projectService.getSettings,
       createPage: projectService.createPage.bind(projectService),
       deletePage,

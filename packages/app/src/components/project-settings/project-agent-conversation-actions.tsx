@@ -10,12 +10,12 @@ import {
   TooltipTrigger,
 } from '@origamix/ui';
 import { History, MessageSquarePlus } from 'lucide-react';
-import type { useProjectAssistant } from './use-project-assistant';
+import type { useProjectAgent } from './use-project-agent';
 
-export const ProjectConversationActions = ({
-  assistant,
+export const ProjectAgentConversationActions = ({
+  projectAgent,
 }: {
-  assistant: ReturnType<typeof useProjectAssistant>;
+  projectAgent: ReturnType<typeof useProjectAgent>;
 }) => (
   <>
     <Tooltip>
@@ -25,8 +25,8 @@ export const ProjectConversationActions = ({
             size='icon-sm'
             variant='ghost'
             aria-label='新建对话'
-            disabled={assistant.conversationActionsDisabled}
-            onClick={() => void assistant.selectConversation(null)}
+            disabled={projectAgent.conversationActionsDisabled}
+            onClick={() => void projectAgent.selectConversation(null)}
           />
         }
       >
@@ -44,7 +44,7 @@ export const ProjectConversationActions = ({
                   size='icon-sm'
                   variant='ghost'
                   aria-label='对话历史'
-                  disabled={assistant.conversationActionsDisabled}
+                  disabled={projectAgent.conversationActionsDisabled}
                 />
               }
             />
@@ -57,16 +57,18 @@ export const ProjectConversationActions = ({
       <DialogContent>
         <DialogTitle>对话历史</DialogTitle>
         <div className='max-h-[50dvh] space-y-1 overflow-y-auto'>
-          {!assistant.conversations.length && <p className='text-muted-foreground'>暂无对话记录</p>}
-          {assistant.conversations.map(({ id, title, updatedAt }) => (
+          {!projectAgent.conversations.length && (
+            <p className='text-muted-foreground'>暂无对话记录</p>
+          )}
+          {projectAgent.conversations.map(({ id, title, updatedAt }) => (
             <DialogClose
               key={id}
               render={
                 <Button
                   className='flex h-auto w-full justify-between gap-3 py-2 text-left'
-                  variant={id === assistant.conversationId ? 'secondary' : 'ghost'}
-                  aria-current={id === assistant.conversationId}
-                  onClick={() => void assistant.selectConversation(id)}
+                  variant={id === projectAgent.conversationId ? 'secondary' : 'ghost'}
+                  aria-current={id === projectAgent.conversationId}
+                  onClick={() => void projectAgent.selectConversation(id)}
                 />
               }
             >

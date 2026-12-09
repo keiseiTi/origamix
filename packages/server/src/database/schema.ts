@@ -170,8 +170,8 @@ export const databaseSchema = {
   agentToolAudits,
 };
 
-export const projectAssistantRuns = sqliteTable(
-  'project_assistant_runs',
+export const projectAgentRuns = sqliteTable(
+  'project_agent_runs',
   {
     projectId: text('project_id').notNull(),
     runId: text('run_id').notNull(),
@@ -182,10 +182,6 @@ export const projectAssistantRuns = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.runId] }),
-    index('project_assistant_conversation').on(
-      table.projectId,
-      table.conversationId,
-      table.createdAt,
-    ),
+    index('project_agent_conversation').on(table.projectId, table.conversationId, table.createdAt),
   ],
 );

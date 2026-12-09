@@ -2,29 +2,29 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from '@origamix/ui';
 import { nanoid } from 'nanoid';
 import {
-  isProjectAssistantConversationList,
-  isProjectAssistantRun,
-  isProjectAssistantRunList,
-  type ProjectAssistantRun,
-  type ProjectAssistantResume,
-  type ProjectAssistantDecision,
-  type ProjectAssistantStart,
+  isProjectAgentConversationList,
+  isProjectAgentRun,
+  isProjectAgentRunList,
+  type ProjectAgentRun,
+  type ProjectAgentResume,
+  type ProjectAgentDecision,
+  type ProjectAgentStart,
 } from '@origamix/shared';
 import { usePreferencesStore } from '@/store/preferences';
 import { projectsService } from '@/services/projects';
 import { useWorkspaceStore } from '@/store/workspace';
 import { ApiRequestError, request } from '@/services/request';
 
-const endpoint = '/projects/assistant';
+const endpoint = '/projects/agent';
 type ConversationList = { id: string; title: string; updatedAt: string }[];
 
-export const useProjectAssistant = (projectId: string, active: boolean) => {
+export const useProjectAgent = (projectId: string, active: boolean) => {
   const hasModelApiKey = usePreferencesStore((state) => state.hasModelApiKey);
   const configurationRequired = hasModelApiKey === false;
   const selectionKey = `origamix:project-chat:${projectId}`;
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationList>([]);
-  const [runs, setRuns] = useState<ProjectAssistantRun[]>([]);
+  const [runs, setRuns] = useState<ProjectAgentRun[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -32,7 +32,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
   const [attempt, setAttempt] = useState(0);
   const [pollAttempt, setPollAttempt] = useState(0);
   const requestInFlight = useRef<AbortController | null>(null);
-  const [unresolved, setUnresolved] = useState<ProjectAssistantStart | null>(null);
+  const [unresolved, setUnresolved] = useState<ProjectAgentStart | null>(null);
   const activeRun = runs.find((run) => run.status === 'running');
   const key = conversationId ?? 'new';
   const input = drafts[key] ?? '';
@@ -46,7 +46,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
       const items = await request(
         `${endpoint}/conversations/list`,
         { projectId },
-        isProjectAssistantConversationList,
+        isProjectAgentConversationList,
         controller.signal,
       );
       let selectedId: string | null = null;
@@ -60,7 +60,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
         ? await request(
             `${endpoint}/conversations/get`,
             { projectId, conversationId: latest.id },
-            isProjectAssistantRunList,
+            isProjectAgentRunList,
             controller.signal,
           )
         : [];
@@ -101,7 +101,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
         const run = await request(
           `${endpoint}/runs/get`,
           { projectId, runId: activeRunId },
-          isProjectAssistantRun,
+          isProjectAgentRun,
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -165,25 +165,20 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
     setSending(true);
     setFailure(undefined);
     try {
-      let run: ProjectAssistantRun | undefined;
+      let run: ProjectAgentRun | undefined;
       if (previous) {
         try {
           run = await request(
             `${endpoint}/runs/get`,
             { projectId, runId: body.clientRequestId },
-            isProjectAssistantRun,
+            isProjectAgentRun,
             controller.signal,
           );
         } catch (error) {
           if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
         }
       }
-      run ??= await request(
-        `${endpoint}/runs/start`,
-        body,
-        isProjectAssistantRun,
-        controller.signal,
-      );
+      run ??= await request(`${endpoint}/runs/start`, body, isProjectAgentRun, controller.signal);
       controller.signal.throwIfAborted();
       setUnresolved(null);
       setInput('');
@@ -234,7 +229,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
       const items = await request(
         `${endpoint}/conversations/get`,
         { projectId, conversationId: id },
-        isProjectAssistantRunList,
+        isProjectAgentRunList,
         controller.signal,
       );
       controller.signal.throwIfAborted();
@@ -249,10 +244,10 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
     }
   };
 
-  const resumeIdentity = useRef<ProjectAssistantResume | null>(null);
+  const resumeIdentity = useRef<ProjectAgentResume | null>(null);
   const resume = async (
     runId: string,
-    selection: Pick<ProjectAssistantResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
+    selection: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
   ) => {
     if (requestInFlight.current || activeRun || loading) return;
     const old = resumeIdentity.current;
@@ -275,7 +270,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
       const revised = await request(
         `${endpoint}/runs/resume`,
         body,
-        isProjectAssistantRun,
+        isProjectAgentRun,
         controller.signal,
       );
       controller.signal.throwIfAborted();
@@ -293,7 +288,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
   const decide = async (
     runId: string,
     operationId: string,
-    decision: ProjectAssistantDecision['decision'],
+    decision: ProjectAgentDecision['decision'],
   ) => {
     if (requestInFlight.current || activeRun || loading) return;
     const controller = new AbortController();
@@ -304,7 +299,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
       const revised = await request(
         `${endpoint}/runs/decide`,
         { projectId, runId, operationId, decision },
-        isProjectAssistantRun,
+        isProjectAgentRun,
         controller.signal,
       );
       controller.signal.throwIfAborted();
@@ -325,7 +320,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
     void request(
       `${endpoint}/conversations/get`,
       { projectId, conversationId },
-      isProjectAssistantRunList,
+      isProjectAgentRunList,
       controller.signal,
     )
       .then((items) => {
@@ -435,7 +430,7 @@ export const useProjectAssistant = (projectId: string, active: boolean) => {
         await request(
           `${endpoint}/runs/cancel`,
           { projectId, runId: activeRun.runId },
-          isProjectAssistantRun,
+          isProjectAgentRun,
         );
       } catch (error) {
         toast.add({

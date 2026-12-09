@@ -2,8 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { deepStrictEqual } from 'node:assert';
 
 export const schemaSql = `
-CREATE TABLE project_assistant_runs (project_id TEXT NOT NULL, run_id TEXT NOT NULL, conversation_id TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, document TEXT NOT NULL, PRIMARY KEY(project_id, run_id));
-CREATE INDEX project_assistant_conversation ON project_assistant_runs(project_id, conversation_id, created_at);
+CREATE TABLE project_agent_runs (project_id TEXT NOT NULL, run_id TEXT NOT NULL, conversation_id TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, document TEXT NOT NULL, PRIMARY KEY(project_id, run_id));
+CREATE INDEX project_agent_conversation ON project_agent_runs(project_id, conversation_id, created_at);
 CREATE TABLE projects (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id TEXT NOT NULL, path TEXT NOT NULL, name TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, last_opened_at TEXT NOT NULL);
 CREATE TABLE pages (id INTEGER PRIMARY KEY AUTOINCREMENT, page_id TEXT NOT NULL, project_id INTEGER NOT NULL, slug TEXT NOT NULL, name TEXT NOT NULL, relative_path TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL, page_id INTEGER NOT NULL, title TEXT NOT NULL, status INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
@@ -96,7 +96,7 @@ export const assertCurrentSchema = (connection: DatabaseSync): void => {
   }
 };
 
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 1;
 /** Create or validate the current SQLite schema. */
 export const initializeDatabase = (connection: DatabaseSync): void => {
   const version = (connection.prepare('PRAGMA user_version').get() as { user_version: number })

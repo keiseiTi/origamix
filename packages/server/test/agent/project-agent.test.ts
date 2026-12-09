@@ -1,6 +1,6 @@
 import { defaultProjectShell, type ProjectSettings } from '@origamix/shared';
 import { expect, it, vi } from 'vitest';
-import { createProjectAssistant } from '@/agent/project-assistant';
+import { createProjectAgent } from '@/agent/project-agent';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
 
 it('uses saved project settings and validates navigation against the current page catalog', async () => {
@@ -16,7 +16,7 @@ it('uses saved project settings and validates navigation against the current pag
   const answer = { text: '打开工作台', actions: [{ kind: 'page', pageId: 'page_home' }] };
   const run = vi.fn().mockResolvedValue({ text: JSON.stringify(answer) });
   const getSettings = vi.fn().mockResolvedValue(settings);
-  const chat = createProjectAssistant({
+  const chat = createProjectAgent({
     getSettings,
     getModel: async () => ({ engine: { run }, modelRef: 'fake/deterministic' }),
     budget: DEFAULT_AGENT_RUN_BUDGET,

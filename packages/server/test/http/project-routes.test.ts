@@ -7,9 +7,9 @@ import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { createHttpServer } from '@/http/server';
-import { createProjectAssistant } from '@/agent/project-assistant';
-import { createProjectAssistantService } from '@/agent/project-assistant-service';
-import { sqliteProjectAssistantRepository } from '@/agent/project-assistant-repository';
+import { createProjectAgent } from '@/agent/project-agent';
+import { createProjectAgentService } from '@/agent/project-agent-service';
+import { sqliteProjectAgentRepository } from '@/agent/project-agent-repository';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -27,10 +27,10 @@ describe('Project and Schema HTTP flows', () => {
       serviceInstanceId: 'service-instance',
       projects,
       projectService: service,
-      projectAssistant: createProjectAssistantService({
+      projectAgent: createProjectAgentService({
         authorize: service.getSettings,
-        repository: sqliteProjectAssistantRepository(database),
-        answer: createProjectAssistant({
+        repository: sqliteProjectAgentRepository(database),
+        answer: createProjectAgent({
           getSettings: service.getSettings,
           budget: DEFAULT_AGENT_RUN_BUDGET,
           getModel: async () => ({
@@ -85,7 +85,7 @@ describe('Project and Schema HTTP flows', () => {
     const { layout } = await service.getSettings(project.id);
     const chat = await server.inject({
       method: 'POST',
-      url: '/api/v1/projects/assistant/runs/start',
+      url: '/api/v1/projects/agent/runs/start',
       headers,
       payload: {
         projectId: project.id,
@@ -99,7 +99,7 @@ describe('Project and Schema HTTP flows', () => {
       .poll(async () => {
         const response = await server.inject({
           method: 'POST',
-          url: '/api/v1/projects/assistant/runs/get',
+          url: '/api/v1/projects/agent/runs/get',
           headers,
           payload: { projectId: project.id, runId: 'first_request' },
         });

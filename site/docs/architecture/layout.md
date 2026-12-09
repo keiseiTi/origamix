@@ -32,6 +32,8 @@ description: 项目清单配置、服务端保存和模板布局渲染的职责�
 
 创建步骤使用由项目 Run 和步骤派生的页面 ID。页面修改复用已有 Page Agent Run，使用步骤的请求标识找回已提交的子 Run。步骤和回执都写入项目 Run。页面创建完成后的失败会保留空白页，继续时从尚未完成的步骤执行。页面 Agent 只写 Working，项目会话根据匹配的 Revision 展示保存状态。
 
-App 通过 `/api/v1/projects/assistant/runs/start` 提交消息，用同一请求标识查询 `runs/get`。会话通过 `conversations/list` 和 `conversations/get` 恢复。Server 校验项目作用域，重复提交同一请求时返回原记录。服务进程退出后，留在运行中的记录会恢复为「已中断」，由用户通过 `runs/resume` 继续执行或提交澄清。
+App 通过 `/api/v1/projects/agent/runs/start` 提交消息，用同一请求标识查询 `runs/get`。会话通过 `conversations/list` 和 `conversations/get` 恢复。Server 校验项目作用域，重复提交同一请求时返回原记录。服务进程退出后，留在运行中的记录会恢复为「已中断」，由用户通过 `runs/resume` 继续执行或提交澄清。
 
 布局表单在当前标签保存临时草稿。用户保存配置时，ProjectService 校验项目、清单基线和页面引用，再提交设置。
+
+项目 Agent 的运行记录存放在 `project_agent_runs`，会话查询使用 `project_agent_conversation` 索引。桌面 SQLite 和 Web MySQL 均使用 v1 结构。新空库直接初始化，已有数据库须通过版本和结构校验。

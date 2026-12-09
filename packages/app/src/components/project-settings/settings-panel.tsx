@@ -1,7 +1,7 @@
 import { ErrorToast } from '@/components/error-toast';
-import { ProjectConversationActions } from './project-conversation-actions';
-import { useProjectAssistant } from './use-project-assistant';
-import { ProjectAssistantPanel } from './project-assistant-panel';
+import { ProjectAgentConversationActions } from './project-agent-conversation-actions';
+import { useProjectAgent } from './use-project-agent';
+import { ProjectAgentPanel } from './project-agent-panel';
 import { useProjectSettingsSession } from './use-project-session';
 import { useState } from 'react';
 import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
@@ -63,7 +63,7 @@ export const SettingsPanel = ({
 }) => {
   const theme = usePreferencesStore((state) => state.theme);
   const session = useProjectSettingsSession(projectId);
-  const assistant = useProjectAssistant(projectId, active);
+  const projectAgent = useProjectAgent(projectId, active);
   const { draft, setDraft, error, busy, save } = session;
   const [mode, setMode] = useState<'chat' | 'layout'>('chat');
   const locked = busy;
@@ -131,7 +131,7 @@ export const SettingsPanel = ({
             </span>
             <div className='ml-auto flex shrink-0 flex-wrap items-center gap-1'>
               {active && mode === 'chat' && !showingPreview && (
-                <ProjectConversationActions assistant={assistant} />
+                <ProjectAgentConversationActions projectAgent={projectAgent} />
               )}
               {mode === 'chat' ? (
                 <Tooltip>
@@ -251,8 +251,8 @@ export const SettingsPanel = ({
           </Dialog>
         )}
         <div hidden={mode !== 'chat'} className='min-h-0 flex-1 overflow-hidden'>
-          <ProjectAssistantPanel
-            assistant={assistant}
+          <ProjectAgentPanel
+            projectAgent={projectAgent}
             projectId={projectId}
             onConfigureModel={onConfigureModel}
             onOpenLayout={() => setMode('layout')}

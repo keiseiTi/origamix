@@ -147,6 +147,6 @@ pnpm --filter @origamix/server gate:agent
 
 - Agent prompt policy lives in `src/agent/context/system-policy.ts`. Use the same page tool set for ordinary requests. The model chooses which tools to call based on the request, including when to submit answer_only directly. Server tool policy and validation remain authoritative.
 
-- `src/agent/project-assistant.ts` reads saved settings and validates navigation suggestions. `project-assistant-service.ts` owns project chat admission, scoped request deduplication and recovery. Its repository stores project Runs separately from page Runs in SQLite and MySQL. Both hosts use the current schema without migration.
+- `src/agent/project-agent.ts` reads saved settings and validates navigation suggestions. `project-agent-service.ts` owns project chat admission, scoped request deduplication and recovery. Its repository stores project Runs separately from page Runs in SQLite and MySQL. Both hosts use the current schema without migration.
 
-- Project assistant tools plan and validate scoped project actions before execution. `project-assistant-tools.ts` delegates page changes to the existing Page Agent service and retains per-step receipts. Page creation uses a stable step-derived page ID and ProjectService owns initialization.
+- Project Agent tools plan and validate scoped project actions before execution. `project-agent-tools.ts` delegates page changes to the existing Page Agent service and retains per-step receipts. Page creation uses a stable step-derived page ID and ProjectService owns initialization.

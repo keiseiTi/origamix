@@ -84,7 +84,7 @@ pnpm start:web
 
 先在 MySQL 创建专用库（例如 `CREATE DATABASE origamix_web CHARACTER SET utf8mb4`），为 Web 服务配置有该库建表及读写权限的账号。把连接地址作为环境变量注入，地址格式为 `mysql://用户名:密码@127.0.0.1:3306/origamix_web`，特殊字符需 URL 编码。通过 Homebrew 的本机 socket 连接时，可在地址后加 `?socketPath=%2Ftmp%2Fmysql.sock`，并按实际 socket 路径调整。在 Server 环境设置连接地址后执行 `pnpm start:web`。
 
-首次启动会在空的专用库里初始化 v3 结构。MySQL 保存模型设置、项目、页面、Working、Revision 和 Agent 数据。直接通过 Server 环境变量 `DEEPSEEK_API_KEY` 预配置也可使用
+首次启动会在空的专用库里初始化 v1 结构。MySQL 保存模型设置、项目、页面、Working、Revision 和 Agent 数据。直接通过 Server 环境变量 `DEEPSEEK_API_KEY` 预配置也可使用
 
 用独立测试库设置 `ORIGAMIX_TEST_MYSQL_URL`，从仓库根运行 `pnpm test:integration web`。该命令一次构建后验证开发代理与正式宿主鉴权、明暗主题下的预览隔离、草稿重启恢复、ZIP 导出与桌面 Apply，再使用确定性模型验证 Agent 版本冲突和中断恢复。
 

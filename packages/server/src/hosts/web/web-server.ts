@@ -1,7 +1,7 @@
-import { createProjectAssistantTools } from '../../agent/project-assistant-tools';
-import { mysqlProjectAssistantRepository } from '../../agent/project-assistant-repository';
-import { createProjectAssistantService } from '../../agent/project-assistant-service';
-import { createProjectAssistant } from '../../agent/project-assistant';
+import { createProjectAgentTools } from '../../agent/project-agent-tools';
+import { mysqlProjectAgentRepository } from '../../agent/project-agent-repository';
+import { createProjectAgentService } from '../../agent/project-agent-service';
+import { createProjectAgent } from '../../agent/project-agent';
 import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/agent-engine';
 import { openWebModelSettings, webModelEncryptionKey } from './web-model-settings';
 import { createWebModelSettingsRepository } from './web-model-settings-repository';
@@ -106,9 +106,9 @@ export const startWebServer = async (input: {
       budget,
     });
     const template = input.templateDownload;
-    const projectAssistant = createProjectAssistantService({
+    const projectAgent = createProjectAgentService({
       authorize: projects.getSettings,
-      tools: createProjectAssistantTools({
+      tools: createProjectAgentTools({
         getSettings: projects.getSettings,
         deletePage: (projectId, pageId, hash) => projects.deletePage(projectId, pageId, hash),
         createPage: (projectId, page, pageId) => projects.createPage(projectId, page, pageId),
@@ -116,15 +116,15 @@ export const startWebServer = async (input: {
         pageAgent: agent.http.service,
         pageRuns: runs,
       }),
-      repository: mysqlProjectAssistantRepository(webQueries(pool)),
-      answer: createProjectAssistant({
+      repository: mysqlProjectAgentRepository(webQueries(pool)),
+      answer: createProjectAgent({
         getSettings: projects.getSettings,
         getModel: async () => getRunModel(),
         budget,
       }),
       logger,
     });
-    await projectAssistant.recover();
+    await projectAgent.recover();
     const server = createHttpServer({
       host: 'web',
       productionWeb,
@@ -155,7 +155,7 @@ export const startWebServer = async (input: {
         ({ projectId, pageId }) => projects.agentProjects.hasPage(projectId, pageId),
       ),
       runtimeDiagnostics: diagnostics,
-      projectAssistant,
+      projectAgent,
       agent: agent.http,
     });
     const lifecycle = createServerLifecycle(server, {

@@ -6,8 +6,8 @@ import type { Static } from '@sinclair/typebox';
 import {
   isAgentCommitRetryBlocked,
   projectShellIssue,
-  type ProjectAssistantPlan,
-  type ProjectAssistantRun,
+  type ProjectAgentPlan,
+  type ProjectAgentRun,
   type ProjectSettings,
   CreatePageSchema,
 } from '@origamix/shared';
@@ -18,16 +18,16 @@ import { terminalStatuses, type AgentRunStore } from './persistence';
 import { getWorkingSchemaState, listRevisionHistory } from '../schema/schema-service';
 import type { SchemaPageRef } from '../schema/schema-contracts';
 
-type Step = ProjectAssistantRun['steps'][number];
-type Action = ProjectAssistantPlan[number];
-const key = (run: ProjectAssistantRun, step: Step) =>
+type Step = ProjectAgentRun['steps'][number];
+type Action = ProjectAgentPlan[number];
+const key = (run: ProjectAgentRun, step: Step) =>
   createHash('sha256')
     .update(JSON.stringify([run.projectId, run.runId, step.stepId]))
     .digest('hex')
     .slice(0, 32);
 
 export const prepareProjectPlan = (
-  plan: ProjectAssistantPlan,
+  plan: ProjectAgentPlan,
   settings: ProjectSettings,
   selectedPageId?: string,
 ): Step[] => {
@@ -51,7 +51,7 @@ export const prepareProjectPlan = (
   });
 };
 
-export const createProjectAssistantTools = ({
+export const createProjectAgentTools = ({
   getSettings,
   createPage,
   deletePage,
@@ -71,7 +71,7 @@ export const createProjectAssistantTools = ({
   pageRuns: Pick<AgentRunStore, 'findByClientRequest' | 'get'>;
 }) => {
   const execute = async (
-    run: ProjectAssistantRun,
+    run: ProjectAgentRun,
     step: Step,
     checkpoint: (step: Step) => Promise<void>,
     signal: AbortSignal,
@@ -304,7 +304,7 @@ export const createProjectAssistantTools = ({
     }
   };
 
-  const projectReceipts = async (run: ProjectAssistantRun): Promise<ProjectAssistantRun> => ({
+  const projectReceipts = async (run: ProjectAgentRun): Promise<ProjectAgentRun> => ({
     ...run,
     steps: await Promise.all(
       run.steps.map(async (step): Promise<Step> => {
@@ -345,7 +345,7 @@ export const createProjectAssistantTools = ({
   });
 
   return {
-    prepare: async (projectId: string, plan: ProjectAssistantPlan, selectedPageId?: string) =>
+    prepare: async (projectId: string, plan: ProjectAgentPlan, selectedPageId?: string) =>
       prepareProjectPlan(plan, await getSettings(projectId), selectedPageId),
     execute,
     projectReceipts,

@@ -4,18 +4,18 @@ import { ChatComposer } from '@/components/agent-chat/chat-composer';
 import { ChatWelcome } from '@/components/agent-chat/chat-welcome';
 import { MessageMarkdown } from '@/components/agent-chat/message-markdown';
 import { useWorkspaceStore } from '@/store/workspace';
-import { ProjectRunSteps } from './project-run-steps';
-import type { useProjectAssistant } from './use-project-assistant';
+import { ProjectAgentRunSteps } from './project-agent-run-steps';
+import type { useProjectAgent } from './use-project-agent';
 
-export const ProjectAssistantPanel = ({
+export const ProjectAgentPanel = ({
   projectId,
-  assistant,
+  projectAgent,
   onConfigureModel,
   onOpenLayout,
   onSelectPage,
 }: {
   projectId: string;
-  assistant: ReturnType<typeof useProjectAssistant>;
+  projectAgent: ReturnType<typeof useProjectAgent>;
   onConfigureModel?: () => void;
   onOpenLayout: () => void;
   onSelectPage: (pageId: string) => void;
@@ -31,7 +31,7 @@ export const ProjectAssistantPanel = ({
     loading,
     sending,
     failure,
-  } = assistant;
+  } = projectAgent;
   const messages = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
@@ -45,7 +45,7 @@ export const ProjectAssistantPanel = ({
           .projects.find(({ id }) => id === projectId)
           ?.pages.some(({ id }) => id === pageId)
       )
-        await assistant.refreshPages();
+        await projectAgent.refreshPages();
       onSelectPage(pageId);
     } catch {
       toast.add({ type: 'error', title: '无法读取项目页面，请重试' });
@@ -66,22 +66,22 @@ export const ProjectAssistantPanel = ({
               <div role='alert' className='space-y-2 text-destructive'>
                 <p>{failure}</p>
                 {activeRun ? (
-                  <Button size='sm' variant='outline' onClick={assistant.retryStatus}>
+                  <Button size='sm' variant='outline' onClick={projectAgent.retryStatus}>
                     重新查询
                   </Button>
-                ) : assistant.retrySubmit ? (
+                ) : projectAgent.retrySubmit ? (
                   <Button
                     size='sm'
                     variant='outline'
                     disabled={sending}
-                    onClick={() => void assistant.retrySubmit?.()}
+                    onClick={() => void projectAgent.retrySubmit?.()}
                   >
                     重试原请求
                   </Button>
                 ) : (
                   !runs.length &&
                   !input && (
-                    <Button size='sm' variant='outline' onClick={assistant.retryLoad}>
+                    <Button size='sm' variant='outline' onClick={projectAgent.retryLoad}>
                       重新加载
                     </Button>
                   )
@@ -111,14 +111,14 @@ export const ProjectAssistantPanel = ({
                       }[turn.status]}
                   </p>
                 )}
-                <ProjectRunSteps
+                <ProjectAgentRunSteps
                   run={turn}
                   pages={project?.pages ?? []}
-                  disabled={assistant.conversationActionsDisabled}
+                  disabled={projectAgent.conversationActionsDisabled}
                   onDecide={(operationId, decision) =>
-                    void assistant.decide(turn.runId, operationId, decision)
+                    void projectAgent.decide(turn.runId, operationId, decision)
                   }
-                  onResume={(selection) => void assistant.resume(turn.runId, selection)}
+                  onResume={(selection) => void projectAgent.resume(turn.runId, selection)}
                   onOpenPage={(pageId) => void openPage(pageId)}
                 />
                 <div className='flex flex-wrap gap-2'>
@@ -164,7 +164,7 @@ export const ProjectAssistantPanel = ({
           value={input}
           onChange={setInput}
           onSubmit={() => void submit()}
-          onCancel={() => void assistant.cancel()}
+          onCancel={() => void projectAgent.cancel()}
           running={Boolean(activeRun)}
           disabled={Boolean(activeRun) || sending || loading || configurationRequired}
           configurationRequired={configurationRequired}
