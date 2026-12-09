@@ -1,9 +1,7 @@
+import { ConversationHistoryContent } from '@/components/agent-chat/conversation-history-content';
 import {
   Button,
   Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
   DialogTrigger,
   Tooltip,
   TooltipContent,
@@ -54,34 +52,16 @@ export const ProjectAgentConversationActions = ({
         </TooltipTrigger>
         <TooltipContent side='bottom'>对话历史</TooltipContent>
       </Tooltip>
-      <DialogContent>
-        <DialogTitle>对话历史</DialogTitle>
-        <div className='max-h-[50dvh] space-y-1 overflow-y-auto'>
-          {!projectAgent.conversations.length && (
-            <p className='text-muted-foreground'>暂无对话记录</p>
-          )}
-          {projectAgent.conversations.map(({ id, title, updatedAt }) => (
-            <DialogClose
-              key={id}
-              render={
-                <Button
-                  className='flex h-auto w-full justify-between gap-3 py-2 text-left'
-                  variant={id === projectAgent.conversationId ? 'secondary' : 'ghost'}
-                  aria-current={id === projectAgent.conversationId}
-                  onClick={() => void projectAgent.selectConversation(id)}
-                />
-              }
-            >
-              <span className='min-w-0 truncate' title={title}>
-                {title}
-              </span>
-              <time className='shrink-0 text-xs text-muted-foreground' dateTime={updatedAt}>
-                {new Date(updatedAt).toLocaleString()}
-              </time>
-            </DialogClose>
-          ))}
-        </div>
-      </DialogContent>
+      <ConversationHistoryContent
+        title='项目对话历史'
+        conversations={projectAgent.conversations.map(({ id, title, updatedAt }) => ({
+          conversationId: id,
+          title,
+          updatedAt,
+        }))}
+        currentId={projectAgent.conversationId}
+        onSelect={(id) => void projectAgent.selectConversation(id)}
+      />
     </Dialog>
   </>
 );

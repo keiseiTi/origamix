@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Input } from '@origamix/ui';
 import type { ProjectAgentDecision, ProjectAgentResume, ProjectAgentRun } from '@origamix/shared';
+import { ProjectPageAgentProgress } from './project-page-agent-progress';
 import type { PageItem } from '@/store/workspace';
 
 const stepTitles = {
@@ -23,6 +24,7 @@ const saveStatus = { draft: '草稿待保存', saved: '已保存', review: '需�
 export const ProjectAgentRunSteps = ({
   run,
   pages,
+  visible,
   disabled,
   onResume,
   onDecide,
@@ -30,6 +32,7 @@ export const ProjectAgentRunSteps = ({
 }: {
   run: ProjectAgentRun;
   pages: PageItem[];
+  visible: boolean;
   disabled: boolean;
   onResume: (
     selection?: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'>,
@@ -98,6 +101,15 @@ export const ProjectAgentRunSteps = ({
                     </div>
                   </div>
                 )}
+              {step.kind === 'run_page_agent' && step.receipt?.pageRunId && (
+                <ProjectPageAgentProgress
+                  key={step.receipt.pageRunId}
+                  projectId={run.projectId}
+                  pageId={step.receipt.pageId}
+                  runId={step.receipt.pageRunId}
+                  visible={visible}
+                />
+              )}
               {step.message && (
                 <p className='whitespace-pre-wrap wrap-break-word'>{step.message}</p>
               )}

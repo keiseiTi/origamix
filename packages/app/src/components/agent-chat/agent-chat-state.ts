@@ -126,6 +126,24 @@ const toolProgress = (payload: Record<string, unknown>): string | null => {
   return phase ? `${label} · ${phase}` : null;
 };
 
+export const agentProgressEntry = (event: AgentEvent): string | null => {
+  const payload = payloadRecord(event.payload);
+  switch (event.type) {
+    case 'run.progress':
+      return typeof payload.message === 'string' ? payload.message : null;
+    case 'tool.activity':
+      return toolProgress(payload);
+    case 'working.committed':
+      return '页面操作链已执行，草稿已更新';
+    case 'run.completed':
+      return '处理完成';
+    case 'run.failed':
+      return '处理失败';
+    default:
+      return null;
+  }
+};
+
 /** Applies replayable SSE events. Duplicate and out-of-order events are intentionally ignored. */
 export const agentChatReducer = (
   state: AgentChatState,
@@ -243,18 +261,7 @@ export const agentChatReducer = (
       : event.type === 'run.cancelled'
         ? null
         : state.error;
-  const progressEntry =
-    event.type === 'run.progress' && typeof eventPayload.message === 'string'
-      ? eventPayload.message
-      : event.type === 'tool.activity'
-        ? toolProgress(eventPayload)
-        : event.type === 'working.committed'
-          ? '页面操作链已执行，草稿已更新'
-          : event.type === 'run.completed'
-            ? '处理完成'
-            : event.type === 'run.failed'
-              ? '处理失败'
-              : null;
+  const progressEntry = agentProgressEntry(event);
   const progressHistory =
     progressEntry && state.progressHistory.at(-1) !== progressEntry
       ? [...state.progressHistory, progressEntry]

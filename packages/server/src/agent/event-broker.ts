@@ -68,12 +68,16 @@ export class AgentEventBroker {
     const total = [...this.channels.values()].reduce((sum, item) => sum + item.subscribers.size, 0);
     if (channel.subscribers.size >= 16 || total >= 256)
       throw new ApiError('事件订阅过多，请关闭多余连接后重试', 429);
-    const replay = channel.events.filter((event) => event.eventId > afterEventId);
+    const replay = this.replay(runId, afterEventId);
     if (!channel.terminal) channel.subscribers.add(onEvent);
     return {
       replay,
       close: () => channel.subscribers.delete(onEvent),
     };
+  }
+
+  replay(runId: string, afterEventId: number): readonly AgentEvent[] {
+    return this.channels.get(runId)?.events.filter((event) => event.eventId > afterEventId) ?? [];
   }
 
   isTerminal(runId: string): boolean {

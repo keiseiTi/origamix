@@ -65,6 +65,7 @@ export const cancelAgentRun = (projectId: string, runId: string, requestId: stri
 
 export interface AgentEventSubscriptionOptions {
   afterEventId?: number;
+  replayCompleted?: boolean;
   onOpen?(): void;
   onEvent(event: AgentEvent): void;
   onError?(error: Error): void;
@@ -87,8 +88,9 @@ export const subscribeAgentEvents = (
     const active = () => !stopped && generation === epoch && !ownedController.signal.aborted;
     const current = refresh ? await refreshBackendConnection() : await getApiConnection();
     if (!active()) return;
+    const query = options.replayCompleted ? '?replayCompleted=true' : '';
     const response = await fetch(
-      `${current.baseUrl}/projects/${encodeURIComponent(projectId)}/agent/runs/${encodeURIComponent(runId)}/events`,
+      `${current.baseUrl}/projects/${encodeURIComponent(projectId)}/agent/runs/${encodeURIComponent(runId)}/events${query}`,
       {
         signal: ownedController.signal,
         headers: {

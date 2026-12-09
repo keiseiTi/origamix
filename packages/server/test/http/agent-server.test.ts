@@ -119,7 +119,7 @@ const payload = {
 };
 
 describe('Agent HTTP API', () => {
-  it('returns the durable terminal state on cancel and SSE even without retained terminal events', async () => {
+  it('replays retained progress and returns the durable terminal state without a live subscription', async () => {
     const fixture = setup();
     try {
       const created = await fixture.server.inject({
@@ -133,6 +133,14 @@ describe('Agent HTTP API', () => {
         errorCode: 'TIMEOUT',
         errorMessage: '模型请求超时',
       });
+      fixture.events.publish({
+        type: 'tool.activity',
+        runId,
+        projectId: 'project_a',
+        pageId: 'page_a',
+        requestId: 'request-1',
+        payload: { toolName: 'get_page_context', phase: 'completed' },
+      });
       const subscribe = vi.spyOn(fixture.events, 'subscribe');
       const cancelled = await fixture.server.inject({
         method: 'POST',
@@ -141,13 +149,24 @@ describe('Agent HTTP API', () => {
         payload: { version: '1', projectId: 'project_a', runId, requestId: 'cancel-terminal' },
       });
       expect(cancelled.json().data.status).toBe('failed');
+      const replay = await fixture.server.inject({
+        method: 'GET',
+        url: `/api/v1/projects/project_a/agent/runs/${runId}/events?replayCompleted=true`,
+        headers: auth,
+      });
+      expect(replay.payload.match(/^event: .+$/gm)).toEqual([
+        'event: run.queued',
+        'event: tool.activity',
+        'event: run.failed',
+      ]);
       const stream = await fixture.server.inject({
         method: 'GET',
-        url: `/api/v1/projects/project_a/agent/runs/${runId}/events`,
+        url: `/api/v1/projects/project_a/agent/runs/${runId}/events?replayCompleted=true`,
         headers: { ...auth, 'last-event-id': '9999' },
       });
       expect(stream.payload).toContain('event: run.failed');
       expect(stream.payload).toContain('id: 10000');
+      expect(stream.payload).not.toContain('event: tool.activity');
       expect(subscribe).not.toHaveBeenCalled();
       expect(fixture.dispatch).toHaveBeenCalledTimes(1);
     } finally {

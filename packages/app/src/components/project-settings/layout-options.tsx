@@ -26,11 +26,11 @@ export const LayoutOptions = ({
     {layouts.map((layout) => (
       <label
         key={layout.value}
-        className='grid min-w-0 cursor-pointer gap-2 rounded-lg border border-border p-2 text-xs hover:border-ring/50 has-data-checked:border-primary has-data-checked:bg-primary/5'
+        className='grid min-w-0 cursor-pointer gap-2 rounded-lg border border-border bg-card p-2 text-xs transition-colors hover:bg-accent/50 has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-checked:border-primary/60 has-data-checked:bg-primary/5'
       >
         <span
           aria-hidden='true'
-          className='flex aspect-[5/3] flex-col gap-1 rounded-md border border-border bg-background p-1'
+          className='flex aspect-[5/3] flex-col gap-1 rounded-md border border-border bg-background p-1.5'
         >
           {layout.value !== 'side' && <span className='h-2 rounded bg-primary/35' />}
           <span className='flex min-h-0 flex-1 gap-1'>
@@ -38,7 +38,7 @@ export const LayoutOptions = ({
             <span className='flex-1 rounded bg-muted' />
           </span>
         </span>
-        <span className='flex items-center justify-between gap-1'>
+        <span className='flex items-center justify-between gap-1 font-medium'>
           {layout.label}
           <RadioGroupItem value={layout.value} className='size-3.5' />
         </span>

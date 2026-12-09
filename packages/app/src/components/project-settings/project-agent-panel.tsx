@@ -9,12 +9,14 @@ import type { useProjectAgent } from './use-project-agent';
 
 export const ProjectAgentPanel = ({
   projectId,
+  visible,
   projectAgent,
   onConfigureModel,
   onOpenLayout,
   onSelectPage,
 }: {
   projectId: string;
+  visible: boolean;
   projectAgent: ReturnType<typeof useProjectAgent>;
   onConfigureModel?: () => void;
   onOpenLayout: () => void;
@@ -113,6 +115,7 @@ export const ProjectAgentPanel = ({
                 )}
                 <ProjectAgentRunSteps
                   run={turn}
+                  visible={visible}
                   pages={project?.pages ?? []}
                   disabled={projectAgent.conversationActionsDisabled}
                   onDecide={(operationId, decision) =>

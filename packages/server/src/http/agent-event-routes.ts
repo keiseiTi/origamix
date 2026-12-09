@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { isAgentCommitRetryBlocked, type AgentEvent } from '@origamix/shared';
 import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
@@ -5,6 +6,8 @@ import type { AgentEventBroker, AgentEventSubscription } from '../agent/event-br
 import type { AgentRunRecord } from '../agent/run-repository';
 import type { DiagnosticLogger } from '../logging/logger';
 import { ApiError } from '../errors';
+
+const terminalTypes = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted']);
 
 export const registerAgentEventRoutes = (
   server: FastifyInstance,
@@ -21,6 +24,8 @@ export const registerAgentEventRoutes = (
   server.get(`/api/v1/projects/:projectId/agent/runs/:runId/events`, async (request, reply) => {
     const { projectId, runId } = request.params as { projectId: string; runId: string };
     const durable = await requireOwnedRun(projectId, runId);
+    const replayCompleted =
+      (request.query as { replayCompleted?: string }).replayCompleted === 'true';
     if (closing) throw new ApiError('服务正在关闭，请稍后重试', 503);
     if (streams.size >= 256) throw new ApiError('事件订阅过多，请稍后重试', 429);
     const cursor = Number(request.headers['last-event-id'] ?? -1);
@@ -28,15 +33,12 @@ export const registerAgentEventRoutes = (
       Number.isSafeInteger(cursor) && cursor < Number.MAX_SAFE_INTEGER ? Math.max(-1, cursor) : -1;
     const terminal = ['completed', 'failed', 'cancelled', 'interrupted'].includes(durable.status);
     let subscription: AgentEventSubscription | undefined;
+    const frame = (event: AgentEvent) =>
+      `id: ${event.eventId}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
     const write = (event: AgentEvent): void => {
       if (reply.raw.destroyed || reply.raw.writableEnded) return;
-      const accepted = reply.raw.write(
-        `id: ${event.eventId}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
-      );
-      if (
-        !accepted ||
-        ['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted'].includes(event.type)
-      ) {
+      const accepted = reply.raw.write(frame(event));
+      if (!accepted || terminalTypes.has(event.type)) {
         subscription?.close();
         reply.raw.end();
       }
@@ -75,10 +77,30 @@ export const registerAgentEventRoutes = (
       subscription?.close();
     });
     if (terminal) {
+      // Replay retained progress, then send the authoritative outcome from the durable Run.
+      const progress = replayCompleted
+        ? events.replay(runId, after).filter((event) => !terminalTypes.has(event.type))
+        : [];
+      const replayAbort = new AbortController();
+      const abortReplay = () => replayAbort.abort();
+      reply.raw.once('close', abortReplay);
+      try {
+        for (const event of progress) {
+          if (reply.raw.destroyed || reply.raw.writableEnded) return;
+          if (!reply.raw.write(frame(event)))
+            await once(reply.raw, 'drain', { signal: replayAbort.signal });
+        }
+      } catch {
+        reply.raw.end();
+        return;
+      } finally {
+        reply.raw.off('close', abortReplay);
+      }
+      const terminalEventId = (progress.at(-1)?.eventId ?? after) + 1;
       write({
         version: '1',
-        eventId: after + 1,
-        sequence: after + 1,
+        eventId: terminalEventId,
+        sequence: terminalEventId,
         type: `run.${durable.status}`,
         runId,
         projectId: durable.projectId,

@@ -120,20 +120,20 @@ export const EditProjectModal = ({
             </p>
           )}
           {settings && (
-            <>
-              <Field orientation='horizontal'>
+            <div className='rounded-lg border border-border bg-muted/25 p-3'>
+              <Field orientation='horizontal' className='items-center justify-between gap-3'>
+                <div className='grid gap-1'>
+                  <FieldLabel htmlFor='edit-project-layout'>启用应用布局</FieldLabel>
+                  <p className='text-xs text-muted-foreground'>关闭后仍会保留布局配置。</p>
+                </div>
                 <Switch
                   id='edit-project-layout'
                   checked={enabled}
                   disabled={busy}
                   onCheckedChange={setEnabled}
                 />
-                <FieldLabel htmlFor='edit-project-layout'>启用布局配置</FieldLabel>
               </Field>
-              <p className='text-xs text-muted-foreground'>
-                启用后，点击项目下的“布局配置”设置布局、品牌、菜单和页面规则。关闭后保留配置内容。
-              </p>
-            </>
+            </div>
           )}
           {error && <ErrorToast message={error} />}
           <DialogFooter>
