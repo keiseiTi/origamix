@@ -17,6 +17,7 @@ export const AgentChatToolbar = ({
       <>
         <ToolbarIconButton
           label='新建对话'
+          tooltip={agent.activity === 'idle' ? '新建对话' : '新建对话 · 当前暂不可用'}
           disabled={agent.activity !== 'idle'}
           onClick={() => agent.selectConversation(null)}
         >

@@ -1,11 +1,5 @@
-import {
-  Button,
-  Dialog,
-  DialogTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@origamix/ui';
+import { ToolbarTooltip } from '@/components/workspace/toolbar/toolbar-icon-button';
+import { Button, Dialog, DialogTrigger } from '@origamix/ui';
 import { History } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListConversationsResponse } from '@origamix/shared';
@@ -85,25 +79,19 @@ export const ConversationHistoryDialog = ({
       open={available && historyOpen}
       onOpenChange={(open) => setHistoryOpen(available && open)}
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DialogTrigger
-              render={
-                <Button
-                  size='icon-sm'
-                  variant='ghost'
-                  aria-label='对话历史'
-                  disabled={!available}
-                />
-              }
-            />
-          }
-        >
-          <History size={16} />
-        </TooltipTrigger>
-        <TooltipContent side='bottom'>对话历史</TooltipContent>
-      </Tooltip>
+      <ToolbarTooltip
+        label={available ? '对话历史' : '对话历史 · 当前暂不可用'}
+        disabled={!available}
+        trigger={
+          <DialogTrigger
+            render={
+              <Button size='icon-sm' variant='ghost' aria-label='对话历史' disabled={!available} />
+            }
+          >
+            <History size={16} />
+          </DialogTrigger>
+        }
+      />
       {available && historyOpen && (
         <ConversationHistory projectId={projectId} pageId={pageId} agent={agent} />
       )}

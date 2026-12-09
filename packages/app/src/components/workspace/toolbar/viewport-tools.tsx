@@ -1,6 +1,6 @@
 import { Monitor, Smartphone } from 'lucide-react';
 import { Input } from '@origamix/ui';
-import { ToolbarIconButton } from './toolbar-icon-button';
+import { ToolbarIconButton, ToolbarTooltip } from './toolbar-icon-button';
 import { useEditorSelector } from '@origamix/editor';
 
 export const ViewportTools = ({
@@ -36,13 +36,18 @@ export const ViewportTools = ({
       </div>
       <label className='flex items-center gap-1 text-muted-foreground'>
         画布宽度
-        <Input
-          type='number'
-          min={240}
-          value={width}
-          className='h-7 w-20'
-          aria-label='画布宽度'
-          onChange={(event) => onWidthChange(Math.max(240, Number(event.target.value) || 240))}
+        <ToolbarTooltip
+          label='设置画布宽度（px）'
+          trigger={
+            <Input
+              type='number'
+              min={240}
+              value={width}
+              className='h-7 w-20'
+              aria-label='画布宽度'
+              onChange={(event) => onWidthChange(Math.max(240, Number(event.target.value) || 240))}
+            />
+          }
         />
         px
       </label>

@@ -1,7 +1,8 @@
+import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
-import { EyeOff } from 'lucide-react';
+import { EyeOff, House } from 'lucide-react';
 import {
   defaultProjectShell,
   isPagePreviewReport,
@@ -167,19 +168,30 @@ export const ApplicationPreviewFrame = ({
         </span>
         <div className='flex shrink-0 items-center gap-1'>
           {requestedPageId !== initialPageId && (
-            <Button
-              size='sm'
-              variant='ghost'
-              onClick={() => requestPage(initialPageId)}
+            <ToolbarTooltip
+              label='返回应用起始页'
               disabled={busy}
-            >
-              返回起始页
-            </Button>
+              trigger={
+                <Button
+                  size='icon-sm'
+                  variant='ghost'
+                  aria-label='返回应用起始页'
+                  onClick={() => requestPage(initialPageId)}
+                  disabled={busy}
+                >
+                  <House aria-hidden='true' />
+                </Button>
+              }
+            />
           )}
-          <Button size='sm' variant='secondary' className='px-2 text-xs' onClick={onExit}>
-            <EyeOff size={15} />
-            退出预览
-          </Button>
+          <ToolbarTooltip
+            label='退出应用预览'
+            trigger={
+              <Button size='icon-sm' variant='ghost' aria-label='退出应用预览' onClick={onExit}>
+                <EyeOff aria-hidden='true' />
+              </Button>
+            }
+          />
         </div>
       </WorkbenchToolbar>
       <div className='relative min-h-0 flex-1 bg-background'>

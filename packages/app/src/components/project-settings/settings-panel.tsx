@@ -1,3 +1,4 @@
+import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { ErrorToast } from '@/components/error-toast';
 import { ProjectAgentConversationActions } from './project-agent-conversation-actions';
 import { useProjectAgent } from './use-project-agent';
@@ -25,17 +26,15 @@ import {
   TabsList,
   TabsTrigger,
   TabsContent,
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
 } from '@origamix/ui';
 import {
-  ArrowLeft,
   Eye,
   LoaderCircle,
+  MessageSquare,
   PanelTopClose,
   PanelTopOpen,
   PanelsTopLeft,
+  RefreshCw,
   Save,
 } from 'lucide-react';
 import { SettingsChoice } from './settings-choice';
@@ -136,128 +135,131 @@ export const SettingsPanel = ({
       >
         <WorkbenchToolbar>
           <div className='flex w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1'>
-            {mode === 'layout' && (
-              <div className='flex min-w-0 items-center gap-2'>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size='icon-sm'
-                        variant='ghost'
-                        aria-label='返回对话'
-                        onClick={() => setMode('chat')}
-                      >
-                        <ArrowLeft size={16} aria-hidden='true' />
-                      </Button>
-                    }
-                  />
-                  <TooltipContent side='bottom'>返回对话</TooltipContent>
-                </Tooltip>
-                <h2 className='truncate text-sm font-semibold'>布局配置</h2>
-              </div>
-            )}
             <div className='ml-auto flex shrink-0 flex-wrap items-center gap-1'>
               {active && mode === 'chat' && !showingPreview && (
                 <ProjectAgentConversationActions projectAgent={projectAgent} />
               )}
               {mode === 'chat' && (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size='icon-sm'
-                        variant='ghost'
-                        aria-label='布局配置'
-                        onClick={() => setMode('layout')}
-                      >
-                        <PanelsTopLeft size={14} aria-hidden='true' />
-                      </Button>
-                    }
-                  />
-                  <TooltipContent side='bottom'>布局配置</TooltipContent>
-                </Tooltip>
+                <ToolbarTooltip
+                  label='布局配置'
+                  trigger={
+                    <Button
+                      size='icon-sm'
+                      variant='ghost'
+                      aria-label='布局配置'
+                      onClick={() => setMode('layout')}
+                    >
+                      <PanelsTopLeft aria-hidden='true' />
+                    </Button>
+                  }
+                />
               )}
               {mode === 'layout' && (
                 <>
                   {draft && error && <ErrorToast message={error} />}
                   {draft && session.stale && (
-                    <Button
-                      size='sm'
-                      variant='outline'
+                    <ToolbarTooltip
+                      label='读取最新配置并核对草稿'
                       disabled={locked}
-                      onClick={() => void session.reviewLatest()}
-                    >
-                      读取最新配置并核对草稿
-                    </Button>
+                      trigger={
+                        <Button
+                          size='icon-sm'
+                          variant='ghost'
+                          aria-label='读取最新配置并核对草稿'
+                          disabled={locked}
+                          onClick={() => void session.reviewLatest()}
+                        >
+                          <RefreshCw aria-hidden='true' />
+                        </Button>
+                      }
+                    />
                   )}
                   {draft && (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            size='icon-sm'
-                            variant='ghost'
-                            aria-label={layoutToggleLabel}
-                            disabled={locked}
-                            onClick={() =>
-                              setDraft(
-                                (current) =>
-                                  current && {
-                                    ...current,
-                                    layout: { ...current.layout, enabled: !current.layout.enabled },
-                                  },
-                              )
-                            }
-                          >
-                            {draft.layout.enabled ? (
-                              <PanelTopClose size={15} aria-hidden='true' />
-                            ) : (
-                              <PanelTopOpen size={15} aria-hidden='true' />
-                            )}
-                          </Button>
-                        }
-                      />
-                      <TooltipContent side='bottom'>{layoutToggleLabel}</TooltipContent>
-                    </Tooltip>
+                    <ToolbarTooltip
+                      label={layoutToggleLabel}
+                      disabled={locked}
+                      trigger={
+                        <Button
+                          size='icon-sm'
+                          variant='ghost'
+                          aria-label={layoutToggleLabel}
+                          disabled={locked}
+                          onClick={() =>
+                            setDraft(
+                              (current) =>
+                                current && {
+                                  ...current,
+                                  layout: { ...current.layout, enabled: !current.layout.enabled },
+                                },
+                            )
+                          }
+                        >
+                          {draft.layout.enabled ? (
+                            <PanelTopClose aria-hidden='true' />
+                          ) : (
+                            <PanelTopOpen aria-hidden='true' />
+                          )}
+                        </Button>
+                      }
+                    />
                   )}
-                  <Button
-                    size='sm'
-                    variant='secondary'
-                    className='px-2 text-xs'
-                    aria-busy={busy}
+                  <ToolbarTooltip
+                    label={busy ? '正在保存布局配置…' : '保存布局配置'}
                     disabled={!session.dirty || locked || session.stale}
-                    onClick={() => void save()}
-                  >
-                    {busy ? (
-                      <LoaderCircle
-                        size={14}
-                        className='motion-safe:animate-spin'
-                        aria-hidden='true'
-                      />
-                    ) : (
-                      <Save size={14} aria-hidden='true' />
-                    )}
-                    保存
-                  </Button>
+                    trigger={
+                      <Button
+                        size='icon-sm'
+                        variant='ghost'
+                        aria-label='保存布局配置'
+                        aria-busy={busy}
+                        disabled={!session.dirty || locked || session.stale}
+                        onClick={() => void save()}
+                      >
+                        {busy ? (
+                          <LoaderCircle className='motion-safe:animate-spin' aria-hidden='true' />
+                        ) : (
+                          <Save aria-hidden='true' />
+                        )}
+                      </Button>
+                    }
+                  />
+                  <ToolbarTooltip
+                    label='返回项目对话'
+                    trigger={
+                      <Button
+                        size='icon-sm'
+                        variant='ghost'
+                        aria-label='返回项目对话'
+                        onClick={() => setMode('chat')}
+                      >
+                        <MessageSquare aria-hidden='true' />
+                      </Button>
+                    }
+                  />
                 </>
               )}
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size='icon-sm'
-                      variant='ghost'
-                      className='text-zinc-500 dark:text-zinc-400'
-                      aria-label={'预览'}
-                      disabled={!previewStartPage || locked}
-                      onClick={() => setApplicationPreviewPage(previewStartPage)}
-                    />
-                  }
-                >
-                  <Eye size={15} />
-                </TooltipTrigger>
-                <TooltipContent side='bottom'>预览应用</TooltipContent>
-              </Tooltip>
+              <ToolbarTooltip
+                label={
+                  locked
+                    ? '正在保存，请稍后预览'
+                    : !previewStartPage
+                      ? '添加页面后可预览应用'
+                      : '预览应用'
+                }
+                disabled={!previewStartPage || locked}
+                trigger={
+                  <Button
+                    size='icon-sm'
+                    variant='ghost'
+                    aria-label='预览应用'
+                    className='text-zinc-500 dark:text-zinc-400'
+                    disabled={!previewStartPage || locked}
+                    onClick={() => setApplicationPreviewPage(previewStartPage)}
+                  >
+                    <Eye aria-hidden='true' />
+                  </Button>
+                }
+              />
             </div>
           </div>
         </WorkbenchToolbar>

@@ -30,20 +30,15 @@ export const WorkspaceContent = ({
     return <EmptyWorkspace onCreateProject={onCreateProject} />;
 
   return (
-    <div className='relative flex min-h-0 flex-1'>
+    <div className='flex min-h-0 min-w-0 flex-1'>
       {mountedPageIds.map((pageId) => {
         const active = pageId === selectedPageId;
         const tab = tabs.find((tab) => tab.id === pageId);
         const isProjectSettings = tab?.type === 'project';
-        const visibility = active
-          ? 'visible flex'
-          : isProjectSettings
-            ? 'hidden'
-            : 'invisible pointer-events-none flex';
         return (
           <div
             key={pageId}
-            className={`absolute inset-0 min-h-0 ${visibility}`}
+            className={active ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}
             aria-hidden={!active}
             inert={active ? undefined : true}
           >

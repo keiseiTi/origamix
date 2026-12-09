@@ -1,3 +1,4 @@
+import { ToolbarIconButton, ToolbarTooltip } from '../toolbar/toolbar-icon-button';
 import { ErrorToast } from '@/components/error-toast';
 import { usePreviewRepair, type PreviewRepairAgent } from './use-preview-repair';
 import type { RuntimeObservation } from '@origamix/runtime';
@@ -312,34 +313,38 @@ export const PagePreviewFrame = ({
         sandbox='allow-scripts'
         src={previewUrl}
       />
-      <Button
-        size='icon-sm'
-        variant='secondary'
-        className='absolute top-3 right-3 z-50 shadow-md'
-        aria-label='退出预览'
-        onClick={() => void changePageMode(pageId, previousMode.current)}
-      >
-        <EyeOff size={17} />
-      </Button>
-      <Button
-        size='icon-sm'
-        variant='secondary'
-        className='absolute top-3 right-14 z-50 shadow-md'
-        aria-label='刷新页面预览'
-        disabled={refreshing}
-        onClick={() => void refresh()}
-      >
-        <RefreshCw size={17} className={refreshing ? 'animate-spin' : undefined} />
-      </Button>
-      <Button
-        size='sm'
-        variant='secondary'
-        className='absolute top-3 right-24 z-50'
-        aria-pressed={showDiagnostics}
-        onClick={() => setShowDiagnostics((open) => !open)}
-      >
-        运行诊断
-      </Button>
+      <div className='absolute top-3 right-3 z-50 flex items-center gap-2'>
+        <ToolbarTooltip
+          label={showDiagnostics ? '隐藏运行诊断' : '打开运行诊断'}
+          trigger={
+            <Button
+              size='sm'
+              variant='secondary'
+              aria-pressed={showDiagnostics}
+              onClick={() => setShowDiagnostics((open) => !open)}
+            >
+              运行诊断
+            </Button>
+          }
+        />
+        <ToolbarIconButton
+          variant='secondary'
+          className='shadow-md'
+          label='刷新页面预览'
+          disabled={refreshing}
+          onClick={() => void refresh()}
+        >
+          <RefreshCw size={17} className={refreshing ? 'animate-spin' : undefined} />
+        </ToolbarIconButton>
+        <ToolbarIconButton
+          variant='secondary'
+          className='shadow-md'
+          label='退出预览'
+          onClick={() => void changePageMode(pageId, previousMode.current)}
+        >
+          <EyeOff size={17} />
+        </ToolbarIconButton>
+      </div>
       {showDiagnostics && (
         <PreviewDiagnostics
           records={observation.records}

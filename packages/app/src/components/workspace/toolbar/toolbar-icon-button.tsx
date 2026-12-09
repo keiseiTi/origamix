@@ -1,5 +1,5 @@
-import type { ComponentProps, ReactNode } from 'react';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { Button, cn, Tooltip, TooltipContent, TooltipTrigger } from '@origamix/ui';
 
 type ToolbarIconButtonProps = Omit<ComponentProps<typeof Button>, 'size' | 'aria-label'> & {
   label: string;
@@ -20,14 +20,26 @@ export const ToolbarIconButton = ({
     </Button>
   );
 
-  return (
-    <Tooltip>
-      {disabled ? (
-        <TooltipTrigger render={<span className='inline-flex shrink-0' />}>{button}</TooltipTrigger>
-      ) : (
-        <TooltipTrigger render={button} />
-      )}
-      <TooltipContent side='bottom'>{tooltip}</TooltipContent>
-    </Tooltip>
-  );
+  return <ToolbarTooltip label={tooltip} disabled={disabled} trigger={button} />;
 };
+
+export const ToolbarTooltip = ({
+  label,
+  trigger,
+  disabled,
+}: {
+  label: ReactNode;
+  trigger: ReactElement;
+  disabled?: boolean;
+}) => (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <span className={cn('inline-flex shrink-0', disabled && '[&>*]:pointer-events-none')} />
+      }
+    >
+      {trigger}
+    </TooltipTrigger>
+    <TooltipContent side='bottom'>{label}</TooltipContent>
+  </Tooltip>
+);
