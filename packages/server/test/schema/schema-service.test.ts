@@ -188,7 +188,7 @@ describe('Schema Service', () => {
         block,
         schema: state.schema,
         parentId: 'element_root',
-        parameters: { endpoint: 'https://example.test/api' },
+        parameters: block.parameters.length ? { endpoint: 'https://example.test/api' } : {},
         createId: () => `element_${++sequence}`,
         createElementId: (type) => `${type}_${String(++sequence).padStart(8, '0')}`,
       });

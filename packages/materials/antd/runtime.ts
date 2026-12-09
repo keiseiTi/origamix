@@ -10,6 +10,7 @@ import { Checkbox } from './checkbox';
 import { Radio } from './radio';
 import { Switch } from './switch';
 import { Form } from './form';
+import { RecordList } from './list';
 import { Table } from './table';
 import { Tabs } from './tabs';
 import { Modal } from './modal';
@@ -38,6 +39,7 @@ const components = {
   textarea: Textarea,
   form: Form,
   table: Table,
+  list: RecordList,
   tabs: Tabs,
   modal: Modal,
   drawer: Drawer,

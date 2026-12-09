@@ -46,7 +46,24 @@ const ContainerMaterial = defineMaterial({
           },
         ],
       },
-      spacingStylePanel,
+      {
+        ...spacingStylePanel,
+        configs: [
+          {
+            field: 'surface',
+            label: '背景',
+            uiType: 'select',
+            props: {
+              options: [
+                { label: '透明', value: undefined },
+                { label: '布局底色', value: 'layout' },
+                { label: '内容底色', value: 'content' },
+              ],
+            },
+          },
+          ...(spacingStylePanel.configs ?? []),
+        ],
+      },
     ],
   },
 });

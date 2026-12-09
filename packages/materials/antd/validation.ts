@@ -42,6 +42,32 @@ const validateElement = (
       ),
     );
   };
+  if (element.type === 'list' && props.items !== undefined) {
+    const items = props.items;
+    if (!Array.isArray(items)) {
+      issue('items', '列表记录应为数组。');
+    } else {
+      const ids = new Set<string>();
+      items.forEach((item, index) => {
+        if (
+          !isRecord(item) ||
+          typeof item.id !== 'string' ||
+          !item.id.trim() ||
+          typeof item.title !== 'string' ||
+          !item.title.trim() ||
+          ids.has(item.id) ||
+          [item.description, item.status].some(
+            (value) => value !== undefined && typeof value !== 'string',
+          ) ||
+          Object.keys(item).some((key) => !['id', 'title', 'description', 'status'].includes(key))
+        ) {
+          issue(`items/${index}`, '每条记录需包含唯一的 id、标题及合法的可选字段。');
+          return;
+        }
+        ids.add(item.id);
+      });
+    }
+  }
   if (Array.isArray(props.fieldRules)) {
     props.fieldRules.forEach((rule, index) => {
       if (isRecord(rule) && rule.type === 'pattern' && typeof rule.value === 'string') {

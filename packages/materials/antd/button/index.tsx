@@ -8,6 +8,7 @@ export interface IProps
     MaterialEventProps<
       Pick<
         ButtonProps,
+        | 'htmlType'
         | 'disabled'
         | 'loading'
         | 'onClick'
@@ -29,6 +30,8 @@ export const Button = (props: IProps) => {
   const {
     text,
     loading = false,
+    disabled,
+    htmlType,
     onClick,
     om_setContextActions,
     fieldName,
@@ -43,7 +46,13 @@ export const Button = (props: IProps) => {
     om_setRuntimeState?.({ loading: Boolean(loading) });
   }, [loading, om_setRuntimeState]);
   return (
-    <AntdButton {...restProps} loading={loading} onClick={() => onClick?.({ action: 'click' })}>
+    <AntdButton
+      {...restProps}
+      htmlType={htmlType}
+      loading={loading}
+      disabled={disabled || (htmlType === 'submit' && Boolean(loading))}
+      onClick={() => onClick?.({ action: 'click' })}
+    >
       {text}
     </AntdButton>
   );

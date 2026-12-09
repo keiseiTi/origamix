@@ -33,6 +33,7 @@ const agentMaterialPriority = [
   'modal',
   'drawer',
   'table',
+  'list',
   'tabs',
   'text',
   'tree',

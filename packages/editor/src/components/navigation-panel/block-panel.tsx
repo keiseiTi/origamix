@@ -32,7 +32,10 @@ const BlockItem = ({ block }: { block: BlockDefinition }) => {
   const material = { ...root, title: block.title, block: { definition: block, parameters } };
   const insert = () => {
     try {
-      const parentId = active?.material.acceptsChildren ? active.id : schema.layout.root;
+      const parentId =
+        root.editorConfig?.presentation !== 'overlay' && active?.material.acceptsChildren
+          ? active.id
+          : schema.layout.root;
       const parent = schema.elements[parentId];
       if (!parent || (root.dropTypes && !root.dropTypes.includes(parent.type)))
         throw new Error('请先选择允许放置该模块的容器');

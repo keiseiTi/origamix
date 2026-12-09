@@ -92,6 +92,22 @@ const ButtonMaterial = defineMaterial({
             },
           },
           {
+            label: '提交方式',
+            field: 'htmlType',
+            uiType: 'select',
+            props: {
+              options: [
+                { label: '普通按钮', value: 'button' },
+                { label: '提交表单', value: 'submit' },
+              ],
+            },
+          },
+          {
+            label: '禁用',
+            field: 'disabled',
+            uiType: 'checkbox',
+          },
+          {
             label: '危险样式',
             field: 'danger',
             uiType: 'checkbox',

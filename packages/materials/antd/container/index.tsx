@@ -1,3 +1,4 @@
+import { theme } from 'antd';
 import { spacingToCss, type Spacing } from '../utils/spacing';
 import { getContainerStyle, type ContainerLayoutProps } from '../utils/container-layout';
 import { MaterialGrid, type GridColumns } from '../grid';
@@ -12,6 +13,7 @@ export interface IProps extends MaterialComponentProps, ContainerLayoutProps {
   heightConfig?: 'fixed' | 'auto';
   height?: number | string;
   gridColumns?: GridColumns;
+  surface?: 'layout' | 'content';
 }
 
 // Ref remains available to component consumers; Editor targets the shared layout frame.
@@ -31,6 +33,7 @@ export const Container = (props: IProps) => {
     layoutMode,
     display,
     gridColumns = '2',
+    surface,
     flexDirection,
     gap,
     flexWrap,
@@ -39,6 +42,7 @@ export const Container = (props: IProps) => {
     ...rest
   } = props;
 
+  const { token } = theme.useToken();
   const style: React.CSSProperties = {
     ...getContainerStyle({
       layoutMode,
@@ -52,6 +56,13 @@ export const Container = (props: IProps) => {
     margin: spacingToCss(margin),
     padding: spacingToCss(padding),
     overflow: 'auto',
+    backgroundColor:
+      surface === 'layout'
+        ? token.colorBgLayout
+        : surface === 'content'
+          ? token.colorBgContainer
+          : undefined,
+    borderRadius: surface === 'content' ? token.borderRadiusLG : undefined,
   };
 
   if (heightConfig === 'auto') {

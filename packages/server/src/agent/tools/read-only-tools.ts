@@ -232,7 +232,7 @@ export const createReadOnlyAgentTools = (
           {
             name: 'prepare_block',
             description:
-              '列出组合模块，或展开登录表单/搜索表格为普通 operations。只准备、不写入。将返回的 operations 合并到 complete_page_run；同一模块可重复插入。',
+              '列出组合模块及其用途和参数，或将选定模块展开为普通 operations。只准备、不写入。可调整返回的 addElement 属性，再合并到 complete_page_run。',
             parameters: strictObject({
               blockId: Type.Optional(Type.String()),
               parentId: Type.Optional(Type.String()),
