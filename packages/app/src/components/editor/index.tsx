@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { usePageNavigationMetadata } from './use-page-navigation-metadata';
 import { Editor, EditorView, useEditor } from '@origamix/editor';
 import type { CreateEditorOptions, EditorMode, EditorTargetSelection } from '@origamix/editor';
@@ -75,13 +75,31 @@ export const PageEditor = ({
   const registration = materials.registration;
   const MaterialProvider = materials.Provider;
 
+  const editorReady =
+    visible && !materials.error && !session.loading && registration && MaterialProvider;
+  useErrorToast(
+    visible && materials.error
+      ? `${materials.error}。页面草稿已保留，请检查项目配置后重试。`
+      : undefined,
+  );
+  useErrorToast(editorReady && !session.snapshot ? (session.error ?? 'Schema 不可用') : undefined);
+  useErrorToast(
+    editorReady && session.snapshot && session.error
+      ? `${session.error}。编辑内容已保留。`
+      : undefined,
+  );
+  useErrorToast(
+    editorReady && session.snapshot && navigation?.error
+      ? `${navigation.error}。普通页面编辑可继续，页面跳转选项请重新打开页面后重试。`
+      : undefined,
+  );
+
   // Canvas portals only mount for the active editor.
   if (!visible) return null;
 
   if (materials.error)
     return (
       <div className='grid min-h-0 flex-1 place-content-center gap-3 p-6 text-sm'>
-        <ErrorToast message={`${materials.error}。页面草稿已保留，请检查项目配置后重试。`} />
         <div className='flex flex-wrap justify-center gap-2'>
           <Button variant='outline' onClick={materials.retry}>
             重试加载物料
@@ -99,7 +117,6 @@ export const PageEditor = ({
   if (!session.snapshot)
     return (
       <div className='grid min-h-0 flex-1 place-content-center justify-items-center gap-3 p-6 text-sm'>
-        <ErrorToast message={session.error ?? 'Schema 不可用'} />
         <Button variant='outline' onClick={session.retryLoad}>
           重试加载
         </Button>
@@ -110,7 +127,6 @@ export const PageEditor = ({
     <>
       {session.error && (
         <div className='flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-xs'>
-          <ErrorToast message={`${session.error}。编辑内容已保留。`} />
           <Button
             size='sm'
             variant='outline'
@@ -122,11 +138,6 @@ export const PageEditor = ({
             重试加载
           </Button>
         </div>
-      )}
-      {navigation?.error && (
-        <ErrorToast
-          message={`${navigation.error}。普通页面编辑可继续，页面跳转选项请重新打开页面后重试。`}
-        />
       )}
       <MaterialProvider mode={theme}>
         <OrigamixEditor

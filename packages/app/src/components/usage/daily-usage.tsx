@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, type BarRectangleItem } from 'recharts';
 import {
@@ -84,6 +84,8 @@ export const DailyUsage = ({
   const selectBarDate = ({ originalDataIndex }: BarRectangleItem) => {
     if (days > 1) setDetailDate(summary?.days[originalDataIndex]?.date);
   };
+
+  useErrorToast(error);
   return (
     <section className='space-y-5'>
       <div>
@@ -240,7 +242,6 @@ export const DailyUsage = ({
 
       {error ? (
         <div className='flex items-center gap-3 text-sm'>
-          <ErrorToast message={error} />
           <Button size='sm' variant='outline' onClick={() => setAttempt((value) => value + 1)}>
             重试
           </Button>

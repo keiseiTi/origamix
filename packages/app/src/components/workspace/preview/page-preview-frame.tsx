@@ -1,5 +1,5 @@
 import { ToolbarIconButton, ToolbarTooltip } from '../toolbar/toolbar-icon-button';
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { usePreviewRepair, type PreviewRepairAgent } from './use-preview-repair';
 import type { RuntimeObservation } from '@origamix/runtime';
 import { PreviewDiagnostics } from './preview-diagnostics';
@@ -301,6 +301,13 @@ export const PagePreviewFrame = ({
     setVerifiedReplay,
   } = usePreviewRepair(repairAgent, displayedSnapshot, observation.records);
 
+  useErrorToast(frameKey !== null && showDiagnostics && repair ? repairError : undefined);
+  useErrorToast(
+    frameKey !== null && error
+      ? `${error}。${displayedSnapshot ? '保留上次应用快照。' : '请重试。'}`
+      : undefined,
+  );
+
   if (frameKey === null) return null;
 
   return (
@@ -376,7 +383,6 @@ export const PagePreviewFrame = ({
                   流程 {repair.flowId} · 节点 {repair.nodeId}
                   {verified ? ` · 复验 #${verifiedReplay?.executionId}` : ''}
                 </p>
-                {repairError && <ErrorToast message={repairError} />}
                 <div className='flex flex-wrap gap-2'>
                   <Button
                     size='sm'
@@ -440,9 +446,6 @@ export const PagePreviewFrame = ({
       )}
       {error && (
         <div className='absolute top-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-popover p-2 shadow-sm'>
-          <ErrorToast
-            message={`${error}。${displayedSnapshot ? '保留上次应用快照。' : '请重试。'}`}
-          />
           <Button
             size='icon-sm'
             variant='secondary'

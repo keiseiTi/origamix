@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { Button, Spinner } from '@origamix/ui';
 import { loadRuntimeMaterials } from '@/materials/loaders';
 import {
@@ -20,6 +20,17 @@ const toPreviewOutcome = (outcome: RuntimeOutcome): RenderOutcome => {
     .filter((diagnostic) => diagnostic.stage !== 'event')
     .map((diagnostic) => ({ ...diagnostic, severity: 'error' as const }));
   return { outcome: diagnostics.length ? 'failed' : 'success', diagnostics };
+};
+
+const PreviewRenderError = ({ error, retry }: { error: Error; retry: () => void }) => {
+  useErrorToast(`应用渲染失败：${error.message}`);
+  return (
+    <div className='m-auto max-w-lg rounded-xl border border-border bg-popover p-5 text-sm'>
+      <Button className='mt-4' size='sm' variant='secondary' onClick={retry}>
+        重试渲染
+      </Button>
+    </div>
+  );
 };
 
 export const RuntimePreview = ({
@@ -80,10 +91,11 @@ export const RuntimePreview = ({
   useEffect(() => {
     if (current?.error) reportLoadFailure(current.error);
   }, [current?.error, revisionId]);
+  useErrorToast(current?.error ? `${current.error}。页面草稿已保留。` : undefined);
+
   if (current?.error)
     return (
       <div className='grid h-screen place-content-center gap-3 p-6 text-sm'>
-        <ErrorToast message={`${current.error}。页面草稿已保留。`} />
         <Button variant='secondary' onClick={() => setAttempt((value) => value + 1)}>
           重试加载物料
         </Button>
@@ -105,14 +117,7 @@ export const RuntimePreview = ({
           materials={current.materials.components}
           onObservation={onObservation}
           onOutcome={(outcome) => onOutcome?.(toPreviewOutcome(outcome))}
-          renderError={(error, retry) => (
-            <div className='m-auto max-w-lg rounded-xl border border-border bg-popover p-5 text-sm'>
-              <ErrorToast message={`应用渲染失败：${error.message}`} />
-              <Button className='mt-4' size='sm' variant='secondary' onClick={retry}>
-                重试渲染
-              </Button>
-            </div>
-          )}
+          renderError={(error, retry) => <PreviewRenderError error={error} retry={retry} />}
         />
       </div>
     </Provider>

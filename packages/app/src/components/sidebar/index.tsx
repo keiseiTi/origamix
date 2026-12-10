@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { workbenchHost } from '@/utils';
 import { ProjectExportDialog } from './mod/project-export-dialog';
 import { EditProjectModal } from './mod/edit-project-modal';
@@ -86,6 +86,8 @@ export const Sidebar = ({
       setIsSigningOut(false);
     }
   };
+
+  useErrorToast(actionError);
 
   return (
     <>
@@ -259,7 +261,6 @@ export const Sidebar = ({
           }}
         />
       )}
-      <ErrorToast message={actionError} />
     </>
   );
 };

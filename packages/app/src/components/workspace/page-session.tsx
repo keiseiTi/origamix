@@ -1,7 +1,7 @@
 import type { AgentUsageScope } from '@origamix/shared';
 import { PageUsage } from '@/components/usage/page-usage';
 import { workbenchHost } from '@/utils';
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useImperativeHandle, useState, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { usePreferencesStore } from '@/store/preferences';
@@ -73,6 +73,7 @@ const PageSessionContent = ({
   );
   const theme = usePreferencesStore((state) => state.theme);
   const [interactionError, setInteractionError] = useState<Error | null>(null);
+  useErrorToast(active && mode === 'edit' ? interactionError?.message : undefined);
   const [clarificationHighlight, setClarificationHighlight] = useState<string | null>(null);
 
   const { working, materials, pageApply, agent, capabilities, externalWorkingChange } =
@@ -167,7 +168,6 @@ const PageSessionContent = ({
         />
       </div>
       <div className={mode === 'edit' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-        {active && mode === 'edit' && <ErrorToast message={interactionError?.message} />}
         <PageEditor
           visible={active && mode === 'edit'}
           working={working}

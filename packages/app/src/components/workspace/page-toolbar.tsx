@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useWorkspaceStore } from '@/store/workspace';
 import { ToolbarIconButton } from './toolbar/toolbar-icon-button';
 import { WorkbenchToolbar } from './toolbar/workbench-toolbar';
@@ -94,6 +94,8 @@ export const PageToolbarShell = ({
       setOpening(false);
     }
   };
+  useErrorToast(error);
+
   return (
     <>
       <WorkbenchToolbar>
@@ -169,7 +171,6 @@ export const PageToolbarShell = ({
               <RefreshCw />
             </ToolbarIconButton>
           )}
-          {error && <ErrorToast message={error} />}
           <ToolbarIconButton
             label={navigation === 'chat' ? '返回对话' : '编辑'}
             className='text-zinc-500 dark:text-zinc-400'

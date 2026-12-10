@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { ChatComposer } from './chat-composer';
 import { Button, Spinner } from '@origamix/ui';
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
@@ -194,6 +194,9 @@ export const ChatWorkspace = ({
     }
   };
 
+  useErrorToast(interactionError);
+  useErrorToast(state.error);
+
   return (
     <div ref={scrollRef} className='agent-chat-scrollbar min-h-0 flex-1 overflow-y-auto'>
       <div className='mx-auto flex min-h-full w-[min(780px,calc(100%-40px))] flex-col sm:w-[min(780px,calc(100%-64px))]'>
@@ -202,7 +205,6 @@ export const ChatWorkspace = ({
             title={`准备好修改“${pageName}”`}
             description='在当前页面搭建和调整内容。页面修改会保留为草稿，由你决定何时保存版本。'
           />
-          <ErrorToast message={interactionError} />
           {hasOlderMessages && (
             <Button
               className='mb-4'
@@ -324,7 +326,6 @@ export const ChatWorkspace = ({
               {state.progressMessage}
             </p>
           )}
-          <ErrorToast message={state.error} />
           {pendingSubmission ? (
             <div className='mt-3 flex items-center gap-1.5 text-xs text-muted-foreground'>
               <span>上次发送结果待确认</span>

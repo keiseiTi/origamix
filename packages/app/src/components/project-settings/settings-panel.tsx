@@ -1,5 +1,5 @@
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { ProjectAgentConversationActions } from './project-agent-conversation-actions';
 import { useProjectAgent } from './use-project-agent';
 import { ProjectAgentPanel } from './project-agent-panel';
@@ -116,6 +116,9 @@ export const SettingsPanel = ({
   const layoutToggleLabel = draft?.layout.enabled ? '关闭布局' : '启用布局';
   const showingPreview = Boolean(previewSettings && applicationPreviewPage);
 
+  useErrorToast(mode === 'layout' && draft ? error : undefined);
+  useErrorToast(!draft ? error : undefined);
+
   return (
     <>
       {previewSettings && applicationPreviewPage && (
@@ -156,7 +159,6 @@ export const SettingsPanel = ({
               )}
               {mode === 'layout' && (
                 <>
-                  {draft && error && <ErrorToast message={error} />}
                   {draft && session.stale && (
                     <ToolbarTooltip
                       label='读取最新配置并核对草稿'
@@ -322,7 +324,6 @@ export const SettingsPanel = ({
             <div className='grid justify-items-start gap-3 p-8'>
               {error ? (
                 <>
-                  <ErrorToast message={error} />
                   <Button variant='outline' onClick={session.reload}>
                     重试读取
                   </Button>

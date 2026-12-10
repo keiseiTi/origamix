@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
 import {
   Button,
@@ -89,6 +89,8 @@ export const EditProjectModal = ({
     }
   };
   const loaded = Boolean(settings || external);
+
+  useErrorToast(error);
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
@@ -135,7 +137,6 @@ export const EditProjectModal = ({
               </Field>
             </div>
           )}
-          {error && <ErrorToast message={error} />}
           <DialogFooter>
             <Button type='button' variant='outline' disabled={busy} onClick={onClose}>
               取消

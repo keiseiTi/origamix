@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { Spinner } from '@origamix/ui';
 import { RuntimePreview } from '@/preview/runtime-preview';
 import { LayoutEffect } from './layout-effect';
@@ -15,7 +15,7 @@ const postToHost = (message: PreviewToHostMessage): void => {
   window.parent.postMessage(message, target);
 };
 
-export const PreviewApp = (): React.JSX.Element => {
+export const PreviewApp = (): React.JSX.Element | null => {
   const params = new URLSearchParams(window.location.search);
   const projectId = params.get('projectId') ?? '';
   const pageId = params.get('pageId') ?? '';
@@ -72,7 +72,9 @@ export const PreviewApp = (): React.JSX.Element => {
     };
   }, [application, pageId, projectId]);
 
-  if (!projectId || !pageId) return <ErrorToast message='预览缺少项目或页面标识' />;
+  useErrorToast(!projectId || !pageId ? '预览缺少项目或页面标识' : undefined);
+
+  if (!projectId || !pageId) return null;
   if (!message)
     return (
       <div className='grid h-screen place-items-center'>

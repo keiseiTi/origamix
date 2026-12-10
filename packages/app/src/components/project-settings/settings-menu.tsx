@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useId, useState } from 'react';
 import { nanoid } from 'nanoid';
 import type { LayoutIconName, ProjectMenuItem, ProjectSettings } from '@origamix/shared';
@@ -46,6 +46,10 @@ const MenuDialog = ({
   const validPage = !pageId || pages.some((page) => page.value === pageId);
   const validParent = !parentId || parents.some((parent) => parent.value === parentId);
   const canSubmit = !disabled && validPage && validParent && Boolean(pageId || title.trim());
+
+  useErrorToast(
+    open && (!validPage || !validParent) ? '页面或父级菜单已变化，请重新选择。' : undefined,
+  );
 
   return (
     <Dialog
@@ -129,9 +133,6 @@ const MenuDialog = ({
             <Switch id={`${id}-hidden`} checked={hidden} onCheckedChange={setHidden} />
             <FieldLabel htmlFor={`${id}-hidden`}>隐藏菜单及子菜单</FieldLabel>
           </Field>
-          {(!validPage || !validParent) && (
-            <ErrorToast message='页面或父级菜单已变化，请重新选择。' />
-          )}
           {onDelete && (
             <Button
               type='button'

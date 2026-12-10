@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { CodeEditor } from '@origamix/editor';
 import { usePreferencesStore } from '@/store/preferences';
 import {
@@ -167,6 +167,10 @@ const RevisionHistoryContent = ({
     </ul>
   );
 
+  useErrorToast(loading ? undefined : listError);
+  useErrorToast(restoreError);
+  useErrorToast(viewing ? undefined : viewError);
+
   return (
     <>
       <Dialog
@@ -228,7 +232,6 @@ const RevisionHistoryContent = ({
               </div>
             ) : listError ? (
               <div className='flex h-full min-h-28 flex-col items-center justify-center gap-3 p-4'>
-                <ErrorToast message={listError} />
                 <Button
                   size='sm'
                   variant='outline'
@@ -327,7 +330,6 @@ const RevisionHistoryContent = ({
               加载更多版本
             </Button>
           )}
-          {restoreError && <ErrorToast message={restoreError} />}
         </section>
         <section aria-label='版本 Schema' className='flex min-h-0 min-w-0 flex-col'>
           <div className='flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border px-4'>
@@ -350,7 +352,6 @@ const RevisionHistoryContent = ({
             </div>
           ) : viewError ? (
             <div className='flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4'>
-              <ErrorToast message={viewError} />
               <Button size='sm' variant='outline' onClick={() => selected && view(selected)}>
                 重试
               </Button>

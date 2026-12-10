@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState } from 'react';
 import { projectsService } from '@/services/projects';
 import { useEffect } from 'react';
@@ -61,6 +61,8 @@ const ProjectNavigationRow = ({
       current = false;
     };
   }, [project.id, project.runtime, metadataAttempt]);
+
+  useErrorToast(metadataError);
   return (
     <section className='mb-1'>
       <div className='group flex h-8.5 items-center gap-2 rounded-lg px-2 text-zinc-700 hover:bg-white dark:text-zinc-300 dark:hover:bg-zinc-900'>
@@ -104,7 +106,6 @@ const ProjectNavigationRow = ({
       </div>
       {metadataError && (
         <div className='px-3 py-1 text-xs text-destructive'>
-          <ErrorToast message={metadataError} />
           <Button
             size='sm'
             variant='ghost'

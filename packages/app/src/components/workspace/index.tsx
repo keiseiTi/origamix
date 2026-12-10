@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useWorkspaceStore } from '@/store/workspace';
 import { useWorkspaceRestore } from '@/hooks/use-workspace-restore';
 import { WorkspaceContent, type WorkspaceContentProps } from './workspace-content';
@@ -16,6 +16,8 @@ export const Workspace = ({
   useWorkspaceRestore();
   const transitionError = useWorkspaceStore((state) => state.transitionError);
 
+  useErrorToast(transitionError && `操作未完成：${transitionError}。编辑内容已保留，请重试。`);
+
   return (
     <section aria-label='工作区' className='flex min-h-0 min-w-0 flex-1 flex-col'>
       <header className='flex shrink-0 flex-col'>
@@ -23,9 +25,6 @@ export const Workspace = ({
       </header>
       <div className='relative flex min-h-0 min-w-0 flex-1'>
         <WorkspaceContent {...contentProps} onSelectPage={onSelectPage} />
-        <ErrorToast
-          message={transitionError && `操作未完成：${transitionError}。编辑内容已保留，请重试。`}
-        />
       </div>
     </section>
   );

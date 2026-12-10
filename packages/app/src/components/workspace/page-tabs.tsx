@@ -32,6 +32,7 @@ export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Elemen
         <span className='window-drag-region min-w-0 flex-1' />
       </div>
     );
+
   return (
     <nav
       aria-label='已打开页面'

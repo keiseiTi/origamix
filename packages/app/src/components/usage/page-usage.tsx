@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
 import { Activity, ChevronUp } from 'lucide-react';
 import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from '@origamix/ui';
@@ -47,9 +47,10 @@ export const PageUsage = ({
   }, [projectId, pageId, runId, runStatus, attempt]);
 
   const total = result && totalTokens(result.total);
+
+  useErrorToast(error);
   return (
     <HoverCard open={open} onOpenChange={setOpen}>
-      <ErrorToast message={error} />
       <HoverCardTrigger className='flex min-h-6 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-[10px] text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring'>
         <Activity size={12} />
         {error

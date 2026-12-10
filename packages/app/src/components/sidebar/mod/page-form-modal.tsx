@@ -1,4 +1,4 @@
-import { ErrorToast } from '@/components/error-toast';
+import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState } from 'react';
 import {
   Button,
@@ -74,6 +74,8 @@ export const PageFormModal = ({
     }
   };
 
+  useErrorToast(error);
+
   return (
     <Dialog
       open
@@ -117,7 +119,6 @@ export const PageFormModal = ({
               />
             </Field>
           )}
-          {error && <ErrorToast message={error} />}
           <DialogFooter>
             <Button type='button' variant='outline' disabled={busy} onClick={onClose}>
               取消
