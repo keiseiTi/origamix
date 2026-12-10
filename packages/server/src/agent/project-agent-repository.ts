@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { isProjectAgentRun, type ProjectAgentRun } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
 import { projectAgentRuns } from '../database/schema';
@@ -7,9 +7,15 @@ import type { webQueries } from '../database/mysql-web';
 
 export interface ProjectAgentRepository {
   list(projectId: string, conversationId?: string): Promise<ProjectAgentRun[]>;
+  listConversationRuns(
+    projectId: string,
+  ): Promise<Pick<ProjectAgentRun, 'conversationId' | 'message' | 'updatedAt'>[]>;
   get(projectId: string, runId: string): Promise<ProjectAgentRun | undefined>;
   insert(run: ProjectAgentRun): Promise<void>;
-  finish(run: ProjectAgentRun, expectedStatus?: ProjectAgentRun['status']): Promise<void>;
+  finish(
+    run: ProjectAgentRun,
+    expected: Pick<ProjectAgentRun, 'status' | 'updatedAt'>,
+  ): Promise<boolean>;
   recover(updatedAt: string): Promise<void>;
 }
 
@@ -39,17 +45,21 @@ export const sqliteProjectAgentRepository = (
 ): ProjectAgentRepository => {
   const table = projectAgentRuns;
   const db = database.orm;
-  const finish = (run: ProjectAgentRun, expectedStatus: ProjectAgentRun['status'] = 'running') => {
-    db.update(table)
+  const updatedAt = sql<string>`json_extract(${table.document}, '$.updatedAt')`;
+  const finish: ProjectAgentRepository['finish'] = async (run, expected) => {
+    const result = db
+      .update(table)
       .set(row(run))
       .where(
         and(
           eq(table.projectId, run.projectId),
           eq(table.runId, run.runId),
-          eq(table.status, expectedStatus),
+          eq(table.status, expected.status),
+          eq(updatedAt, expected.updatedAt),
         ),
       )
       .run();
+    return result.changes > 0;
   };
   return {
     list: async (projectId, conversationId) =>
@@ -65,6 +75,17 @@ export const sqliteProjectAgentRepository = (
         .orderBy(asc(table.createdAt), asc(table.runId))
         .all()
         .map(read),
+    listConversationRuns: async (projectId) =>
+      db
+        .select({
+          conversationId: table.conversationId,
+          message: sql<string>`json_extract(${table.document}, '$.message')`,
+          updatedAt,
+        })
+        .from(table)
+        .where(eq(table.projectId, projectId))
+        .orderBy(asc(table.createdAt), asc(table.runId))
+        .all(),
     get: async (projectId, runId) => {
       const item = db
         .select()
@@ -76,10 +97,12 @@ export const sqliteProjectAgentRepository = (
     insert: async (run) => {
       db.insert(table).values(row(run)).run();
     },
-    finish: async (run, expectedStatus) => finish(run, expectedStatus),
+    finish,
     recover: async (updatedAt) => {
-      for (const item of db.select().from(table).where(eq(table.status, 'running')).all())
-        finish(interrupted(read(item), updatedAt));
+      for (const item of db.select().from(table).where(eq(table.status, 'running')).all()) {
+        const run = read(item);
+        await finish(interrupted(run, updatedAt), run);
+      }
     },
   };
 };
@@ -88,20 +111,20 @@ export const mysqlProjectAgentRepository = (
   db: ReturnType<typeof webQueries>,
 ): ProjectAgentRepository => {
   const table = webProjectAgentRuns;
-  const finish = async (
-    run: ProjectAgentRun,
-    expectedStatus: ProjectAgentRun['status'] = 'running',
-  ) => {
-    await db
+  const updatedAt = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${table.document}, '$.updatedAt'))`;
+  const finish: ProjectAgentRepository['finish'] = async (run, expected) => {
+    const [result] = await db
       .update(table)
       .set(row(run))
       .where(
         and(
           eq(table.projectId, run.projectId),
           eq(table.runId, run.runId),
-          eq(table.status, expectedStatus),
+          eq(table.status, expected.status),
+          eq(updatedAt, expected.updatedAt),
         ),
       );
+    return result.affectedRows > 0;
   };
   return {
     list: async (projectId, conversationId) => {
@@ -117,6 +140,16 @@ export const mysqlProjectAgentRepository = (
         .orderBy(asc(table.createdAt), asc(table.runId));
       return items.map(read);
     },
+    listConversationRuns: async (projectId) =>
+      db
+        .select({
+          conversationId: table.conversationId,
+          message: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${table.document}, '$.message'))`,
+          updatedAt,
+        })
+        .from(table)
+        .where(eq(table.projectId, projectId))
+        .orderBy(asc(table.createdAt), asc(table.runId)),
     get: async (projectId, runId) => {
       const [item] = await db
         .select()
@@ -130,7 +163,10 @@ export const mysqlProjectAgentRepository = (
     finish,
     recover: async (updatedAt) => {
       const items = await db.select().from(table).where(eq(table.status, 'running'));
-      for (const item of items) await finish(interrupted(read(item), updatedAt));
+      for (const item of items) {
+        const run = read(item);
+        await finish(interrupted(run, updatedAt), run);
+      }
     },
   };
 };

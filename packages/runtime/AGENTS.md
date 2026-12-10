@@ -13,7 +13,7 @@ Applies to `packages/runtime/`. Read the [root guide](../../AGENTS.md) first.
 - Keep all public APIs at the root entry; do not add framework or mode subpaths. Runtime does not bundle a material family.
 - Verify with `pnpm --filter @origamix/runtime lint`, `typecheck`, `test` and `build`; generated-project changes also require the Server template smoke.
 
-- `src/material-state.ts` owns Engine-scoped business projections, capability checks and per-invocation event snapshots. User input must not call a renderer path that rebuilds all components; preserve focus and local composition. Programmatic property writes still render the changed element and synchronize bound Form fields. These projections never update source Schema or Working.
+- `src/material-state.ts` owns Engine-scoped business projections, capability checks and per-invocation event snapshots. User input must not call a renderer path that rebuilds all components; preserve focus and local composition. Initial material props are installed as one batch. Property writes notify the affected elements, update bound Form fields and provide field-local write revisions to shared material value hooks. These projections never update source Schema or Working.
 
 - DesignRenderer never creates an execution engine or binds business events, evaluates code, initializes runtime variables or provides runtime state/method callbacks. Editor owns selection, dragging, history and Schema mutations. Runtime cannot import Editor or Materials. Runtime sessions abort requests and ignore late writes on disposal; async event invocations own separate payload/result context.
 

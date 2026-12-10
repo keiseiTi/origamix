@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, it, vi } from 'vitest';
+import { deferred } from '../helpers/deferred';
 import { ApplicationDatabase } from '@/database/database';
 import { sqliteProjectAgentRepository } from '@/agent/project-agent-repository';
 import { createProjectAgentService } from '@/agent/project-agent-service';
@@ -18,6 +19,7 @@ import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { conflict } from '@/errors';
 import {
+  applyWorkingSchemaOperations,
   fileSchemaPageResolver,
   getWorkingSchemaState,
   saveWorkingRevision,
@@ -95,6 +97,58 @@ it('deduplicates a retained request, isolates project conversations, and recover
     result: { text: '项目有一个页面' },
   });
   expect(answer).toHaveBeenCalledOnce();
+  await expect(restarted.listConversations(projectId)).resolves.toEqual([
+    { id: first.conversationId, title: first.message, updatedAt: expect.any(String) },
+  ]);
+});
+
+it('shares a pending Run result write and fences it after the Run resumes', async ({
+  onTestFinished,
+}) => {
+  const database = new ApplicationDatabase(':memory:');
+  onTestFinished(() => database.close());
+  const repository = sqliteProjectAgentRepository(database);
+  const write = repository.finish;
+  const started = deferred();
+  const release = deferred();
+  const resumeAnswer = deferred<{ text: string }>();
+  const resultWrites = vi.fn(write);
+  repository.finish = async (next, previous) => {
+    if (next.status !== 'awaiting_clarification') return write(next, previous);
+    started.resolve();
+    await release.promise;
+    return resultWrites(next, previous);
+  };
+  const answer = vi
+    .fn()
+    .mockResolvedValueOnce({ text: '选择页面', clarification: { question: '修改哪个页面？' } })
+    .mockReturnValueOnce(resumeAnswer.promise);
+  const service = createProjectAgentService({ repository, authorize: async () => {}, answer });
+  const projectId = 'project_test';
+  const { runId } = await service.start({
+    projectId,
+    clientRequestId: 'initial',
+    message: '修改页面',
+  });
+  await started.promise;
+  const statusReads = [service.getRun(projectId, runId), service.getRun(projectId, runId)];
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  release.resolve();
+  const [paused] = await Promise.all(statusReads);
+  expect(paused.status).toBe('awaiting_clarification');
+  expect(resultWrites).toHaveBeenCalledOnce();
+
+  const input = { projectId, runId, submissionId: 'answer_1', message: '首页' };
+  await service.resume(input);
+  const [oldResult, oldCheckpoint] = resultWrites.mock.calls[0]!;
+  await expect(write(oldResult, oldCheckpoint)).resolves.toBe(false);
+  await expect(service.getRun(projectId, runId)).resolves.toMatchObject({
+    status: 'running',
+    resumeRequests: [{ id: input.submissionId }],
+  });
+  resumeAnswer.resolve({ text: '已更新' });
+  await expect.poll(async () => (await service.getRun(projectId, runId)).status).toBe('completed');
+  expect(answer).toHaveBeenCalledTimes(2);
 });
 
 it('continues a mixed plan after a failed handoff and records the explicit revision save', async ({
@@ -258,7 +312,7 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
         step.kind === 'run_page_agent' ? { ...step, status: 'running', receipt: undefined } : step,
       ),
     },
-    'completed',
+    completed,
   );
   await service.resume({ ...intent, submissionId: 'recover_child' });
   await expect.poll(read).toMatchObject({ status: 'completed' });
@@ -268,6 +322,18 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   const working = await getWorkingSchemaState(targetPage);
   expect(working.schema.elements[working.schema.layout.root]?.props.padding).toBe(16);
   await saveWorkingRevision(targetPage, working.workingVersion);
+  expect((await read()).steps[1]?.receipt?.saveState).toBe('saved');
+  const newer = await applyWorkingSchemaOperations(targetPage, {
+    baseWorkingVersion: (await getWorkingSchemaState(targetPage)).workingVersion,
+    operations: [
+      {
+        operation: 'updateElementProps',
+        elementId: working.schema.layout.root,
+        set: { padding: 32 },
+      },
+    ],
+  });
+  await saveWorkingRevision(targetPage, newer.workingVersion);
   expect((await read()).steps[1]?.receipt?.saveState).toBe('saved');
 });
 

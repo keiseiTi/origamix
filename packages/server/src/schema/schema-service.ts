@@ -194,6 +194,21 @@ export const getWorkingSchemaState = async (
   });
 };
 
+export const getRevisionSaveState = (
+  page: SchemaPageRef,
+  schemaHash: string,
+  since: string,
+): Promise<'saved' | 'draft' | 'review'> =>
+  withSchemaPageQueue(page, async (resolved) => {
+    const current = await getSchemaUnlocked(resolved);
+    if (
+      current.savedSchemaHash === schemaHash ||
+      (await storeFor(resolved).hasRevision(resolved, schemaHash, since))
+    )
+      return 'saved';
+    return current.workingHash === schemaHash ? 'draft' : 'review';
+  });
+
 export const getPageAgentSnapshot = (page: SchemaPageRef) =>
   withSchemaPageQueue(page, async (page) => {
     const manifest = isFileSchemaPage(page)

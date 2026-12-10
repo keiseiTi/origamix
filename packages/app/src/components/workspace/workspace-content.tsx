@@ -34,7 +34,7 @@ export const WorkspaceContent = ({
       {mountedPageIds.map((pageId) => {
         const active = pageId === selectedPageId;
         const tab = tabs.find((tab) => tab.id === pageId);
-        const isProjectSettings = tab?.type === 'project';
+        const isProjectTab = tab?.type === 'project';
         return (
           <div
             key={pageId}
@@ -42,7 +42,7 @@ export const WorkspaceContent = ({
             aria-hidden={!active}
             inert={active ? undefined : true}
           >
-            {isProjectSettings ? (
+            {isProjectTab ? (
               <SettingsPanel
                 active={active}
                 projectId={tab.projectId}

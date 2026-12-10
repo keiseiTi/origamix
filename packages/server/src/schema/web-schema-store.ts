@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import type { PoolConnection } from 'mysql2/promise';
 import { webSchemaRecords } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
@@ -96,6 +96,32 @@ export class WebSchemaStore implements SchemaStorage {
       ({ metadata }) =>
         (typeof metadata === 'string' ? JSON.parse(metadata) : metadata) as RevisionMetadata,
     );
+  }
+
+  async hasRevision(
+    page: WorkingSchemaPageRef,
+    schemaHash: string,
+    since: string,
+  ): Promise<boolean> {
+    const [match] = await this.db
+      .select({ id: webSchemaRecords.recordId })
+      .from(webSchemaRecords)
+      .where(
+        and(
+          this.pageScope(page.pageId),
+          eq(webSchemaRecords.kind, 'revision'),
+          eq(
+            sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.schemaHash'))`,
+            schemaHash,
+          ),
+          gte(
+            sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.createdAt'))`,
+            since,
+          ),
+        ),
+      )
+      .limit(1);
+    return Boolean(match);
   }
 
   writeRevision = (page: WorkingSchemaPageRef, snapshot: RevisionSnapshot) =>

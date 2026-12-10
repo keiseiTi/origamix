@@ -264,7 +264,7 @@ export const ChatWorkspace = ({
               <MessageMarkdown content={state.streamedText} />
             </div>
           )}
-          {state.stage && (
+          {state.stage && (state.stage !== 'completed' || !progress) && (
             <div className='mt-3 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400'>
               <span role='status'>
                 {stageLabels[state.stage]}

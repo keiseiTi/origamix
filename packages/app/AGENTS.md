@@ -102,7 +102,7 @@ pnpm --filter @origamix/app build
 
 - Set the login page, home page and not-found page in the layout form. Sidebar page forms manage page names and creation.
 
-- Click a project name to open its retained workspace tab. The Project Agent uses its own run and conversation endpoints. Its expanded page-delegation step reads the scoped child Run event stream for display only. The window stores only the selected project conversation identity, while Server owns the messages and recoverable Run state. The layout form and layout preview share a tab-local draft and save explicitly through ProjectService.
+- Click a project name to open its retained workspace tab. The Project Agent uses its own run and conversation endpoints. Its expanded page-delegation step reads the scoped child Run event stream for display only. Window session storage retains the selected project conversation identity. The window memory pending-operation store retains uncertain Project Agent start requests across tab unmounts. Reopening checks the durable Run and an explicit retry reuses its original request ID. Server owns messages and recoverable Run state. The layout form and layout preview share a tab-local draft and save explicitly through ProjectService.
 
 - Layout settings retain a tab-local form draft and save through ProjectService.
 

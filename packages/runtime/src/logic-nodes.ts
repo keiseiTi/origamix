@@ -2,7 +2,7 @@ import { navigateEnginePage } from './page-navigation';
 import {
   assertRuntimeField,
   assertRuntimeMethod,
-  writeRuntimeState,
+  commitMaterialProps,
   runtimeCapability,
 } from './material-state';
 import type { FlowExecuteContext, LogicNodes } from './core/types';
@@ -41,10 +41,8 @@ const portal =
   (open: boolean) =>
   (context: NodeContext<'openModalDrawer' | 'closeModalDrawer'>): void => {
     const id = elementId(context, context.data.elementId);
-    if (id && runtimeCapability(context.engine, id)?.role === 'overlay') {
-      writeRuntimeState(context.engine, id, { open });
-      context.engine.setState({ [id]: { open } });
-    }
+    if (id && runtimeCapability(context.engine, id)?.role === 'overlay')
+      commitMaterialProps(context.engine, { [id]: { open } });
   };
 
 /** Declarative actions shared by preview and generated projects. */
@@ -68,14 +66,7 @@ const handlers: NodeHandlers = {
       }
     }
     if (context.signal?.aborted || engine.disposed) return;
-    for (const [id, patch] of Object.entries(changes)) writeRuntimeState(engine, id, patch);
-    for (const [id, patch] of Object.entries(changes)) {
-      const writeField = engine.getContextValue(id)?.$writeField;
-      const field = runtimeCapability(engine, id)?.valueProp ?? 'value';
-      if (typeof writeField === 'function' && field && Object.hasOwn(patch, field))
-        writeField(patch[field]);
-    }
-    engine.setState(changes);
+    commitMaterialProps(engine, changes);
   },
   visibleElement: async (context) => {
     const { engine, data } = context;

@@ -13,10 +13,25 @@ import {
 import { usePreferencesStore } from '@/store/preferences';
 import { projectsService } from '@/services/projects';
 import { useWorkspaceStore } from '@/store/workspace';
+import { usePendingOperations } from '@/store/pending-operations';
 import { ApiRequestError, request } from '@/services/request';
 
 const endpoint = '/projects/agent';
 type ConversationList = { id: string; title: string; updatedAt: string }[];
+
+const readPendingRun = async (input: ProjectAgentStart, signal: AbortSignal) => {
+  try {
+    return await request(
+      `${endpoint}/runs/get`,
+      { projectId: input.projectId, runId: input.clientRequestId },
+      isProjectAgentRun,
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return undefined;
+    throw error;
+  }
+};
 
 export const useProjectAgent = (projectId: string, active: boolean) => {
   const hasModelApiKey = usePreferencesStore((state) => state.hasModelApiKey);
@@ -32,7 +47,7 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
   const [attempt, setAttempt] = useState(0);
   const [pollAttempt, setPollAttempt] = useState(0);
   const requestInFlight = useRef<AbortController | null>(null);
-  const [unresolved, setUnresolved] = useState<ProjectAgentStart | null>(null);
+  const unresolved = usePendingOperations((state) => state.projectAgents[projectId]?.input);
   const activeRun = runs.find((run) => run.status === 'running');
   const key = conversationId ?? 'new';
   const input = drafts[key] ?? '';
@@ -43,6 +58,8 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
   useEffect(() => {
     const controller = new AbortController();
     const restore = async () => {
+      const pending = usePendingOperations.getState().projectAgents[projectId]?.input;
+      const retained = pending ? await readPendingRun(pending, controller.signal) : undefined;
       const items = await request(
         `${endpoint}/conversations/list`,
         { projectId },
@@ -55,19 +72,26 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
       } catch {
         // The latest conversation is the fallback when window storage is unavailable.
       }
-      const latest = items.find(({ id }) => id === selectedId) ?? items[0];
-      const restored = latest
+      const preferredId = pending?.conversationId ?? selectedId;
+      const latest = items.find(({ id }) => id === preferredId) ?? items[0];
+      const selected = retained?.conversationId ?? latest?.id;
+      const restored = selected
         ? await request(
             `${endpoint}/conversations/get`,
-            { projectId, conversationId: latest.id },
+            { projectId, conversationId: selected },
             isProjectAgentRunList,
             controller.signal,
           )
         : [];
       controller.signal.throwIfAborted();
       setConversations(items);
-      setConversationId(latest?.id ?? null);
+      setConversationId(selected ?? null);
       setRuns(restored);
+      if (pending && retained)
+        usePendingOperations
+          .getState()
+          .finishProjectAgent(projectId, pending.clientRequestId, true);
+      else if (pending) setFailure('上一条消息的提交结果尚未确认，可以重试原消息。');
     };
     void restore()
       .catch((error: unknown) => {
@@ -135,19 +159,23 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     };
   }, [projectId, activeRunId, pollAttempt]);
 
-  const submit = async (message = input.trim()) => {
+  const submit = async (message = input.trim(), retryPending = false) => {
+    const operations = usePendingOperations.getState();
+    const pending = operations.projectAgents[projectId];
     if (
       !message ||
       message.length > 4000 ||
       requestInFlight.current ||
+      pending?.inFlight ||
       configurationRequired ||
       loading ||
       activeRun
     )
       return;
-    const previous = unresolved;
+    const previous = pending?.input;
     if (
       previous &&
+      !retryPending &&
       (previous.message !== message || previous.conversationId !== (conversationId ?? undefined))
     ) {
       setFailure('上一条消息的提交结果尚未确认，请先重试原消息。');
@@ -159,33 +187,35 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
       conversationId: conversationId ?? undefined,
       message,
     };
-    setUnresolved(body);
+    operations.setProjectAgent({ input: body, inFlight: true });
     const controller = new AbortController();
+    const finish = (confirmed: boolean) =>
+      operations.finishProjectAgent(projectId, body.clientRequestId, confirmed);
+    controller.signal.addEventListener('abort', () => finish(false), { once: true });
     requestInFlight.current = controller;
     setSending(true);
     setFailure(undefined);
+    let startAttempted = false;
     try {
-      let run: ProjectAgentRun | undefined;
-      if (previous) {
-        try {
-          run = await request(
-            `${endpoint}/runs/get`,
-            { projectId, runId: body.clientRequestId },
-            isProjectAgentRun,
-            controller.signal,
-          );
-        } catch (error) {
-          if (!(error instanceof ApiRequestError && error.status === 404)) throw error;
-        }
-      }
-      run ??= await request(`${endpoint}/runs/start`, body, isProjectAgentRun, controller.signal);
+      let run = previous ? await readPendingRun(body, controller.signal) : undefined;
       controller.signal.throwIfAborted();
-      setUnresolved(null);
+      if (!run) {
+        startAttempted = true;
+        run = await request(`${endpoint}/runs/start`, body, isProjectAgentRun, controller.signal);
+      }
+      controller.signal.throwIfAborted();
+      finish(true);
       setInput('');
       setConversationId(run.conversationId);
-      setRuns((current) =>
-        current.some(({ runId }) => runId === run.runId) ? current : [...current, run],
-      );
+      if (run.conversationId === conversationId) {
+        setRuns((current) =>
+          current.some(({ runId }) => runId === run.runId)
+            ? current.map((item) => (item.runId === run.runId ? run : item))
+            : [...current, run],
+        );
+      } else {
+        setRuns([run]);
+      }
       setConversations((current) => [
         {
           id: run.conversationId,
@@ -197,13 +227,15 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     } catch (error) {
       if (controller.signal.aborted) return;
       if (
+        startAttempted &&
         error instanceof ApiRequestError &&
         error.status >= 400 &&
         error.status < 500 &&
         error.status !== 408 &&
         error.status !== 409
       )
-        setUnresolved(null);
+        finish(true);
+      else finish(false);
       setFailure(error instanceof Error ? error.message : '项目助手请求失败，请重试');
     } finally {
       if (requestInFlight.current === controller) {
@@ -422,7 +454,7 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
       setFailure(undefined);
       setAttempt((value) => value + 1);
     },
-    retrySubmit: unresolved ? () => submit(unresolved.message) : undefined,
+    retrySubmit: unresolved ? () => submit(unresolved.message, true) : undefined,
     retryStatus: () => setPollAttempt((value) => value + 1),
     cancel: async () => {
       if (!activeRun) return;

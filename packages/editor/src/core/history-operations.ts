@@ -31,6 +31,7 @@ export const deriveHistoryEntry = (
       const from = left[key];
       const to = right[key];
       if (hasLeft && hasRight) {
+        if (from === to) continue;
         if (isRecord(from) && isRecord(to)) {
           visit(from, to, path);
           continue;
@@ -48,6 +49,30 @@ export const deriveHistoryEntry = (
 
   visit(before, after, []);
   return { forward, inverse };
+};
+
+// Repeated edits to the same fields can keep their original inverse operations.
+export const mergeHistoryEntries = (
+  previous: HistoryEntry,
+  next: HistoryEntry,
+): HistoryEntry | undefined => {
+  if (
+    previous.forward.length !== next.forward.length ||
+    !previous.forward.every((operation, index) =>
+      equalJson(operation.path, next.forward[index]?.path),
+    )
+  )
+    return undefined;
+  const merged: HistoryEntry = { forward: [], inverse: [] };
+  for (const [index, forward] of next.forward.entries()) {
+    const inverse = previous.inverse[index]!;
+    if (forward.kind === 'unset' && inverse.kind === 'unset') continue;
+    if (forward.kind === 'set' && inverse.kind === 'set' && equalJson(forward.value, inverse.value))
+      continue;
+    merged.forward.push(forward);
+    merged.inverse.push(inverse);
+  }
+  return merged;
 };
 
 export const applyHistoryOperations = (

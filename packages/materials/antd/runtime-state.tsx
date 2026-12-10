@@ -16,19 +16,22 @@ export const FormRuntimeContext = createContext<{
   sync: () => void;
   register: (name: string, publish: (value: unknown) => void) => () => void;
 } | null>(null);
+const RuntimeWrites = createContext<RuntimeMaterialProps['om_runtimeWrites']>(undefined);
+
 export const useRuntimeValue = <T,>(
   field: string,
   supplied: T | undefined,
   initial: T | (() => T),
   publish: RuntimeMaterialProps['om_setRuntimeState'],
 ): [T, (next: T) => void] => {
+  const revision = useContext(RuntimeWrites)?.[field];
   const [fallback] = useState(initial);
   const [value, setValue] = useState<T>(() => (supplied === undefined ? fallback : supplied));
   useLayoutEffect(() => {
     const next = supplied === undefined ? fallback : supplied;
     setValue(next);
     publish?.({ [field]: next });
-  }, [field, supplied, publish, fallback]);
+  }, [field, supplied, publish, fallback, revision]);
   const change = useCallback(
     (next: T) => {
       setValue(next);
@@ -126,7 +129,7 @@ export const registerRuntimeMaterial = (component: unknown, manifest: MaterialMa
   const Component = component as ComponentType<RuntimeMaterialProps>;
   const field = manifest.valueProp ?? 'value';
   const supportsField = Object.hasOwn(manifest.propsSchema.properties ?? {}, 'fieldName');
-  const BoundMaterial = (props: RuntimeMaterialProps) => {
+  const MaterialContent = (props: RuntimeMaterialProps) => {
     const {
       fieldName,
       fieldLabel,
@@ -193,6 +196,11 @@ export const registerRuntimeMaterial = (component: unknown, manifest: MaterialMa
       />
     );
   };
+  const BoundMaterial = ({ om_runtimeWrites, ...props }: RuntimeMaterialProps) => (
+    <RuntimeWrites.Provider value={om_runtimeWrites}>
+      <MaterialContent {...props} />
+    </RuntimeWrites.Provider>
+  );
   return Object.assign(BoundMaterial, {
     origamixLayout: manifest.layout,
     origamixRuntime: {

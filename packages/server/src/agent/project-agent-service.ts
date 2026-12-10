@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { equalJson } from '@origamix/shared';
 import type {
   ProjectAgentDecision,
   ProjectAgentResume,
@@ -10,6 +11,9 @@ import type { DiagnosticLogger } from '../logging/logger';
 import type { createProjectAgent } from './project-agent';
 import type { createProjectAgentTools } from './project-agent-tools';
 import type { ProjectAgentRepository } from './project-agent-repository';
+
+const nextUpdatedAt = (run: ProjectAgentRun): string =>
+  new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString();
 
 export const createProjectAgentService = ({
   repository,
@@ -28,11 +32,22 @@ export const createProjectAgentService = ({
     runId: string;
     controller: AbortController;
     done: Promise<void>;
-    outcome?: ProjectAgentRun;
+    settlement?: { outcome: ProjectAgentRun; previous: ProjectAgentRun; pending?: Promise<void> };
   };
   const active = new Map<string, ActiveRun>();
   const deleting = new Set<string>();
   let closing = false;
+
+  const wasWritten = async (next: ProjectAgentRun): Promise<boolean> =>
+    equalJson(await repository.get(next.projectId, next.runId), JSON.parse(JSON.stringify(next)));
+
+  const checkpoint = async (next: ProjectAgentRun, previous: ProjectAgentRun) => {
+    const written = await repository.finish(next, previous).catch(async (error: unknown) => {
+      if (await wasWritten(next)) return true;
+      throw error;
+    });
+    if (!written) throw conflict('项目运行已变化，请刷新后重试');
+  };
 
   const execute = async (
     run: ProjectAgentRun,
@@ -41,8 +56,8 @@ export const createProjectAgentService = ({
   ) => {
     let working = run;
     const save = async (patch: Partial<ProjectAgentRun>) => {
-      const next = { ...working, ...patch, updatedAt: new Date().toISOString() };
-      await repository.finish(next);
+      const next = { ...working, ...patch, updatedAt: nextUpdatedAt(working) };
+      await checkpoint(next, working);
       working = next;
     };
     const saveStep = (step: ProjectAgentRun['steps'][number]) =>
@@ -115,7 +130,10 @@ export const createProjectAgentService = ({
             error: error instanceof ApiError ? error.message : '项目助手运行失败，请重试',
           };
     }
-    task.outcome = { ...working, ...outcome, updatedAt: new Date().toISOString() };
+    task.settlement = {
+      outcome: { ...working, ...outcome, updatedAt: nextUpdatedAt(working) },
+      previous: working,
+    };
     try {
       await persistOutcome(task);
     } catch {
@@ -123,11 +141,21 @@ export const createProjectAgentService = ({
     }
   };
 
-  const persistOutcome = async (task: ActiveRun) => {
-    const outcome = task.outcome;
-    if (!outcome) return;
-    await repository.finish(outcome);
-    if (active.get(outcome.projectId) === task) active.delete(outcome.projectId);
+  const persistOutcome = (task: ActiveRun): Promise<void> | undefined => {
+    const settlement = task.settlement;
+    if (!settlement) return;
+    const { outcome, previous } = settlement;
+    settlement.pending ??= repository
+      .finish(outcome, previous)
+      .then(() => {
+        // A conditional miss means the row no longer belongs to this execution.
+        if (active.get(outcome.projectId) === task) active.delete(outcome.projectId);
+      })
+      .catch((error: unknown) => {
+        settlement.pending = undefined;
+        throw error;
+      });
+    return settlement.pending;
   };
 
   const reserve = (projectId: string, runId: string) => {
@@ -328,7 +356,7 @@ export const createProjectAgentService = ({
           resumeRequests: [...(run.resumeRequests ?? []), { id: submissionId, hash }],
           result: steps.length ? run.result : undefined,
           clarificationResponse,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nextUpdatedAt(run),
         };
         const history = context(
           (await repository.list(projectId, run.conversationId)).filter(
@@ -336,7 +364,7 @@ export const createProjectAgentService = ({
           ),
         );
         task.controller.signal.throwIfAborted();
-        await repository.finish(next, run.status);
+        await checkpoint(next, run);
         void execute(next, history, task).finally(complete);
         return next;
       } catch (error) {
@@ -390,10 +418,10 @@ export const createProjectAgentService = ({
                       : undefined,
                 },
           ),
-          updatedAt: new Date().toISOString(),
+          updatedAt: nextUpdatedAt(run),
         };
         task.controller.signal.throwIfAborted();
-        await repository.finish(next, run.status);
+        await checkpoint(next, run);
         if (next.status === 'running') void execute(next, [], task).finally(complete);
         else release();
         return next;
@@ -410,7 +438,7 @@ export const createProjectAgentService = ({
     },
     listConversations: async (projectId: string) => {
       await authorize(projectId);
-      const runs = await repository.list(projectId);
+      const runs = await repository.listConversationRuns(projectId);
       const conversations = new Map<string, { id: string; title: string; updatedAt: string }>();
       for (const run of runs) {
         const existing = conversations.get(run.conversationId);

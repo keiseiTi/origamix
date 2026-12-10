@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { projectsService } from '@/services/projects';
 import {
   flushEditor,
-  projectSettingsTabId,
+  projectTabId,
   useWorkspaceStore,
   type PageItem,
   type ProjectItem,
@@ -122,7 +122,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
     const project = projects.find((item) => item.id === projectId);
     if (!project) return;
     await projectsService.delete(projectId);
-    removePages([projectSettingsTabId(project.id), ...project.pages.map((page) => page.id)]);
+    removePages([projectTabId(project.id), ...project.pages.map((page) => page.id)]);
     setProjects((current) => current.filter((item) => item.id !== projectId));
   };
 

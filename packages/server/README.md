@@ -29,7 +29,7 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 | `src/infrastructure/` | 业务复用的按 key 串行队列和原子文件写入；对应测试覆盖失败与恢复                                                                                                                             |
 | `scripts/`            | 构建、开发监听、模板与启动集成检查                                                                                                                                                          |
 
-桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。`projects.project_id`、`pages.page_id`、`agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；会话和消息的接口标识由整数主键编码生成。启动从初始化 SQL 推导列和唯一索引的预期结构。桌面 SQLite 和 Web MySQL 均使用 v1 结构，新空库直接按此结构初始化。启动时严格检查现有库的版本和结构，校验失败时保留原数据。
+桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；会话和消息的接口标识由整数主键编码生成。启动从初始化 SQL 推导列和唯一索引的预期结构。桌面 SQLite 和 Web MySQL 均使用 v1 结构，新空库直接按此结构初始化。启动时严格检查现有库的版本和结构，校验失败时保留原数据。
 
 业务目录内部保留 Service → Repository/Store 的职责边界，不再为每个技术层建立子目录。目录位置不代表允许绕过服务写入。
 

@@ -8,6 +8,7 @@ import {
 import {
   Component,
   useMemo,
+  useCallback,
   useState,
   useRef,
   useLayoutEffect,
@@ -16,7 +17,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createLogicNodes } from './logic-nodes';
-import { createEngine, ELEMENT_UPDATE, VIEW_UPDATE } from './core/engine';
+import { createEngine } from './core/engine';
 import { withFlowEngine } from './core/flow';
 import type { RuntimeSchema as Schema, MaterialRegistry } from './core/types';
 import { MaterialView, renderLayout } from './renderer';
@@ -88,18 +89,12 @@ const RuntimeElement = ({
   children?: ReactNode;
   tabKey?: unknown;
 }): React.JSX.Element | null => {
-  const element = useSyncExternalStore(
-    (notify) => {
-      const unsubscribe = engine.subscribe(ELEMENT_UPDATE, notify);
-      const unsubscribeView = engine.subscribe(VIEW_UPDATE, notify);
-      return () => {
-        unsubscribe();
-        unsubscribeView();
-      };
-    },
-    () => engine.elements[id],
-    () => engine.elements[id],
+  const subscribe = useCallback(
+    (notify: () => void) => engine.subscribeElement(id, notify),
+    [engine, id],
   );
+  const getSnapshot = () => engine.elements[id];
+  const element = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   const callbacks = useMemo(
     () =>

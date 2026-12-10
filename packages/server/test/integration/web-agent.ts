@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict';
+import { deferred } from '../helpers/deferred';
 import type {
   AgentDailyUsage,
   AgentPageUsage,
   AgentRun,
   CreateAgentRunRequest,
   ModelSettings,
+  ProjectAgentRun,
   SchemaOperation,
 } from '@origamix/shared';
 import type { AgentEngine } from '../../src/agent/agent-engine';
+import { createProjectAgentService } from '../../src/agent/project-agent-service';
+import { mysqlProjectAgentRepository } from '../../src/agent/project-agent-repository';
 import { WebAgentRunRepository } from '../../src/agent/web-agent-repository';
 import { resolveAgentRunBudget } from '../../src/agent/run-budget';
 import { AgentRunService } from '../../src/agent/run-service';
 import { hashOperations } from '../../src/agent/tools/operation-digest';
 import { WebConversationService } from '../../src/conversations/web-conversation-service';
-import { openWebDatabase } from '../../src/database/mysql-web';
+import { openWebDatabase, webQueries } from '../../src/database/mysql-web';
 import { createWebModelSettingsRepository } from '../../src/hosts/web/web-model-settings-repository';
 import { startWebServer } from '../../src/hosts/web/web-server';
 import { WebProjectService } from '../../src/projects/web-project-service';
@@ -38,15 +42,8 @@ const operation = (height: number): SchemaOperation => ({
   set: { height },
 });
 let calls = 0;
-const latch = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-};
-const entered = latch();
-const proceed = latch();
+const entered = deferred();
+const proceed = deferred();
 const engine: AgentEngine = {
   run: async (request) => {
     calls++;
@@ -300,9 +297,68 @@ try {
     ...admission,
   });
 
+  const projectRuns = mysqlProjectAgentRepository(webQueries(seedPool));
+  const startedAt = new Date().toISOString();
+  const retainedProjectRun: ProjectAgentRun = {
+    runId: 'project-test-before-crash',
+    projectId,
+    conversationId: 'project-test-before-crash',
+    message: '检查首页',
+    status: 'running',
+    steps: [],
+    createdAt: startedAt,
+    updatedAt: startedAt,
+  };
+  await projectRuns.insert(retainedProjectRun);
   await host.close();
   host = undefined;
   host = await startWebServer({ ...startInput, agentEngine: engine });
+  const projectStatus = await post<ProjectAgentRun>('/projects/agent/runs/get', {
+    projectId,
+    runId: retainedProjectRun.runId,
+  });
+  assert.equal(projectStatus.status, 'interrupted');
+  const resumeInput = {
+    projectId,
+    runId: projectStatus.runId,
+    submissionId: 'project-test-resume',
+    message: '继续检查首页',
+  };
+  const resumedAnswer = deferred<{ text: string }>();
+  const projectAgent = createProjectAgentService({
+    repository: projectRuns,
+    authorize: async (id) => assert.equal(id, projectId),
+    answer: () => resumedAnswer.promise,
+  });
+  try {
+    const resumed = await projectAgent.resume(resumeInput);
+    assert.equal(resumed.status, 'running');
+    assert.deepEqual(await projectAgent.resume(resumeInput), resumed);
+    assert.equal(
+      await projectRuns.finish({ ...retainedProjectRun, status: 'failed' }, retainedProjectRun),
+      false,
+    );
+    assert.equal(
+      (await projectAgent.getRun(projectId, resumed.runId)).resumeRequests?.[0]?.id,
+      resumeInput.submissionId,
+    );
+    resumedAnswer.resolve({ text: '首页已检查' });
+    for (let attempt = 0; attempt < 30; attempt++) {
+      if ((await projectAgent.getRun(projectId, resumed.runId)).status === 'completed') break;
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal((await projectAgent.getRun(projectId, resumed.runId)).status, 'completed');
+    assert.deepEqual(await projectAgent.listConversations(projectId), [
+      {
+        id: resumed.conversationId,
+        title: retainedProjectRun.message,
+        updatedAt: (await projectAgent.getRun(projectId, resumed.runId)).updatedAt,
+      },
+    ]);
+  } finally {
+    resumedAnswer.resolve({ text: '首页已检查' });
+    await projectAgent.shutdown();
+  }
   const settings = await post<{ settings: ModelSettings }>('/settings/model/get', {});
   assert.deepEqual(settings.settings, { ...model, hasApiKey: true });
   assert.ok(!JSON.stringify(settings).includes(apiKey));

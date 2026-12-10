@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CreateAgentRunRequest } from '@origamix/shared';
+import type { CreateAgentRunRequest, ProjectAgentStart } from '@origamix/shared';
 
 export const pageOperationKey = (projectId: string, pageId: string): string =>
   JSON.stringify([projectId, pageId]);
@@ -11,11 +11,15 @@ type ApplyRequest = {
   inFlight: boolean;
 };
 type AgentRequest = { input: CreateAgentRunRequest; inFlight: boolean };
+type ProjectAgentRequest = { input: ProjectAgentStart; inFlight: boolean };
 
 interface PendingOperations {
   applies: Record<string, ApplyRequest>;
   agents: Record<string, AgentRequest>;
   agentPreparations: Record<string, string>;
+  projectAgents: Record<string, ProjectAgentRequest>;
+  setProjectAgent: (request: ProjectAgentRequest) => void;
+  finishProjectAgent: (projectId: string, requestId: string, confirmed: boolean) => void;
   setApply: (key: string, request: ApplyRequest) => void;
   finishApply: (key: string, requestId: string, confirmed: boolean) => void;
   setAgent: (key: string, request: AgentRequest) => void;
@@ -30,6 +34,20 @@ export const usePendingOperations = create<PendingOperations>((set, get) => ({
   applies: {},
   agents: {},
   agentPreparations: {},
+  projectAgents: {},
+  setProjectAgent: (request) =>
+    set((state) => ({
+      projectAgents: { ...state.projectAgents, [request.input.projectId]: request },
+    })),
+  finishProjectAgent: (projectId, requestId, confirmed) =>
+    set((state) => {
+      const request = state.projectAgents[projectId];
+      if (request?.input.clientRequestId !== requestId) return state;
+      const projectAgents = { ...state.projectAgents };
+      if (confirmed) delete projectAgents[projectId];
+      else projectAgents[projectId] = { ...request, inFlight: false };
+      return { projectAgents };
+    }),
   reserveAgent: (key, preparationId) => {
     if (get().agents[key] || get().agentPreparations[key]) return false;
     set((state) => ({

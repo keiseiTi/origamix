@@ -4,7 +4,7 @@ export type WorkspaceMode = 'chat' | 'edit' | 'preview';
 export type PageLifecycleStatus =
   'in_sync' | 'draft_unsaved' | 'saved_pending_apply' | 'external_change';
 
-export const projectSettingsTabId = (projectId: string): string => `project:${projectId}`;
+export const projectTabId = (projectId: string): string => `project:${projectId}`;
 
 export interface PageItem {
   type?: 'page' | 'project';
@@ -96,7 +96,7 @@ export const parseWorkspaceSession = (raw: string | null): WorkspaceSession => {
           typeof tab.projectId !== 'string' ||
           typeof tab.name !== 'string' ||
           typeof tab.fileName !== 'string' ||
-          (tab.type === 'project' && tab.id !== projectSettingsTabId(tab.projectId))
+          (tab.type === 'project' && tab.id !== projectTabId(tab.projectId))
         )
           continue;
         seen.add(tab.id);
@@ -147,7 +147,7 @@ const readSession = (): WorkspaceSession => {
 
 export const pageLocation = (projects: ProjectItem[], pageId: string) => {
   for (const project of projects) {
-    if (pageId === projectSettingsTabId(project.id) && project.runtime !== 'external')
+    if (pageId === projectTabId(project.id) && project.runtime !== 'external')
       return {
         project,
         page: { id: pageId, name: project.name, fileName: '', type: 'project' as const },

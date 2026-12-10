@@ -92,20 +92,18 @@ export class WorkingSchemaStore implements SchemaStorage {
     return readJsonIfPresent(await this.revisionFile(page, revisionId));
   }
 
-  async listRevisions(page: WorkingSchemaPageRef, limit: number, offset: number) {
+  private async *revisionMetadataBatches(page: WorkingSchemaPageRef) {
     const directory = await metadataPath(projectPath(page), 'revisions', page.pageId);
     let entries: string[];
     try {
       entries = await readdir(directory);
     } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
       throw error;
     }
     const revisionFiles = entries.filter((entry) => /^revision_[A-Za-z0-9_-]+\.json$/.test(entry));
-    const metadata: RevisionMetadata[] = [];
-
     for (let index = 0; index < revisionFiles.length; index += 16) {
-      const batch = await Promise.all(
+      yield await Promise.all(
         revisionFiles.slice(index, index + 16).map(async (entry) => {
           const snapshotPath = await metadataPath(
             projectPath(page),
@@ -130,8 +128,26 @@ export class WorkingSchemaStore implements SchemaStorage {
           return revisionMetadata(await readJson<RevisionSnapshot>(snapshotPath));
         }),
       );
-      metadata.push(...batch);
     }
+  }
+
+  async hasRevision(
+    page: WorkingSchemaPageRef,
+    schemaHash: string,
+    since: string,
+  ): Promise<boolean> {
+    for await (const batch of this.revisionMetadataBatches(page)) {
+      if (
+        batch.some((revision) => revision.schemaHash === schemaHash && revision.createdAt >= since)
+      )
+        return true;
+    }
+    return false;
+  }
+
+  async listRevisions(page: WorkingSchemaPageRef, limit: number, offset: number) {
+    const metadata: RevisionMetadata[] = [];
+    for await (const batch of this.revisionMetadataBatches(page)) metadata.push(...batch);
     return metadata
       .sort(
         (left, right) =>

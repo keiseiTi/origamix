@@ -10,6 +10,13 @@ describe('material boundary used by editing and preview', () => {
     expect(() => structuredClone(antdMaterialManifest)).not.toThrow();
     expect(() => JSON.stringify(antdMaterialManifest)).not.toThrow();
     const formPlugin = createAntdFormPlugin();
+    const paletteTypes = materialGroups.flatMap(({ children }) => children.map(({ type }) => type));
+    expect(paletteTypes.sort()).toEqual(
+      antdMaterialManifest.materials.map(({ type }) => type).sort(),
+    );
+    expect(Object.keys(materialComponents).sort()).toEqual(
+      Object.keys(antdValidationMaterialRegistry).sort(),
+    );
     for (const material of materialGroups.flatMap((group) => group.children)) {
       expect(antdValidationMaterialRegistry[material.type]).toBeDefined();
       expect(material.type in materialComponents).toBe(true);

@@ -2,6 +2,7 @@ import type { OrigamixPageSchema } from '@origamix/shared';
 import {
   applyHistoryOperations,
   deriveHistoryEntry,
+  mergeHistoryEntries,
   type HistoryEntry,
 } from '../core/history-operations';
 
@@ -35,8 +36,11 @@ export const historyPlugin = {
         const now = Date.now();
         const last =
           group && group === lastGroup && now - lastEdit <= 600 ? undos.at(-1) : undefined;
-        const before = last ? applyHistoryOperations(previous, last.inverse) : previous;
-        const entry = deriveHistoryEntry(before, next);
+        let entry = deriveHistoryEntry(previous, next);
+        if (last)
+          entry =
+            mergeHistoryEntries(last, entry) ??
+            deriveHistoryEntry(applyHistoryOperations(previous, last.inverse), next);
         if (last) undos.pop();
         if (entry.forward.length) undos.push(entry);
         if (undos.length > limit) undos.shift();

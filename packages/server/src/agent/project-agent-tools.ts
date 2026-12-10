@@ -15,7 +15,7 @@ import { ClarificationResultSchema } from '@origamix/shared';
 import { ApiError, conflict, invalid, notFound } from '../errors';
 import type { AgentService } from './agent-service';
 import { terminalStatuses, type AgentRunStore } from './persistence';
-import { getWorkingSchemaState, listRevisionHistory } from '../schema/schema-service';
+import { getRevisionSaveState, getWorkingSchemaState } from '../schema/schema-service';
 import type { SchemaPageRef } from '../schema/schema-contracts';
 
 type Step = ProjectAgentRun['steps'][number];
@@ -312,31 +312,8 @@ export const createProjectAgentTools = ({
         if (!receipt?.workingHash) return step;
         try {
           const page = resolvePage(run.projectId, receipt.pageId);
-          const state = await getWorkingSchemaState(page);
-          if (state.savedSchemaHash === receipt.workingHash)
-            return {
-              ...step,
-              receipt: { ...receipt, saveState: 'saved' },
-            };
-          for (let offset: number | undefined = 0; offset !== undefined;) {
-            const history = await listRevisionHistory(page, offset);
-            if (
-              history.revisions.some(
-                (revision) =>
-                  revision.schemaHash === receipt.workingHash &&
-                  revision.createdAt >= run.createdAt,
-              )
-            )
-              return { ...step, receipt: { ...receipt, saveState: 'saved' } };
-            offset = history.nextOffset;
-          }
-          return {
-            ...step,
-            receipt: {
-              ...receipt,
-              saveState: state.workingHash === receipt.workingHash ? 'draft' : 'review',
-            },
-          };
+          const saveState = await getRevisionSaveState(page, receipt.workingHash, run.createdAt);
+          return { ...step, receipt: { ...receipt, saveState } };
         } catch {
           return { ...step, receipt: { ...receipt, saveState: 'review' } };
         }

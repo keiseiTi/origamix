@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { Folder, File, LogIn, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@origamix/ui';
-import { useWorkspaceStore, projectSettingsTabId, type ProjectItem } from '@/store/workspace';
+import { useWorkspaceStore, projectTabId, type ProjectItem } from '@/store/workspace';
 import { SidebarActionMenu } from './action-menu';
 import type { LifecycleTarget } from './mod/lifecycle-modal';
 
@@ -72,9 +72,9 @@ const ProjectNavigationRow = ({
         ) : (
           <Button
             variant='ghost'
-            aria-current={activePageId === projectSettingsTabId(project.id) ? 'page' : undefined}
+            aria-current={activePageId === projectTabId(project.id) ? 'page' : undefined}
             className='h-full min-w-0 flex-1 justify-start gap-2 px-0 text-inherit aria-[current=page]:font-semibold'
-            onClick={() => onSelectPage(projectSettingsTabId(project.id))}
+            onClick={() => onSelectPage(projectTabId(project.id))}
           >
             <Folder size={14} />
             <span className='truncate'>{project.name}</span>

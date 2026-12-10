@@ -16,6 +16,7 @@ export type RuntimeMaterialProps = {
   om_designLayer?: number;
   om_onDesignClose?: () => void;
   om_renderDesignFrame?: (content: ReactNode) => ReactNode;
+  om_runtimeWrites?: Readonly<Record<string, number>>;
   om_setRuntimeState?: (state: Record<string, unknown>) => void;
   om_setContextActions?: (values: Record<string, unknown>) => void;
   [key: string]: unknown;
@@ -36,7 +37,7 @@ export interface RuntimeEngine {
   signal: AbortSignal;
   activate: () => void;
   dispose: () => void;
-  subscribe: (event: string, listener: Listener) => () => void;
+  subscribeElement: (id: string, listener: Listener) => () => void;
   setState: (state: Record<string, Record<string, unknown>>) => void;
   getState: (id?: string) => Record<string, unknown> | null;
   showElements: (ids: string[]) => void;

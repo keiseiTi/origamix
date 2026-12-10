@@ -76,9 +76,9 @@ export const createEditorCore = (
       assertCanMutate,
       setSchema: (candidate, options = {}) => {
         assertCanMutate();
-        let next: EditorReadonly<OrigamixPageSchema> = structuredClone(candidate);
         const current = get().schema;
-        if (equalJson(current, next)) return;
+        if (equalJson(current, candidate)) return;
+        let next: EditorReadonly<OrigamixPageSchema> = structuredClone(candidate);
         const transform = get().transformSchema;
         if (transform) {
           transforming = true;

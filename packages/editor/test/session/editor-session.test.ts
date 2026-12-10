@@ -78,6 +78,11 @@ it('replays a merged edit atomically and keeps both history stacks on rejection'
   core.setState({ validateSchema: undefined });
   redo();
   expect(core.getState().schema).toEqual(final);
+
+  setSchema(first, { historyGroup: 'button:text' });
+  setSchema(final, { historyGroup: 'button:text' });
+  undo();
+  expect(core.getState().schema).toEqual(document());
 });
 
 it('ignores a view transition that finishes after the editor detaches', async () => {

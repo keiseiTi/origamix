@@ -31,7 +31,7 @@
 | `antd/components/`、`antd/plugins/` | Ant Design 物料的专用编辑控件和插件                       |
 | `antd/grid/`、`antd/layout/`        | Ant Design 栅格和生成项目外壳                             |
 | `antd/utils/`                       | Ant Design 物料共用的值转换、校验和容器样式计算           |
-| `scripts/`、`antd/generated/`       | 清单生成脚本和生成的纯数据清单                            |
+| `scripts/`、`antd/generated/`       | 清单生成脚本、纯数据清单和运行组件映射                    |
 
 新增 Ant Design 物料时，从 `antd/definition/define-material.ts` 使用 `defineMaterial`。通用定义代码通过参数接收物料版本和附加属性。
 
@@ -52,7 +52,7 @@ pnpm --filter @origamix/materials test
 pnpm --filter @origamix/materials... build
 ```
 
-`build`、`typecheck` 和 `test` 会先生成 Manifest，生成失败则中止。生成文件是可见、受版本管理的源码依赖，必须随物料配置一起提交，禁止手动修改。公共属性、生命周期和版本由纯数据辅助统一补齐，不逐物料重复输出；编辑器和运行时统一通过 `antd/manifest.ts` 引用。`pnpm --filter @origamix/materials manifest:check` 只检查一致性，不写文件；首次检查前准备 Shared/Runtime。根 `pnpm check` 和 `pnpm check:staged` 各校验一次已提交的 Manifest，再用同一份产物执行构建、类型检查与测试。`pnpm --filter @origamix/materials manifest:watch` 可单独监听配置及共享依赖；每轮使用新进程加载最新模块，成功后原子替换文件，无变化不写入；使用源码目录轮询以规避原生文件监听数量限制，不扫描依赖或构建产物。桌面和 Web 的开发启动器在每轮 Materials 构建前生成一次清单，再顺序构建 Materials 和 Server。生成文件不会触发第二轮构建。配置应能在 Node 中加载，浏览器专属组件使用 lazy 引入。
+`build`、`typecheck` 和 `test` 会先生成 Manifest 和运行组件映射，生成失败则中止。生成文件是可见、受版本管理的源码依赖，必须随物料配置一起提交，禁止手动修改。公共属性、生命周期和版本由纯数据辅助统一补齐，不逐物料重复输出；编辑器和运行时统一通过 `antd/manifest.ts` 引用。`pnpm --filter @origamix/materials manifest:check` 只检查一致性，不写文件；首次检查前准备 Shared/Runtime。根 `pnpm check` 和 `pnpm check:staged` 各校验一次已提交的 Manifest，再用同一份产物执行构建、类型检查与测试。`pnpm --filter @origamix/materials manifest:watch` 可单独监听配置及共享依赖；每轮使用新进程加载最新模块，成功后原子替换文件，无变化不写入；使用源码目录轮询以规避原生文件监听数量限制，不扫描依赖或构建产物。桌面和 Web 的开发启动器在每轮 Materials 构建前生成一次清单，再顺序构建 Materials 和 Server。生成文件不会触发第二轮构建。配置应能在 Node 中加载，浏览器专属组件使用 lazy 引入。
 
 tsdown 输出到 `dist/`；根 `pnpm pack:npm` 构建并生成 tarball。工作区使用 public 与 internal 两组 dist 入口，npm 归档公开 runtime／Manifest／纯校验入口。根 `pnpm typecheck` 会先按依赖顺序构建库；单独运行 App、Server 的类型检查前，先执行 `pnpm --filter @origamix/materials... build`。Shared 的代码与类型、Runtime 的物料注入类型均内联，不成为安装依赖。React、Ant Design、Runtime、Lucide 为运行 peer dependencies；UI 是工作区内部编辑依赖，npm 归档不声明该私有 peer。模板应用壳使用 Ant Design 控件。
 
@@ -65,7 +65,7 @@ tsdown 输出到 `dist/`；根 `pnpm pack:npm` 构建并生成 tarball。工作�
 1. 在 `antd/<material>/index.tsx` 编写 Ant Design 适配组件，参考 [按钮组件](antd/button/index.tsx)。使用包内运行属性契约，剥离引擎注入属性，避免传入 DOM。
 2. 在 `material-config.ts` 使用 `defineMaterial({ type, title, ..., Component, editorConfig })` 定义元信息、默认值、上下文和 panels，参考 [按钮配置](antd/button/material-config.ts)。版本统一来自 [material-set.ts](antd/material-set.ts)。
 3. 普通属性从 `uiType`、静态 `options`、数值 `min/max`、`required` 和 `defaultValue` 推导协议；自定义组件和复杂属性显式补充 `schema`，参考 [表格配置](antd/table/material-config.ts)。`schema` 是完整覆盖，内部 `#` 引用相对于该字段的 Schema，生成时自动调整嵌入位置；`hidden: true` 声明协议支持但不在面板显示的字段。顶层 `defaultProps` 可省略，用于定义需要写入页面 Schema 的初值（包括复杂初值），同字段不要再重复定义默认值；组件自身默认行为无需重复写入。生成时拒绝协议未声明的默认字段，生成器同时执行默认值的完整 Schema 和物料语义校验。删除字段配置时同时移除其默认值；仅隐藏控件、仍需持久化时使用 `hidden: true`。
-4. 将运行组件加入 [antd/runtime.ts](antd/runtime.ts)，编辑配置加入 [antd/editor.ts](antd/editor.ts)；生成器自动发现 `antd/*/material-config.ts` 并生成公开清单，按定义目录排序。根物料 `basicPage` 单独注册，编辑器的分组与顺序由 `antd/editor.ts` 维护。Agent 的上下文按 [物料优先级](antd/manifest.ts) 排列，新物料默认排在已设优先级的物料之后。
+4. 运行组件从同目录的 `index.tsx` 默认导出，编辑配置加入 [antd/editor.ts](antd/editor.ts)。生成器从 `antd/*/material-config.ts` 同时生成公开清单和运行组件映射，按定义目录排序。根物料 `basicPage` 单独注册，编辑器的分组与顺序由 `antd/editor.ts` 维护。Agent 的上下文按 [物料优先级](antd/manifest.ts) 排列，新物料默认排在已设优先级的物料之后。
 5. 运行包检查与根检查，在编辑器、预览和生成项目中验证属性、上下文及亮暗主题。自动测试只补已有清单一致性场景中的必要约束。
 
 转换辅助的公开导入方式：
@@ -102,7 +102,7 @@ Upload 无 action 时只选择文件，不发送请求；流只能读取文件�
 
 Runtime 注入 `om_setRuntimeState` 与 `om_setContextActions`；组件在布局 effect 中发布初始状态、注册方法，再由公共注册层执行 `init`。用户操作先同步状态，再调用事件回调，回调只传一个可序列化业务对象，例如 `onChange?.({ value })`，不传 DOM 事件、Dayjs 或文件对象。逻辑流通过 `event.payload` 读取，异步调用各自保留快照。`MaterialEventProps` 可用于将第三方控件的原生事件类型替换为物料业务事件类型。
 
-输入的本地状态与运行时读值投影同步，不因每次输入重建 Engine 组件；逻辑流主动写值才更新对应渲染元素。字段方法及程序写值同步 Form 和控件投影。这些都是临时运行态，不会写 Working、创建 Revision 或 Apply。
+输入的本地状态与运行时读值投影同步，不因每次输入重建 Engine 组件；逻辑流主动写值才更新对应渲染元素。字段方法及程序写值同步 Form 和控件投影。控件通过共享的 `useRuntimeValue` 接收流程写入，同一个值再次写入也能覆盖用户操作后的本地显示。这些都是临时运行态，不会写 Working、创建 Revision 或 Apply。
 
 basicPage 作为 rootMaterials/rootManifests 单独导出：App 注册到 Editor 和校验目录，但不加入拖入物料组。FloatButton 仍不注册。打开页面不会改写数据。普通属性编辑保留其他字段；已移除的顶层属性只通过“移除已失效属性”显式清理，并经同一 Working 操作管道提交。该操作不会改动其他元素、历史 Revision 或真实项目文件。新提交的未知属性、非法值和旧枚举仍由 Server 严格拒绝，不做值转换。
 

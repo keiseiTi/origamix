@@ -4,11 +4,12 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/project-repository';
 import { getWorkingSchemaState, saveWorkingRevision } from '@/schema/schema-service';
 import { ProjectApplyService } from '@/schema/project-apply-service';
+import { TargetSchemaStore } from '@/schema/target-schema-store';
 import { ProjectService } from '@/projects/project-service';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -205,48 +206,57 @@ describe('ProjectApplyService', () => {
     fixture.database.close();
   });
 
-  it('repairs the baseline after interruption following a durable receipt', async () => {
-    const fixture = await setup();
-    const ref = {
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    };
-    const changed = await savePaddingRevision(ref, 44);
-    const interrupted = new ProjectApplyService(fixture.projects, undefined, {
-      afterStage: (stage) => {
-        if (stage === 'receipt') throw new Error('simulated process interruption');
-      },
-    });
-    const input = {
-      expectedRevisionId: changed.revisionId,
-      expectedWorkingVersion: (await getWorkingSchemaState(ref)).workingVersion,
-      clientRequestId: 'request_interrupted_apply',
-    };
-    await expect(interrupted.apply(fixture.project.id, fixture.page.id, input)).rejects.toThrow(
-      'simulated process interruption',
-    );
-    const workingPath = join(
-      fixture.project.path,
-      '.origamix',
-      'pages',
-      fixture.page.id,
-      'working.json',
-    );
-    expect(JSON.parse(await readFile(workingPath, 'utf8')).baselineHash).not.toBe(
-      hashSchema(changed.schema),
-    );
-    await expect(fixture.apply.apply(fixture.project.id, fixture.page.id, input)).resolves.toEqual(
-      expect.objectContaining({ revisionId: changed.revisionId, status: 'applied' }),
-    );
-    expect((await fixture.apply.getState(fixture.project.id, fixture.page.id)).status).toBe(
-      'in_sync',
-    );
-    expect(JSON.parse(await readFile(workingPath, 'utf8')).baselineHash).toBe(
-      hashSchema(changed.schema),
-    );
-    fixture.database.close();
-  });
+  it.each(['target', 'receipt'] as const)(
+    'repairs Apply interrupted after writing the %s',
+    async (stageToInterrupt) => {
+      const fixture = await setup();
+      const ref = {
+        projectPath: fixture.project.path,
+        pageId: fixture.page.id,
+        slug: fixture.page.slug,
+      };
+      const changed = await savePaddingRevision(ref, 44);
+      const targets = new TargetSchemaStore();
+      const targetWrites = vi.spyOn(targets, 'write');
+      const interrupted = new ProjectApplyService(fixture.projects, targets, {
+        afterStage: (stage) => {
+          if (stage === stageToInterrupt) throw new Error('simulated process interruption');
+        },
+      });
+      const input = {
+        expectedRevisionId: changed.revisionId,
+        expectedWorkingVersion: (await getWorkingSchemaState(ref)).workingVersion,
+        clientRequestId: 'request_interrupted_apply',
+      };
+      await expect(interrupted.apply(fixture.project.id, fixture.page.id, input)).rejects.toThrow(
+        'simulated process interruption',
+      );
+      const workingPath = join(
+        fixture.project.path,
+        '.origamix',
+        'pages',
+        fixture.page.id,
+        'working.json',
+      );
+      expect(JSON.parse(await readFile(workingPath, 'utf8')).baselineHash).not.toBe(
+        hashSchema(changed.schema),
+      );
+      const recovery = new ProjectApplyService(fixture.projects, targets);
+      const result = await recovery.apply(fixture.project.id, fixture.page.id, input);
+      expect(result).toMatchObject({ revisionId: changed.revisionId, status: 'applied' });
+      await expect(recovery.apply(fixture.project.id, fixture.page.id, input)).resolves.toEqual(
+        result,
+      );
+      expect(targetWrites).toHaveBeenCalledOnce();
+      expect((await fixture.apply.getState(fixture.project.id, fixture.page.id)).status).toBe(
+        'in_sync',
+      );
+      expect(JSON.parse(await readFile(workingPath, 'utf8')).baselineHash).toBe(
+        hashSchema(changed.schema),
+      );
+      fixture.database.close();
+    },
+  );
 
   it('refuses to overwrite an externally changed target when a draft exists', async () => {
     const fixture = await setup();

@@ -1,7 +1,5 @@
 import { parseLayout } from './layout';
 import type { RuntimeEngine, RuntimeSchema, Listener } from './types';
-export const ELEMENT_UPDATE = 'element-update';
-export const VIEW_UPDATE = 'view-update';
 
 /** Runtime projections are independent of the source document and Editor session. */
 export const createEngine = (schema: RuntimeSchema): RuntimeEngine => {
@@ -10,14 +8,20 @@ export const createEngine = (schema: RuntimeSchema): RuntimeEngine => {
   const globals = new Map<string, unknown>();
   let controller = new AbortController();
 
-  const notify = () => listeners.get(ELEMENT_UPDATE)?.forEach((listener) => listener());
+  const notify = (ids: string[]) => {
+    for (const id of ids) listeners.get(id)?.forEach((listener) => listener());
+  };
 
   const visible = (ids: string[], hidden: boolean) => {
     if (engine.disposed) return;
-    engine.elements = { ...engine.elements };
-    for (const id of ids)
-      if (engine.elements[id]) engine.elements[id] = { ...engine.elements[id]!, hidden };
-    notify();
+    const changed = [...new Set(ids)].filter(
+      (id) => Object.hasOwn(engine.elements, id) && Boolean(engine.elements[id]?.hidden) !== hidden,
+    );
+    if (!changed.length) return;
+    const next = { ...engine.elements };
+    for (const id of changed) next[id] = { ...next[id]!, hidden };
+    engine.elements = next;
+    notify(changed);
   };
 
   const engine: RuntimeEngine = {
@@ -36,22 +40,24 @@ export const createEngine = (schema: RuntimeSchema): RuntimeEngine => {
       engine.disposed = true;
       controller.abort();
     },
-    subscribe: (event, listener) => {
-      const group = listeners.get(event) ?? new Set<Listener>();
-      listeners.set(event, group);
+    subscribeElement: (id, listener) => {
+      const group = listeners.get(id) ?? new Set<Listener>();
+      listeners.set(id, group);
       group.add(listener);
       return () => {
         group.delete(listener);
+        if (!group.size && listeners.get(id) === group) listeners.delete(id);
       };
     },
     setState: (changes) => {
       if (engine.disposed) return;
+      const ids = Object.keys(changes).filter((id) => Object.hasOwn(engine.elements, id));
+      if (!ids.length) return;
       const next = { ...engine.elements };
-      for (const [id, props] of Object.entries(changes))
-        if (Object.hasOwn(next, id))
-          next[id] = { ...next[id]!, props: { ...next[id]!.props, ...props } };
+      for (const id of ids)
+        next[id] = { ...next[id]!, props: { ...next[id]!.props, ...changes[id] } };
       engine.elements = next;
-      notify();
+      notify(ids);
     },
     getState: (id) =>
       id
