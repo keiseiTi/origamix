@@ -1,11 +1,9 @@
-import { subscribeBackendReady } from '@/services/request';
+import { BackendConnectionChangedError, subscribeBackendStatus } from '@/services/request';
 import { useEffect } from 'react';
 import { projectsService } from '@/services/projects';
 import { useWorkspaceStore } from '@/store/workspace';
 
-export const useWorkspaceRestore = (): boolean => {
-  const workspaceReady = useWorkspaceStore((state) => state.workspaceReady);
-
+export const useWorkspaceInitialization = (): void => {
   useEffect(() => {
     let active = true;
     let sequence = 0;
@@ -28,16 +26,23 @@ export const useWorkspaceRestore = (): boolean => {
         }));
         if (active && request === sequence) useWorkspaceStore.getState().restoreWorkspace(projects);
       } catch (error) {
-        if (active && request === sequence)
+        if (active && request === sequence && !(error instanceof BackendConnectionChangedError))
           useWorkspaceStore
             .getState()
-            .failWorkspaceRestore(error instanceof Error ? error.message : '无法恢复工作区');
+            .failWorkspaceRestore(error instanceof Error ? error.message : '无法加载项目和页面');
       }
     };
     const initial = window.setTimeout(() => void restore(), 0);
-    const unsubscribe = subscribeBackendReady(() => {
+    const unsubscribe = subscribeBackendStatus((status) => {
       window.clearTimeout(initial);
-      void restore();
+      if (useWorkspaceStore.getState().initialization.status === 'error') return;
+      if (status === 'ready') {
+        void restore();
+      } else {
+        sequence += 1;
+        if (status === 'unavailable')
+          useWorkspaceStore.getState().failWorkspaceRestore('后端服务暂时不可用');
+      }
     });
     return () => {
       window.clearTimeout(initial);
@@ -45,6 +50,4 @@ export const useWorkspaceRestore = (): boolean => {
       active = false;
     };
   }, []);
-
-  return workspaceReady;
 };

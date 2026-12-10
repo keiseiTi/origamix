@@ -33,7 +33,7 @@ describe('workspace tab recovery', () => {
         },
       }),
     );
-    useWorkspaceStore.setState({ ...session, projects: [], workspaceReady: false });
+    useWorkspaceStore.setState({ ...session, projects: [], initialization: { status: 'loading' } });
     useWorkspaceStore.getState().restoreWorkspace(projects);
 
     const restored = useWorkspaceStore.getState();

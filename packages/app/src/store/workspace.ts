@@ -38,8 +38,8 @@ export interface WorkspaceSession {
 
 interface WorkspaceState extends WorkspaceSession {
   projects: ProjectItem[];
-  workspaceReady: boolean;
-  workspaceError: string | null;
+  initialization:
+    { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
   transitionError: string | null;
   setProjects: (update: ProjectItem[] | ((projects: ProjectItem[]) => ProjectItem[])) => void;
   restoreWorkspace: (projects: ProjectItem[]) => void;
@@ -224,8 +224,7 @@ export const runWorkspaceTransition = async (
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   ...readSession(),
   projects: [],
-  workspaceReady: false,
-  workspaceError: null,
+  initialization: { status: 'loading' },
   transitionError: null,
   setProjects: (update) =>
     set((state) => {
@@ -246,8 +245,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
       return {
         projects,
-        workspaceReady: true,
-        workspaceError: null,
+        initialization: { status: 'ready' },
         activeTabId: activeLocation ? state.activeTabId : null,
         openPages,
         conversationDrafts: withoutDrafts(
@@ -256,7 +254,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         ),
       };
     }),
-  failWorkspaceRestore: (workspaceError) => set({ workspaceError }),
+  failWorkspaceRestore: (message) =>
+    set((state) =>
+      state.initialization.status === 'loading'
+        ? { initialization: { status: 'error', message } }
+        : state,
+    ),
   selectPage: (pageId) =>
     set((state) => {
       const location = pageLocation(state.projects, pageId);

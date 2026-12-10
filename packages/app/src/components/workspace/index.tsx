@@ -1,6 +1,5 @@
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useWorkspaceStore } from '@/store/workspace';
-import { useWorkspaceRestore } from '@/hooks/use-workspace-restore';
 import { WorkspaceContent, type WorkspaceContentProps } from './workspace-content';
 import { PageTabs } from './page-tabs';
 
@@ -13,7 +12,6 @@ export const Workspace = ({
   onClosePage,
   ...contentProps
 }: WorkspaceProps): React.JSX.Element => {
-  useWorkspaceRestore();
   const transitionError = useWorkspaceStore((state) => state.transitionError);
 
   useErrorToast(transitionError && `操作未完成：${transitionError}。编辑内容已保留，请重试。`);

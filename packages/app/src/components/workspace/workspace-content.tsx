@@ -1,6 +1,5 @@
 import type { AgentUsageScope } from '@origamix/shared';
 import { SettingsPanel } from '@/components/project-settings/settings-panel';
-import { WorkspaceRecoveryView } from './workspace-recovery-view';
 import { editorRefForPage, useWorkspaceStore } from '@/store/workspace';
 import { EmptyWorkspace } from './empty-workspace';
 import { PageSession } from './page-session';
@@ -19,12 +18,9 @@ export const WorkspaceContent = ({
   onCreateProject,
   onSelectPage,
 }: WorkspaceContentProps): React.JSX.Element => {
-  const workspaceReady = useWorkspaceStore((state) => state.workspaceReady);
   const selectedPageId = useWorkspaceStore((state) => state.activeTabId);
   const tabs = useWorkspaceStore((state) => state.openPages);
   const mountedPageIds = useMountedPages();
-
-  if (!workspaceReady) return <WorkspaceRecoveryView />;
 
   if (!selectedPageId || mountedPageIds.length === 0)
     return <EmptyWorkspace onCreateProject={onCreateProject} />;

@@ -12,17 +12,16 @@ interface PageTabsProps {
 }
 
 export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Element => {
-  const { openPages, activeTabId, workspaceReady } = useWorkspaceStore(
+  const { openPages, activeTabId } = useWorkspaceStore(
     useShallow((state) => ({
       openPages: state.openPages,
-      workspaceReady: state.workspaceReady,
       activeTabId: state.activeTabId,
     })),
   );
 
   const sidebarCollapsed = usePreferencesStore((state) => state.sidebarCollapsed);
 
-  if (!workspaceReady || openPages.length === 0)
+  if (openPages.length === 0)
     return (
       <div
         aria-hidden='true'

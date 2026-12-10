@@ -4,7 +4,7 @@ Applies to `packages/app/`. Read the [root guide](../../AGENTS.md) first.
 
 ## Ownership and entry points
 
-- `src/app.tsx` coordinates page transitions and global dialogs; `src/components/app-layout/index.tsx` composes the left Sidebar and right Workspace.
+- `src/app.tsx` coordinates page transitions and global dialogs; `src/components/app-layout/index.tsx` owns full-page initialization feedback and mounts the Sidebar and Workspace together after project and page data are loaded.
 - `src/components/workspace/index.tsx` owns restoration and the top/content structure; `page-tabs.tsx` owns the top tab bar, and `workspace-content.tsx` selects restoration, empty and retained page sessions. `page-session.tsx` owns each retained page session and chat/edit/preview views; `page-toolbar.tsx`, `toolbar/`, `history/` and `preview/` own its controls and auxiliary surfaces.
 - `src/components/sidebar/sidebar-navigation.tsx` owns Sidebar and SidebarToggle with one `useSidebarNavigation` instance; its narrow ref handle closes temporary navigation for page selection and global dialogs. Mode changes preserve the user-selected sidebar collapse preference. Persisted collapse preferences remain in the preferences store.
 - `src/services/request.ts` and sibling services: typed HTTP requests and errors.
