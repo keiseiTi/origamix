@@ -218,29 +218,26 @@ export const getPageAgentSnapshot = (page: SchemaPageRef) =>
     return { manifest, working: workingResult(working) };
   });
 
-export const updateWorkingBaseline = async (
-  page: SchemaPageRef,
-  expectedWorkingVersion: number,
-  baselineHash: string,
-): Promise<void> => {
-  return withSchemaPageQueue(page, async (page) => {
-    const current = await getSchemaUnlocked(page);
-    if (current.workingVersion !== expectedWorkingVersion)
-      throw conflict('页面草稿已更新，请重新应用');
-    await storeFor(page).writeWorking(page, { ...current, baselineHash });
-  });
-};
-
 export const applyWorkingSchemaOperation = async <T>(
   page: SchemaPageRef,
   expectedRevisionId: string,
   expectedWorkingVersion: number,
+  recover: () => Promise<{ result: T; baselineHash: string } | undefined>,
   operation: (
     current: WorkingSchemaReadResult & { schemaHash: string },
   ) => Promise<{ result: T; baselineHash: string }>,
 ): Promise<T> => {
   return withSchemaPageQueue(page, async (page) => {
     const current = await getSchemaUnlocked(page);
+    const recovered = await recover();
+    if (recovered) {
+      if (current.baselineHash !== recovered.baselineHash)
+        await storeFor(page).writeWorking(page, {
+          ...current,
+          baselineHash: recovered.baselineHash,
+        });
+      return recovered.result;
+    }
     if (
       current.lastSavedRevisionId !== expectedRevisionId ||
       current.workingVersion !== expectedWorkingVersion

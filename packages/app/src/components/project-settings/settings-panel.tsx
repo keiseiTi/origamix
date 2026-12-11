@@ -1,8 +1,8 @@
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useErrorToast } from '@/hooks/use-error-toast';
-import { ProjectAgentConversationActions } from './project-agent-conversation-actions';
-import { useProjectAgent } from './use-project-agent';
-import { ProjectAgentPanel } from './project-agent-panel';
+import { ProjectAgentConversationActions } from '../project-agent/project-agent-conversation-actions';
+import { useProjectAgent } from '../project-agent/use-project-agent';
+import { ProjectAgentPanel } from '../project-agent/project-agent-panel';
 import { useProjectSettingsSession } from './use-project-session';
 import { useState } from 'react';
 import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';

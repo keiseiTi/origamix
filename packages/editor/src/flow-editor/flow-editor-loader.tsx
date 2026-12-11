@@ -1,6 +1,6 @@
 import { useEffect, useState, useContext } from 'react';
 import { Button, Spinner } from '@origamix/ui';
-import { useEditorStore } from '../session/editor-context';
+import { useEditorStore, useEditorStoreApi } from '../session/editor-context';
 import { useMaterialCatalog } from '../session/editor-environment';
 import { EditorPageNavigationContext, FlowEditorSessionContext } from './flow-editor-context';
 import type { EventTarget } from './flow-graph';
@@ -28,7 +28,7 @@ export const FlowEditorLoader = ({
   const pageNavigation = useContext(EditorPageNavigationContext);
   const schema = useEditorStore((state) => state.schema);
   const materials = useEditorStore((state) => state.materials);
-  const setSchema = useEditorStore((state) => state.setSchema);
+  const store = useEditorStoreApi();
   const canUndo = useEditorStore((state) => state.canUndo);
   const canRedo = useEditorStore((state) => state.canRedo);
   const undo = useEditorStore((state) => state.undo);
@@ -82,7 +82,10 @@ export const FlowEditorLoader = ({
         pageNavigation,
         materials,
         catalog,
-        onChange: setSchema,
+        onChange: (candidate) => {
+          store.getState().setSchema(candidate);
+          return store.getState().schema;
+        },
         history: { canUndo, canRedo, undo, redo },
       }}
     >

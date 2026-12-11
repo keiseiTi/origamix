@@ -5,6 +5,7 @@ import { nanoid } from 'nanoid';
 export const writeFileAtomically = async (
   path: string,
   contents: string | Uint8Array,
+  beforeRename?: () => Promise<void>,
 ): Promise<void> => {
   const temporary = `${path}.${nanoid()}.tmp`;
   const handle = await open(temporary, 'wx', 0o600);
@@ -15,6 +16,7 @@ export const writeFileAtomically = async (
     } finally {
       await handle.close();
     }
+    await beforeRename?.();
     await rename(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });
@@ -22,5 +24,8 @@ export const writeFileAtomically = async (
   }
 };
 
-export const writeJsonAtomically = (path: string, value: unknown): Promise<void> =>
-  writeFileAtomically(path, `${JSON.stringify(value, null, 2)}\n`);
+export const writeJsonAtomically = (
+  path: string,
+  value: unknown,
+  beforeRename?: () => Promise<void>,
+): Promise<void> => writeFileAtomically(path, `${JSON.stringify(value, null, 2)}\n`, beforeRename);

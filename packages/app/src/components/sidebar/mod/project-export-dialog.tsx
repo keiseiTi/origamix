@@ -1,3 +1,4 @@
+import { toast } from '@/lib/workbench-toast';
 import {
   Button,
   Dialog,
@@ -6,7 +7,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  toast,
 } from '@origamix/ui';
 import { useState } from 'react';
 import { ApiRequestError } from '@/services/request';

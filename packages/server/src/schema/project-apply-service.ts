@@ -19,7 +19,6 @@ import {
   applyWorkingSchemaOperation,
   getWorkingSchemaState,
   reloadWorkingSchemaFromTarget,
-  updateWorkingBaseline,
   fileSchemaPageResolver,
 } from './schema-service';
 import { type FileSchemaPageRef } from './schema-contracts';
@@ -145,46 +144,28 @@ export class ProjectApplyService {
         pageId,
         `${input.clientRequestId}.json`,
       );
-      const receipt = await readJsonIfPresent<ApplyReceipt>(receiptPath);
-      if (receipt) {
-        if (receipt.requestHash !== requestHash) throw conflict('请求 ID 已用于其他应用操作');
-        const working = await getWorkingSchemaState(page);
-        const target = await this.readTarget(page);
-        if (hashSchema(target) !== receipt.schemaHash)
-          throw conflict('应用回执与项目文件不一致，请检查页面目标文件');
-        if (working.baselineHash !== receipt.schemaHash)
-          await updateWorkingBaseline(page, working.workingVersion, receipt.schemaHash);
-        return {
-          pageId: receipt.pageId,
-          revisionId: receipt.revisionId,
-          schemaHash: receipt.schemaHash,
-          appliedAt: receipt.appliedAt,
-          status: receipt.status,
-        };
-      }
       return applyWorkingSchemaOperation(
         page,
         input.expectedRevisionId,
         input.expectedWorkingVersion,
+        async () => {
+          const receipt = await readJsonIfPresent<ApplyReceipt>(receiptPath);
+          if (!receipt) return undefined;
+          if (receipt.requestHash !== requestHash) throw conflict('请求 ID 已用于其他应用操作');
+          if (hashSchema(await this.readTarget(page)) !== receipt.schemaHash)
+            throw conflict('应用回执与项目文件不一致，请检查页面目标文件');
+          return {
+            result: {
+              pageId: receipt.pageId,
+              revisionId: receipt.revisionId,
+              schemaHash: receipt.schemaHash,
+              appliedAt: receipt.appliedAt,
+              status: receipt.status,
+            },
+            baselineHash: receipt.schemaHash,
+          };
+        },
         async (working) => {
-          const queuedReceipt = await readJsonIfPresent<ApplyReceipt>(receiptPath);
-          if (queuedReceipt) {
-            if (queuedReceipt.requestHash !== requestHash)
-              throw conflict('请求 ID 已用于其他应用操作');
-            const target = await this.readTarget(page);
-            if (hashSchema(target) !== queuedReceipt.schemaHash)
-              throw conflict('应用回执与项目文件不一致，请检查页面目标文件');
-            return {
-              result: {
-                pageId: queuedReceipt.pageId,
-                revisionId: queuedReceipt.revisionId,
-                schemaHash: queuedReceipt.schemaHash,
-                appliedAt: queuedReceipt.appliedAt,
-                status: queuedReceipt.status,
-              },
-              baselineHash: queuedReceipt.schemaHash,
-            };
-          }
           await new ProjectManifestStore().requireEditable(page.projectPath);
           const targetSchema = await this.readTarget(page);
           const targetHash = hashSchema(targetSchema);
@@ -196,7 +177,11 @@ export class ProjectApplyService {
           );
           if (!validation.valid)
             throw invalid(validation.errors[0]?.message ?? 'Schema 物料校验失败');
-          if (targetHash !== working.schemaHash) await this.targets.write(page, working.schema);
+          if (targetHash !== working.schemaHash)
+            await this.targets.write(page, working.schema, async () => {
+              if (hashSchema(await this.readTarget(page)) !== targetHash)
+                throw conflict('项目文件已变化，请重新读取后再应用');
+            });
           await this.options.afterStage?.('target');
           const verified = await this.targets.read(page);
           if (hashSchema(verified) !== working.schemaHash) throw invalid('应用后校验失败');

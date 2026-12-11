@@ -1,5 +1,31 @@
+import type { PageFlow } from '@origamix/shared';
 import type { RuntimeObserver } from '../observation';
 import type { LogicNodes, RuntimeEngine, RuntimeSchema } from './types';
+
+/** Order reachable nodes so an active join runs after its active predecessors. */
+const executionOrder = (flow: PageFlow): string[] => {
+  const visited = new Set<string>();
+  const active = new Set<string>();
+  const ordered: string[] = [];
+  const stack = [{ id: flow.startId, expanded: false }];
+  while (stack.length) {
+    const { id, expanded } = stack.pop()!;
+    if (expanded) {
+      active.delete(id);
+      visited.add(id);
+      ordered.push(id);
+      continue;
+    }
+    if (visited.has(id)) continue;
+    if (active.has(id)) throw new Error('流程包含循环连接');
+    const node = flow.nodes[id];
+    if (!node) throw new Error(`流程节点不存在：${id}`);
+    active.add(id);
+    stack.push({ id, expanded: true });
+    for (const next of node.next) stack.push({ id: next, expanded: false });
+  }
+  return ordered.reverse();
+};
 
 export const withFlowEngine = ({
   engine,
@@ -18,6 +44,7 @@ export const withFlowEngine = ({
     const flow = schema.flows[binding.flowId];
     if (!flow) throw new Error(`流程不存在：${binding.flowId}`);
 
+    const order = executionOrder(flow);
     engine.injectCallback(binding.id, binding.event, () => {
       if (engine.disposed) return;
       const signal = engine.signal;
@@ -45,14 +72,14 @@ export const withFlowEngine = ({
       if (executionId !== undefined) signal.addEventListener('abort', cancel, { once: true });
       observeFlow('started');
       const values: Record<string, unknown> = {};
-      const execute = async (id: string, path: ReadonlySet<string>): Promise<void> => {
+      const activeNodes = new Set([flow.startId]);
+      const execute = async (id: string): Promise<void> => {
         if (signal.aborted || engine.disposed) return;
         const node = flow.nodes[id];
         // Invoke synchronously up to the first await so the start node captures this event.
         const nodeStarted = executionId === undefined ? 0 : performance.now();
         let result: unknown;
         try {
-          if (path.has(id)) throw new Error('流程包含循环连接');
           if (!node) throw new Error(`流程节点不存在：${id}`);
           const handler = logicNodes[node.type];
           if (!handler) throw new Error(`未知流程节点：${node.type}`);
@@ -98,10 +125,12 @@ export const withFlowEngine = ({
                 ),
               )
             : node.next;
-        const ancestors = new Set(path).add(id);
-        for (const nextId of next) await execute(nextId, ancestors);
+        for (const nextId of next) activeNodes.add(nextId);
       };
-      const promise = execute(flow.startId, new Set());
+      const run = async () => {
+        for (const id of order) if (activeNodes.has(id)) await execute(id);
+      };
+      const promise = run();
       // Consume rejections even when a material deliberately ignores the event return value.
       void promise
         .then(

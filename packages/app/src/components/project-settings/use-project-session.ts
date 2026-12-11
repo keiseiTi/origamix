@@ -1,4 +1,4 @@
-import { toast } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
   PROJECT_SETTINGS_AGENT_ACTIVE,

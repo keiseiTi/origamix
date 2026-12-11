@@ -13,7 +13,7 @@ export interface FlowEditorSession {
   schema: Schema;
   materials: readonly Pick<Material, 'type' | 'title' | 'contextConfig' | 'editorConfig'>[];
   catalog: readonly MaterialManifest[];
-  onChange: (schema: Schema) => void;
+  onChange: (schema: Schema) => Schema;
   history: { canUndo: boolean; canRedo: boolean; undo: () => void; redo: () => void };
 }
 export const FlowEditorSessionContext = createContext<FlowEditorSession | null>(null);

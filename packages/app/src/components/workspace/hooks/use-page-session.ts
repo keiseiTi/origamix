@@ -7,7 +7,9 @@ import { usePageApplyState } from './use-page-apply-state';
 export const derivePageCapabilities = ({
   agentActivity,
   applyStatus,
+  hasLocalEdits = false,
 }: {
+  hasLocalEdits?: boolean;
   agentActivity: 'unknown' | 'idle' | 'running';
   applyStatus: ReturnType<typeof usePageApplyState>['applyStatus'];
 }) => {
@@ -16,7 +18,7 @@ export const derivePageCapabilities = ({
     canEdit: agentIdle,
     canApply:
       agentIdle && (applyStatus === 'saved_pending_apply' || applyStatus === 'result_pending'),
-    canSaveVersion: agentIdle && applyStatus === 'draft_unsaved',
+    canSaveVersion: agentIdle && (hasLocalEdits || applyStatus === 'draft_unsaved'),
     canReload: agentIdle,
     agentChecking: agentActivity === 'unknown',
   };
@@ -99,6 +101,7 @@ export const usePageSession = ({
     capabilities: derivePageCapabilities({
       agentActivity: agent.activity,
       applyStatus: pageApply.applyStatus,
+      hasLocalEdits: working.hasLocalEdits,
     }),
   };
 };

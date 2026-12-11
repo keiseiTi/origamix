@@ -21,13 +21,15 @@ import { Button, cn } from '@origamix/ui';
 
 ## 通知
 
-应用里挂一次 `Toaster`，之后可以调用 `toast.add`。
+应用创建通知管理器并传给 `Toaster`，之后可调用该管理器的 `add`。
 
 ```tsx
-import { Button, Toaster, toast } from '@origamix/ui';
+import { Button, Toaster, createToastManager } from '@origamix/ui';
+
+const toast = createToastManager();
 
 const App = () => (
-  <Toaster>
+  <Toaster toastManager={toast}>
     <Button onClick={() => toast.add({ title: '已保存', type: 'success' })}>显示通知</Button>
   </Toaster>
 );

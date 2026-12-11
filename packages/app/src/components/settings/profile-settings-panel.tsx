@@ -1,4 +1,5 @@
-import { Button, Card, Input, toast } from '@origamix/ui';
+import { Button, Card, Input } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 import { Check, Save, User } from 'lucide-react';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';

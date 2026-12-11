@@ -7,7 +7,7 @@ import { cn } from '../lib/utils';
 import { Button } from './button';
 import { CircleCheck, Info, TriangleAlert, OctagonX, Loader2, X } from 'lucide-react';
 
-import { toast } from '../lib/toast-manager';
+import { createToastManager } from '../lib/toast-manager';
 
 const ToastProvider = ({ ...props }: ToastPrimitive.Provider.Props) => {
   return <ToastPrimitive.Provider {...props} />;
@@ -183,9 +183,10 @@ const ToastList = () => {
   ));
 };
 
-const Toaster = ({ children, toastManager = toast, ...props }: ToastPrimitive.Provider.Props) => {
+const Toaster = ({ children, toastManager, ...props }: ToastPrimitive.Provider.Props) => {
+  const [localManager] = React.useState(createToastManager);
   return (
-    <ToastProvider toastManager={toastManager} {...props}>
+    <ToastProvider toastManager={toastManager ?? localManager} {...props}>
       {children}
       <ToastPortal>
         <ToastViewport>

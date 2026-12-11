@@ -9,10 +9,14 @@ export class TargetSchemaStore {
   pathFor = targetSchemaPath;
   read = readTargetSchema;
 
-  async write(page: FileSchemaPageRef, schema: OrigamixPageSchema): Promise<void> {
+  async write(
+    page: FileSchemaPageRef,
+    schema: OrigamixPageSchema,
+    beforeRename?: () => Promise<void>,
+  ): Promise<void> {
     const target = this.pathFor(page);
     await mkdir(dirname(target), { recursive: true });
     await assertTargetOwned(page);
-    await writeJsonAtomically(target, schema);
+    await writeJsonAtomically(target, schema, beforeRename);
   }
 }

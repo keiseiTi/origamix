@@ -1,3 +1,4 @@
+import { toast } from '@/lib/workbench-toast';
 import type { AgentUsageScope } from '@origamix/shared';
 import { WebSessionNotice } from '@/components/web-session-notice';
 import { watchBackendConnection } from '@/services/request';
@@ -57,7 +58,7 @@ const App = (): React.JSX.Element => {
   useGlobalShortcuts(openSettings);
 
   return (
-    <Toaster>
+    <Toaster toastManager={toast}>
       <TooltipProvider>
         <WebSessionNotice />
         <AppLayout

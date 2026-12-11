@@ -79,6 +79,15 @@ const validatePageSemantics = (page: OrigamixPageSchema): SemanticError[] => {
       parents.add(childId);
     }
 
+  for (const elementId of elementIds) {
+    if (elementId !== page.layout.root && !parents.has(elementId))
+      errors.push({
+        code: 'INVALID_LAYOUT_PARENT',
+        path: `/elements/${flowPointer(elementId)}`,
+        message: 'Each non-root element must belong to the page layout',
+      });
+  }
+
   const visit = (elementId: string): void => {
     if (active.has(elementId)) {
       errors.push({

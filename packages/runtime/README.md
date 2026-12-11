@@ -141,3 +141,5 @@ import { OrigamixApplicationPage } from '@origamix/runtime';
 给 `OrigamixPage` 传入可选的 `onObservation(record)`，可接收版本化的渲染状态、流程执行、节点结果和 HTTP 请求结果。同一次流程执行使用相同的 `runtimeSessionId` 和 `executionId`。渲染耗时以 Runtime 开始装配到首次 React 提交后的报告为口径。请求返回 HTTP 错误但流程继续时，请求和流程分别记录各自的结果。
 
 观测回调异步交付。字段包含稳定标识、耗时、结果和固定错误码。现有 `onDiagnosticsChange` 继续提供当前物料与页面诊断。是否展示或保存记录由宿主决定。
+
+事件流程按拓扑顺序串行执行。一次事件中，被选中的分支可激活后继节点，汇合节点在可达的前置节点之后执行一次。物料方法拒绝时，节点报告失败并停止推进当前事件流程。

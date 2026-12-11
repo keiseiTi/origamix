@@ -18,7 +18,7 @@ export * from './color-picker';
 export { cn } from '../lib/utils';
 
 export * from './toast';
-export { createToastManager, useToastManager, toast } from '../lib/toast-manager';
+export { createToastManager, useToastManager } from '../lib/toast-manager';
 
 export * from './tabs';
 export * from './hover-card';

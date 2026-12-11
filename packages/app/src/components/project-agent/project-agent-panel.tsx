@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { Button, toast } from '@origamix/ui';
+import { Button } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 import { ChatComposer } from '@/components/agent-chat/chat-composer';
 import { ChatWelcome } from '@/components/agent-chat/chat-welcome';
 import { MessageMarkdown } from '@/components/agent-chat/message-markdown';

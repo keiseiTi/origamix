@@ -185,6 +185,37 @@ describe('ProjectApplyService', () => {
     fixture.database.close();
   });
 
+  it('preserves a target edit made between Apply validation and replacement', async () => {
+    const fixture = await setup();
+    try {
+      const { project, page } = fixture;
+      const saved = await savePaddingRevision(
+        { projectPath: project.path, pageId: page.id, slug: page.slug },
+        24,
+      );
+      const schemaPath = join(project.path, page.relativePath, 'schema.json');
+      const external = structuredClone(saved.schema);
+      external.elements[external.layout.root]!.props.padding = 48;
+      const targets = new TargetSchemaStore();
+      const write = targets.write.bind(targets);
+      vi.spyOn(targets, 'write').mockImplementationOnce(async (ref, schema, beforeRename) => {
+        await writeFile(schemaPath, JSON.stringify(external));
+        await write(ref, schema, beforeRename);
+      });
+      const apply = new ProjectApplyService(fixture.projects, targets);
+      await expect(
+        apply.apply(project.id, page.id, {
+          expectedRevisionId: saved.revisionId,
+          expectedWorkingVersion: saved.workingVersion,
+          clientRequestId: 'request_external_edit_during_apply',
+        }),
+      ).rejects.toThrow('项目文件已变化');
+      expect(JSON.parse(await readFile(schemaPath, 'utf8'))).toEqual(external);
+    } finally {
+      fixture.database.close();
+    }
+  });
+
   it('serializes concurrent requests with the same ID into one stable result', async () => {
     const fixture = await setup();
     const ref = {

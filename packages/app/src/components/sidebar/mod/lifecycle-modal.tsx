@@ -1,3 +1,4 @@
+import { toast } from '@/lib/workbench-toast';
 import { workbenchHost } from '@/utils';
 import {
   Button,
@@ -10,7 +11,6 @@ import {
   Field,
   FieldLabel,
   Input,
-  toast,
 } from '@origamix/ui';
 
 import { useState } from 'react';

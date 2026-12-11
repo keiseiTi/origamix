@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { toast } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
 import {
   isProjectAgentConversationList,

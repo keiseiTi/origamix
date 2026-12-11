@@ -47,16 +47,19 @@ export const useFlowCanvas = (target: EventTarget | null) => {
         binding?.flowId ?? `flow-${nanoid()}`,
         flow,
       );
-      lastGraph.current = structuredClone(graph);
       const candidate = SchemaUtils.setFlowGraph(
         next,
         `${target.elementId}::${target.event}`,
         graph,
       );
-      schemaRef.current = candidate;
-      onChange(candidate);
+      const accepted = onChange(candidate);
+      schemaRef.current = accepted;
+      if (accepted !== candidate && !equalJson(accepted, candidate))
+        lf.render(readGraph(accepted, target));
+      lastGraph.current = structuredClone(lf.getGraphRawData());
     } catch (reason) {
       lf.render(structuredClone(lastGraph.current));
+      setSelected((current) => (current ? (lf.getNodeDataById(current.id) ?? null) : null));
       notifications.add({
         id: 'editor-flow-error',
         type: 'error',

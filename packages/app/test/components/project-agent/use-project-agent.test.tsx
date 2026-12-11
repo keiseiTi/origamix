@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ProjectAgentStart } from '@origamix/shared';
-import { useProjectAgent } from '@/components/project-settings/use-project-agent';
+import { useProjectAgent } from '@/components/project-agent/use-project-agent';
 import { ApiRequestError } from '@/services/request';
 import { usePendingOperations } from '@/store/pending-operations';
 

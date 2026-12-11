@@ -82,6 +82,11 @@ describe('page protocol validation', () => {
     expect(validatePage(multipleParents).semanticErrors.map((error) => error.code)).toContain(
       'INVALID_LAYOUT_PARENT',
     );
+    const detached = { ...multipleParents, layout: emptyPage.layout };
+    expect(validatePage(detached).semanticErrors).toContainEqual(
+      expect.objectContaining({ code: 'INVALID_LAYOUT_PARENT', path: '/elements/child' }),
+    );
+    expect(isPageSchema(detached)).toBe(false);
   });
 
   it('validates a typed Schema operation', () => {

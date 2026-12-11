@@ -1,4 +1,4 @@
-import { toast } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { schemaService } from '@/services/schema';

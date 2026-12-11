@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { toast } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 
 export const useErrorToast = (message: string | null | undefined): void => {
   const notified = useRef<string | null | undefined>(undefined);

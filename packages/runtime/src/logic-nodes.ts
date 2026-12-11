@@ -88,7 +88,7 @@ const handlers: NodeHandlers = {
     for (const [name, value] of changes) context.engine.setGlobalVariable(name, value);
   },
   emitElementAction: async (context) => {
-    const results: unknown[] = [];
+    const results: Promise<PromiseSettledResult<unknown>>[] = [];
     for (const setter of context.data.setters) {
       const id = elementId(context, setter.elementId);
       if (!id || typeof setter.methodName !== 'string' || !safeKey(setter.methodName)) continue;
@@ -99,9 +99,19 @@ const handlers: NodeHandlers = {
       if (typeof method !== 'function') continue;
       const value = await executeHyperValue(context, setter.value);
       if (context.signal?.aborted || context.engine.disposed) return;
-      results.push(Promise.resolve().then(() => method(value)));
+      results.push(
+        Promise.resolve()
+          .then(() => method(value))
+          .then(
+            (value) => ({ status: 'fulfilled', value }),
+            (reason: unknown) => ({ status: 'rejected', reason }),
+          ),
+      );
     }
-    return Promise.allSettled(results);
+    const settled = await Promise.all(results);
+    const failed = settled.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
+    return settled;
   },
   openModalDrawer: portal(true),
   closeModalDrawer: portal(false),

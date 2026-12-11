@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { Toaster } from '@origamix/ui';
+import { toast } from '@/lib/workbench-toast';
 import { afterEach, expect, it, vi } from 'vitest';
 import { BUILTIN_PROJECT_STACK, SCHEMA_VERSION } from '@origamix/shared';
 
@@ -58,7 +59,9 @@ it('ignores late snapshots, obsolete iframe reports and old report failures afte
     externalWorkingChange: 1,
     theme: 'light' as const,
   };
-  const view = render(<PagePreviewFrame {...props} active />, { wrapper: Toaster });
+  const view = render(<PagePreviewFrame {...props} active />, {
+    wrapper: ({ children }) => <Toaster toastManager={toast}>{children}</Toaster>,
+  });
   const frame = view.getByTitle('Test 预览') as HTMLIFrameElement;
   const post = vi.fn();
   const port = { postMessage: post, close: vi.fn() } as unknown as MessagePort;

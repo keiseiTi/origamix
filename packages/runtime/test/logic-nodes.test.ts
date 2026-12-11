@@ -29,6 +29,80 @@ const schema: Schema = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('declarative event execution', () => {
+  it('runs a join once after both predecessors and reports a rejected material method', async () => {
+    const source: Schema = {
+      ...schema,
+      flows: {
+        flow: {
+          startId: 'start',
+          nodes: {
+            start: { id: 'start', type: 'start', props: {}, prev: [], next: ['left', 'right'] },
+            left: {
+              id: 'left',
+              type: 'record',
+              props: { label: 'left' },
+              prev: ['start'],
+              next: ['join'],
+            },
+            right: {
+              id: 'right',
+              type: 'record',
+              props: { label: 'right' },
+              prev: ['start'],
+              next: ['join'],
+            },
+            join: {
+              id: 'join',
+              type: 'emitElementAction',
+              props: {
+                setters: [
+                  {
+                    elementId: 'form',
+                    methodName: 'validateFields',
+                    value: { type: 'null', value: null },
+                  },
+                ],
+              },
+              prev: ['left', 'right'],
+              next: ['after'],
+            },
+            after: {
+              id: 'after',
+              type: 'record',
+              props: { label: 'after' },
+              prev: ['join'],
+              next: [],
+            },
+          },
+        },
+      },
+      bindElements: [{ id: 'button', event: 'onClick', flowId: 'flow' }],
+    };
+    const engine = createEngine(source);
+    const visited: unknown[] = [];
+    const rejection = new Error('Form validation failed');
+    engine.setContextValue('form', {
+      validateFields: async () => {
+        visited.push('join');
+        throw rejection;
+      },
+    });
+    const onError = vi.fn();
+    withFlowEngine({
+      engine,
+      schema: source,
+      onError,
+      logicNodes: {
+        ...logicNodes,
+        start: () => undefined,
+        record: ({ data }) => visited.push(data.label),
+      },
+    });
+    await expect(engine.injectionCallback.button!.onClick![0]!()).rejects.toThrow(rejection);
+    expect(visited).toEqual(['left', 'right', 'join']);
+    expect(onError).toHaveBeenCalledExactlyOnceWith(rejection);
+  });
+
   it('isolates asynchronous event payloads and enforces business capabilities without mutating the source Schema', async () => {
     const source: Schema = {
       ...structuredClone(schema),

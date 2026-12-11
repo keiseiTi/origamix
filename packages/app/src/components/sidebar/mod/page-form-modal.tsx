@@ -1,3 +1,4 @@
+import { toast } from '@/lib/workbench-toast';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState } from 'react';
 import {
@@ -10,7 +11,6 @@ import {
   Field,
   FieldLabel,
   Input,
-  toast,
 } from '@origamix/ui';
 import { useWorkspaceStore, type PageItem } from '@/store/workspace';
 import { projectsService } from '@/services/projects';

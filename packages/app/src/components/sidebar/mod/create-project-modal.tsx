@@ -1,3 +1,4 @@
+import { toast } from '@/lib/workbench-toast';
 import {
   Button,
   Dialog,
@@ -13,7 +14,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  toast,
 } from '@origamix/ui';
 
 import { Info } from 'lucide-react';

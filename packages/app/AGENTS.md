@@ -115,3 +115,5 @@ pnpm --filter @origamix/app build
 - Preview repair sends the selected execution through the existing page Agent session. Confirm a replay only on the repair Run's result Working version and hash, with a complete new execution that reached the target node and explicit user confirmation of the result.
 
 - Shared host-side iframe identity and MessagePort helpers live in `src/preview/frame-channel.ts`. The page preview owns diagnostic repair and replay. The application preview waits for the active snapshot render outcome and supports retry after a failure or timeout.
+
+- Project conversation state and controls live in `src/components/project-agent/`. Project settings compose this feature alongside the layout and application preview.

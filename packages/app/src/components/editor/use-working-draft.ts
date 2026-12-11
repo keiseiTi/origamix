@@ -76,6 +76,7 @@ export const useWorkingDraft = (
   }, [onWorkingCommitted]);
 
   const explicitReload = useRef(false);
+  const [dirtySession, setDirtySession] = useState<typeof sessionRef | null>(null);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -156,6 +157,7 @@ export const useWorkingDraft = (
         ownedSession.uncertainSchema = null;
         setFailure(null);
         ownedSession.generation += 1;
+        setDirtySession(null);
         ownedSession.draft = result.schema;
         ownedSession.savedSchema = result.schema;
         ownedSession.workingVersion = result.workingVersion;
@@ -217,6 +219,7 @@ export const useWorkingDraft = (
               ) {
                 session.workingVersion = working.workingVersion;
                 session.savedSchema = working.schema;
+                if (equalJson(session.draft, working.schema)) setDirtySession(null);
                 onWorkingCommittedRef.current?.(session.workingVersion, working);
               } else if (
                 working.workingVersion !== session.workingVersion ||
@@ -258,6 +261,7 @@ export const useWorkingDraft = (
             if (!sessionRef.current.active) throw new Error('编辑会话已切换，旧请求结果已忽略');
             sessionRef.current.workingVersion = result.workingVersion;
             sessionRef.current.savedSchema = result.schema;
+            setDirtySession(equalJson(session.draft, result.schema) ? null : sessionRef);
             sessionRef.current.failed = false;
             setFailure(null);
             onWorkingCommittedRef.current?.(session.workingVersion, result);
@@ -301,7 +305,9 @@ export const useWorkingDraft = (
     )
       return;
     sessionRef.current.draft = schema;
-    if (equalJson(schema, sessionRef.current.savedSchema)) return;
+    const dirty = !equalJson(schema, sessionRef.current.savedSchema);
+    setDirtySession(dirty ? sessionRef : null);
+    if (!dirty) return;
     if (sessionRef.current.timer !== null) window.clearTimeout(sessionRef.current.timer);
     // A failed/ambiguous write needs an explicit flush; typing does not replay it.
     if (!sessionRef.current.failed)
@@ -357,6 +363,7 @@ export const useWorkingDraft = (
 
   return {
     initial,
+    hasLocalEdits: dirtySession === sessionRef,
     loading: !current,
     refreshing: Boolean(current && current.refreshKey !== externalWorkingChange),
     retryLoad: () => {

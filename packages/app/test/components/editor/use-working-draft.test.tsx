@@ -163,6 +163,8 @@ describe('useWorkingDraft', () => {
     draft.elements.element_root!.props = { padding: 32 };
     schemaMocks.applyWorkingOperations.mockRejectedValue(new Error('连接中断'));
     act(() => hook.result.current.onChange(draft));
+    expect(hook.result.current.hasLocalEdits).toBe(true);
+    expect(schemaMocks.applyWorkingOperations).not.toHaveBeenCalled();
     await act(async () => {
       await expect(hook.result.current.flush()).rejects.toThrow('连接中断');
     });

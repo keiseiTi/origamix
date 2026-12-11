@@ -1,3 +1,4 @@
+import { toast } from '@/lib/workbench-toast';
 import { getModelSettings, saveModelSettings } from '@/services/model-settings';
 import {
   Badge,
@@ -9,7 +10,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  toast,
 } from '@origamix/ui';
 import { Check, Eye, EyeOff, KeyRound, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
