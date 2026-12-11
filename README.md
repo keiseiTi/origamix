@@ -60,15 +60,15 @@ pnpm build
 
 核心链路与独立项目验证方式见 [Server 集成说明](packages/server/README.md#开发宿主与模板集成)，真实桌面运行检查见 [Desktop README](apps/desktop/README.md)。
 
-| 命令                 | 产物/用途                                                |
-| -------------------- | -------------------------------------------------------- |
-| `pnpm build:libs`    | Shared、Runtime、Materials 必需构建产物                  |
-| `pnpm build:web`     | Web 宿主所需的后端、工作台静态资源和版本化项目模板 ZIP   |
-| `pnpm build`         | 库 → Server → App → Desktop 编译和资源组装，不制作安装包 |
-| `pnpm package dir`   | 构建后生成 macOS arm64 应用目录，使用本地 ad-hoc 签名    |
-| `pnpm package`       | 四项检查后制作 macOS arm64 DMG 和 ZIP 本地试用包         |
-| `pnpm pack:npm`      | 库构建与本地 npm tarball，不发布到 registry              |
-| `pnpm gate:internal` | 固定评测数据与门槛计算检查，不证明真实模型质量           |
+| 命令                 | 产物/用途                                                              |
+| -------------------- | ---------------------------------------------------------------------- |
+| `pnpm build:libs`    | Shared、Runtime、Materials 必需构建产物                                |
+| `pnpm build:web`     | Web 宿主所需的后端、工作台静态资源和版本化项目模板 ZIP                 |
+| `pnpm build`         | 库 → Server → App → Desktop 编译和资源组装，不制作安装包               |
+| `pnpm package dir`   | 构建并生成当前平台的解包应用目录                                       |
+| `pnpm package`       | 四项检查后打包，Windows 生成 x64 安装程序，macOS 生成 arm64 DMG 和 ZIP |
+| `pnpm pack:npm`      | 库构建与本地 npm tarball，不发布到 registry                            |
+| `pnpm gate:internal` | 固定评测数据与门槛计算检查，不证明真实模型质量                         |
 
 包内 `build` 只构建本包，所需上游产物须先准备；根命令负责依赖顺序，避免重复构建。Desktop 的 `build` 还组装已构建的 Server 和模板资源，包内 `package:*` 只消费这些产物。Shared、Runtime 在工作区与发布包统一使用 dist 出口；Materials 始终使用 dist；Editor、UI 保持私有源码出口以支持 HMR。
 
@@ -88,7 +88,7 @@ pnpm build
 
 Web 与 Server 开发集成使用 `ORIGAMIX_TEST_MYSQL_URL` 指定的独立测试库。Electron 和 Chromium 检查需要图形会话。独立安装与归档检查需要 npm registry 或相应缓存。
 
-桌面构建包当前仅面向 macOS 13+ 的 Apple Silicon（arm64）。`release/` 中的 `OrigaMix-<version>-macOS-arm64.dmg` 用于拖入 Applications，ZIP 提供同一应用的归档；`release/mac-arm64/OrigaMix.app` 为解包目录。本地 ad-hoc 签名不等于 Developer ID 签名或 Apple 公证，当前构建属于本地试用交付；官网尚未提供公开下载。详细验证与限制见 [Desktop README](apps/desktop/README.md#macos-构建包)。
+桌面本地试用包支持 Windows x64 和 macOS 13+ Apple Silicon（arm64）。在 Windows 上运行 `pnpm package win` 生成 `release/OrigaMix-<version>-Windows-x64-Setup.exe`。在 macOS 上运行 `pnpm package mac` 生成 DMG 和 ZIP。产物路径和验证命令见 [Desktop README](apps/desktop/README.md#windows-构建包)。
 
 真实页面质量验收见 [Desktop 的验收说明](apps/desktop/README.md#真实-agent-页面质量验收)：先构建并在桌面设置配置模型，再运行 `pnpm --filter @origamix/desktop evaluate:agent`。该命令会调用真实模型并产生费用，使用临时项目，记录实际预览、恢复、保存／Apply 和独立运行结果。
 

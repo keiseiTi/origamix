@@ -1,8 +1,15 @@
 import { publicPackage, publicPackageNames } from './public-packages.ts';
 import { spawnSync } from 'node:child_process';
+import { resolvePnpmCommand } from './run-pnpm.ts';
 for (const name of publicPackageNames) {
   const { version } = await publicPackage(name);
-  const result = spawnSync('npm', ['view', `@origamix/${name}@${version}`, 'version', '--json'], {
+  const { command, args } = resolvePnpmCommand([
+    'view',
+    `@origamix/${name}@${version}`,
+    'version',
+    '--json',
+  ]);
+  const result = spawnSync(command, args, {
     encoding: 'utf8',
     timeout: 30000,
   });

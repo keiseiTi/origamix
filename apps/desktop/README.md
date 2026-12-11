@@ -83,11 +83,10 @@ pnpm --filter @origamix/desktop evaluate:agent --case customer-form --model deep
 
 ## macOS 构建包
 
-当前交付仅覆盖 macOS 13+、Apple Silicon（arm64）。资源和平台选项由 [electron-builder.yml](electron-builder.yml) 管理，图标和 macOS 权限文件位于根目录 [build](../../build)。打包命令显式使用 `--mac --arm64 --publish never`，不会选择当前宿主的其他平台或自动发布。请在 macOS 上执行：
+macOS 构建面向 macOS 13+、Apple Silicon（arm64）。资源和平台选项由 [electron-builder.yml](electron-builder.yml) 管理，图标和 macOS 权限文件位于根目录 [build](../../build)。请在 macOS 上执行：
 
 ```sh
-pnpm package
-# 等价入口：pnpm package
+pnpm package mac
 ```
 
 该命令依次运行根 lint、typecheck、test、build，再生成以下产物：
@@ -98,7 +97,7 @@ pnpm package
 | `release/OrigaMix-<version>-macOS-arm64.zip` | 同一应用的 ZIP 归档                     |
 | `release/mac-arm64/OrigaMix.app`             | 解包的应用目录，供本地资源验证          |
 
-`pnpm package dir` 构建同一 macOS arm64 应用目录，不制作 DMG／ZIP。包内 `package:dir`、`package:mac` 只消费已构建资源，完整构建使用根命令。暂不交付 Intel、Windows 或 Linux 安装包。
+在 macOS 上，`pnpm package` 默认选择 `mac`，`pnpm package dir` 生成同一 macOS arm64 解包应用目录。包内 `package:dir`、`package:mac` 只消费已构建资源，完整构建使用根命令。
 
 本轮采用 `identity: '-'` 的本地 ad-hoc 签名、`hardenedRuntime: false` 和 `notarize: false`。该配置确保 Apple Silicon 本地试用包具有完整代码签名，但不证明开发者身份，也不是经过 Gatekeeper 公证的公开发行包；从浏览器下载或跨机器传递后，系统可能阻止打开。正式发行需要单独配置 Developer ID、启用并复核 hardened runtime／entitlements、完成公证，再验证下载、安装与首次启动；不要通过全局关闭 Gatekeeper 处理问题。
 
@@ -111,6 +110,27 @@ hdiutil verify release/OrigaMix-1.0.0-macOS-arm64.dmg
 ```
 
 版本号来自 Desktop `package.json`，命令中的 `1.0.0` 应与实际产物一致。资源检查不等同于真实安装包的 Main 启动，更不等同于 Developer ID／公证验收。SHA-256 和本轮验证范围应随构建交付记录一起保留。
+
+## Windows 构建包
+
+在 Windows PowerShell 中，从仓库根目录执行：
+
+```powershell
+pnpm package win
+```
+
+在 Windows 上，`pnpm package` 默认选择 `win`。命令先检查模板所需的 npm 版本，再运行工作区检查并生成未签名的 x64 NSIS 本地试用安装包。
+
+| 产物                                               | 用途                 |
+| -------------------------------------------------- | -------------------- |
+| `release/OrigaMix-<version>-Windows-x64-Setup.exe` | 安装程序             |
+| `release/win-unpacked/OrigaMix.exe`                | 可直接启动的解包应用 |
+
+`pnpm package dir` 只生成解包目录。可通过以下命令验证打包资源，再启动解包应用验证工作台。
+
+```powershell
+pnpm --filter @origamix/desktop test:resources "$PWD/release/win-unpacked/resources"
+```
 
 ## 启动环境配置
 

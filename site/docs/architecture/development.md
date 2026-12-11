@@ -69,19 +69,19 @@ pnpm build
 
 单包 `build` 只构建本包，调用前需准备其上游产物；根命令负责依赖顺序。Desktop 的 `build` 还组装已有 Server 与模板产物，包内 `package:*` 只消费已有资源。
 
-| 根命令                                                                | 用途                                                      |
-| --------------------------------------------------------------------- | --------------------------------------------------------- |
-| `pnpm build:libs`                                                     | 构建 Shared、Runtime、Materials                           |
-| `pnpm build:web`                                                      | 构建库、Server、App 静态资源和模板 ZIP                    |
-| `pnpm build`                                                          | 库 → Server → App → Desktop 编译与资源组装                |
-| `pnpm pack:npm`                                                       | 构建 Shared、Runtime、Materials 的本地 npm 归档，不发布   |
-| `pnpm package dir`                                                    | 构建 macOS arm64 应用目录                                 |
-| `pnpm package`                                                        | 检查、构建并制作 macOS arm64 DMG／ZIP                     |
-| `pnpm test:integration dev desktop` / `pnpm test:integration dev web` | 分别验证 Desktop 和 Web 开发热重启与进程清理              |
-| `pnpm test:integration desktop`                                       | 构建并验证真实 Main、IPC、后端与预览隔离                  |
-| `pnpm test:integration web`                                           | Web 鉴权、预览隔离、MySQL 草稿恢复、ZIP 导出与 Agent 恢复 |
-| `pnpm test:integration template`                                      | 准备产物并验证生成项目的独立安装、类型检查与构建          |
-| `pnpm gate:internal`                                                  | 固定评测数据及门槛检查，不证明真实模型质量                |
+| 根命令                                                                | 用途                                                            |
+| --------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `pnpm build:libs`                                                     | 构建 Shared、Runtime、Materials                                 |
+| `pnpm build:web`                                                      | 构建库、Server、App 静态资源和模板 ZIP                          |
+| `pnpm build`                                                          | 库 → Server → App → Desktop 编译与资源组装                      |
+| `pnpm pack:npm`                                                       | 构建 Shared、Runtime、Materials 的本地 npm 归档，不发布         |
+| `pnpm package dir`                                                    | 构建当前平台的解包应用目录                                      |
+| `pnpm package`                                                        | 检查并打包当前平台，Windows x64 安装程序或 macOS arm64 DMG／ZIP |
+| `pnpm test:integration dev desktop` / `pnpm test:integration dev web` | 分别验证 Desktop 和 Web 开发热重启与进程清理                    |
+| `pnpm test:integration desktop`                                       | 构建并验证真实 Main、IPC、后端与预览隔离                        |
+| `pnpm test:integration web`                                           | Web 鉴权、预览隔离、MySQL 草稿恢复、ZIP 导出与 Agent 恢复       |
+| `pnpm test:integration template`                                      | 准备产物并验证生成项目的独立安装、类型检查与构建                |
+| `pnpm gate:internal`                                                  | 固定评测数据及门槛检查，不证明真实模型质量                      |
 
 桌面集成检查需要图形会话；生成项目检查需要依赖缓存或 registry 网络。本地 macOS 构建使用 ad-hoc 签名，没有 Developer ID 签名或 Apple 公证；官网仍以源码获取和本地启动为入口，不提供安装器下载。
 

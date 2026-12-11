@@ -29,4 +29,11 @@ mac:
   entitlements: ../../build/entitlements.mac.plist
   entitlementsInherit: ../../build/entitlements.mac.plist
   notarize: false
+win:
+  icon: icon-origamix.png
+  signExecutable: false
+  artifactName: '${productName}-${version}-Windows-${arch}-Setup.${ext}'
+  target:
+    - target: nsis
+      arch: [x64]
 npmRebuild: false

@@ -17,6 +17,8 @@
     "build": "node --import tsx scripts/build.ts",
     "package:dir": "electron-builder --config electron-builder.yml --mac --arm64 --dir --publish never",
     "package:mac": "electron-builder --config electron-builder.yml --mac --arm64 --publish never",
+    "package:win": "electron-builder --config electron-builder.yml --win --x64 --publish never",
+    "package:win:dir": "electron-builder --config electron-builder.yml --win --x64 --dir --publish never",
     "test:dev": "node --import tsx test/test-development.ts"
   },
   "dependencies": {
