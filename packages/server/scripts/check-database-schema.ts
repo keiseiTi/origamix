@@ -1,17 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolvePnpmCommand } from '../../../scripts/run-pnpm.ts';
 
 const packageRoot = fileURLToPath(new URL('../', import.meta.url));
 const source = readFileSync(new URL('../src/database/initialize.ts', import.meta.url), 'utf8');
 const embedded = source.match(/export const schemaSql = `([\s\S]*?)`;/)?.[1];
 if (!embedded) throw new Error('无法读取 initialize.ts 中的 schemaSql');
 
-const exported = spawnSync(
-  'pnpm',
-  ['exec', 'drizzle-kit', 'export', '--config', 'drizzle.config.ts'],
-  { cwd: packageRoot, encoding: 'utf8' },
-);
+const { command, args } = resolvePnpmCommand([
+  'exec',
+  'drizzle-kit',
+  'export',
+  '--config',
+  'drizzle.config.ts',
+]);
+const exported = spawnSync(command, args, { cwd: packageRoot, encoding: 'utf8' });
+if (exported.error) throw exported.error;
 if (exported.status !== 0) throw new Error(exported.stderr || 'Drizzle schema 导出失败');
 
 const normalize = (sql: string) =>

@@ -52,9 +52,6 @@ const createWindow = (): BrowserWindow => {
     },
   });
 
-  mainWindow.on('ready-to-show', () => {
-    mainWindow.show();
-  });
   mainWindow.webContents.on('will-prevent-unload', (event) => {
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'warning',
@@ -68,6 +65,7 @@ const createWindow = (): BrowserWindow => {
   });
   mainWindow.on('closed', () => {
     if (workbenchWindow === mainWindow) workbenchWindow = undefined;
+    if (!app.isPackaged) console.info('[Origamix Desktop] 工作台窗口已关闭');
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -83,11 +81,6 @@ const createWindow = (): BrowserWindow => {
     if (!isTrustedWorkbenchUrl(url, workbenchEntryUrl())) event.preventDefault();
   });
 
-  if (desktopConfig.rendererUrl) {
-    void mainWindow.loadURL(desktopConfig.rendererUrl);
-  } else {
-    void mainWindow.loadFile(desktopConfig.rendererPath);
-  }
   return mainWindow;
 };
 
@@ -109,6 +102,29 @@ const reloadDevelopmentWorkbench = async (): Promise<void> => {
       await new Promise<void>((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
     }
   }
+};
+
+const openWorkbench = async (): Promise<void> => {
+  const window = createWindow();
+  workbenchWindow = window;
+  try {
+    if (desktopConfig.rendererUrl) {
+      await reloadDevelopmentWorkbench();
+    } else {
+      await window.loadFile(desktopConfig.rendererPath);
+    }
+    window.show();
+  } catch (error) {
+    if (!window.isDestroyed()) window.destroy();
+    throw error;
+  }
+};
+
+const reportStartupFailure = (error: unknown): void => {
+  const message = error instanceof Error ? error.message : '启动失败';
+  console.error(message);
+  dialog.showErrorBox('Origamix 无法启动', message);
+  app.quit();
 };
 
 let backend: ReturnType<typeof createBackendLifecycle> | undefined;
@@ -201,13 +217,16 @@ app
     handleWorkbench('settings:profile:get', () => readUserProfile());
     handleWorkbench('settings:profile:save', (_event, input) => saveUserProfile(input));
 
-    workbenchWindow = createWindow();
+    await openWorkbench();
     if (!app.isPackaged && process.env.ORIGAMIX_DEVELOPMENT_CONTROL === '1') {
-      const dispose = registerDevelopmentControl({
+      const dispose = await registerDevelopmentControl({
         pauseBackend: lifecycle.pauseBackend,
         resumeBackend: lifecycle.resumeBackend,
         reloadWorkbench: reloadDevelopmentWorkbench,
-        disconnect: () => app.quit(),
+        disconnect: () => {
+          console.info('[Origamix Desktop] 开发控制管道已关闭，正在退出');
+          app.quit();
+        },
       });
       app.once('will-quit', dispose);
     }
@@ -215,18 +234,31 @@ app
     app.on('activate', () => {
       // On macOS it's common to re-create a window in the app when the
       // dock icon is clicked and there are no other windows open.
-      if (!workbenchWindow || workbenchWindow.isDestroyed()) workbenchWindow = createWindow();
+      if (!workbenchWindow || workbenchWindow.isDestroyed()) {
+        void openWorkbench().catch(reportStartupFailure);
+      }
     });
   })
-  .catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : '本地服务启动失败';
-    console.error(message);
-    dialog.showErrorBox('Origamix 无法启动', message);
+  .catch(reportStartupFailure);
+
+if (!app.isPackaged) {
+  app.on('render-process-gone', (_event, contents, details) => {
+    if (contents !== workbenchWindow?.webContents || details.reason === 'clean-exit') return;
+    console.error(
+      `[Origamix Desktop] 工作台渲染进程退出，reason=${details.reason}，code=${details.exitCode}`,
+    );
+  });
+  app.on('child-process-gone', (_event, details) => {
+    if (details.reason === 'clean-exit') return;
+    console.error(
+      `[Origamix Desktop] 子进程退出，type=${details.type}，reason=${details.reason}，code=${details.exitCode}`,
+    );
+  });
+  process.on('SIGTERM', () => {
+    console.info('[Origamix Desktop] 收到 SIGTERM，正在退出');
     app.quit();
   });
-
-// Let the development supervisor use the normal backend shutdown lifecycle.
-if (!app.isPackaged) process.on('SIGTERM', () => app.quit());
+}
 
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits

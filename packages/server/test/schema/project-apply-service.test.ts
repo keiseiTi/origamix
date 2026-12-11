@@ -78,7 +78,11 @@ describe('ProjectApplyService', () => {
       const before = await readFile(target, 'utf8');
       const outside = await mkdtemp(join(tmpdir(), 'origamix-receipts-outside-'));
       directories.push(outside);
-      await symlink(outside, join(project.path, '.origamix', 'apply-receipts'), 'dir');
+      await symlink(
+        outside,
+        join(project.path, '.origamix', 'apply-receipts'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
       await expect(
         apply.apply(project.id, page.id, {
           expectedRevisionId: current.revisionId,
@@ -444,7 +448,7 @@ describe('ProjectApplyService', () => {
     await rm(pageDirectory, { recursive: true });
     await mkdir(outside);
     await writeFile(join(outside, 'schema.json'), JSON.stringify(current.schema));
-    await symlink(outside, pageDirectory, 'dir');
+    await symlink(outside, pageDirectory, process.platform === 'win32' ? 'junction' : 'dir');
 
     await expect(fixture.apply.getState(fixture.project.id, fixture.page.id)).rejects.toThrow(
       '页面目标路径不属于当前项目',

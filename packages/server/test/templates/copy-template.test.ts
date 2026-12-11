@@ -21,8 +21,15 @@ it('copies only portable source files and excludes workspace dependencies and sy
     await writeFile(join(source, 'package.json'), '{}');
     await writeFile(join(source, 'src', 'main.tsx'), 'export {};');
     await writeFile(join(source, '.env'), 'PRIVATE=not-for-export');
-    await writeFile(join(root, 'outside'), 'outside');
-    await symlink(join(root, 'outside'), join(source, 'src', 'linked.ts'));
+    const outside = join(root, 'outside');
+    if (process.platform === 'win32') {
+      await mkdir(outside);
+      await writeFile(join(outside, 'sentinel.ts'), 'must not copy');
+      await symlink(outside, join(source, 'src', 'linked'), 'junction');
+    } else {
+      await writeFile(outside, 'outside');
+      await symlink(outside, join(source, 'src', 'linked.ts'), 'file');
+    }
     await copyTemplate(source, target);
     expect((await readdir(target)).sort()).toEqual(['package.json', 'src']);
     expect(await readdir(join(target, 'src'))).toEqual(['main.tsx']);

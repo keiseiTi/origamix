@@ -57,6 +57,8 @@ pnpm --filter @origamix/desktop test:main
 
 - Desktop uses a system-assigned loopback backend port and defaults the Renderer development port to 9685. Main uses the actual port reported by its Utility Process. Renderer port conflicts fail without terminating unrelated processes.
 
+- The Windows development supervisor sends Main commands over a per-launch named pipe because Electron can lose its inherited standard input. Replies stay on stdout. Other platforms use stdin and stdout. The control channel remains private to development.
+
 - Main sends status-only backend notifications to the owned trusted workbench; getConnection remains the authority boundary. Preload exposes a named subscription with unsubscribe, never restart commands or raw IPC. Startup/update failure must not leave orphan Utility Processes or endlessly pending connection waiters.
 
 - Project preview windows and DesktopApi capability are removed. Renderer page preview remains supported; project settings show fixed layout effects.

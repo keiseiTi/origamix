@@ -226,7 +226,7 @@ describe('Project page persistence and recovery', () => {
         const original = join(project.path, relative),
           external = join(directory, 'external');
         await rename(original, external);
-        await symlink(external, original);
+        await symlink(external, original, process.platform === 'win32' ? 'junction' : 'dir');
         const manifestPath = join(project.path, 'origamix.project.json');
         const before = await readFile(manifestPath, 'utf8');
         const sentinel = join(

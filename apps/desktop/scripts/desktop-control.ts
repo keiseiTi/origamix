@@ -1,12 +1,16 @@
 import { createInterface } from 'node:readline';
 
 import type { ChildProcess } from 'node:child_process';
+import type { Writable } from 'node:stream';
 import { nanoid } from 'nanoid';
 
 const prefix = '[origamix-development-control]';
 
-export const createDesktopControl = (child: ChildProcess) => {
-  if (!child.stdout || !child.stdin) throw new Error('桌面开发控制管道不可用');
+export const createDesktopControl = (
+  child: ChildProcess,
+  commandStream: () => Writable | null | undefined = () => child.stdin,
+) => {
+  if (!child.stdout) throw new Error('桌面开发控制管道不可用');
   const input = createInterface({ input: child.stdout });
   const pending = new Map<
     string,
@@ -59,12 +63,8 @@ export const createDesktopControl = (child: ChildProcess) => {
     ready,
     request: async (action: 'pause-backend' | 'resume-backend' | 'reload-workbench') => {
       await ready;
-      if (
-        !child.stdin ||
-        child.stdin.destroyed ||
-        child.exitCode !== null ||
-        child.signalCode !== null
-      )
+      const stream = commandStream();
+      if (!stream || !stream.writable || child.exitCode !== null || child.signalCode !== null)
         throw new Error('桌面开发控制通道已关闭');
       const id = nanoid();
       await new Promise<void>((resolve, reject) => {
@@ -73,7 +73,7 @@ export const createDesktopControl = (child: ChildProcess) => {
           reject(new Error('后端更新超时，更新已暂停'));
         }, 20000);
         pending.set(id, { resolve, reject, timer });
-        child.stdin!.write(
+        stream.write(
           prefix + JSON.stringify({ kind: 'origamix:development', id, action }) + '\n',
           (error) => {
             if (!error) return;

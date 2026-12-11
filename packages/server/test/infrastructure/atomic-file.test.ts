@@ -44,7 +44,8 @@ it.each(['writeFile', 'sync', 'rename'] as const)(
     expect(await fs.readdir(directory)).toEqual(['working.json']);
     await writeJsonAtomically(path, { saved: true });
     expect(JSON.parse(await fs.readFile(path, 'utf8'))).toEqual({ saved: true });
-    expect((await fs.stat(path)).mode & 0o777).toBe(0o600);
+    // Windows file access uses ACLs and stat does not expose POSIX permission bits.
+    if (process.platform !== 'win32') expect((await fs.stat(path)).mode & 0o777).toBe(0o600);
     expect(await fs.readdir(directory)).toEqual(['working.json']);
   },
 );

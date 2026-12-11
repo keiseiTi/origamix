@@ -41,6 +41,7 @@ const run = async (entry: string, cwd: string, args: string[] = []) => {
 const stopDesktop = async () => {
   const previous = electron;
   if (!previous || previous.exitCode !== null || previous.signalCode !== null) return;
+  console.info('[开发环境] 正在关闭旧 Electron 进程以重启桌面');
   await new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       previous.off('exit', exited);
@@ -98,12 +99,18 @@ const startVite = async (env: NodeJS.ProcessEnv, rendererUrl: string) => {
 };
 const start = async (env: NodeJS.ProcessEnv, rendererUrl: string) => {
   await startVite(env, rendererUrl);
-  const { child, control } = launchDesktop(env, rendererUrl);
+  const { child, control } = await launchDesktop(env, rendererUrl);
   electron = child;
   desktopControl = control;
-  child.once('exit', () => {
+  child.once('exit', (code, signal) => {
     if (electron === child) {
       electron = undefined;
+      if (!stopping) {
+        const status = signal
+          ? `signal=${signal}`
+          : `code=${code} (0x${(Number(code) >>> 0).toString(16)})`;
+        console.info(`[开发环境] Electron 进程已退出，${status}`);
+      }
     }
   });
   await control.ready;

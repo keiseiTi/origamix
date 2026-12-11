@@ -272,7 +272,7 @@ describe('Schema Service', () => {
       const moved = join(outside, 'metadata');
       const original = join(page.projectPath, relative);
       await rename(original, moved);
-      await symlink(moved, original, 'dir');
+      await symlink(moved, original, process.platform === 'win32' ? 'junction' : 'dir');
       try {
         await expect(
           retainWorkingFixture(page, {
