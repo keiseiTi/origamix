@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePendingOperations } from '@/store/pending-operations';
 import { useWorkspaceStore } from '@/store/workspace';
 
-vi.mock('@/utils', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/utils')>()),
+vi.mock('@/lib/workbench-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/workbench-host')>()),
   workbenchHost: () => 'desktop',
 }));
 
@@ -114,14 +114,14 @@ vi.mock('@/materials/use-editor-materials', () => {
 });
 vi.mock('@/services/agent', () => mocks);
 vi.mock('@/services/schema', () => ({ schemaService: mocks }));
-vi.mock('@/components/editor/use-page-navigation-metadata', () => ({
+vi.mock('@/features/editor/use-page-navigation-metadata', () => ({
   usePageNavigationMetadata: () => undefined,
 }));
-import { PageSession } from '@/components/workspace/page-session';
+import { PageSession } from '@/features/workspace/page-session';
 
 const editorRef = { current: null };
-vi.mock('@/components/editor/use-working-draft', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/editor/use-working-draft')>();
+vi.mock('@/features/editor/use-working-draft', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/editor/use-working-draft')>();
   return {
     useWorkingDraft: (...args: Parameters<typeof actual.useWorkingDraft>) => {
       const working = actual.useWorkingDraft(...args);

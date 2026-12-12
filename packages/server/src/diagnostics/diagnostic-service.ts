@@ -7,7 +7,7 @@ import {
 } from '@origamix/shared';
 
 import { invalid, notFound } from '../errors';
-import type { ProjectRepository } from '../projects/project-repository';
+import type { ProjectRepository } from '../projects/desktop/project-repository';
 import type { RuntimeDiagnosticCache } from './diagnostic-cache';
 
 const SECRET_PATTERNS = [

@@ -1,5 +1,5 @@
 import type { ModelProviderOption, ModelSettings } from '@origamix/shared';
-import { workbenchHost } from '@/utils';
+import { workbenchHost } from '@/lib/workbench-host';
 import { request } from './request';
 
 type ModelConfiguration = {

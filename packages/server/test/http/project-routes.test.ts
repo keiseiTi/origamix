@@ -4,13 +4,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { ProjectRepository } from '@/projects/project-repository';
-import { ProjectService } from '@/projects/project-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { ProjectService } from '@/projects/desktop/project-service';
 import { createHttpServer } from '@/http/server';
-import { createProjectAgent } from '@/agent/project-agent';
-import { createProjectAgentService } from '@/agent/project-agent-service';
-import { sqliteProjectAgentRepository } from '@/agent/project-agent-repository';
-import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
+import { createProjectAgent } from '@/agent/project/project-agent';
+import { createProjectAgentService } from '@/agent/project/project-agent-service';
+import { sqliteProjectAgentRepository } from '@/agent/project/project-agent-repository';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
 

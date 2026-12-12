@@ -1,6 +1,6 @@
 import { validatePage, type OrigamixPageSchema } from '@origamix/shared';
 import { ApiError } from '../../errors';
-import { getManifestMaterials } from '../../projects/project-materials';
+import { getManifestMaterials } from '../../projects/shared/project-materials';
 import {
   validatePageAgainstMaterials,
   validateProjectPageAgainstMaterials,

@@ -4,22 +4,22 @@ import { FakeAgentEngine } from '../fixtures/fake-agent-engine';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { AgentRunRepository } from '@/agent/run-repository';
+import { AgentRunRepository } from '@/agent/persistence/run-repository';
 import { ConversationRepository } from '@/conversations/conversation-repository';
-import { ProjectRepository } from '@/projects/project-repository';
-import { AgentRunService } from '@/agent/run-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { AgentRunService } from '@/agent/page/run-service';
 import { ConversationService } from '@/conversations/conversation-service';
 import {
   AgentEngineError,
   workingCommitUnconfirmed,
   type AgentEngineRequest,
-} from '@/agent/agent-engine';
-import { RunExecutor } from '@/agent/run-executor';
-import { AgentService } from '@/agent/agent-service';
-import { AgentEventBroker } from '@/agent/event-broker';
-import { createProjectManifest } from '@/projects/project-manifest-store';
+} from '@/agent/model/agent-engine';
+import { RunExecutor } from '@/agent/page/run-executor';
+import { AgentService } from '@/agent/page/agent-service';
+import { AgentEventBroker } from '@/agent/events/event-broker';
+import { createProjectManifest } from '@/projects/shared/project-manifest';
 import * as schemaService from '@/schema/schema-service';
-import type { ContextAssembler } from '@/agent/context-assembler';
+import type { ContextAssembler } from '@/agent/context/context-assembler';
 
 const setup = (
   handler: (

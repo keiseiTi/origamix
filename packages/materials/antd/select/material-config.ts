@@ -1,4 +1,4 @@
-import { SelectOptionsEditor } from '../components/collection-editor';
+import { SelectOptionsEditor } from '../property-editors/options/options-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({

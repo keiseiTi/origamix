@@ -1,7 +1,7 @@
 import { defaultProjectShell, type ProjectSettings } from '@origamix/shared';
 import { expect, it, vi } from 'vitest';
-import { createProjectAgent } from '@/agent/project-agent';
-import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
+import { createProjectAgent } from '@/agent/project/project-agent';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
 it('uses saved project settings and validates navigation against the current page catalog', async () => {
   const settings: ProjectSettings = {

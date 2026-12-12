@@ -1,7 +1,7 @@
 import { SCHEMA_VERSION } from '@origamix/shared';
 import { describe, expect, it } from 'vitest';
 import type { OrigamixPageSchema } from '@origamix/shared';
-import { deriveSchemaOperations } from '@/components/editor/derive-schema-operations';
+import { deriveSchemaOperations } from '@/features/editor/derive-schema-operations';
 
 const schema = (): OrigamixPageSchema => ({
   elements: {

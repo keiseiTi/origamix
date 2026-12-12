@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { isMacDesktop } from '@/utils';
+import { isMacDesktop } from '@/lib/workbench-host';
 
 const macDesktop = isMacDesktop();
 

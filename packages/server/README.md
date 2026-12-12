@@ -7,7 +7,7 @@ Server 处理项目请求、页面草稿、版本、Apply 和 Agent。桌面和 
 | 桌面 | [startServer](src/server.ts)，由 Electron [Utility Process](src/hosts/utility-process.ts) 或独立开发进程启动 | SQLite 保存项目索引、会话及 Run。本地项目文件保存 Working、Revision 和 Apply 目标。           |
 | Web  | [startWebServer](src/hosts/web/web-server.ts)，开发和生产共用                                                | MySQL 保存项目、页面、Working、Revision 和 Agent 数据。项目行锁保护页面归属、版本校验和写入。 |
 
-两端共用 [Schema 服务](src/schema/schema-service.ts) 和 [Agent 装配](src/agent/page-agent-runtime.ts)。项目清单通过 Shared 解析框架及物料契约，`POST /api/v1/projects/stack/get` 返回兼容性检查结果。桌面读取本地清单文件，Web 用已保存的项目配置和页面记录组装同一格式。校验与 Agent 共用 [物料目录](src/projects/project-materials.ts)。
+两端共用 [Schema 服务](src/schema/schema-service.ts) 和 [Agent 装配](src/agent/page/page-agent-runtime.ts)。项目清单通过 Shared 解析框架及物料契约，`POST /api/v1/projects/stack/get` 返回兼容性检查结果。桌面读取本地清单文件，Web 用已保存的项目配置和页面记录组装同一格式。校验与 Agent 共用 [物料目录](src/projects/shared/project-materials.ts)。
 
 Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重启时都可按回执确认 Run 结果。ZIP 导出在项目锁内读取同一时点的项目清单和已保存 Schema。释放锁后，Server 生成源文件、计算哈希并打包，通过 `POST /api/v1/projects/export/zip` 返回源码 ZIP。项目事务里的 Drizzle 仓储复用持有项目行锁的连接。[数据库启动模块](src/database/mysql-web.ts) 负责连接池、初始化和结构校验。部署步骤见 [App 部署说明](../app/README.md#使用本机-mysql)。
 
@@ -15,12 +15,16 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 先看对应宿主的启动入口，再从 [HTTP 路由](src/http/server.ts) 找请求落到了哪个服务。下面是改项目、草稿和 Agent 时最常用的入口。
 
+项目服务按 [Desktop](src/projects/desktop/project-service.ts) 和 [Web](src/projects/web/web-project-service.ts) 分开。页面初始化、复制、引用检查和设置校验位于 [shared](src/projects/shared)，快照与 ZIP 生成位于 [export](src/projects/export)。
+
+[页面助手](src/agent/page) 和 [项目助手](src/agent/project) 分别编排运行过程。模型接入、上下文组装、工具、事件、用量和持久化分别位于 `model/`、`context/`、`tools/`、`events/`、`usage/` 和 `persistence/`。
+
 | 目录                  | 职责与入口                                                                                                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/projects/`       | [project-service.ts](src/projects/project-service.ts) 编排项目和页面用例；目录授权、Manifest、初始化和源码生成各有对应模块                                                                  |
+| `src/projects/`       | [project-service.ts](src/projects/desktop/project-service.ts) 编排项目和页面用例；目录授权、Manifest、初始化和源码生成各有对应模块                                                          |
 | `src/schema/`         | [schema-service.ts](src/schema/schema-service.ts) 是权威编辑管线；[project-apply-service.ts](src/schema/project-apply-service.ts) 负责显式应用和重载；两个 Store 分别管理工作副本和目标文件 |
 | `src/conversations/`  | [conversation-service.ts](src/conversations/conversation-service.ts) 管理会话、消息和创建 Run 的数据库事务                                                                                  |
-| `src/agent/`          | [agent-service.ts](src/agent/agent-service.ts) 接收运行请求；[run-executor.ts](src/agent/run-executor.ts) 编排模型执行；Run 服务管理状态转换；`tools/` 管理工具、权限与预算                 |
+| `src/agent/`          | [agent-service.ts](src/agent/page/agent-service.ts) 接收运行请求；[run-executor.ts](src/agent/page/run-executor.ts) 编排模型执行；Run 服务管理状态转换；`tools/` 管理工具、权限与预算       |
 | `src/diagnostics/`    | [diagnostic-service.ts](src/diagnostics/diagnostic-service.ts) 校验并清洗渲染诊断；[diagnostic-cache.ts](src/diagnostics/diagnostic-cache.ts) 只在内存保存诊断                              |
 | `src/http/`           | 按 Project、Schema、Apply、Agent、Runtime 分文件注册路由，共用鉴权和响应适配                                                                                                                |
 | `src/database/`       | SQLite 和 MySQL 的连接、表定义、初始化及结构校验。业务 Repository 放在各业务目录                                                                                                            |
@@ -37,7 +41,7 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 ### 创建页面
 
-`src/http/project-routes.ts` → `projects/project-service.ts#createPage` → 初始化 Target Schema、生成页面入口、初始化 Working Schema → 更新 Manifest → 重建 SQLite 页面索引。
+`src/http/project-routes.ts` → `projects/desktop/project-service.ts#createPage` → 初始化 Target Schema、生成页面入口、初始化 Working Schema → 更新 Manifest → 重建 SQLite 页面索引。
 
 从 `createPageWithSchemaUnlocked` 阅读具体步骤和失败清理。Manifest 与 SQLite 不是一个跨文件事务。
 
@@ -47,9 +51,9 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 桌面端遇到自定义文件、改写的入口或外部 Schema 变更时拒绝删除。请先备份并移出自定义内容，核对外部变更。删除时将源码目录移入 `.origamix/page-trash/<pageId>/`，不自动清理。该目录仅保留源码，无法恢复未应用的版本、编辑历史或对话。
 
-页面删除先校验整个源码目录链及元数据路径，再在 `.origamix/page-deletions/<pageId>.json` 记录待删除、文件已清理、删除完成三个阶段。中断后由用户显式重试删除；重新打开项目不会自动继续删除。已标记页面拒绝 Schema 访问，完成记录保留用于幂等重试，旧请求不会删除同名新页面。实现见 [project-service.ts](src/projects/project-service.ts) 和 [page-deletion-store.ts](src/projects/page-deletion-store.ts)。
+页面删除先校验整个源码目录链及元数据路径，再在 `.origamix/page-deletions/<pageId>.json` 记录待删除、文件已清理、删除完成三个阶段。中断后由用户显式重试删除；重新打开项目不会自动继续删除。已标记页面拒绝 Schema 访问，完成记录保留用于幂等重试，旧请求不会删除同名新页面。实现见 [project-service.ts](src/projects/desktop/project-service.ts) 和 [page-deletion-store.ts](src/projects/desktop/page-deletion-store.ts)。
 
-两端在关闭时停止接收新请求，取消并等待活动 Agent Run，同时结束 SSE。Agent 等待上限为 10 秒，随后 HTTP 等待上限为 5 秒。完成后释放桌面 SQLite 或 Web 数据库连接，超时则保留连接以便操作收敛后重试关闭。意外异常使用通用错误；受控错误及历史失败消息在持久化或 SSE 发布前清洗密钥和本地路径，见 [safe-error.ts](src/agent/safe-error.ts)。
+两端在关闭时停止接收新请求，取消并等待活动 Agent Run，同时结束 SSE。Agent 等待上限为 10 秒，随后 HTTP 等待上限为 5 秒。完成后释放桌面 SQLite 或 Web 数据库连接，超时则保留连接以便操作收敛后重试关闭。意外异常使用通用错误；受控错误及历史失败消息在持久化或 SSE 发布前清洗密钥和本地路径，见 [safe-error.ts](src/agent/events/safe-error.ts)。
 
 ### 保存 Schema
 
@@ -73,13 +77,13 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 `POST /api/v1/agent/pages/activity` 按项目与页面读取活动 Run 身份和最新已记录的 Agent Working 版本。会话和消息继续按页面及会话归属读取。`POST /api/v1/agent/messages/list` 默认返回最近一页，可用 `beforeSequence` 向前翻页，或用 `afterSequence` 增量对账。每页最多 50 条，按消息序号升序返回，并附 `hasMore`。
 
-`src/http/agent-routes.ts` → `agent/agent-service.ts#start` → 校验页面、基线与并发，由会话服务创建用户消息和 Run → `agent/run-executor.ts#execute` → 上下文、模型与工具执行 → 消息和 Run 状态更新。
+`src/http/agent-routes.ts` → `agent/page/agent-service.ts#start` → 校验页面、基线与并发，由会话服务创建用户消息和 Run → `agent/page/run-executor.ts#execute` → 上下文、模型与工具执行 → 消息和 Run 状态更新。
 
-Agent 仅通过终态工具 `src/agent/tools/complete-page-run.ts` 提交完整的版本化 Operation Batch，并原子更新 Working Schema，不自动创建 Revision。`src/agent/event-broker.ts` 为事件订阅提供通道。启动时通过 `src/agent/run-recovery.ts` 恢复未完成 Run 的持久化状态，不恢复模型请求。
+Agent 仅通过终态工具 `src/agent/tools/complete-page-run.ts` 提交完整的版本化 Operation Batch，并原子更新 Working Schema，不自动创建 Revision。`src/agent/events/event-broker.ts` 为事件订阅提供通道。启动时通过 `src/agent/page/run-recovery.ts` 恢复未完成 Run 的持久化状态，不恢复模型请求。
 
 同一页面最多一个活动 Run，全局最多四个；相同请求 ID 仍返回原 Run。项目删除／配置转换通过 [project-activity.ts](src/projects/project-activity.ts) 关闭新活动准入、等待在途 Working／Apply／Run 启动操作，再检查活动 Run；配置转换不会写入 Schema。单页并发返回 409，全局满载返回 429，不自动排队或重放。
 
-默认预算由 [run-budget.ts](src/agent/run-budget.ts) 定义并随 Run 持久化；只影响新 Run，不改写已有 Run 的预算。模型每轮收到实时剩余请求次数提示，鼓励同轮批量读取无依赖的能力信息，并预留终态提交与修复轮次。读取工具仍按顺序执行，提示不绕过校验或扩大工具权限：
+默认预算由 [run-budget.ts](src/agent/model/run-budget.ts) 定义并随 Run 持久化；只影响新 Run，不改写已有 Run 的预算。模型每轮收到实时剩余请求次数提示，鼓励同轮批量读取无依赖的能力信息，并预留终态提交与修复轮次。读取工具仍按顺序执行，提示不绕过校验或扩大工具权限：
 
 | 限制                            |                          默认值 |
 | ------------------------------- | ------------------------------: |
@@ -107,7 +111,7 @@ SSE 从持久化 Run 终态兜底，重启或事件淘汰后也能结束订阅�
 
 预览诊断绑定 Working 版本、哈希、预览实例和报告序号。旧 Working、同实例乱序报告及早于已接收实例的报告被拒绝；缓存只保存每页最新观测，最多 256 页、30 分钟，页面／项目删除时清理。Renderer 同样过滤过期 iframe 和 HTTP 响应。
 
-事件逻辑与组件生成共用一个 Run 和一个 Operation Batch。上下文包含 Shared 节点能力摘要、当前事件/变量摘要和 [生成规则](src/agent/flow-guidance.ts)。摘要可能省略内容；精确读取由 [逻辑只读工具](src/agent/tools/logic-tools.ts) 提供：`get_page_logic_context` 读取绑定与变量，`get_event_flow` 按流程 ID 或元素事件读取完整流程及全部引用方，`get_flow_node_manifest` 读取节点完整参数与连接约束。这些工具固定当前 Run 的页面和起始 Working，不接受调用方传入其他页面权限。
+事件逻辑与组件生成共用一个 Run 和一个 Operation Batch。上下文包含 Shared 节点能力摘要、当前事件/变量摘要和 [生成规则](src/agent/context/flow-guidance.ts)。摘要可能省略内容；精确读取由 [逻辑只读工具](src/agent/tools/logic-tools.ts) 提供：`get_page_logic_context` 读取绑定与变量，`get_event_flow` 按流程 ID 或元素事件读取完整流程及全部引用方，`get_flow_node_manifest` 读取节点完整参数与连接约束。这些工具固定当前 Run 的页面和起始 Working，不接受调用方传入其他页面权限。
 
 精确读取返回 `complete: true` 和 `data`，或 `complete: false` 的 `json_text_chunk`（`offset`、`totalChars`、`nextOffset`、`json`）。大结果必须按 `nextOffset` 读取至 `null`，核对 Working 版本并按偏移拼接 JSON 后使用；不会截断函数体或丢弃深层参数。工具调用仍受 Run 预算约束，不能完整读取时应保留现有流程。共享流程仅修改一个事件时，生成规则要求复制流程并使用局部绑定。
 
@@ -135,13 +139,13 @@ Agent SSE 通过 `Last-Event-ID` 请求头恢复订阅。Agent SSE 只发布共�
 
 ## 数据存在哪里
 
-| 数据                                     | 所有者                                   | 意义                                      |
-| ---------------------------------------- | ---------------------------------------- | ----------------------------------------- |
-| 项目、页面索引、会话、消息、Run          | 业务 Repository + SQLite                 | 应用记录；页面清单以项目 Manifest 为准    |
-| Working Schema、Revision、Journal        | `src/schema/working-schema-store.ts`     | 可编辑页面数据、历史和恢复记录            |
-| `src/<pageDirectory>/<slug>/schema.json` | `src/schema/target-schema-store.ts`      | 初始化或显式 Apply 写入的运行投影         |
-| `origamix.project.json`                  | `src/projects/project-manifest-store.ts` | 项目与页面注册清单，SQLite 不能反向重写它 |
-| 渲染诊断                                 | `src/diagnostics/diagnostic-cache.ts`    | 进程内缓存，重启不保留                    |
+| 数据                                     | 所有者                                           | 意义                                      |
+| ---------------------------------------- | ------------------------------------------------ | ----------------------------------------- |
+| 项目、页面索引、会话、消息、Run          | 业务 Repository + SQLite                         | 应用记录；页面清单以项目 Manifest 为准    |
+| Working Schema、Revision、Journal        | `src/schema/working-schema-store.ts`             | 可编辑页面数据、历史和恢复记录            |
+| `src/<pageDirectory>/<slug>/schema.json` | `src/schema/target-schema-store.ts`              | 初始化或显式 Apply 写入的运行投影         |
+| `origamix.project.json`                  | `src/projects/desktop/project-manifest-store.ts` | 项目与页面注册清单，SQLite 不能反向重写它 |
+| 渲染诊断                                 | `src/diagnostics/diagnostic-cache.ts`            | 进程内缓存，重启不保留                    |
 
 ## 修改与验证
 
@@ -264,7 +268,7 @@ SSE 地址为 `/api/v1/projects/:projectId/agent/runs/:runId/events`，客户端
 
 `pi-agent-core` 与 `pi-ai` 的精确版本以 [package.json](package.json) 和锁文件为准，两者同步升级。当前适配使用 `finishTurn` 在 `complete_page_run` 成功后结束正常回合；错误和取消保持 pi 的退出语义。
 
-升级时对照 [模型注册](src/agent/pi-runtime.ts)、[引擎适配](src/agent/pi-agent-engine.ts)、[适配测试](test/agent/pi-agent-engine.test.ts) 和 [能力探测](src/evaluation/model-capability-probe.ts)，运行根四项检查及 `gate:agent`。这些确定性检查不证明真实供应商兼容性；不设置供应商专属 package script。确需排障时，先构建 Server，再配置进程环境中的 `DEEPSEEK_API_KEY` 并直接运行 `pnpm --filter @origamix/server exec tsx scripts/probe-deepseek.ts`；该工具会产生真实 API 请求，未配置 Key 时跳过，不能算探测通过。
+升级时对照 [模型注册](src/agent/model/pi-runtime.ts)、[引擎适配](src/agent/model/pi-agent-engine.ts)、[适配测试](test/agent/pi-agent-engine.test.ts) 和 [能力探测](src/evaluation/model-capability-probe.ts)，运行根四项检查及 `gate:agent`。这些确定性检查不证明真实供应商兼容性；不设置供应商专属 package script。确需排障时，先构建 Server，再配置进程环境中的 `DEEPSEEK_API_KEY` 并直接运行 `pnpm --filter @origamix/server exec tsx scripts/probe-deepseek.ts`；该工具会产生真实 API 请求，未配置 Key 时跳过，不能算探测通过。
 
 事件生成默认预算为 24 次工具调用；系统提示包含剩余预算并要求为提交和修复保留调用。物料 Manifest 与逻辑工具共用精确分页格式，保留大小写类型和深层属性定义。工具异常保留原始文本错误内容，避免空 `details` 遮蔽修复信息。
 

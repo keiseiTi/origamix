@@ -13,8 +13,8 @@ import {
   getAgentElementLabel,
 } from '@origamix/shared';
 
-import type { AgentRunService } from '../run-service';
-import type { AgentProjects, AgentRunStore, AgentSchemaPage } from '../persistence';
+import type { AgentRunService } from '../page/run-service';
+import type { AgentProjects, AgentRunStore, AgentSchemaPage } from '../persistence/contracts';
 import { ApiError, conflict, invalid, notFound } from '../../errors';
 import {
   AgentWorkingCommitUnconfirmedError,
@@ -28,7 +28,7 @@ import {
   AgentToolValidationError,
   workingCommitUnconfirmed,
   type AgentEngineTool,
-} from '../agent-engine';
+} from '../model/agent-engine';
 
 export interface CompletePageRunToolScope {
   runId: string;

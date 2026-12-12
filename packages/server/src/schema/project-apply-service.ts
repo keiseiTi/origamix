@@ -1,5 +1,5 @@
 import { withProjectActivity } from '../projects/project-activity';
-import { ProjectManifestStore } from '../projects/project-manifest-store';
+import { ProjectManifestStore } from '../projects/desktop/project-manifest-store';
 import { writeJsonAtomically } from '../infrastructure/atomic-file';
 import { hashSchema } from './schema-hash';
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import {
   type OrigamixPageSchema,
 } from '@origamix/shared';
 
-import type { ProjectRepository } from '../projects/project-repository';
+import type { ProjectRepository } from '../projects/desktop/project-repository';
 import { conflict, invalid } from '../errors';
 import {
   applyWorkingSchemaOperation,

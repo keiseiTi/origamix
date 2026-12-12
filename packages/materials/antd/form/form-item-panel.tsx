@@ -1,9 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { formRuleSchema } from './field-schema';
 import type { PanelConfig } from '@/material';
-import type { CollectionEditorProps } from '../components/collection-editor';
+import type { CollectionEditorProps } from '../property-editors/collection/use-collection-draft';
 
-const RuleEditor = lazy(() => import('../components/form-rules-editor'));
+const RuleEditor = lazy(() => import('../property-editors/form-rules-editor'));
 
 const FormRulesControl = (props: CollectionEditorProps) => (
   <Suspense fallback={<span className='text-xs'>正在加载校验规则…</span>}>

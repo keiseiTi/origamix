@@ -1,7 +1,5 @@
-import { flowNodeManifests, getFlowNodeManifest, type FlowNodeManifest } from '@origamix/shared';
+import { flowNodeManifests, getFlowNodeManifest } from '@origamix/shared';
 
-export type LogicNodeDefinition = FlowNodeManifest;
-export const startNode = getFlowNodeManifest('start')!;
 export const nodeKinds = flowNodeManifests.filter((node) => node.type !== 'start');
 export const getNodeDefinition = getFlowNodeManifest;
 

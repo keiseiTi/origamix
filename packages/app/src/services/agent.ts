@@ -165,13 +165,3 @@ export const subscribeAgentEvents = (
     controller.abort();
   };
 };
-
-export const agentService = {
-  listConversations,
-  listMessages,
-  getPageAgentActivity,
-  createAgentRun,
-  getAgentRun,
-  cancelAgentRun,
-  subscribeAgentEvents,
-};

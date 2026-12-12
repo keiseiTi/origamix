@@ -7,7 +7,7 @@ import {
   type MaterialManifestCatalog,
 } from '@origamix/shared';
 import { invalid, notFound } from '../../errors';
-import type { AgentEngineTool } from '../agent-engine';
+import type { AgentEngineTool } from '../model/agent-engine';
 
 const object = <T extends Record<string, TSchema>>(properties: T) =>
   Type.Object(properties, { additionalProperties: false });

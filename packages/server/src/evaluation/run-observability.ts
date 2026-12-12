@@ -1,5 +1,5 @@
 import type { PageAgentOutcome } from '@origamix/shared';
-import type { AgentRunRecord } from '../agent/run-repository';
+import type { AgentRunRecord } from '../agent/persistence/run-repository';
 
 export interface AgentRunObservability {
   totalRuns: number;

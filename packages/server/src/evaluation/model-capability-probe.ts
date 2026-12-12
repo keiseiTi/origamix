@@ -5,7 +5,7 @@ import type {
   Model,
   ToolCall,
 } from '@earendil-works/pi-ai';
-import { createPiModels, defaultModelReference } from '../agent/pi-runtime';
+import { createPiModels, defaultModelReference } from '../agent/model/pi-runtime';
 
 export type ModelProbeFailureCode =
   'AUTHENTICATION' | 'RATE_LIMITED' | 'PROVIDER_ERROR' | 'TIMEOUT' | 'CANCELLED';

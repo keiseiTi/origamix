@@ -14,7 +14,7 @@ const schemaMocks = vi.hoisted(() => ({
 vi.mock('@/services/schema', () => ({ schemaService: schemaMocks }));
 
 import { usePendingOperations } from '@/store/pending-operations';
-import { usePageApplyState } from '@/components/workspace/hooks/use-page-apply-state';
+import { usePageApplyState } from '@/features/workspace/hooks/use-page-apply-state';
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;

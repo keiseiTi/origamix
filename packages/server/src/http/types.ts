@@ -2,14 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DiagnosticLogger } from '../logging/logger';
 import type { ModelProviderOption, ModelSettings } from '@origamix/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { ProjectRepository } from '../projects/project-repository';
-import type { ProjectService } from '../projects/project-service';
+import type { ProjectRepository } from '../projects/desktop/project-repository';
+import type { ProjectService } from '../projects/desktop/project-service';
 import type { ProjectApplyService } from '../schema/project-apply-service';
 import type { RuntimeDiagnosticService } from '../diagnostics/diagnostic-service';
-import type { AgentConversations } from '../agent/persistence';
-import type { AgentRunService } from '../agent/run-service';
-import type { AgentEventBroker } from '../agent/event-broker';
-import type { AgentService } from '../agent/agent-service';
+import type { AgentConversations } from '../agent/persistence/contracts';
+import type { AgentRunService } from '../agent/page/run-service';
+import type { AgentEventBroker } from '../agent/events/event-broker';
+import type { AgentService } from '../agent/page/agent-service';
 
 export interface ProductionWebBoundary {
   setHeaders: (response: ServerResponse) => void;
@@ -76,7 +76,7 @@ interface HttpServerServices {
   allowedOrigins?: readonly string[];
   templateDownload?: TemplateDownload;
   projectAgent?: ReturnType<
-    typeof import('../agent/project-agent-service').createProjectAgentService
+    typeof import('../agent/project/project-agent-service').createProjectAgentService
   >;
   agent?: {
     conversations: Pick<AgentConversations, 'list' | 'history' | 'recentHistory'>;
@@ -84,7 +84,7 @@ interface HttpServerServices {
     events: AgentEventBroker;
     service: Pick<AgentService, 'start' | 'cancel' | 'pageActivity'>;
   };
-  agentUsage?: import('../agent/agent-usage-service').AgentUsageService;
+  agentUsage?: import('../agent/usage/agent-usage-service').AgentUsageService;
   runtimeDiagnostics?: RuntimeDiagnosticService;
 }
 
@@ -94,7 +94,7 @@ export type HttpServerInput = HttpServerServices &
     | {
         host: 'web';
         productionWeb?: ProductionWebBoundary;
-        createDatabaseProject: import('../projects/web-project-service').WebProjectService['createDatabaseProject'];
+        createDatabaseProject: import('../projects/web/web-project-service').WebProjectService['createDatabaseProject'];
         exportProject?: (projectId: string) => Promise<{ code: string; body: Buffer }>;
       }
   );

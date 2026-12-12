@@ -1,16 +1,16 @@
-import type { StartConversationRunInput } from '../agent/persistence';
-export type { StartConversationRunInput } from '../agent/persistence';
+import type { StartConversationRunInput } from '../agent/persistence/contracts';
+export type { StartConversationRunInput } from '../agent/persistence/contracts';
 import { nanoid } from 'nanoid';
 import { equalJson, type MessageContent } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
 import { conflict, notFound } from '../errors';
-import { AgentRunRepository, type AgentRunRecord } from '../agent/run-repository';
+import { AgentRunRepository, type AgentRunRecord } from '../agent/persistence/run-repository';
 import {
   ConversationRepository,
   type ConversationRecord,
   type StoredMessage,
 } from './conversation-repository';
-import { ProjectRepository } from '../projects/project-repository';
+import { ProjectRepository } from '../projects/desktop/project-repository';
 
 const now = (): string => new Date().toISOString();
 const id = (prefix: string): string => `${prefix}_${nanoid()}`;

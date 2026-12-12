@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { ProjectRepository } from '@/projects/project-repository';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
 import { RuntimeDiagnosticCache } from '@/diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
 

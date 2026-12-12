@@ -9,18 +9,18 @@ import type {
   ProjectAgentRun,
   SchemaOperation,
 } from '@origamix/shared';
-import type { AgentEngine } from '../../src/agent/agent-engine';
-import { createProjectAgentService } from '../../src/agent/project-agent-service';
-import { mysqlProjectAgentRepository } from '../../src/agent/project-agent-repository';
-import { WebAgentRunRepository } from '../../src/agent/web-agent-repository';
-import { resolveAgentRunBudget } from '../../src/agent/run-budget';
-import { AgentRunService } from '../../src/agent/run-service';
+import type { AgentEngine } from '../../src/agent/model/agent-engine';
+import { createProjectAgentService } from '../../src/agent/project/project-agent-service';
+import { mysqlProjectAgentRepository } from '../../src/agent/project/project-agent-repository';
+import { WebAgentRunRepository } from '../../src/agent/persistence/web-agent-repository';
+import { resolveAgentRunBudget } from '../../src/agent/model/run-budget';
+import { AgentRunService } from '../../src/agent/page/run-service';
 import { hashOperations } from '../../src/agent/tools/operation-digest';
 import { WebConversationService } from '../../src/conversations/web-conversation-service';
 import { openWebDatabase, webQueries } from '../../src/database/mysql-web';
 import { createWebModelSettingsRepository } from '../../src/hosts/web/web-model-settings-repository';
 import { startWebServer } from '../../src/hosts/web/web-server';
-import { WebProjectService } from '../../src/projects/web-project-service';
+import { WebProjectService } from '../../src/projects/web/web-project-service';
 import { applyWorkingSchemaOperations } from '../../src/schema/schema-service';
 
 const mysqlUrl = process.env.ORIGAMIX_TEST_MYSQL_URL;

@@ -1,6 +1,6 @@
 import { createProjectStackFixture } from '../../fixtures/project-stack-fixture';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { ProductDocsProvider } from '@/agent/product-docs-provider';
+import { ProductDocsProvider } from '@/agent/context/product-docs-provider';
 import type { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
 import { createDomainAgentTools } from '@/agent/tools/domain-tools';
 

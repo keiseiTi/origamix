@@ -1,5 +1,5 @@
-import { PaginationEditor } from '../components/structured-editors';
-import { ColumnsEditor } from '../components/columns-editor';
+import { PaginationEditor } from '../property-editors/columns/pagination-editor';
+import { ColumnsEditor } from '../property-editors/columns/columns-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({

@@ -6,12 +6,14 @@ React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状�
 
 ## 代码入口
 
+业务模块按职责放在 [features](src/features)。[项目导航](src/features/project)、[项目设置](src/features/project-settings)、[项目助手](src/features/project-agent) 和 [页面助手](src/features/page-agent) 分开维护。两类助手共用 [聊天控件](src/components/chat)。[预览面板](src/features/preview) 运行在工作台内，独立 iframe 从 [preview/main.tsx](src/preview/main.tsx) 启动。
+
 - [src/app.tsx](src/app.tsx)：工作台装配。
 - [src/services](src/services)：通过 Shared 契约调用 HTTP，统一认证刷新和错误处理。
 - [src/store](src/store)：窗口级导航和偏好投影；导航、页签和未发送草稿使用 `sessionStorage`。
-- [页面会话](src/components/workspace/hooks/use-page-session.ts)：按项目和页面管理 Working 草稿提交、版本操作与预览刷新。
-- [src/components/editor](src/components/editor)：PageEditor 装配与 Working 草稿队列；编辑实现见 [Editor](../editor/README.md)。
-- [src/components/agent-chat](src/components/agent-chat)：选中会话、历史分页、发送、SSE 恢复与页面级 Run 状态读取。
+- [页面会话](src/features/workspace/hooks/use-page-session.ts)：按项目和页面管理 Working 草稿提交、版本操作与预览刷新。
+- [src/features/editor](src/features/editor)：PageEditor 装配与 Working 草稿队列；编辑实现见 [Editor](../editor/README.md)。
+- [src/features/page-agent](src/features/page-agent)：选中会话、历史分页、发送、SSE 恢复与页面级 Run 状态读取。
 - [src/preview](src/preview)：给 Runtime 渲染结果添加工作台反馈；引擎创建归 Runtime。
 - [src/materials](src/materials)：读取 Server 解析的项目技术栈，通过固定导入表按需加载编辑/运行物料；加载失败可重试，旧页面响应不会覆盖当前注册。
 - [dev-server.ts](dev-server.ts)：Vite 开发代理，通过 HTTP 连接独立 Server。
@@ -125,7 +127,7 @@ pnpm start:web
 - Agent 断线或后端重启：界面从持久化 Run、消息和 Working 恢复；恢复状态未加载时编辑与提交可能暂时禁用，失败时使用界面重试入口。不会自动恢复模型请求。
 - 预览报未知物料或渲染失败：检查 Schema 类型、物料注册和属性；渲染错误不会证明草稿已损坏，也不会写入目标项目。
 
-这些流程的实现入口见 [页面会话](src/components/workspace/hooks/use-page-session.ts)、[版本操作](src/components/workspace/toolbar/revision-actions.tsx) 和 [历史管理](src/components/workspace/history/revision-history-dialog.tsx)。
+这些流程的实现入口见 [页面会话](src/features/workspace/hooks/use-page-session.ts)、[版本操作](src/features/workspace/toolbar/revision-actions.tsx) 和 [历史管理](src/features/history/revision-history-dialog.tsx)。
 
 开发 Server 准备固定 Runtime/Materials npm 版本的模板。单独启动 App 前可先启动开发 Server 或运行根 `pnpm build:libs` 准备工作区依赖。
 

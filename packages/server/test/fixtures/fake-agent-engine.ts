@@ -3,7 +3,7 @@ import {
   type AgentEngine,
   type AgentEngineRequest,
   type AgentEngineResult,
-} from '@/agent/agent-engine';
+} from '@/agent/model/agent-engine';
 
 export class FakeAgentEngine implements AgentEngine {
   constructor(

@@ -1,4 +1,4 @@
-import { workbenchHost } from '@/utils';
+import { workbenchHost } from '@/lib/workbench-host';
 
 export const PageDeletionWarning = () => (
   <p className='text-sm text-zinc-700 dark:text-zinc-300'>

@@ -2,10 +2,10 @@ import { Type, type TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 
 import { invalid, notFound } from '../../errors';
-import type { AgentProjects } from '../persistence';
-import type { ProductDocsProvider } from '../product-docs-provider';
+import type { AgentProjects } from '../persistence/contracts';
+import type { ProductDocsProvider } from '../context/product-docs-provider';
 import type { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
-import type { AgentEngineTool } from '../agent-engine';
+import type { AgentEngineTool } from '../model/agent-engine';
 
 const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
   Type.Object(properties, { additionalProperties: false });

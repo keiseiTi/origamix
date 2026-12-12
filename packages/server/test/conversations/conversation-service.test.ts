@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MessageContent, RunBudget } from '@origamix/shared';
 import { ApplicationDatabase } from '@/database/database';
-import { AgentRunRepository, type AgentRunRecord } from '@/agent/run-repository';
+import { AgentRunRepository, type AgentRunRecord } from '@/agent/persistence/run-repository';
 import { ConversationRepository } from '@/conversations/conversation-repository';
-import { ProjectRepository } from '@/projects/project-repository';
-import { AgentRunService } from '@/agent/run-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { AgentRunService } from '@/agent/page/run-service';
 import {
   ConversationService,
   type StartConversationRunInput,

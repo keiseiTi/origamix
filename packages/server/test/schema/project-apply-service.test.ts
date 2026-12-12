@@ -6,11 +6,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { ProjectRepository } from '@/projects/project-repository';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
 import { getWorkingSchemaState, saveWorkingRevision } from '@/schema/schema-service';
 import { ProjectApplyService } from '@/schema/project-apply-service';
 import { TargetSchemaStore } from '@/schema/target-schema-store';
-import { ProjectService } from '@/projects/project-service';
+import { ProjectService } from '@/projects/desktop/project-service';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
 const directories: string[] = [];

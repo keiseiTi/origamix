@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, createHashRouter, RouterProvider } from 'react-router';
 import App from './app';
-import { workbenchHost } from './utils';
+import { workbenchHost } from './lib/workbench-host';
 import './main.css';
 
 const root = createRoot(document.getElementById('root')!);

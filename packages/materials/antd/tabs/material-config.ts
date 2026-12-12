@@ -1,4 +1,4 @@
-import { TabItemsEditor } from '../components/structured-editors';
+import { TabItemsEditor } from '../property-editors/data-source/tab-items-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({

@@ -11,7 +11,7 @@ const schemaMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/services/schema', () => ({ schemaService: schemaMocks }));
-import { useWorkingDraft } from '@/components/editor/use-working-draft';
+import { useWorkingDraft } from '@/features/editor/use-working-draft';
 
 const schema: OrigamixPageSchema = {
   elements: { element_root: { type: 'container', props: {} } },

@@ -1,6 +1,10 @@
 import type { RunBudget, ToolPolicy } from '@origamix/shared';
 import { hashOperations } from './operation-digest';
-import { AgentEngineError, AgentToolValidationError, type AgentEngineTool } from '../agent-engine';
+import {
+  AgentEngineError,
+  AgentToolValidationError,
+  type AgentEngineTool,
+} from '../model/agent-engine';
 import { ApiError } from '../../errors';
 
 export interface ToolAuditEvent {

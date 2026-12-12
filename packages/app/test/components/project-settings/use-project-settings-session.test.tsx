@@ -5,7 +5,7 @@ import { PROJECT_SETTINGS_AGENT_ACTIVE, type ProjectSettings } from '@origamix/s
 const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }));
 vi.mock('@/services/projects', () => ({ projectsService: mocks }));
 import { ApiRequestError } from '@/services/request';
-import { useProjectSettingsSession } from '@/components/project-settings/use-project-session';
+import { useProjectSettingsSession } from '@/features/project-settings/use-project-session';
 
 afterEach(() => {
   cleanup();

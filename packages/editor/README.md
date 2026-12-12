@@ -69,7 +69,7 @@ const PageEditor = () => {
 
 ### Origamix 工作台
 
-[PageEditor](../app/src/components/editor/index.tsx) 提供会话 key、工具栏、模式切换前的 flush 和物料注册。App 从接收编辑后的快照派生 Operation Batch，维护 Working 提交队列、Revision 和 Apply，参见 [App 说明](../app/README.md)。
+[PageEditor](../app/src/features/editor/index.tsx) 提供会话 key、工具栏、模式切换前的 flush 和物料注册。App 从接收编辑后的快照派生 Operation Batch，维护 Working 提交队列、Revision 和 Apply，参见 [App 说明](../app/README.md)。
 
 ## HyperInput
 

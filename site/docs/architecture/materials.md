@@ -11,7 +11,7 @@ description: Ant Design 物料的运行、编辑和校验入口。
 
 ## 关键入口
 
-Ant Design 物料的组件和配置在 `antd/<material>/`。新增 Ant Design 物料时，使用 `antd/definition/define-material.ts`。跨物料的专用编辑控件放在 `antd/components/`，物料栅格和应用外壳分别在 `antd/grid/` 和 `antd/layout/`。通用的 Schema 提取、Manifest 和编辑元数据装配在 `src/`。
+Ant Design 物料的组件和配置在 `antd/<material>/`。新增 Ant Design 物料时，使用 `antd/definition/define-material.ts`。跨物料的专用编辑控件放在 `antd/property-editors/`，物料栅格和应用外壳分别在 `antd/grid/` 和 `antd/layout/`。通用的 Schema 提取、Manifest 和编辑元数据装配在 `src/`。
 
 ## 协作边界
 

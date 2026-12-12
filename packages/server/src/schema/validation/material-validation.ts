@@ -1,6 +1,7 @@
+import { loadProjectMaterials } from '../../projects/desktop/load-project-materials';
 import { isFlowNodeProps, type FlowNodeType, type OrigamixPageSchema } from '@origamix/shared';
 import { validateFlowReferences } from './flow-reference-validation';
-import { builtinProjectMaterials, loadProjectMaterials } from '../../projects/project-materials';
+import { builtinProjectMaterials } from '../../projects/shared/project-materials';
 import {
   createMaterialValidationError as error,
   isRecord,

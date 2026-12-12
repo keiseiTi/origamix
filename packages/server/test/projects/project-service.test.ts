@@ -1,24 +1,24 @@
 import { retainWorkingFixture } from '../helpers/retain-working-fixture';
-import { ProjectManifestStore } from '@/projects/project-manifest-store';
+import { ProjectManifestStore } from '@/projects/desktop/project-manifest-store';
 import { access, cp, mkdtemp, readFile, rm, writeFile, rename, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { ProjectRepository } from '@/projects/project-repository';
-import { ProjectService } from '@/projects/project-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { ProjectService } from '@/projects/desktop/project-service';
 import { ProjectApplyService } from '@/schema/project-apply-service';
-import { ProjectSourceService } from '@/projects/project-source';
+import { ProjectSourceService } from '@/projects/desktop/project-source';
 import {
   getWorkingSchemaState,
   saveWorkingRevision,
   requireFileSchemaPage,
 } from '@/schema/schema-service';
-import { AgentRunRepository } from '@/agent/run-repository';
-import { AgentRunService } from '@/agent/run-service';
-import { resolveAgentRunBudget } from '@/agent/run-budget';
-import { AgentToolAuditRepository } from '@/agent/tool-audit-repository';
+import { AgentRunRepository } from '@/agent/persistence/run-repository';
+import { AgentRunService } from '@/agent/page/run-service';
+import { resolveAgentRunBudget } from '@/agent/model/run-budget';
+import { AgentToolAuditRepository } from '@/agent/persistence/tool-audit-repository';
 import { ConversationRepository } from '@/conversations/conversation-repository';
 import { ConversationService } from '@/conversations/conversation-service';
 import { deferred } from '../helpers/deferred';

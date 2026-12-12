@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { loadProjectMaterials } from '@/projects/project-materials';
+import { loadProjectMaterials } from '@/projects/desktop/load-project-materials';
 import { createCompletePageRunTool } from '@/agent/tools/complete-page-run';
 
 it('reports the invalid terminal field so a rejected reset can be repaired', async () => {

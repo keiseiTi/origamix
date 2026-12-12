@@ -6,7 +6,7 @@ export const options = {
   entry: {
     server: `${root}src/hosts/utility-process.ts`,
     'web-runtime': `${root}src/hosts/web/web-server.ts`,
-    'model-catalog': `${root}src/agent/pi-runtime.ts`,
+    'model-catalog': `${root}src/agent/model/pi-runtime.ts`,
     runtime: `${root}src/server.ts`,
     tooling: `${root}src/tooling.ts`,
   },

@@ -19,7 +19,7 @@ vi.mock('@/services/agent', () => mocks);
 vi.mock('@/services/schema', () => ({
   schemaService: { workingState: mocks.workingState },
 }));
-import { useAgentChat } from '@/components/agent-chat/use-agent-chat';
+import { useAgentChat } from '@/features/page-agent/use-agent-chat';
 
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;

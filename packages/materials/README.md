@@ -22,16 +22,18 @@
 
 ## 源码目录
 
-| 路径                                | 内容                                                      |
-| ----------------------------------- | --------------------------------------------------------- |
-| `src/`                              | 通用物料类型、属性 Schema 提取、Manifest 和编辑元数据装配 |
-| `src/editor-controls/`              | 各物料家族可共用的属性编辑控件和 Hook                     |
-| `antd/<material>/`                  | 单个 Ant Design 物料的组件和配置                          |
-| `antd/definition/`                  | 接入 Ant Design 物料版本、表单协议和运行时组件注册        |
-| `antd/components/`、`antd/plugins/` | Ant Design 物料的专用编辑控件和插件                       |
-| `antd/grid/`、`antd/layout/`        | Ant Design 栅格和生成项目外壳                             |
-| `antd/utils/`                       | Ant Design 物料共用的值转换、校验和容器样式计算           |
-| `scripts/`、`antd/generated/`       | 清单生成脚本、纯数据清单和运行组件映射                    |
+| 路径                                      | 内容                                                      |
+| ----------------------------------------- | --------------------------------------------------------- |
+| `src/`                                    | 通用物料类型、属性 Schema 提取、Manifest 和编辑元数据装配 |
+| `src/editor-controls/`                    | 各物料家族可共用的属性编辑控件和 Hook                     |
+| `antd/<material>/`                        | 单个 Ant Design 物料的组件和配置                          |
+| `antd/definition/`                        | 接入 Ant Design 物料版本、表单协议和运行时组件注册        |
+| `antd/property-editors/`、`antd/plugins/` | Ant Design 物料的专用编辑控件和插件                       |
+| `antd/grid/`、`antd/layout/`              | Ant Design 栅格和生成项目外壳                             |
+| `antd/utils/`                             | Ant Design 物料共用的值转换、校验和容器样式计算           |
+| `scripts/`、`antd/generated/`             | 清单生成脚本、纯数据清单和运行组件映射                    |
+
+表格列和选项通过 [useCollectionDraft](antd/property-editors/collection/use-collection-draft.ts) 管理弹窗草稿、排序与提交。分页配置归入 `columns/`，树形数据与页签配置归入 `data-source/`。
 
 新增 Ant Design 物料时，从 `antd/definition/define-material.ts` 使用 `defineMaterial`。通用定义代码通过参数接收物料版本和附加属性。
 

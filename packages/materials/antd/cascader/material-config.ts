@@ -1,4 +1,4 @@
-import { CascaderDataEditor } from '../components/structured-editors';
+import { CascaderDataEditor } from '../property-editors/data-source/tree-data-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 const material = defineMaterial({

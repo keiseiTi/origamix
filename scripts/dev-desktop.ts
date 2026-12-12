@@ -247,7 +247,7 @@ watchers.push(
     dirty.add(name);
     if (
       name === 'server' &&
-      ((path === 'packages/server/src' && filename === 'agent/pi-runtime.ts') ||
+      ((path === 'packages/server/src' && filename === 'agent/model/pi-runtime.ts') ||
         path === 'packages/server/package.json')
     )
       dirty.add('desktop');

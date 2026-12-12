@@ -2,11 +2,11 @@ import type { Pool } from 'mysql2/promise';
 import { nanoid } from 'nanoid';
 import type { MessageContent } from '@origamix/shared';
 import { conflict, notFound } from '../errors';
-import type { WebProjectService } from '../projects/web-project-service';
-import { WebAgentRunRepository } from '../agent/web-agent-repository';
+import type { WebProjectService } from '../projects/web/web-project-service';
+import { WebAgentRunRepository } from '../agent/persistence/web-agent-repository';
 import { getWorkingSchemaState } from '../schema/schema-service';
 import { inWebTransaction } from '../database/mysql-web';
-import type { AgentConversations } from '../agent/persistence';
+import type { AgentConversations } from '../agent/persistence/contracts';
 import type { ConversationRecord, StoredMessage } from './conversation-repository';
 import {
   assertMatchingRunRequest,

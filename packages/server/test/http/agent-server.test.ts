@@ -1,14 +1,14 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { AgentEventBroker } from '@/agent/event-broker';
+import { AgentEventBroker } from '@/agent/events/event-broker';
 import { ApplicationDatabase } from '@/database/database';
-import { AgentRunRepository } from '@/agent/run-repository';
+import { AgentRunRepository } from '@/agent/persistence/run-repository';
 import { ConversationRepository } from '@/conversations/conversation-repository';
-import { ProjectRepository } from '@/projects/project-repository';
-import { AgentRunService } from '@/agent/run-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { AgentRunService } from '@/agent/page/run-service';
 import { ConversationService } from '@/conversations/conversation-service';
-import { ProjectService } from '@/projects/project-service';
-import type { AgentService } from '@/agent/agent-service';
+import { ProjectService } from '@/projects/desktop/project-service';
+import type { AgentService } from '@/agent/page/agent-service';
 import { createHttpServer } from '@/http/server';
 import type { CreateAgentRunRequest } from '@origamix/shared';
 

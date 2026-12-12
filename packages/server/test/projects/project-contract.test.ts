@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { ProjectRepository } from '@/projects/project-repository';
-import { ProjectService } from '@/projects/project-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { ProjectService } from '@/projects/desktop/project-service';
 import { getWorkingSchemaState } from '@/schema/schema-service';
 import { hashSchema } from '@/schema/schema-hash';
 

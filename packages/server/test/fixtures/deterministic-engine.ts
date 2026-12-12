@@ -1,6 +1,6 @@
 import { FakeAgentEngine } from './fake-agent-engine';
 import type { OrigamixPageSchema } from '@origamix/shared';
-import type { AgentEngine } from '@/agent/agent-engine';
+import type { AgentEngine } from '@/agent/model/agent-engine';
 
 export const deterministicSchema = (
   schema: OrigamixPageSchema,

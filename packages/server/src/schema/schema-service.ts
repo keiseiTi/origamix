@@ -8,9 +8,9 @@ import type {
 } from './schema-contracts';
 import { SchemaValidationError, validateWritableSchema } from './validation/schema-validation';
 import { workingResult } from './working-schema-result';
-import { assertPageNotDeleting } from '../projects/page-deletion-store';
+import { assertPageNotDeleting } from '../projects/desktop/page-deletion-store';
 import { withProjectActivity } from '../projects/project-activity';
-import { ProjectManifestStore } from '../projects/project-manifest-store';
+import { ProjectManifestStore } from '../projects/desktop/project-manifest-store';
 import { requireCompatibleSchema } from './schema-compatibility';
 import { readTargetSchema } from './target-schema-reader';
 import { KeyedQueue } from '../infrastructure/keyed-queue';
@@ -336,21 +336,6 @@ export const reloadWorkingSchemaFromTarget = async (
   });
 };
 
-export const hasValidRevision = async (
-  page: SchemaPageRef,
-  revisionId: string,
-): Promise<boolean> => {
-  return withSchemaPageQueue(page, async (page) => {
-    try {
-      const snapshot = await storeFor(page).readRevision(page, revisionId);
-      validateSnapshot(snapshot);
-      return snapshot.revisionId === revisionId;
-    } catch {
-      return false;
-    }
-  });
-};
-
 const writeWorkingDraft = async (
   page: SchemaPageRef,
   current: WorkingSchemaFile,
@@ -398,12 +383,6 @@ const writeWorkingDraft = async (
   }
   return workingResult(updated);
 };
-
-export const getAgentWorkingCommitReceipt = async (
-  page: SchemaPageRef,
-  runId: string,
-): Promise<AgentWorkingCommitReceipt | undefined> =>
-  withSchemaPageQueue(page, (page) => storeFor(page).readAgentCommit(page, runId));
 
 export const getAgentWorkingCommitEvidence = (page: SchemaPageRef, runId: string) =>
   withSchemaPageQueue(page, async (page) => {
@@ -587,11 +566,3 @@ const readRecoveredWorking = async (page: SchemaPageRef) => {
   if (!working) throw notFound('页面工作副本不存在');
   return validateWorkingRecord(page, working);
 };
-
-/** Startup recovery reads durable commit evidence without initializing Working. */
-export const getRetainedWorkingSchemaState = (
-  page: SchemaPageRef,
-): Promise<WorkingSchemaReadResult> =>
-  withSchemaPageQueue(page, async (page) => {
-    return workingResult(await readRecoveredWorking(page));
-  });

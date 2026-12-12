@@ -4,19 +4,19 @@ import { tmpdir } from 'node:os';
 import { expect, it, vi } from 'vitest';
 import { deferred } from '../helpers/deferred';
 import { ApplicationDatabase } from '@/database/database';
-import { sqliteProjectAgentRepository } from '@/agent/project-agent-repository';
-import { createProjectAgentService } from '@/agent/project-agent-service';
+import { sqliteProjectAgentRepository } from '@/agent/project/project-agent-repository';
+import { createProjectAgentService } from '@/agent/project/project-agent-service';
 
 import { fileURLToPath } from 'node:url';
-import type { AgentEngine } from '@/agent/agent-engine';
-import { AgentRunRepository } from '@/agent/run-repository';
-import { createPageAgentRuntime } from '@/agent/page-agent-runtime';
+import type { AgentEngine } from '@/agent/model/agent-engine';
+import { AgentRunRepository } from '@/agent/persistence/run-repository';
+import { createPageAgentRuntime } from '@/agent/page/page-agent-runtime';
 import { ConversationRepository } from '@/conversations/conversation-repository';
 import { ConversationService } from '@/conversations/conversation-service';
 import { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
 import { RuntimeDiagnosticCache } from '@/diagnostics/diagnostic-cache';
-import { ProjectRepository } from '@/projects/project-repository';
-import { ProjectService } from '@/projects/project-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { ProjectService } from '@/projects/desktop/project-service';
 import { conflict } from '@/errors';
 import {
   applyWorkingSchemaOperations,
@@ -24,9 +24,9 @@ import {
   getWorkingSchemaState,
   saveWorkingRevision,
 } from '@/schema/schema-service';
-import { createProjectAgent } from '@/agent/project-agent';
-import { createProjectAgentTools } from '@/agent/project-agent-tools';
-import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
+import { createProjectAgent } from '@/agent/project/project-agent';
+import { createProjectAgentTools } from '@/agent/project/project-agent-tools';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
 it('deduplicates a retained request, isolates project conversations, and recovers an interrupted run', async ({
   onTestFinished,

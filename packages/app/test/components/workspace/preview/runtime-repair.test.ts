@@ -1,10 +1,7 @@
 import type { RuntimeObservation } from '@origamix/runtime';
 import type { RuntimeRepairEvidence } from '@origamix/shared';
 import { expect, it } from 'vitest';
-import {
-  findRepairReplay,
-  readExecutionSteps,
-} from '@/components/workspace/preview/runtime-repair';
+import { findRepairReplay, readExecutionSteps } from '@/features/preview/runtime-repair';
 
 it('requires a complete replay that reached the selected repair node', () => {
   const evidence: RuntimeRepairEvidence = {

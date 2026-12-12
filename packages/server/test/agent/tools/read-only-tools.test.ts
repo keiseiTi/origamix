@@ -1,6 +1,6 @@
 import { SCHEMA_VERSION } from '@origamix/shared';
-import { getManifestMaterials } from '@/projects/project-materials';
-import { createProjectManifest } from '@/projects/project-manifest-store';
+import { getManifestMaterials } from '@/projects/shared/project-materials';
+import { createProjectManifest } from '@/projects/shared/project-manifest';
 import { describe, expect, it, vi } from 'vitest';
 import { getFlowNodeManifest, type OrigamixPageSchema } from '@origamix/shared';
 import { ApiError } from '@/errors';

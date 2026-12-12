@@ -2,10 +2,10 @@ import { SCHEMA_VERSION } from '@origamix/shared';
 import { describe, expect, it } from 'vitest';
 import type { OrigamixPageSchema } from '@origamix/shared';
 import type { StoredMessage } from '@/conversations/conversation-repository';
-import { ProductDocsProvider } from '@/agent/product-docs-provider';
-import { ContextAssembler } from '@/agent/context-assembler';
-import { createProjectManifest } from '@/projects/project-manifest-store';
-import { getManifestMaterials } from '@/projects/project-materials';
+import { ProductDocsProvider } from '@/agent/context/product-docs-provider';
+import { ContextAssembler } from '@/agent/context/context-assembler';
+import { createProjectManifest } from '@/projects/shared/project-manifest';
+import { getManifestMaterials } from '@/projects/shared/project-materials';
 
 const manifest = createProjectManifest({
   projectId: 'project_test',

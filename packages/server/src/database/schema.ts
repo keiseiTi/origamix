@@ -161,15 +161,6 @@ export const agentToolAudits = sqliteTable(
   ],
 );
 
-export const databaseSchema = {
-  projects,
-  pages,
-  conversations,
-  messages,
-  agentRuns,
-  agentToolAudits,
-};
-
 export const projectAgentRuns = sqliteTable(
   'project_agent_runs',
   {

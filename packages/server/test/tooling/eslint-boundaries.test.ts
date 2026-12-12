@@ -27,7 +27,10 @@ for (const [file, code] of [
   ['http/new-route.ts', "export * from '../schema/target-schema-store';"],
   ['http/new-route.ts', "export * from '@/schema/target-schema-store';"],
   ['http/new-route.ts', "import { writer } from '../schema/../infrastructure/atomic-file.ts';"],
-  ['http/new-route.ts', "import { ProjectSourceService } from '../projects/project-source';"],
+  [
+    'http/new-route.ts',
+    "import { ProjectSourceService } from '../projects/desktop/project-source';",
+  ],
   [
     'agent/tools/new-tool.ts',
     "import { WorkingSchemaStore } from '../../schema/working-schema-store';",
@@ -40,7 +43,7 @@ for (const [file, code] of [
     'schema/new-service.ts',
     "export { FakeAgentEngine } from '../../test/fixtures/fake-agent-engine';",
   ],
-  ['server.ts', "export * from './agent/agent-engine';"],
+  ['server.ts', "export * from './agent/model/agent-engine';"],
   ['server.ts', "export { startServer } from './other';"],
   ['server.ts', 'export default {};'],
   ['agent/new-service.ts', "import { evaluate } from '../evaluation/evaluation-harness';"],
@@ -58,7 +61,7 @@ for (const [file, code] of [
     "import { writeFileAtomically } from '../../infrastructure/atomic-file';",
   ],
   ['agent/new-service.ts', 'const module = import(name);'],
-  ['database/new.ts', "import { ProjectService } from '../projects/project-service';"],
+  ['database/new.ts', "import { ProjectService } from '../projects/desktop/project-service';"],
   ['infrastructure/new.ts', "import { getWorkingSchemaState } from '../schema/schema-service';"],
 ]) {
   test(`rejects ${file}: ${code}`, () => {
@@ -72,7 +75,10 @@ for (const [file, code] of [
 }
 
 for (const [file, code] of [
-  ['http/types.ts', "import type { ProjectRepository } from '../projects/project-repository';"],
+  [
+    'http/types.ts',
+    "import type { ProjectRepository } from '../projects/desktop/project-repository';",
+  ],
   ['http/schema-routes.ts', "import { commitSchema } from '../schema/schema-service';"],
   [
     'agent/tools/complete-page-run.ts',
@@ -83,7 +89,7 @@ for (const [file, code] of [
     "import { manifest } from '@origamix/materials/antd/manifest';",
   ],
   [
-    'projects/project-materials.ts',
+    'projects/shared/project-materials.ts',
     "import { validate } from '@origamix/materials/antd/validation';",
   ],
   ['schema/schema-service.ts', "import { RevisionCommit } from './revision-commit';"],
@@ -94,8 +100,8 @@ for (const [file, code] of [
     "import { writeJsonAtomically } from '../infrastructure/atomic-file';",
   ],
   [
-    'projects/project-source.ts',
-    "import { writeFileAtomically } from '../infrastructure/atomic-file';",
+    'projects/desktop/project-source.ts',
+    "import { writeFileAtomically } from '../../infrastructure/atomic-file';",
   ],
   ['server.ts', 'export const startServer = async () => {};'],
   ['tooling.ts', "export * from './evaluation/evaluation-harness';"],

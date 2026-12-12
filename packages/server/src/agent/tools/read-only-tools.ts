@@ -11,9 +11,9 @@ import {
   type OrigamixPageSchema,
 } from '@origamix/shared';
 
-import type { AgentPageSnapshot } from '../context-assembler';
+import type { AgentPageSnapshot } from '../context/context-assembler';
 import { conflict, invalid, notFound } from '../../errors';
-import type { AgentEngineTool } from '../agent-engine';
+import type { AgentEngineTool } from '../model/agent-engine';
 import { createLogicReadTools, exactReadPagination, exactReadResult } from './logic-tools';
 
 const strictObject = <T extends Record<string, TSchema>>(properties: T) =>

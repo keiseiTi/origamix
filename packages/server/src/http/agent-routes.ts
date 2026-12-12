@@ -9,7 +9,7 @@ import { Value } from '@sinclair/typebox/value';
 import { Type, type Static } from '@sinclair/typebox';
 
 import { PageScopeSchema, ProjectIdSchema } from './body-schemas';
-import type { AgentRunRecord } from '../agent/run-repository';
+import type { AgentRunRecord } from '../agent/persistence/run-repository';
 import { notFound } from '../errors';
 import { registerAgentEventRoutes } from './agent-event-routes';
 import type { RouteRegistrationContext } from './types';

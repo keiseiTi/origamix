@@ -7,14 +7,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   SidebarNavigation,
   type SidebarNavigationHandle,
-} from '@/components/sidebar/sidebar-navigation';
-import { CreateProjectModal } from '@/components/sidebar/mod/create-project-modal';
-import { SettingsModal, type SettingsSection } from '@/components/settings';
-import { Workspace } from '@/components/workspace';
+} from '@/features/project/sidebar/sidebar-navigation';
+import { CreateProjectModal } from '@/features/project/dialogs/create-project-modal';
+import { SettingsModal, type SettingsSection } from '@/features/settings';
+import { Workspace } from '@/features/workspace';
 import { useAppPreferences } from '@/hooks/use-app-preferences';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
-import { useWorkspacePageController } from '@/hooks/use-workspace-page-controller';
-import { AppLayout } from '@/components/app-layout';
+import { useWorkspacePageController } from '@/features/workspace/hooks/use-workspace-page-controller';
+import { AppLayout } from '@/features/workspace/app-layout';
 
 const App = (): React.JSX.Element => {
   const sidebarRef = useRef<SidebarNavigationHandle>(null);

@@ -5,27 +5,27 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
-import { ProjectRepository } from '@/projects/project-repository';
-import { ProjectService } from '@/projects/project-service';
+import { ProjectRepository } from '@/projects/desktop/project-repository';
+import { ProjectService } from '@/projects/desktop/project-service';
 import { ProjectApplyService } from '@/schema/project-apply-service';
 import {
   applyWorkingSchemaOperations,
   fileSchemaPageResolver,
   getWorkingSchemaState,
 } from '@/schema/schema-service';
-import { AgentRunRepository } from '@/agent/run-repository';
-import { AgentRunService } from '@/agent/run-service';
+import { AgentRunRepository } from '@/agent/persistence/run-repository';
+import { AgentRunService } from '@/agent/page/run-service';
 import { ConversationRepository } from '@/conversations/conversation-repository';
 import { ConversationService } from '@/conversations/conversation-service';
-import { recoverAgentRunsOnStartup } from '@/agent/run-recovery';
+import { recoverAgentRunsOnStartup } from '@/agent/page/run-recovery';
 import { createLogger } from '@/logging/logger';
-import { createPageAgentRuntime } from '@/agent/page-agent-runtime';
-import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/run-budget';
+import { createPageAgentRuntime } from '@/agent/page/page-agent-runtime';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 import { FakeAgentEngine } from '../fixtures/fake-agent-engine';
 import { RuntimeDiagnosticCache } from '@/diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
 import { createCompletePageRunTool } from '@/agent/tools/complete-page-run';
-import { loadProjectMaterials } from '@/projects/project-materials';
+import { loadProjectMaterials } from '@/projects/desktop/load-project-materials';
 
 const directories: string[] = [];
 

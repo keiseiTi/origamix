@@ -1,4 +1,4 @@
-import { resolveAgentRunBudget } from '@/agent/run-budget';
+import { resolveAgentRunBudget } from '@/agent/model/run-budget';
 import { Type } from '@sinclair/typebox';
 import { describe, expect, it } from 'vitest';
 import type { RunBudget } from '@origamix/shared';

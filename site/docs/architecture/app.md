@@ -11,7 +11,7 @@ React 工作台承载项目导航、Agent 会话、版本操作与预览，并�
 
 ## 关键入口
 
-`src/app.tsx` 装配工作台；`src/services/` 适配 HTTP；`src/store/` 保存界面投影；`src/components/editor/` 和 `src/components/agent-chat/` 管理编辑与会话。
+`src/app.tsx` 装配工作台；`src/services/` 适配 HTTP；`src/store/` 保存界面投影；`src/features/editor/` 和 `src/features/page-agent/` 管理编辑与会话。
 
 ## 协作边界
 

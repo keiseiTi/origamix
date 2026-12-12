@@ -2,8 +2,8 @@ import { createAgentElementIds, type AgentElementIds } from './element-ids';
 import { SchemaOperationSchema, type SchemaOperation } from '@origamix/shared';
 import { Type } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import { AgentEngineError, type AgentEngineTool } from '../agent-engine';
-import type { AgentProjects, AgentSchemaPage } from '../persistence';
+import { AgentEngineError, type AgentEngineTool } from '../model/agent-engine';
+import type { AgentProjects, AgentSchemaPage } from '../persistence/contracts';
 import { invalid, notFound } from '../../errors';
 import {
   validateWorkingSchemaOperations,

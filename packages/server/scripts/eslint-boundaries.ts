@@ -25,14 +25,14 @@ const owners = new Map([
   ['schema/revision-commit', ['schema/schema-service']],
   ['schema/working-schema-store', ['schema/schema-service', 'schema/revision-commit']],
   ['schema/target-schema-store', ['schema/project-apply-service']],
-  ['schema/web-schema-store', ['projects/web-project-service']],
+  ['schema/web-schema-store', ['projects/web/web-project-service']],
   [
     'infrastructure/atomic-file',
     [
-      'projects/project-manifest-store',
-      'projects/project-source',
-      'projects/project-scaffold',
-      'projects/page-deletion-store',
+      'projects/desktop/project-manifest-store',
+      'projects/desktop/project-source',
+      'projects/desktop/project-scaffold',
+      'projects/desktop/page-deletion-store',
       'schema/working-schema-store',
       'schema/target-schema-store',
       'schema/project-apply-service',
@@ -150,7 +150,7 @@ export const serverBoundaries: Rule.RuleModule = {
           : target.startsWith('agent/tools/') ||
             [
               'errors',
-              'agent/agent-engine',
+              'agent/model/agent-engine',
               'schema/schema-service',
               'schema/validation/schema-validation',
               'schema/validation/material-validation',

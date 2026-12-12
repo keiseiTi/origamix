@@ -2,8 +2,8 @@ import { once } from 'node:events';
 import { isAgentCommitRetryBlocked, type AgentEvent } from '@origamix/shared';
 import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
-import type { AgentEventBroker, AgentEventSubscription } from '../agent/event-broker';
-import type { AgentRunRecord } from '../agent/run-repository';
+import type { AgentEventBroker, AgentEventSubscription } from '../agent/events/event-broker';
+import type { AgentRunRecord } from '../agent/persistence/run-repository';
 import type { DiagnosticLogger } from '../logging/logger';
 import { ApiError } from '../errors';
 

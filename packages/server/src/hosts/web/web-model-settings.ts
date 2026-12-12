@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { ModelSettings } from '@origamix/shared';
-import { createPageAgentEngine } from '../../agent/page-agent-runtime';
-import { defaultModelReference, modelProviders } from '../../agent/pi-runtime';
+import { createPageAgentEngine } from '../../agent/page/page-agent-runtime';
+import { defaultModelReference, modelProviders } from '../../agent/model/pi-runtime';
 import type { WebModelSettingsScope } from '../../database/mysql-schema';
 import { invalid } from '../../errors';
 import { KeyedQueue } from '../../infrastructure/keyed-queue';
