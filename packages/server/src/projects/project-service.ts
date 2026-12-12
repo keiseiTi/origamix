@@ -260,18 +260,16 @@ export class ProjectService {
     const pagesPath = await ensurePageDirectory(project.path, manifest.pageDirectory);
     const pagePath = join(pagesPath, input.slug);
     try {
-      await access(pagePath);
-      throw conflict('页面文件已经存在');
+      await mkdir(pagePath);
     } catch (error) {
-      if (error instanceof Error && error.message === '页面文件已经存在') throw error;
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
+        throw conflict('页面文件已经存在');
+      throw error;
     }
     const id = stepPageId ?? `page_${nanoid()}`;
     const pageRef = { projectPath: project.path, pageId: id, slug: input.slug, relativePath };
     let manifestCommitted = false;
-    let pageDirectoryCreated = false;
     try {
-      await mkdir(pagePath);
-      pageDirectoryCreated = true;
       await this.projectApply.initializeTarget(pageRef, schema);
       await this.source.createPageEntry(
         project.path,
@@ -287,9 +285,12 @@ export class ProjectService {
     } catch (error) {
       if (!manifestCommitted) {
         await Promise.allSettled([
-          ...(pageDirectoryCreated
-            ? [this.source.removePageDirectory(project.path, manifest.pageDirectory, input.slug)]
-            : []),
+          this.source.removePageDirectory(
+            project.path,
+            manifest.pageDirectory,
+            input.slug,
+            'rollback_' + nanoid(),
+          ),
           discardInitializedPageSchema(pageRef),
         ]);
         throw error;
@@ -352,7 +353,19 @@ export class ProjectService {
     });
   }
 
+  checkPageDeletion = (projectId: string, pageId: string) =>
+    this.processPageDeletion(projectId, pageId, 'check');
+
   async deletePage(projectId: string, pageId: string, expectedHash?: string): Promise<void> {
+    return this.processPageDeletion(projectId, pageId, 'delete', expectedHash);
+  }
+
+  private async processPageDeletion(
+    projectId: string,
+    pageId: string,
+    mode: 'check' | 'delete',
+    expectedHash?: string,
+  ): Promise<void> {
     await withProjectQueue(projectId, async () => {
       const project = this.projects.getProject(projectId);
       const page = this.projects.getPage(projectId, pageId);
@@ -360,24 +373,35 @@ export class ProjectService {
       return withExclusiveProjectActivity(project.path, async () => {
         const source = await this.manifest.readSource(project.path);
         const manifest = this.manifest.parseManifest(source);
-        const declaredPage = manifest.pages.find((item) => item.pageId === pageId);
-        if (expectedHash && declaredPage && expectedHash !== manifestHash(source))
+        const declared = manifest.pages.find((item) => item.pageId === pageId);
+        if (expectedHash && declared && expectedHash !== manifestHash(source))
           throw conflict('项目配置已变化，请重新核对并确认删除');
-        pagesWithout(
-          manifest,
-          pageId,
-          '该页面被项目设置引用，请先移除菜单、首页、404、登录页或独立页面配置中的关联',
-        );
         if (manifest.projectId !== projectId) throw invalid('项目清单归属不匹配');
         let deletion = await readPageDeletion(project.path, pageId);
         if (deletion && deletion.projectId !== projectId) throw invalid('页面删除记录归属不匹配');
         if (deletion?.state === 'completed') {
-          this.clearDiagnostics?.(projectId, pageId);
+          if (mode === 'delete') this.clearDiagnostics?.(projectId, pageId);
           return;
         }
         if (page && this.projects.hasActiveRuns(projectId, pageId))
           throw conflict('页面 Agent 正在运行，请先停止后再删除');
-        const declared = manifest.pages.find((item) => item.pageId === pageId);
+        const resume = !!deletion;
+        for (const item of manifest.pages)
+          await resolvePageDirectory(project.path, manifest.pageDirectory, item.slug);
+        await pagesWithout(
+          manifest,
+          pageId,
+          ({ pageId: id, slug }) => {
+            const ref = requireFileSchemaPage(project, this.projects.getPage(projectId, id));
+            if (
+              ref.relativePath !== join('src', manifest.pageDirectory, ref.slug) ||
+              slug !== ref.slug
+            )
+              throw conflict('页面路径已变化，请重新打开项目');
+            return ref;
+          },
+          resume,
+        );
         if (!deletion) {
           if (!page || !declared || declared.slug !== page.slug) throw notFound('页面不存在');
           deletion = {
@@ -402,13 +426,22 @@ export class ProjectService {
         )
           throw conflict('待删除目录已被其他页面使用');
         if (deletion.state === 'pending') {
-          await resolvePageDirectory(project.path, deletion.pageDirectory, deletion.slug);
+          await this.source.checkPageDirectory(
+            project.path,
+            deletion.pageDirectory,
+            deletion.slug,
+            resolveProjectStack(manifest),
+            resume,
+            pageId,
+          );
+          if (mode === 'check') return;
           await writePageDeletion(project.path, deletion);
           // Keep the durable intent across every destructive stage. Only an explicit retry resumes it.
           await this.source.removePageDirectory(
             project.path,
             deletion.pageDirectory,
             deletion.slug,
+            pageId,
           );
           await discardInitializedPageSchema({
             projectPath: project.path,
@@ -419,6 +452,7 @@ export class ProjectService {
           deletion = { ...deletion, state: 'files_removed' };
           await writePageDeletion(project.path, deletion);
         }
+        if (mode === 'check') return;
         if (declared) await this.manifest.removePage(project.path, pageId);
         this.projects.deletePageRecord(projectId, pageId);
         await writePageDeletion(project.path, { ...deletion, state: 'completed' });

@@ -1,3 +1,4 @@
+import { PageDeletionWarning } from '@/components/page-deletion-warning';
 import { useState } from 'react';
 import { Button, Input } from '@origamix/ui';
 import type { ProjectAgentDecision, ProjectAgentResume, ProjectAgentRun } from '@origamix/shared';
@@ -76,7 +77,7 @@ export const ProjectAgentRunSteps = ({
                 step.status === 'awaiting_confirmation' &&
                 step.confirmation && (
                   <div className='space-y-2'>
-                    <p>删除会移除该页面、草稿和版本历史。请确认上方页面。</p>
+                    <PageDeletionWarning />
                     <div className='flex flex-wrap gap-2'>
                       <Button
                         size='sm'

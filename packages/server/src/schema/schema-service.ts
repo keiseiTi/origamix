@@ -194,6 +194,51 @@ export const getWorkingSchemaState = async (
   });
 };
 
+/** Inspect live references without importing previously unopened file-backed pages. */
+export const inspectPageForDeletion = (page: SchemaPageRef, targetId: string) =>
+  withSchemaPageQueue(page, async (resolved) => {
+    const retained = await commitsFor(resolved).recover(resolved);
+    const working = retained && validateWorkingRecord(resolved, retained);
+    const applied = isFileSchemaPage(resolved)
+      ? requireCompatibleSchema(await readTargetSchema(resolved))
+      : undefined;
+    if (!working && !applied) throw conflict('无法核对页面工作副本');
+    if (resolved.pageId === targetId) {
+      if (working && working.workingHash !== working.savedSchemaHash)
+        throw conflict('页面有未保存的草稿，请先保存版本再删除');
+      if (working && applied) {
+        const hash = hashSchema(applied);
+        if (hash !== working.baselineHash && hash !== working.savedSchemaHash)
+          throw conflict('schema.json 已被外部修改，请先核对并重新加载');
+      }
+      return;
+    }
+    const inspect = (schema: OrigamixPageSchema, source: string) => {
+      for (const [flowId, flow] of Object.entries(schema.flows)) {
+        for (const [nodeId, node] of Object.entries(flow.nodes)) {
+          if (node.type === 'navigatePage' && node.props.pageId === targetId)
+            return source + ' 的流程 ' + flowId + '（节点 ' + nodeId + '）';
+        }
+      }
+    };
+    if (working) {
+      const draft = inspect(requireCompatibleSchema(working.schema), '工作副本');
+      if (draft) return draft;
+      if (working.savedSchemaHash !== working.workingHash) {
+        const snapshot = await storeFor(resolved).readRevision(
+          resolved,
+          working.lastSavedRevisionId,
+        );
+        validateSnapshot(snapshot);
+        if (snapshot.revisionId !== working.lastSavedRevisionId)
+          throw invalid('页面 Revision 快照不匹配');
+        const saved = inspect(requireCompatibleSchema(snapshot.schema), '最新保存版本');
+        if (saved) return saved;
+      }
+    }
+    return applied && inspect(applied, '已应用文件');
+  });
+
 export const getRevisionSaveState = (
   page: SchemaPageRef,
   schemaHash: string,

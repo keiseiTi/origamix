@@ -43,6 +43,10 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 ### 删除页面与服务关闭
 
+侧栏通过 `POST /api/v1/pages/delete/check`（projectId、pageId）预检，项目助手在请求确认前调用同一服务。正式删除在项目锁内重新检查。项目设置、其他页面的工作副本或最新保存版本中的跳转引用会阻止删除。桌面端还检查已应用文件。请先解除引用并保存，按需应用；待删页面须停止运行中的页面助手并保存草稿。
+
+桌面端遇到自定义文件、改写的入口或外部 Schema 变更时拒绝删除。请先备份并移出自定义内容，核对外部变更。删除时将源码目录移入 `.origamix/page-trash/<pageId>/`，不自动清理。该目录仅保留源码，无法恢复未应用的版本、编辑历史或对话。
+
 页面删除先校验整个源码目录链及元数据路径，再在 `.origamix/page-deletions/<pageId>.json` 记录待删除、文件已清理、删除完成三个阶段。中断后由用户显式重试删除；重新打开项目不会自动继续删除。已标记页面拒绝 Schema 访问，完成记录保留用于幂等重试，旧请求不会删除同名新页面。实现见 [project-service.ts](src/projects/project-service.ts) 和 [page-deletion-store.ts](src/projects/page-deletion-store.ts)。
 
 两端在关闭时停止接收新请求，取消并等待活动 Agent Run，同时结束 SSE。Agent 等待上限为 10 秒，随后 HTTP 等待上限为 5 秒。完成后释放桌面 SQLite 或 Web 数据库连接，超时则保留连接以便操作收敛后重试关闭。意外异常使用通用错误；受控错误及历史失败消息在持久化或 SSE 发布前清洗密钥和本地路径，见 [safe-error.ts](src/agent/safe-error.ts)。

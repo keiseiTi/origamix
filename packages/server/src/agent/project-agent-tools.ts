@@ -5,7 +5,6 @@ import { Check } from '@sinclair/typebox/value';
 import type { Static } from '@sinclair/typebox';
 import {
   isAgentCommitRetryBlocked,
-  projectShellIssue,
   type ProjectAgentPlan,
   type ProjectAgentRun,
   type ProjectSettings,
@@ -54,6 +53,7 @@ export const prepareProjectPlan = (
 export const createProjectAgentTools = ({
   getSettings,
   createPage,
+  checkPageDeletion,
   deletePage,
   resolvePage,
   pageAgent,
@@ -65,6 +65,7 @@ export const createProjectAgentTools = ({
     input: Static<typeof CreatePageSchema>,
     stepPageId: string,
   ) => Promise<{ id: string }>;
+  checkPageDeletion?: (projectId: string, pageId: string) => Promise<void>;
   deletePage?: (projectId: string, pageId: string, expectedHash: string) => Promise<void>;
   resolvePage: (projectId: string, pageId: string) => SchemaPageRef;
   pageAgent: Pick<AgentService, 'start' | 'cancel'>;
@@ -147,13 +148,8 @@ export const createProjectAgentTools = ({
       const settings = await getSettings(projectId);
       const page = settings.pages.find((item) => item.pageId === pageId);
       if (!page) throw notFound('待删除页面不存在');
-      if (
-        projectShellIssue(
-          settings.shell,
-          settings.pages.filter((item) => item.pageId !== pageId),
-        )
-      )
-        throw conflict('页面仍被项目设置引用，请先移除菜单、首页、登录页、404 或独立页面中的关联');
+      if (!checkPageDeletion) throw invalid('页面删除检查不可用');
+      await checkPageDeletion(projectId, pageId);
       const observed = await projectReceipts(run);
       if (
         observed.steps.some(

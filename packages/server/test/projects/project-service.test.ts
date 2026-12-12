@@ -10,7 +10,11 @@ import { ProjectRepository } from '@/projects/project-repository';
 import { ProjectService } from '@/projects/project-service';
 import { ProjectApplyService } from '@/schema/project-apply-service';
 import { ProjectSourceService } from '@/projects/project-source';
-import { getWorkingSchemaState } from '@/schema/schema-service';
+import {
+  getWorkingSchemaState,
+  saveWorkingRevision,
+  requireFileSchemaPage,
+} from '@/schema/schema-service';
 import { AgentRunRepository } from '@/agent/run-repository';
 import { AgentRunService } from '@/agent/run-service';
 import { resolveAgentRunBudget } from '@/agent/run-budget';
@@ -84,6 +88,67 @@ it('preserves an external manifest edit made while saving project routing', asyn
 });
 
 describe('Project page persistence and recovery', () => {
+  it('protects navigation targets across drafts, checkpoints and applied files', async () => {
+    const { database, project, page, service } = await deletionFixture();
+    try {
+      const other = await service.createPage(project.id, { name: 'List', slug: 'list' });
+      const ref = requireFileSchemaPage(project, other);
+      const original = await getWorkingSchemaState(ref);
+      const linked = {
+        ...original.schema,
+        flows: {
+          jump: {
+            startId: 'start',
+            nodes: {
+              start: { id: 'start', type: 'start', props: {}, prev: [], next: ['go'] },
+              go: {
+                id: 'go',
+                type: 'navigatePage',
+                props: { pageId: page.id },
+                prev: ['start'],
+                next: [],
+              },
+            },
+          },
+        },
+      } satisfies typeof original.schema;
+      await retainWorkingFixture(ref, { baseWorkingVersion: 1, schema: linked });
+      const before = await getWorkingSchemaState(ref);
+      await expect(service.deletePage(project.id, page.id)).rejects.toThrow('工作副本');
+      expect(await getWorkingSchemaState(ref)).toEqual(before);
+      const saved = await saveWorkingRevision(ref, before.workingVersion);
+      await retainWorkingFixture(ref, {
+        baseWorkingVersion: saved.workingVersion,
+        schema: original.schema,
+      });
+      await expect(service.checkPageDeletion(project.id, page.id)).rejects.toThrow('最新保存版本');
+      await saveWorkingRevision(ref, (await getWorkingSchemaState(ref)).workingVersion);
+      const target = join(project.path, other.relativePath, 'schema.json');
+      await writeFile(target, JSON.stringify(linked));
+      await expect(service.deletePage(project.id, page.id)).rejects.toThrow('已应用文件');
+      await writeFile(target, JSON.stringify(original.schema));
+      const source = join(project.path, page.relativePath, 'custom.ts');
+      await writeFile(source, 'custom');
+      await expect(service.deletePage(project.id, page.id)).rejects.toThrow('custom.ts');
+      expect(await readFile(source, 'utf8')).toBe('custom');
+      await rm(source);
+      const entry = join(project.path, page.relativePath, 'index.tsx');
+      const generated = await readFile(entry, 'utf8');
+      await writeFile(entry, generated + '// custom');
+      await expect(service.checkPageDeletion(project.id, page.id)).rejects.toThrow('index.tsx');
+      await writeFile(entry, generated);
+      const external = join(project.path, page.relativePath, 'schema.json');
+      const baseline = await readFile(external, 'utf8');
+      await writeFile(external, JSON.stringify(linked));
+      await expect(service.deletePage(project.id, page.id)).rejects.toThrow('外部修改');
+      await writeFile(external, baseline);
+      await service.deletePage(project.id, page.id);
+      await access(join(project.path, '.origamix', 'page-trash', page.id, 'schema.json'));
+    } finally {
+      database.close();
+    }
+  });
+
   it('deletes page Agent records and source while preserving the project directory', async () => {
     const { database, projects, project, page, service } = await deletionFixture();
     try {
@@ -201,7 +266,10 @@ describe('Project page persistence and recovery', () => {
       expect(removed).not.toHaveBeenCalled();
       release.resolve();
       await write;
-      await deletion;
+      await expect(deletion).rejects.toThrow('未保存');
+      expect(removed).not.toHaveBeenCalled();
+      await saveWorkingRevision(pageRef, working.workingVersion + 1);
+      await service.deletePage(project.id, page.id);
       expect(written.mock.invocationCallOrder[0]).toBeLessThan(
         removed.mock.invocationCallOrder[0]!,
       );

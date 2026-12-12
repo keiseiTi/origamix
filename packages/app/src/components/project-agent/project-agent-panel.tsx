@@ -42,13 +42,18 @@ export const ProjectAgentPanel = ({
 
   const openPage = async (pageId: string) => {
     try {
-      if (
-        !useWorkspaceStore
+      const hasPage = () =>
+        useWorkspaceStore
           .getState()
-          .projects.find(({ id }) => id === projectId)
-          ?.pages.some(({ id }) => id === pageId)
-      )
-        await projectAgent.refreshPages();
+          .projects.find((project) => project.id === projectId)
+          ?.pages.some((page) => page.id === pageId);
+      if (!hasPage()) {
+        if (!(await projectAgent.refreshPages())) return;
+        if (!hasPage()) {
+          toast.add({ type: 'error', title: '页面已不存在，请刷新项目后重试' });
+          return;
+        }
+      }
       onSelectPage(pageId);
     } catch {
       toast.add({ type: 'error', title: '无法读取项目页面，请重试' });

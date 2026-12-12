@@ -110,31 +110,19 @@ React 按元素订阅不可变的 Engine 节点，更新输出文本不会重建
 
 Runtime 包随应用统一发布。运行态和设计态只接受声明当前 Schema 版本的页面，旧版本页面需要先用对应版本的工具处理。
 
-## 布局与页面组合
+## 页面导航与应用外壳
 
-`OrigamixApplicationPage` 接收 pageId、页面 Schema、项目级 `ApplicationLayout` 和物料注册表。宿主从项目 manifest 的 `layout.enabled` 派生开关：关闭时传 `{ enabled: false }`，直接渲染页面；开启时传 `{ enabled: true, document }`，所有页面使用项目唯一布局。没有页面级选择或覆盖。
+Template 根据项目清单配置路由和布局，使用 `@origamix/materials/antd/layout` 的 `ApplicationShell`。Runtime 只渲染页面。工作台的独立预览读取当前页面的 Working 草稿。
+
+宿主通过 [PageNavigationProvider](src/page-navigation.tsx) 提供允许访问的页面列表和跳转回调。流程节点 `navigatePage` 使用稳定的页面 ID。目标不在列表中时会抛出错误，宿主不会收到跳转请求。
 
 ```tsx
-import { OrigamixApplicationPage } from '@origamix/runtime';
+import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 
-<OrigamixApplicationPage
-  pageId={pageId}
-  schema={pageSchema}
-  layout={{ enabled: true, document: layoutDocument }}
-  materials={materials}
-  onOutcome={onOutcome}
-/>;
+<PageNavigationProvider pages={pages} onNavigate={openPage}>
+  <OrigamixPage schema={schema} materials={materials} />
+</PageNavigationProvider>;
 ```
-
-布局文档的 `schema` 与 PageSchema 使用完全相同的节点表和父子结构。`OrigamixLayout` 将 `children` 放到唯一 `PageOutlet` 中；这个系统节点由 Runtime 注册，不能被物料表替换。渲染时不拼接 Schema，布局没有执行引擎、变量或业务事件，页面保留自己的运行会话，同名节点也不共享执行状态。组合层复用页面错误边界和诊断出口。
-
-`DesignLayoutRenderer` 复用 DesignRenderer 的元素装饰回调，并接受只读样例 `outlet`；编辑宿主负责将选择和命令限制在布局目标内。它不执行页面或布局业务逻辑，不提供导航适配。
-
-布局物料可通过 `useLayoutNavigation()` 使用受限导航。宿主提供当前 pageId、允许的 pageIds 与跳转回调；未知目标返回 false。Runtime 不持有路由、文件或工作台凭证。Template 的应用外壳负责装配完整路由和已应用的页面数据。App 的 iframe 用于运行当前页面的 Working 草稿。
-
-`resolveApplicationLayout(projectId, enabled, document)` 为应用外壳验证布局契约及项目归属；关闭时无需加载布局文档。系统节点 `PageNavigation` 根据受限导航适配器的 pages 描述符渲染链接，按 currentPageId 标记当前项。只有允许的 pageId 与项目 slug 路径会展示，设计态没有跳转能力；普通点击走宿主导航，修饰键点击使用 href。Template 负责路由，Runtime 不依赖 react-router。
-
-布局与页面嵌套时共用最外层诊断集合和结果回调，避免页面成功覆盖布局失败；独立 `OrigamixLayout` 与 `DesignLayoutRenderer` 也接受诊断及展示钩子。`PageOutlet` 内的元素标记为 `page`，布局元素标记为 `layout`，即使元素 ID 相同也分别保留与清理。嵌套渲染时结果回调仅由最外层诊断提供方发送。
 
 ## 运行观测
 

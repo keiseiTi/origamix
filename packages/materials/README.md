@@ -10,12 +10,12 @@
 
 「基础列表」展示标题、摘要和状态。属性面板可编辑记录及空状态，逻辑流可更新 `items`。配置操作文案和 `onItemAction` 后，事件提供当前记录的 `id` 和 `item`。
 
-## 公开接口
+## 包入口
 
 | 入口                                  | 消费方与用途                                             |
 | ------------------------------------- | -------------------------------------------------------- |
 | `@origamix/materials/antd`            | Runtime/生成页面使用的组件注册表                         |
-| `@origamix/materials/antd/editor`     | 编辑器使用的分组、清单与扩展注册                         |
+| `@origamix/materials/antd/editor`     | 工作区内部编辑器使用的分组、清单与扩展注册               |
 | `@origamix/materials/antd/layout`     | 基于 Ant Design 的共享应用外壳，供布局预览和生成项目使用 |
 | `@origamix/materials/antd/manifest`   | Server、Agent 使用的纯数据物料清单                       |
 | `@origamix/materials/antd/validation` | 物料字段与跨元素语义校验，不加载组件                     |
@@ -68,10 +68,10 @@ tsdown 输出到 `dist/`；根 `pnpm pack:npm` 构建并生成 tarball。工作�
 4. 运行组件从同目录的 `index.tsx` 默认导出，编辑配置加入 [antd/editor.ts](antd/editor.ts)。生成器从 `antd/*/material-config.ts` 同时生成公开清单和运行组件映射，按定义目录排序。根物料 `basicPage` 单独注册，编辑器的分组与顺序由 `antd/editor.ts` 维护。Agent 的上下文按 [物料优先级](antd/manifest.ts) 排列，新物料默认排在已设优先级的物料之后。
 5. 运行包检查与根检查，在编辑器、预览和生成项目中验证属性、上下文及亮暗主题。自动测试只补已有清单一致性场景中的必要约束。
 
-转换辅助的公开导入方式：
+`defineMaterial` 是仓库内部的定义辅助函数。包未导出根入口。在 `antd/<material>/material-config.ts` 中使用相对路径导入。
 
 ```ts
-import { defineMaterial } from '@origamix/materials';
+import { defineMaterial } from '../definition/define-material';
 ```
 
 Server 消费 Manifest 与不依赖 React 的 validation 入口，不能让清单入口通过组件或编辑配置间接加载 React。新增类型可以扩展注册表；重命名或删除已有类型必须同时考虑保留的 Working、历史 Revision 和生成项目。

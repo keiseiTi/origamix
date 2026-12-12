@@ -110,6 +110,7 @@ export const startWebServer = async (input: {
       authorize: projects.getSettings,
       tools: createProjectAgentTools({
         getSettings: projects.getSettings,
+        checkPageDeletion: projects.checkPageDeletion,
         deletePage: (projectId, pageId, hash) => projects.deletePage(projectId, pageId, hash),
         createPage: (projectId, page, pageId) => projects.createPage(projectId, page, pageId),
         resolvePage: resolvePage,

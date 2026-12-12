@@ -368,6 +368,7 @@ it('requires a current deletion confirmation and deduplicates the approved opera
     tools: createProjectAgentTools({
       getSettings: projectService.getSettings,
       createPage: projectService.createPage.bind(projectService),
+      checkPageDeletion: projectService.checkPageDeletion,
       deletePage,
       resolvePage: fileSchemaPageResolver(projects),
       pageAgent: { start: vi.fn(), cancel: vi.fn() },

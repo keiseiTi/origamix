@@ -47,6 +47,7 @@ type ProjectCommands = Pick<
   | 'createPage'
   | 'renamePage'
   | 'duplicatePage'
+  | 'checkPageDeletion'
   | 'deletePage'
 > & {
   renameProject: (

@@ -201,6 +201,14 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     ),
   );
   server.post(
+    '/api/v1/pages/delete/check',
+    { schema: { body: PageScopeSchema } },
+    route<Static<typeof PageScopeSchema>>(async ({ body }) => {
+      await input.projectService.checkPageDeletion(body.projectId, body.pageId);
+      return { allowed: true };
+    }),
+  );
+  server.post(
     '/api/v1/pages/delete',
     { schema: { body: PageScopeSchema } },
     route<Static<typeof PageScopeSchema>>(async (request) => {

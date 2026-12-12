@@ -1,5 +1,7 @@
 import { writeFileAtomically } from '../infrastructure/atomic-file';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { conflict } from '../errors';
+import { metadataPath } from '../schema/metadata-path';
+import { lstat, mkdir, readFile, readdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateResolvedProjectStack, type ProjectStack } from '@origamix/shared';
 import { copyTemplate } from '../templates/copy-template';
@@ -58,12 +60,62 @@ export class ProjectSourceService {
     );
   }
 
+  async checkPageDirectory(
+    projectPath: string,
+    pageDirectory: string,
+    slug: string,
+    stack: ProjectStack,
+    resume: boolean,
+    pageId: string,
+  ): Promise<void> {
+    const directory = await resolvePageDirectory(projectPath, pageDirectory, slug);
+    const destination = await metadataPath(projectPath, 'page-trash', pageId);
+    const archived = await lstat(destination).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    const entries = await readdir(directory, { withFileTypes: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (resume && archived?.isDirectory() && error.code === 'ENOENT') return undefined;
+        throw error;
+      },
+    );
+    if (!entries) return;
+    if (archived) throw conflict('页面源码归档目录已存在，请先核对项目备份');
+    const extra = entries.filter(
+      (entry) => !entry.isFile() || !['index.tsx', 'schema.json'].includes(entry.name),
+    );
+    if (extra.length)
+      throw conflict(
+        `页面目录有 ${extra.length} 项自定义内容（${extra
+          .slice(0, 3)
+          .map((entry) => entry.name)
+          .join('、')}），请先移出目录`,
+      );
+    if (
+      entries.some((entry) => entry.name === 'index.tsx') &&
+      (await readFile(join(directory, 'index.tsx'), 'utf8')).replaceAll('\r\n', '\n') !==
+        pageComponentSource(slug, stack)
+    )
+      throw conflict('页面入口 index.tsx 已修改，请先备份并移出自定义源码');
+  }
+
   async removePageDirectory(
     projectPath: string,
     pageDirectory: string,
     slug: string,
+    pageId: string,
   ): Promise<void> {
     const directory = await resolvePageDirectory(projectPath, pageDirectory, slug);
-    await rm(directory, { recursive: true, force: true });
+    // Move as a unit so even files added after inspection survive deletion.
+    const trash = await metadataPath(projectPath, 'page-trash');
+    await mkdir(trash, { recursive: true });
+    const destination = await metadataPath(projectPath, 'page-trash', pageId);
+    try {
+      await rename(directory, destination);
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+      // A pending receipt may already have moved this directory before interruption.
+      await readdir(destination);
+    }
   }
 }

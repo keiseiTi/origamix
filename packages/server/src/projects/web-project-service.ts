@@ -383,7 +383,18 @@ export class WebProjectService {
       );
     });
 
+  checkPageDeletion = (projectId: string, pageId: string) =>
+    this.processPageDeletion(projectId, pageId, 'check');
+
   deletePage = (projectId: string, pageId: string, expectedHash?: string) =>
+    this.processPageDeletion(projectId, pageId, 'delete', expectedHash);
+
+  private processPageDeletion = (
+    projectId: string,
+    pageId: string,
+    mode: 'check' | 'delete',
+    expectedHash?: string,
+  ) =>
     this.withProject(projectId, async (repository, project, connection) => {
       if (expectedHash && !project.pages.some((page) => page.id === pageId)) return;
       if (expectedHash && expectedHash !== hashJson(project.manifest))
@@ -394,8 +405,11 @@ export class WebProjectService {
       const { manifest } = project;
       const next = {
         ...manifest,
-        pages: pagesWithout(manifest, pageId, '请先移除布局与路由中的页面引用'),
+        pages: await pagesWithout(manifest, pageId, ({ pageId: id }) =>
+          pageRef(connection, project, findPage(project, id)),
+        ),
       };
+      if (mode === 'check') return;
       await writeConfiguration(repository, next);
       await discardInitializedPageSchema(pageRef(connection, project, page));
       await repository.deleteAgentRecords(projectId, pageId);

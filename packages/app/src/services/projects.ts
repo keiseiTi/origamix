@@ -70,6 +70,8 @@ export const projectsService = {
     notifyProjectPagesChanged(projectId);
     return page;
   },
+  checkPageDeletion: (projectId: string, pageId: string) =>
+    request<{ allowed: true }>('/pages/delete/check', { projectId, pageId }),
   deletePage: async (projectId: string, pageId: string): Promise<{ deleted: true }> => {
     try {
       return await request<{ deleted: true }>('/pages/delete', {
