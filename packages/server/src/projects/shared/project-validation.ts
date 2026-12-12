@@ -10,3 +10,9 @@ export const normalizePageDirectory = (value = 'pages'): string => {
     throw invalid('页面目录必须是 src 下的相对路径');
   return pageDirectory;
 };
+
+export const requirePageName = (input: string) => {
+  const name = input.trim();
+  if (!name) throw invalid('页面名称无效');
+  return name;
+};

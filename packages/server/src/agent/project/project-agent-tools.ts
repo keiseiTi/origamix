@@ -14,7 +14,7 @@ import { ClarificationResultSchema } from '@origamix/shared';
 import { ApiError, conflict, invalid, notFound } from '../../errors';
 import type { AgentService } from '../page/agent-service';
 import { terminalStatuses, type AgentRunStore } from '../persistence/contracts';
-import { getRevisionSaveState, getWorkingSchemaState } from '../../schema/schema-service';
+import { getRevisionSaveStates, getWorkingSchemaState } from '../../schema/schema-service';
 import type { SchemaPageRef } from '../../schema/schema-contracts';
 
 type Step = ProjectAgentRun['steps'][number];
@@ -300,28 +300,53 @@ export const createProjectAgentTools = ({
     }
   };
 
-  const projectReceipts = async (run: ProjectAgentRun): Promise<ProjectAgentRun> => ({
-    ...run,
-    steps: await Promise.all(
-      run.steps.map(async (step): Promise<Step> => {
+  const projectRunReceipts = async (runs: ProjectAgentRun[]) => {
+    const groups = new Map<
+      string,
+      {
+        projectId: string;
+        pageId: string;
+        checks: { schemaHash: string; since: string; step: Step }[];
+      }
+    >();
+    const result = runs.map((run) => ({ ...run, steps: run.steps.map((step) => ({ ...step })) }));
+    for (const run of result) {
+      for (const step of run.steps) {
         const receipt = step.receipt;
-        if (!receipt?.workingHash) return step;
-        try {
-          const page = resolvePage(run.projectId, receipt.pageId);
-          const saveState = await getRevisionSaveState(page, receipt.workingHash, run.createdAt);
-          return { ...step, receipt: { ...receipt, saveState } };
-        } catch {
-          return { ...step, receipt: { ...receipt, saveState: 'review' } };
+        if (!receipt?.workingHash || receipt.saveState === 'saved') continue;
+        const key = JSON.stringify([run.projectId, receipt.pageId]);
+        let group = groups.get(key);
+        if (!group) {
+          group = { projectId: run.projectId, pageId: receipt.pageId, checks: [] };
+          groups.set(key, group);
         }
+        group.checks.push({ schemaHash: receipt.workingHash, since: run.createdAt, step });
+      }
+    }
+    await Promise.all(
+      [...groups.values()].map(async ({ projectId, pageId, checks }) => {
+        let states: Awaited<ReturnType<typeof getRevisionSaveStates>>;
+        try {
+          states = await getRevisionSaveStates(resolvePage(projectId, pageId), checks);
+        } catch {
+          states = [];
+        }
+        checks.forEach(({ step }, index) => {
+          if (step.receipt)
+            step.receipt = { ...step.receipt, saveState: states[index] ?? 'review' };
+        });
       }),
-    ),
-  });
+    );
+    return result;
+  };
+  const projectReceipts = async (run: ProjectAgentRun) => (await projectRunReceipts([run]))[0]!;
 
   return {
     prepare: async (projectId: string, plan: ProjectAgentPlan, selectedPageId?: string) =>
       prepareProjectPlan(plan, await getSettings(projectId), selectedPageId),
     execute,
     projectReceipts,
+    projectRunReceipts,
     getSettings,
     canRetry: (step: Step) => !isAgentCommitRetryBlocked(step.errorCode),
   };

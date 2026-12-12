@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PoolConnection } from 'mysql2/promise';
 import { webSchemaRecords } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
@@ -98,32 +98,24 @@ export class WebSchemaStore implements SchemaStorage {
     );
   }
 
-  async hasRevision(
-    page: WorkingSchemaPageRef,
-    schemaHash: string,
-    since: string,
-  ): Promise<boolean> {
-    const [match] = await this.db
-      .select({ id: webSchemaRecords.recordId })
+  async latestRevisionTimes(page: WorkingSchemaPageRef, hashes: string[]) {
+    const hash = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.schemaHash'))`;
+    const rows = await this.db
+      .select({
+        hash,
+        latest: sql<string>`max(JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.createdAt')))`,
+      })
       .from(webSchemaRecords)
       .where(
         and(
           this.pageScope(page.pageId),
           eq(webSchemaRecords.kind, 'revision'),
-          eq(
-            sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.schemaHash'))`,
-            schemaHash,
-          ),
-          gte(
-            sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.createdAt'))`,
-            since,
-          ),
+          inArray(hash, hashes),
         ),
       )
-      .limit(1);
-    return Boolean(match);
+      .groupBy(hash);
+    return new Map(rows.map((row) => [row.hash, row.latest]));
   }
-
   writeRevision = (page: WorkingSchemaPageRef, snapshot: RevisionSnapshot) =>
     this.write(page.pageId, 'revision', snapshot, snapshot.revisionId);
 

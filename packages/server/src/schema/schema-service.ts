@@ -1,4 +1,4 @@
-import { isFileSchemaPage, type FileSchemaPageRef } from './schema-contracts';
+import { isFileSchemaPage } from './schema-contracts';
 import type {
   SchemaWriteOptions,
   WorkingDraftWriteOptions,
@@ -6,7 +6,7 @@ import type {
   SchemaReadResult,
   WorkingSchemaReadResult,
 } from './schema-contracts';
-import { SchemaValidationError, validateWritableSchema } from './validation/schema-validation';
+import { validateWritableSchema } from './validation/schema-validation';
 import { workingResult } from './working-schema-result';
 import { assertPageNotDeleting } from '../projects/desktop/page-deletion-store';
 import { withProjectActivity } from '../projects/project-activity';
@@ -18,50 +18,16 @@ import { RevisionCommit, createRevisionSnapshot, validateSnapshot } from './revi
 import { hashSchema } from './schema-hash';
 import {
   type OrigamixPageSchema,
-  type PageRecord,
-  type ProjectRecord,
   type ProjectManifest,
-  type WorkingSchemaOperation,
   type RevisionHistory,
   type ReloadFromProjectRequest,
 } from '@origamix/shared';
-
 import { ApiError, conflict, invalid, notFound } from '../errors';
-import {
-  WORKING_SCHEMA_FILE_VERSION,
-  type AgentWorkingCommitReceipt,
-  type WorkingSchemaFile,
-} from './schema-storage';
+import { WORKING_SCHEMA_FILE_VERSION, type WorkingSchemaFile } from './schema-storage';
 import { WorkingSchemaStore } from './working-schema-store';
-import { applySchemaOperationBatch, SchemaOperationError } from './schema-operation-engine';
-
-export const requireFileSchemaPage = (
-  project: ProjectRecord | undefined,
-  page: PageRecord | undefined,
-): FileSchemaPageRef => {
-  if (
-    !project ||
-    project.status !== 0 ||
-    !page ||
-    page.status !== 0 ||
-    page.projectId !== project.id
-  )
-    throw notFound('页面不存在');
-  return {
-    projectPath: project.path,
-    pageId: page.id,
-    slug: page.slug,
-    relativePath: page.relativePath,
-  };
-};
-
-export const fileSchemaPageResolver =
-  (projects: {
-    getProject?: (projectId: string) => ProjectRecord | undefined;
-    getPage?: (projectId: string, pageId: string) => PageRecord | undefined;
-  }) =>
-  (projectId: string, pageId: string): FileSchemaPageRef =>
-    requireFileSchemaPage(projects.getProject?.(projectId), projects.getPage?.(projectId, pageId));
+import { prepareWorkingDraft } from './working-draft';
+import { prepareWorkingOperations, type WorkingOperationInput } from './working-operations';
+export { requireFileSchemaPage, fileSchemaPageResolver } from './page-resolver';
 
 // One process-wide page queue is shared by reads, Working writes, revisions and Apply.
 const pageQueue = new KeyedQueue();
@@ -239,19 +205,24 @@ export const inspectPageForDeletion = (page: SchemaPageRef, targetId: string) =>
     return applied && inspect(applied, '已应用文件');
   });
 
-export const getRevisionSaveState = (
+export const getRevisionSaveStates = (
   page: SchemaPageRef,
-  schemaHash: string,
-  since: string,
-): Promise<'saved' | 'draft' | 'review'> =>
+  checks: { schemaHash: string; since: string }[],
+): Promise<('saved' | 'draft' | 'review')[]> =>
   withSchemaPageQueue(page, async (resolved) => {
     const current = await getSchemaUnlocked(resolved);
-    if (
-      current.savedSchemaHash === schemaHash ||
-      (await storeFor(resolved).hasRevision(resolved, schemaHash, since))
-    )
-      return 'saved';
-    return current.workingHash === schemaHash ? 'draft' : 'review';
+    const hashes = [...new Set(checks.map((check) => check.schemaHash))].filter(
+      (hash) => hash !== current.savedSchemaHash,
+    );
+    const latest = hashes.length
+      ? await storeFor(resolved).latestRevisionTimes(resolved, hashes)
+      : new Map<string, string>();
+    return checks.map(({ schemaHash, since }) => {
+      const savedAt = latest.get(schemaHash);
+      if (current.savedSchemaHash === schemaHash || (savedAt !== undefined && savedAt >= since))
+        return 'saved';
+      return current.workingHash === schemaHash ? 'draft' : 'review';
+    });
   });
 
 export const getPageAgentSnapshot = (page: SchemaPageRef) =>
@@ -342,39 +313,16 @@ const writeWorkingDraft = async (
   schema: OrigamixPageSchema,
   options: WorkingDraftWriteOptions = {},
 ): Promise<WorkingSchemaReadResult> => {
-  const durableSchema = structuredClone(schema);
-  const workingHash = hashSchema(durableSchema);
-  const updated: WorkingSchemaFile =
-    workingHash === current.workingHash
-      ? current
-      : {
-          ...current,
-          workingVersion: current.workingVersion + 1,
-          workingHash,
-          updatedAt: new Date().toISOString(),
-          schema: durableSchema,
-        };
-  let receipt: AgentWorkingCommitReceipt | undefined;
-  if (options.agentCommit) {
-    receipt = {
-      version: 1,
-      state: 'prepared',
-      runId: options.agentCommit.runId,
-      projectId: options.agentCommit.projectId,
-      pageId: page.pageId,
-      baseWorkingVersion: current.workingVersion,
-      resultWorkingVersion: updated.workingVersion,
-      resultWorkingHash: updated.workingHash,
-      operationDigest: options.agentCommit.operationDigest,
-      preparedAt: new Date().toISOString(),
-    };
-    await storeFor(page).writeAgentCommit(page, receipt);
+  const store = storeFor(page);
+  const { updated, receipt } = prepareWorkingDraft(page, current, schema, options);
+  if (receipt) {
+    await store.writeAgentCommit(page, receipt);
     await options.afterWorkingStage?.('receipt_prepared');
   }
-  if (updated !== current) await storeFor(page).writeWorking(page, updated);
+  if (updated !== current) await store.writeWorking(page, updated);
   await options.afterWorkingStage?.('working');
   if (receipt) {
-    await storeFor(page).writeAgentCommit(page, {
+    await store.writeAgentCommit(page, {
       ...receipt,
       state: 'committed',
       committedAt: new Date().toISOString(),
@@ -396,53 +344,6 @@ const readWorkingAtVersion = async (page: SchemaPageRef, baseWorkingVersion: num
   if (current.workingVersion !== baseWorkingVersion)
     throw conflict('页面草稿已更新，请重新加载后再提交');
   return current;
-};
-
-interface WorkingOperationInput {
-  baseWorkingVersion: number;
-  operations: readonly WorkingSchemaOperation[];
-}
-
-const prepareWorkingOperations = async (
-  page: SchemaPageRef,
-  current: WorkingSchemaFile,
-  input: WorkingOperationInput,
-  requireExecutableFlows: boolean,
-): Promise<OrigamixPageSchema> => {
-  let candidate: OrigamixPageSchema;
-  try {
-    candidate = applySchemaOperationBatch(current.schema, input.operations).schema;
-  } catch (error) {
-    if (error instanceof SchemaOperationError)
-      throw new SchemaValidationError({
-        code: error.code,
-        path: error.path ?? `/operations/${error.operationIndex}`,
-        message: error.message,
-        ...(error.path ? {} : { operationIndex: error.operationIndex }),
-      });
-    throw error;
-  }
-  // Agent completion must produce executable changes, while unrelated editor drafts survive.
-  const executableFlowIds = requireExecutableFlows
-    ? new Set(
-        input.operations.flatMap((operation) =>
-          operation.operation === 'addFlow' ||
-          operation.operation === 'updateFlow' ||
-          operation.operation === 'setElementEventBinding'
-            ? [operation.flowId]
-            : [],
-        ),
-      )
-    : undefined;
-  if (executableFlowIds) {
-    const bindingKey = (binding: OrigamixPageSchema['bindElements'][number]): string =>
-      JSON.stringify([binding.id, binding.event, binding.flowId]);
-    const previousBindings = new Set(current.schema.bindElements.map(bindingKey));
-    for (const binding of candidate.bindElements)
-      if (!previousBindings.has(bindingKey(binding))) executableFlowIds.add(binding.flowId);
-  }
-  await validateWritableSchema(page, candidate, executableFlowIds);
-  return candidate;
 };
 
 /** Same candidate validation as Agent commit, with no candidate/receipt/Revision write. */

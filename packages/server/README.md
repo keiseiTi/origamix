@@ -19,6 +19,11 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 [页面助手](src/agent/page) 和 [项目助手](src/agent/project) 分别编排运行过程。模型接入、上下文组装、工具、事件、用量和持久化分别位于 `model/`、`context/`、`tools/`、`events/`、`usage/` 和 `persistence/`。
 
+项目对话历史沿用数组响应。两个接口均需 `projectId`，可传 `limit`（1–100），省略时保留原有全量查询。
+
+- `POST /api/v1/projects/agent/conversations/list` 按更新时间降序、对话 ID 升序返回摘要。下一页传末项的 `after: { updatedAt, id }`。
+- `POST /api/v1/projects/agent/conversations/get` 还需 `conversationId`。返回最近的运行记录，按创建时间和运行 ID 升序排列。向前翻页传首项的 `before: { createdAt, runId }`。按需刷新回执时可传 `runIds`，最多 100 个，仅匹配当前项目和对话。首屏可传 `includeRunning: true`，额外返回一条在窗口外恢复执行的历史记录，翻页游标仍取常规窗口首项。
+
 | 目录                  | 职责与入口                                                                                                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/projects/`       | [project-service.ts](src/projects/desktop/project-service.ts) 编排项目和页面用例；目录授权、Manifest、初始化和源码生成各有对应模块                                                          |

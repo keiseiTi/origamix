@@ -1,9 +1,13 @@
 import { pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
-import { requireProjectName, normalizePageDirectory } from '../shared/project-validation';
-import { PROJECT_SETTINGS_AGENT_ACTIVE } from '@origamix/shared';
 import {
-  prepareProjectSettings,
+  requirePageName,
+  requireProjectName,
+  normalizePageDirectory,
+} from '../shared/project-validation';
+
+import {
+  prepareSettingsUpdate,
   manifestHash,
   projectNavigation,
   projectSettings,
@@ -41,7 +45,7 @@ import {
   requireFileSchemaPage,
 } from '../../schema/schema-service';
 import type { ProjectRepository } from './project-repository';
-import { ApiError, conflict, invalid, notFound } from '../../errors';
+import { conflict, invalid, notFound } from '../../errors';
 import { ProjectManifestStore } from './project-manifest-store';
 import { DirectoryGrants } from './directory-grants';
 import { ProjectScaffoldService } from './project-scaffold';
@@ -194,14 +198,10 @@ export class ProjectService {
         const manifest = this.manifest.parseManifest(source);
         if (manifest.projectId !== input.projectId || manifest.runtime !== 'origamix')
           throw invalid('项目不支持应用设置');
-        const next = prepareProjectSettings(manifest, input);
+        const next = await prepareSettingsUpdate(manifest, input, () =>
+          this.projects.hasActiveRuns(input.projectId),
+        );
         if (next.changed) {
-          if (this.projects.hasActiveRuns(input.projectId))
-            throw new ApiError(
-              '项目 Agent 正在运行，请停止后再保存项目设置',
-              409,
-              PROJECT_SETTINGS_AGENT_ACTIVE,
-            );
           await this.manifest.writeManifest(project.path, next.manifest, source);
         }
         await this.reconcile(project.path);
@@ -314,8 +314,7 @@ export class ProjectService {
       const project = this.projects.getProject(projectId);
       const page = this.projects.getPage(projectId, pageId);
       if (!project || !page) throw notFound('页面不存在');
-      const name = nameInput.trim();
-      if (!name) throw invalid('页面名称无效');
+      const name = requirePageName(nameInput);
       await this.manifest.renamePage(project.path, pageId, name);
       await this.reconcile(project.path);
       return this.projects.getPage(projectId, pageId)!;

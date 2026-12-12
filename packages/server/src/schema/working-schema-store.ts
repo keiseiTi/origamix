@@ -131,20 +131,17 @@ export class WorkingSchemaStore implements SchemaStorage {
     }
   }
 
-  async hasRevision(
-    page: WorkingSchemaPageRef,
-    schemaHash: string,
-    since: string,
-  ): Promise<boolean> {
+  async latestRevisionTimes(page: WorkingSchemaPageRef, hashes: string[]) {
+    const requested = new Set(hashes);
+    const latest = new Map<string, string>();
     for await (const batch of this.revisionMetadataBatches(page)) {
-      if (
-        batch.some((revision) => revision.schemaHash === schemaHash && revision.createdAt >= since)
-      )
-        return true;
+      for (const { schemaHash, createdAt } of batch) {
+        if (requested.has(schemaHash) && createdAt > (latest.get(schemaHash) ?? ''))
+          latest.set(schemaHash, createdAt);
+      }
     }
-    return false;
+    return latest;
   }
-
   async listRevisions(page: WorkingSchemaPageRef, limit: number, offset: number) {
     const metadata: RevisionMetadata[] = [];
     for await (const batch of this.revisionMetadataBatches(page)) metadata.push(...batch);

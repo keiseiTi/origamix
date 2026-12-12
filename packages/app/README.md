@@ -8,6 +8,8 @@ React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状�
 
 业务模块按职责放在 [features](src/features)。[项目导航](src/features/project)、[项目设置](src/features/project-settings)、[项目助手](src/features/project-agent) 和 [页面助手](src/features/page-agent) 分开维护。两类助手共用 [聊天控件](src/components/chat)。[预览面板](src/features/preview) 运行在工作台内，独立 iframe 从 [preview/main.tsx](src/preview/main.tsx) 启动。
 
+项目助手默认显示最近 20 条对话摘要。打开「对话历史」可加载更多对话。每个对话先显示最近 20 轮，点击「加载更早的消息」可以向前翻阅。切回项目助手时，会刷新已加载记录中尚未确认保存的页面回执。
+
 - [src/app.tsx](src/app.tsx)：工作台装配。
 - [src/services](src/services)：通过 Shared 契约调用 HTTP，统一认证刷新和错误处理。
 - [src/store](src/store)：窗口级导航和偏好投影；导航、页签和未发送草稿使用 `sessionStorage`。

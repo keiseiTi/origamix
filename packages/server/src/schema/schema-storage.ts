@@ -66,7 +66,7 @@ export interface SchemaStorage {
     limit: number,
     offset: number,
   ): Promise<RevisionMetadata[]>;
-  hasRevision(page: WorkingSchemaPageRef, schemaHash: string, since: string): Promise<boolean>;
+  latestRevisionTimes(page: WorkingSchemaPageRef, hashes: string[]): Promise<Map<string, string>>;
   writeRevision(page: WorkingSchemaPageRef, snapshot: RevisionSnapshot): Promise<void>;
   readJournal(page: WorkingSchemaPageRef): Promise<CommitJournal | undefined>;
   writeJournal(page: WorkingSchemaPageRef, journal: CommitJournal): Promise<void>;

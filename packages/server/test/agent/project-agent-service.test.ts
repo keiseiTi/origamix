@@ -83,8 +83,9 @@ it('deduplicates a retained request, isolates project conversations, and recover
   database.close();
 
   database = new ApplicationDatabase(path);
+  const reopened = sqliteProjectAgentRepository(database);
   const restarted = createProjectAgentService({
-    repository: sqliteProjectAgentRepository(database),
+    repository: reopened,
     authorize,
     answer,
   });
@@ -100,6 +101,27 @@ it('deduplicates a retained request, isolates project conversations, and recover
   await expect(restarted.listConversations(projectId)).resolves.toEqual([
     { id: first.conversationId, title: first.message, updatedAt: expect.any(String) },
   ]);
+
+  // A resumed older Run can tie another conversation's timestamp. Cursors must
+  // neither drop a tied entry nor expose Runs from a different conversation.
+  const settled = await restarted.getRun(projectId, first.runId);
+  const updatedAt = '2099-01-01T00:00:00.000Z';
+  await reopened.insert({ ...settled, runId: 'z_run', updatedAt });
+  await reopened.insert({ ...settled, runId: 'other_run', conversationId: 'other', updatedAt });
+  const [latest] = await restarted.listConversations(projectId, { limit: 1 });
+  expect(latest?.id).toBe('other');
+  await expect(
+    restarted.listConversations(projectId, { after: latest, limit: 1 }),
+  ).resolves.toMatchObject([{ id: first.conversationId }]);
+  await expect(
+    restarted.getConversation(projectId, first.conversationId, {
+      before: { createdAt: first.createdAt, runId: 'z_run' },
+      limit: 1,
+    }),
+  ).resolves.toMatchObject([{ runId: first.runId }]);
+  await expect(
+    restarted.getConversation(projectId, first.conversationId, { runIds: ['z_run', 'other_run'] }),
+  ).resolves.toMatchObject([{ runId: 'z_run' }]);
 });
 
 it('shares a pending Run result write and fences it after the Run resumes', async ({
@@ -139,7 +161,16 @@ it('shares a pending Run result write and fences it after the Run resumes', asyn
   expect(resultWrites).toHaveBeenCalledOnce();
 
   const input = { projectId, runId, submissionId: 'answer_1', message: '首页' };
+  await repository.insert({
+    ...paused,
+    runId: 'later',
+    status: 'cancelled',
+    createdAt: '2099-01-01T00:00:00.000Z',
+  });
   await service.resume(input);
+  await expect(
+    service.getConversation(projectId, paused.conversationId, { limit: 1, includeRunning: true }),
+  ).resolves.toMatchObject([{ runId, status: 'running' }, { runId: 'later' }]);
   const [oldResult, oldCheckpoint] = resultWrites.mock.calls[0]!;
   await expect(write(oldResult, oldCheckpoint)).resolves.toBe(false);
   await expect(service.getRun(projectId, runId)).resolves.toMatchObject({

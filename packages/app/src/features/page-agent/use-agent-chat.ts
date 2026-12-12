@@ -1,13 +1,12 @@
 import {
   isAgentCommitRetryBlocked,
   type AgentRun,
-  type CreateAgentRunRequest,
   type RuntimeRepairEvidence,
 } from '@origamix/shared';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { cancelAgentRun, createAgentRun, getAgentRun, listConversations } from '@/services/agent';
+import { cancelAgentRun, getAgentRun, listConversations } from '@/services/agent';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
-import { isMutationRejected, subscribeBackendStatus } from '@/services/request';
+import { subscribeBackendStatus } from '@/services/request';
 import { schemaService } from '@/services/schema';
 import {
   agentChatReducer,
@@ -16,10 +15,10 @@ import {
   messageText,
 } from './agent-chat-state';
 import { nanoid } from 'nanoid';
-import { useWorkspaceStore } from '@/store/workspace';
 import { useConversationMessages } from './use-conversation-messages';
 import { usePageAgentActivity } from './use-page-agent-activity';
 import { useAgentEvents } from './use-agent-events';
+import { useAgentSubmission } from './use-agent-submission';
 
 export type AgentChatSession = {
   state: ReturnType<typeof agentChatReducer>;
@@ -50,8 +49,8 @@ export const useAgentChat = (
 } => {
   const [state, dispatch] = useReducer(agentChatReducer, initialAgentChatState);
   const sessionToken = useRef<symbol | null>(null);
-  const sending = useRef(false);
-  const authorityRequest = useRef(0);
+  const sendingRef = useRef(false);
+  const authorityRequestRef = useRef(0);
   const pageKey = pageOperationKey(projectId, pageId);
   const pending = usePendingOperations((value) => value.agents[pageKey]);
   const preparing = usePendingOperations((value) => value.agentPreparations[pageKey]);
@@ -59,7 +58,7 @@ export const useAgentChat = (
   const { refresh: refreshPageActivity, acceptRun } = pageActivity;
   const [historyReady, setHistoryReady] = useState<string | null>(null);
   // Undefined selects the latest conversation. Null is an explicit empty conversation.
-  const selection = useRef<string | null | undefined>(undefined);
+  const selectionRef = useRef<string | null | undefined>(undefined);
   const [conversationId, setConversationId] = useState<string | null>(null);
   // A page tab owns its Hook instance. This token also expires callbacks from
   // an earlier effect lifecycle, including a StrictMode cleanup and setup.
@@ -80,18 +79,18 @@ export const useAgentChat = (
   const loadAuthority = useCallback(async (): Promise<void> => {
     const isSessionCurrent = captureSession();
     if (!isSessionCurrent()) return;
-    const request = ++authorityRequest.current;
-    const isAuthorityCurrent = () => isSessionCurrent() && authorityRequest.current === request;
+    const request = ++authorityRequestRef.current;
+    const isAuthorityCurrent = () => isSessionCurrent() && authorityRequestRef.current === request;
     dispatch({ type: 'connection.changed', connection: 'recovering' });
     try {
-      let selected = selection.current;
+      let selected = selectionRef.current;
       if (selected === undefined) {
         const listed = await listConversations(projectId, pageId);
         if (!isAuthorityCurrent()) return;
         selected = listed.conversations[0]?.conversationId ?? null;
       }
       if (!selected) {
-        selection.current = null;
+        selectionRef.current = null;
         setConversationId(null);
         setHistoryReady(pageKey);
         dispatch({ type: 'history.loaded', messages: [] });
@@ -103,7 +102,7 @@ export const useAgentChat = (
       let run: AgentRun | null = null;
       if (lastRunId) run = (await getAgentRun(projectId, lastRunId)).run;
       if (isAuthorityCurrent()) {
-        selection.current = selected;
+        selectionRef.current = selected;
         setConversationId(selected);
         setHistoryReady(pageKey);
         dispatch({ type: 'history.loaded', messages: retainMessages(history), run });
@@ -121,7 +120,7 @@ export const useAgentChat = (
 
   useEffect(() => {
     sessionToken.current = Symbol();
-    selection.current = undefined;
+    selectionRef.current = undefined;
     // Cancel the initial load when StrictMode immediately disposes the mount.
     const initial = window.setTimeout(() => {
       setConversationId(null);
@@ -140,7 +139,7 @@ export const useAgentChat = (
     () =>
       subscribeBackendStatus((status) => {
         setHistoryReady(null);
-        authorityRequest.current += 1;
+        authorityRequestRef.current += 1;
         if (status === 'ready') void loadAuthority();
         else dispatch({ type: 'connection.changed', connection: 'recovering' });
       }),
@@ -151,14 +150,14 @@ export const useAgentChat = (
     () =>
       usePendingOperations.subscribe((next, previous) => {
         if (
-          !sending.current &&
+          !sendingRef.current &&
           !next.agents[pageKey] &&
           !next.agentPreparations[pageKey] &&
           (previous.agents[pageKey] || previous.agentPreparations[pageKey])
         ) {
           // A request initiated by an unmounted view has settled. Recheck the backend
           // before releasing the new view's editing lock.
-          selection.current = undefined;
+          selectionRef.current = undefined;
           clearMessages();
           setHistoryReady(null);
           void Promise.all([loadAuthority(), refreshPageActivity()]);
@@ -188,7 +187,7 @@ export const useAgentChat = (
   const selectedRunId = state.run?.runId;
   useEffect(() => {
     if (
-      !sending.current &&
+      !sendingRef.current &&
       conversationId &&
       conversationId === observedConversationId &&
       observedRunId !== selectedRunId
@@ -205,153 +204,24 @@ export const useAgentChat = (
         : 'idle';
   const canSend = activity === 'idle' && historyReady === pageKey;
 
-  const submit = useCallback(
-    async (
-      submission: {
-        text: string;
-        retryOfRunId?: string;
-        repair?: { evidence: RuntimeRepairEvidence; workingVersion: number };
-        clarification?: CreateAgentRunRequest['clarification'];
-      },
-      retryInput?: CreateAgentRunRequest,
-    ): Promise<void> => {
-      const content = submission.text.trim();
-      const isRepair =
-        Boolean(submission.repair) ||
-        (retryInput?.content.blocks.some((block) => block.type === 'runtime_repair') ?? false);
-      const operations = usePendingOperations.getState();
-      if (
-        !content ||
-        sending.current ||
-        operations.agents[pageKey]?.inFlight ||
-        operations.agentPreparations[pageKey]
-      )
-        throw new Error('请求仍在处理中，请稍后重试');
-      if (!retryInput && !canSend) throw new Error('请等待页面运行状态确认后再发送');
-      if (!retryInput && operations.agents[pageKey])
-        throw new Error('上次发送结果待确认，请先重试');
-      const preparationId = retryInput ? null : nanoid();
-      if (preparationId && !operations.reserveAgent(pageKey, preparationId))
-        throw new Error('请求仍在处理中，请稍后重试');
-      sending.current = true;
-      dispatch({ type: 'submission.started' });
-      authorityRequest.current += 1;
-      const submissionAuthorityRequest = authorityRequest.current;
-      setHistoryReady(null);
-      const isSessionCurrent = captureSession();
-      const intendedConversation = selection.current;
-      let input: CreateAgentRunRequest | undefined;
-      let accepted = false;
-      try {
-        let baseWorkingVersion = retryInput?.baseWorkingVersion;
-        if (baseWorkingVersion === undefined) {
-          const working = await schemaService.workingState(projectId, pageId);
-          baseWorkingVersion = working.workingVersion;
-          if (
-            submission.repair &&
-            (working.workingVersion !== submission.repair.workingVersion ||
-              working.workingHash !== submission.repair.evidence.workingHash)
-          )
-            throw new Error('预览已过期，请刷新后重现故障。');
-        }
-        const latest = usePendingOperations.getState().agents[pageKey];
-        if (latest?.inFlight || (!retryInput && latest))
-          throw new Error('请求仍在处理中，请稍后重试');
-        input = retryInput ?? {
-          version: '1',
-          projectId,
-          pageId,
-          ...(intendedConversation ? { conversationId: intendedConversation } : {}),
-          clientRequestId: nanoid(),
-          baseWorkingVersion,
-          content: {
-            version: '1',
-            blocks: [
-              { type: 'text', text: content },
-              ...(submission.repair ? [submission.repair.evidence] : []),
-            ],
-          },
-          ...(submission.clarification ? { clarification: submission.clarification } : {}),
-          ...(submission.retryOfRunId ? { retryOfRunId: submission.retryOfRunId } : {}),
-        };
-        operations.setAgent(pageKey, { input, inFlight: true });
-        if (preparationId) operations.finishAgentPreparation(pageKey, preparationId);
-        const created = await createAgentRun(input);
-        accepted = true;
-        operations.finishAgent(pageKey, input.clientRequestId, true);
-        if (!isSessionCurrent()) return;
-        useWorkspaceStore
-          .getState()
-          .settleConversationDraft(
-            pageId,
-            input.conversationId ?? null,
-            created.conversationId,
-            !isRepair && !input.clarification && !input.retryOfRunId ? content : undefined,
-          );
-        selection.current = created.conversationId;
-        setConversationId(created.conversationId);
-        acceptRun({ ...created.run, conversationId: created.conversationId });
-        const replayEvents = isRunActive(created.status);
-        // The create response includes the Run snapshot, so subscribe before
-        // loading message history or making another backend state request.
-        const { run } = created;
-        if (replayEvents) dispatch({ type: 'run.queued', run });
-        const isSubmissionCurrent = () =>
-          isSessionCurrent() && authorityRequest.current === submissionAuthorityRequest;
-        const history = await readMessages(created.conversationId, isSubmissionCurrent);
-        // A terminal SSE event may have started a newer backend state reload while
-        // this initial reconciliation was in flight. Never let this older
-        // snapshot overwrite the persisted final assistant message.
-        if (!isSubmissionCurrent()) return;
-        const reconciled = retainMessages(history);
-        setHistoryReady(pageKey);
-        dispatch({
-          type: 'history.loaded',
-          messages: replayEvents
-            ? reconciled.filter(
-                (message) => message.runId !== created.runId || message.role !== 'assistant',
-              )
-            : reconciled,
-          run,
-          preserveStream: replayEvents,
-        });
-      } catch (error) {
-        const rejected = !input || isMutationRejected(error);
-        if (input && !accepted) operations.finishAgent(pageKey, input.clientRequestId, rejected);
-        if (isSessionCurrent() && authorityRequest.current === submissionAuthorityRequest) {
-          setHistoryReady(null);
-          dispatch({
-            type: 'history.failed',
-            message: accepted
-              ? '请求已提交，正在恢复对话状态。'
-              : error instanceof Error
-                ? error.message
-                : '发送失败，请重试。',
-          });
-          if (accepted || (isRepair && rejected)) void loadAuthority();
-          if (rejected) void refreshPageActivity(true);
-        }
-        if (accepted) return;
-        throw error;
-      } finally {
-        if (preparationId) operations.finishAgentPreparation(pageKey, preparationId);
-        sending.current = false;
-      }
-    },
-    [
-      acceptRun,
-      pageId,
-      projectId,
-      pageKey,
-      canSend,
-      loadAuthority,
-      captureSession,
-      readMessages,
-      refreshPageActivity,
-      retainMessages,
-    ],
-  );
-
+  const submit = useAgentSubmission({
+    projectId,
+    pageId,
+    pageKey,
+    canSend,
+    sendingRef,
+    selectionRef,
+    authorityRequestRef,
+    captureSession,
+    loadAuthority,
+    refreshPageActivity,
+    acceptRun,
+    readMessages,
+    retainMessages,
+    setConversationId,
+    setHistoryReady,
+    dispatch,
+  });
   const send = useCallback((text: string) => submit({ text }), [submit]);
 
   const [rejectedClarification, setRejectedClarification] = useState<string | null>(null);
@@ -360,10 +230,10 @@ export const useAgentChat = (
       const clarification = state.run?.clarification;
       const candidate = clarification?.candidates?.find((item) => item.elementId === elementId);
       if (!state.run || !clarification || !candidate) throw new Error('澄清选项不存在');
-      const authority = authorityRequest.current;
+      const authority = authorityRequestRef.current;
       const isSessionCurrent = captureSession();
       const working = await schemaService.workingState(projectId, pageId);
-      if (!isSessionCurrent() || authority !== authorityRequest.current) return;
+      if (!isSessionCurrent() || authority !== authorityRequestRef.current) return;
       if (working.workingVersion !== clarification.baseWorkingVersion) {
         setRejectedClarification(clarification.clarificationId);
         throw new Error('选项已过期，请重新描述你的需求');
@@ -424,13 +294,13 @@ export const useAgentChat = (
     const operations = usePendingOperations.getState();
     if (
       activity !== 'idle' ||
-      sending.current ||
+      sendingRef.current ||
       operations.agents[pageKey] ||
       operations.agentPreparations[pageKey] ||
-      selection.current === id
+      selectionRef.current === id
     )
       return false;
-    selection.current = id;
+    selectionRef.current = id;
     setConversationId(id);
     clearMessages();
     setHistoryReady(null);

@@ -46,6 +46,10 @@ export const ProjectAgentConversationActions = ({
       />
       <ConversationHistoryContent
         title='项目对话历史'
+        loading={projectAgent.loadingMore}
+        failure={projectAgent.moreFailure}
+        onRetry={projectAgent.loadMore}
+        onLoadMore={projectAgent.loadMore}
         conversations={projectAgent.conversations.map(({ id, title, updatedAt }) => ({
           conversationId: id,
           title,

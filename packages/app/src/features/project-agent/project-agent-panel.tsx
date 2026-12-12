@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Button } from '@origamix/ui';
 import { toast } from '@/lib/workbench-toast';
 import { ChatComposer } from '@/components/chat/chat-composer';
@@ -36,10 +36,22 @@ export const ProjectAgentPanel = ({
     failure,
   } = projectAgent;
   const messages = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
-  }, [runs, sending]);
-
+  const scrollAnchor = useRef<{ id: string; height: number; top: number } | null>(null);
+  const last = runs.at(-1);
+  useLayoutEffect(() => {
+    const element = messages.current;
+    if (!element) return;
+    const anchor = scrollAnchor.current;
+    if (anchor) {
+      if (loading) return;
+      scrollAnchor.current = null;
+      if (anchor.id === last?.runId) {
+        element.scrollTop = anchor.top + element.scrollHeight - anchor.height;
+        return;
+      }
+    }
+    element.scrollTop = element.scrollHeight;
+  }, [last?.runId, last?.updatedAt, sending, loading]);
   const openPage = async (pageId: string) => {
     try {
       const hasPage = () =>
@@ -94,6 +106,27 @@ export const ProjectAgentPanel = ({
                     </Button>
                   )
                 )}
+              </div>
+            )}
+            {projectAgent.loadEarlier && (
+              <div className='flex justify-center'>
+                <Button
+                  variant='ghost'
+                  size='sm'
+                  disabled={loading || sending}
+                  onClick={() => {
+                    const element = messages.current;
+                    if (element && last)
+                      scrollAnchor.current = {
+                        id: last.runId,
+                        height: element.scrollHeight,
+                        top: element.scrollTop,
+                      };
+                    void projectAgent.loadEarlier?.();
+                  }}
+                >
+                  加载更早的消息
+                </Button>
               </div>
             )}
             {runs.map((turn) => (

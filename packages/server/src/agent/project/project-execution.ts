@@ -1,0 +1,193 @@
+import { equalJson } from '@origamix/shared';
+import type { ProjectAgentRun } from '@origamix/shared';
+import { ApiError, conflict, invalid } from '../../errors';
+import type { DiagnosticLogger } from '../../logging/logger';
+import type { createProjectAgent } from './project-agent';
+import type { createProjectAgentTools } from './project-agent-tools';
+import type { ProjectAgentRepository } from './project-agent-repository';
+
+export interface ProjectAgentDependencies {
+  repository: ProjectAgentRepository;
+  authorize: (projectId: string) => Promise<unknown>;
+  answer: ReturnType<typeof createProjectAgent>;
+  tools?: ReturnType<typeof createProjectAgentTools>;
+  logger?: DiagnosticLogger;
+}
+export const nextUpdatedAt = (run: ProjectAgentRun): string =>
+  new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString();
+
+export const createProjectExecution = ({
+  repository,
+  answer,
+  tools,
+  logger,
+}: ProjectAgentDependencies) => {
+  type ActiveRun = {
+    runId: string;
+    controller: AbortController;
+    done: Promise<void>;
+    settlement?: { outcome: ProjectAgentRun; previous: ProjectAgentRun; pending?: Promise<void> };
+  };
+  const active = new Map<string, ActiveRun>();
+  const deleting = new Set<string>();
+  let closing = false;
+
+  const wasWritten = async (next: ProjectAgentRun): Promise<boolean> =>
+    equalJson(await repository.get(next.projectId, next.runId), JSON.parse(JSON.stringify(next)));
+
+  const checkpoint = async (next: ProjectAgentRun, previous: ProjectAgentRun) => {
+    const written = await repository.finish(next, previous).catch(async (error: unknown) => {
+      if (await wasWritten(next)) return true;
+      throw error;
+    });
+    if (!written) throw conflict('项目运行已变化，请刷新后重试');
+  };
+
+  const execute = async (
+    run: ProjectAgentRun,
+    history: Parameters<typeof answer>[0]['history'],
+    task: ActiveRun,
+  ) => {
+    let working = run;
+    const save = async (patch: Partial<ProjectAgentRun>) => {
+      const next = { ...working, ...patch, updatedAt: nextUpdatedAt(working) };
+      await checkpoint(next, working);
+      working = next;
+    };
+    const saveStep = (step: ProjectAgentRun['steps'][number]) =>
+      save({ steps: working.steps.map((item) => (item.stepId === step.stepId ? step : item)) });
+    let outcome: Pick<ProjectAgentRun, 'status' | 'error'>;
+    try {
+      if (!working.steps.length) {
+        const { plan, ...result } = await answer(
+          {
+            projectId: run.projectId,
+            message: run.clarificationResponse?.message
+              ? `原请求：${run.message}
+用户补充：${run.clarificationResponse.message}`
+              : run.message,
+            selectedPageId: run.clarificationResponse?.pageId,
+            history,
+          },
+          task.controller.signal,
+        );
+        task.controller.signal.throwIfAborted();
+        if (plan && !tools) throw invalid('项目执行工具不可用');
+        const steps =
+          plan && tools
+            ? await tools.prepare(run.projectId, plan, run.clarificationResponse?.pageId)
+            : [];
+        await save({ result, steps });
+      }
+      for (const step of working.steps) {
+        if (step.status === 'completed') continue;
+        if (!tools) throw invalid('项目执行工具不可用');
+        task.controller.signal.throwIfAborted();
+        const executing = { ...step, status: 'running' as const };
+        await saveStep(executing);
+        try {
+          const settled = await tools.execute(working, executing, saveStep, task.controller.signal);
+          await saveStep(settled);
+          if (settled.status !== 'completed') break;
+        } catch (error) {
+          const latest = working.steps.find(({ stepId }) => stepId === step.stepId) ?? step;
+          if (task.controller.signal.aborted) throw error;
+          await saveStep({
+            ...latest,
+            status: 'failed',
+            ...(latest.kind === 'delete_page' &&
+            error instanceof ApiError &&
+            error.statusCode === 409
+              ? { errorCode: 'DELETE_CONFIRMATION_RECHECK' }
+              : {}),
+            message: error instanceof ApiError ? error.message : '项目步骤执行失败，请重试',
+          });
+          break;
+        }
+      }
+      task.controller.signal.throwIfAborted();
+      outcome = {
+        status: working.steps.some((step) => step.status === 'awaiting_confirmation')
+          ? 'awaiting_confirmation'
+          : working.result?.clarification ||
+              working.steps.some((step) => step.status === 'awaiting_clarification')
+            ? 'awaiting_clarification'
+            : working.steps.some((step) => step.status === 'failed')
+              ? 'failed'
+              : 'completed',
+      };
+    } catch (error) {
+      outcome = task.controller.signal.aborted
+        ? { status: 'cancelled' }
+        : {
+            status: 'failed',
+            error: error instanceof ApiError ? error.message : '项目助手运行失败，请重试',
+          };
+    }
+    task.settlement = {
+      outcome: { ...working, ...outcome, updatedAt: nextUpdatedAt(working) },
+      previous: working,
+    };
+    try {
+      await persistOutcome(task);
+    } catch {
+      logger?.error({ event: 'project_agent.finish_failed', runId: run.runId });
+    }
+  };
+
+  const persistOutcome = (task: ActiveRun): Promise<void> | undefined => {
+    const settlement = task.settlement;
+    if (!settlement) return;
+    const { outcome, previous } = settlement;
+    settlement.pending ??= repository
+      .finish(outcome, previous)
+      .then(() => {
+        // A conditional miss means the row no longer belongs to this execution.
+        if (active.get(outcome.projectId) === task) active.delete(outcome.projectId);
+      })
+      .catch((error: unknown) => {
+        settlement.pending = undefined;
+        throw error;
+      });
+    return settlement.pending;
+  };
+
+  const reserve = (projectId: string, runId: string) => {
+    if (closing || deleting.has(projectId) || active.has(projectId))
+      throw conflict('当前项目暂时无法启动新对话');
+    let complete = () => {};
+    const done = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    const task: ActiveRun = { runId, controller: new AbortController(), done };
+    active.set(projectId, task);
+    const release = () => {
+      if (active.get(projectId) === task) active.delete(projectId);
+      complete();
+    };
+    return { task, complete, release };
+  };
+
+  return {
+    reserve,
+    active,
+    checkpoint,
+    execute,
+    persistOutcome,
+    shutdown: async () => {
+      closing = true;
+      for (const task of active.values()) task.controller.abort();
+      await Promise.all([...active.values()].map(({ done }) => done));
+    },
+    deleteProject: async (projectId: string, remove: () => Promise<void>) => {
+      if (active.has(projectId) || deleting.has(projectId)) throw conflict('请先停止项目助手');
+      deleting.add(projectId);
+      try {
+        await remove();
+      } finally {
+        deleting.delete(projectId);
+      }
+    },
+  };
+};
+export type ProjectExecution = ReturnType<typeof createProjectExecution>;

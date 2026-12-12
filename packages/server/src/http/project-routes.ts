@@ -4,6 +4,7 @@ import {
   ProjectAgentRunQuerySchema,
   ProjectAgentResumeSchema,
   ProjectAgentDecisionSchema,
+  ProjectAgentHistorySchema,
   ProjectAgentConversationQuerySchema,
   ProjectSettingsUpdateSchema,
   CreatePageSchema,
@@ -64,16 +65,21 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     );
     server.post(
       '/api/v1/projects/agent/conversations/list',
-      { schema: { body: ProjectScopeSchema } },
-      route<Static<typeof ProjectScopeSchema>>(({ body }) =>
-        projectAgent.listConversations(body.projectId),
+      { schema: { body: ProjectAgentHistorySchema } },
+      route<Static<typeof ProjectAgentHistorySchema>>(({ body }) =>
+        projectAgent.listConversations(body.projectId, body),
       ),
     );
     server.post(
       '/api/v1/projects/agent/conversations/get',
       { schema: { body: ProjectAgentConversationQuerySchema } },
       route<Static<typeof ProjectAgentConversationQuerySchema>>(({ body }) =>
-        projectAgent.getConversation(body.projectId, body.conversationId),
+        projectAgent.getConversation(body.projectId, body.conversationId, {
+          limit: body.limit,
+          before: body.before,
+          runIds: body.runIds,
+          includeRunning: body.includeRunning,
+        }),
       ),
     );
   }

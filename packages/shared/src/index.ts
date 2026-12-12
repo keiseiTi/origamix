@@ -426,6 +426,7 @@ export {
   ProjectAgentDecisionSchema,
   isProjectAgentPlan,
   ProjectAgentResultSchema,
+  ProjectAgentHistorySchema,
   ProjectAgentConversationQuerySchema,
   ProjectAgentRunQuerySchema,
   ProjectAgentClarificationSchema,

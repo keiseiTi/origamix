@@ -20,8 +20,25 @@ export const ProjectAgentStartSchema = Type.Object(
   strict,
 );
 
+const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 100 }));
+const timestamp = Type.String({ minLength: 1, maxLength: 64 });
+export const ProjectAgentHistorySchema = Type.Object(
+  {
+    projectId,
+    limit,
+    after: Type.Optional(Type.Object({ updatedAt: timestamp, id }, strict)),
+  },
+  strict,
+);
 export const ProjectAgentConversationQuerySchema = Type.Object(
-  { projectId, conversationId: id },
+  {
+    projectId,
+    conversationId: id,
+    limit,
+    includeRunning: Type.Optional(Type.Boolean()),
+    before: Type.Optional(Type.Object({ createdAt: timestamp, runId: id }, strict)),
+    runIds: Type.Optional(Type.Array(id, { minItems: 1, maxItems: 100, uniqueItems: true })),
+  },
   strict,
 );
 export const ProjectAgentRunQuerySchema = Type.Object({ projectId, runId: id }, strict);

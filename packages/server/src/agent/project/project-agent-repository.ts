@@ -1,15 +1,31 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, or, inArray, sql, type SQL } from 'drizzle-orm';
 import { isProjectAgentRun, type ProjectAgentRun } from '@origamix/shared';
 import type { ApplicationDatabase } from '../../database/database';
 import { projectAgentRuns } from '../../database/schema';
 import { webProjectAgentRuns } from '../../database/mysql-schema';
 import type { webQueries } from '../../database/mysql-web';
 
+export interface RunPage {
+  limit?: number;
+  before?: Pick<ProjectAgentRun, 'createdAt' | 'runId'>;
+  runIds?: string[];
+}
+interface ConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+export interface ConversationPage {
+  limit?: number;
+  after?: Pick<ConversationSummary, 'updatedAt' | 'id'>;
+}
 export interface ProjectAgentRepository {
-  list(projectId: string, conversationId?: string): Promise<ProjectAgentRun[]>;
-  listConversationRuns(
+  list(
     projectId: string,
-  ): Promise<Pick<ProjectAgentRun, 'conversationId' | 'message' | 'updatedAt'>[]>;
+    conversationId?: string,
+    options?: RunPage & { completedOnly?: boolean },
+  ): Promise<ProjectAgentRun[]>;
+  listConversations(projectId: string, options?: ConversationPage): Promise<ConversationSummary[]>;
   get(projectId: string, runId: string): Promise<ProjectAgentRun | undefined>;
   insert(run: ProjectAgentRun): Promise<void>;
   finish(
@@ -18,6 +34,60 @@ export interface ProjectAgentRepository {
   ): Promise<boolean>;
   recover(updatedAt: string): Promise<void>;
 }
+
+type RunTable = typeof projectAgentRuns | typeof webProjectAgentRuns;
+const runScope = (
+  table: RunTable,
+  projectId: string,
+  conversationId: string | undefined,
+  { before, runIds, completedOnly }: RunPage & { completedOnly?: boolean },
+) =>
+  and(
+    eq(table.projectId, projectId),
+    conversationId === undefined ? undefined : eq(table.conversationId, conversationId),
+    before
+      ? or(
+          lt(table.createdAt, before.createdAt),
+          and(eq(table.createdAt, before.createdAt), lt(table.runId, before.runId)),
+        )
+      : undefined,
+    runIds ? inArray(table.runId, runIds) : undefined,
+    completedOnly
+      ? and(
+          eq(table.status, 'completed'),
+          sql`json_extract(${table.document}, '$.result') is not null`,
+        )
+      : undefined,
+  );
+
+// The first request supplies the title. Resuming any older run can change recency.
+const summaryFields = (table: RunTable, updatedAt: SQL<string>) => ({
+  id: sql<string>`${table.conversationId}`.as('conversation_key'),
+  position:
+    sql<number>`row_number() over (partition by ${table.conversationId} order by ${table.createdAt}, ${table.runId})`.as(
+      'position',
+    ),
+  updatedAt: sql<string>`max(${updatedAt}) over (partition by ${table.conversationId})`.as(
+    'updated_at',
+  ),
+});
+const summaryScope = (
+  summaries: {
+    position: SQL.Aliased<number>;
+    updatedAt: SQL.Aliased<string>;
+    id: SQL.Aliased<string>;
+  },
+  after: ConversationPage['after'],
+) =>
+  and(
+    eq(summaries.position, 1),
+    after
+      ? or(
+          lt(summaries.updatedAt, after.updatedAt),
+          and(eq(summaries.updatedAt, after.updatedAt), gt(summaries.id, after.id)),
+        )
+      : undefined,
+  );
 
 const read = ({ document }: { document: unknown }): ProjectAgentRun => {
   if (!isProjectAgentRun(document)) throw new Error('项目对话记录格式无效');
@@ -62,30 +132,31 @@ export const sqliteProjectAgentRepository = (
     return result.changes > 0;
   };
   return {
-    list: async (projectId, conversationId) =>
-      db
-        .select()
+    list: async (projectId, conversationId, options = {}) => {
+      const items = await db
+        .select({ document: table.document })
         .from(table)
-        .where(
-          and(
-            eq(table.projectId, projectId),
-            conversationId === undefined ? undefined : eq(table.conversationId, conversationId),
-          ),
-        )
-        .orderBy(asc(table.createdAt), asc(table.runId))
-        .all()
-        .map(read),
-    listConversationRuns: async (projectId) =>
-      db
+        .where(runScope(table, projectId, conversationId, options))
+        .orderBy(desc(table.createdAt), desc(table.runId))
+        .limit(options.limit ?? 2147483647);
+      return items.reverse().map(read);
+    },
+    listConversations: async (projectId, { after, limit } = {}) => {
+      const summaries = db
         .select({
-          conversationId: table.conversationId,
-          message: sql<string>`json_extract(${table.document}, '$.message')`,
-          updatedAt,
+          title: sql<string>`json_extract(${table.document}, '$.message')`.as('title'),
+          ...summaryFields(table, updatedAt),
         })
         .from(table)
         .where(eq(table.projectId, projectId))
-        .orderBy(asc(table.createdAt), asc(table.runId))
-        .all(),
+        .as('summaries');
+      return db
+        .select({ id: summaries.id, title: summaries.title, updatedAt: summaries.updatedAt })
+        .from(summaries)
+        .where(summaryScope(summaries, after))
+        .orderBy(desc(summaries.updatedAt), asc(summaries.id))
+        .limit(limit ?? 2147483647);
+    },
     get: async (projectId, runId) => {
       const item = db
         .select()
@@ -127,29 +198,33 @@ export const mysqlProjectAgentRepository = (
     return result.affectedRows > 0;
   };
   return {
-    list: async (projectId, conversationId) => {
+    list: async (projectId, conversationId, options = {}) => {
       const items = await db
-        .select()
+        .select({ document: table.document })
         .from(table)
-        .where(
-          and(
-            eq(table.projectId, projectId),
-            conversationId === undefined ? undefined : eq(table.conversationId, conversationId),
-          ),
-        )
-        .orderBy(asc(table.createdAt), asc(table.runId));
-      return items.map(read);
+        .where(runScope(table, projectId, conversationId, options))
+        .orderBy(desc(table.createdAt), desc(table.runId))
+        .limit(options.limit ?? 2147483647);
+      return items.reverse().map(read);
     },
-    listConversationRuns: async (projectId) =>
-      db
+    listConversations: async (projectId, { after, limit } = {}) => {
+      const summaries = db
         .select({
-          conversationId: table.conversationId,
-          message: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${table.document}, '$.message'))`,
-          updatedAt,
+          title: sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${table.document}, '$.message'))`.as(
+            'title',
+          ),
+          ...summaryFields(table, updatedAt),
         })
         .from(table)
         .where(eq(table.projectId, projectId))
-        .orderBy(asc(table.createdAt), asc(table.runId)),
+        .as('summaries');
+      return db
+        .select({ id: summaries.id, title: summaries.title, updatedAt: summaries.updatedAt })
+        .from(summaries)
+        .where(summaryScope(summaries, after))
+        .orderBy(desc(summaries.updatedAt), asc(summaries.id))
+        .limit(limit ?? 2147483647);
+    },
     get: async (projectId, runId) => {
       const [item] = await db
         .select()

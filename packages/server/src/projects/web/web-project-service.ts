@@ -1,9 +1,13 @@
 import { pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
-import { requireProjectName, normalizePageDirectory } from '../shared/project-validation';
-import { PROJECT_SETTINGS_AGENT_ACTIVE } from '@origamix/shared';
 import {
-  prepareProjectSettings,
+  requirePageName,
+  requireProjectName,
+  normalizePageDirectory,
+} from '../shared/project-validation';
+
+import {
+  prepareSettingsUpdate,
   projectNavigation,
   projectSettings,
 } from '../shared/project-settings';
@@ -347,14 +351,12 @@ export class WebProjectService {
 
   updateSettings = (input: ProjectSettingsUpdate) =>
     this.withProject(input.projectId, async (repository, { manifest }) => {
-      const next = prepareProjectSettings(manifest, input);
+      const next = await prepareSettingsUpdate(
+        manifest,
+        input,
+        async () => !(await repository.assertNoActiveRuns(input.projectId)),
+      );
       if (next.changed) {
-        if (!(await repository.assertNoActiveRuns(input.projectId)))
-          throw new ApiError(
-            '请先停止项目 Agent 再保存项目设置',
-            409,
-            PROJECT_SETTINGS_AGENT_ACTIVE,
-          );
         await writeConfiguration(repository, next.manifest);
       }
       return projectSettings(next.manifest, hashJson(next.manifest));
@@ -370,8 +372,7 @@ export class WebProjectService {
 
   renamePage = (projectId: string, pageId: string, input: string) =>
     this.withProject(projectId, async (repository, project) => {
-      const name = input.trim();
-      if (!name) throw invalid('页面名称无效');
+      const name = requirePageName(input);
       return toPage(
         await repository.updatePageName(findPage(project, pageId), name),
         project.manifest,
