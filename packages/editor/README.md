@@ -1,8 +1,16 @@
-# Editor
+# @origamix/editor
 
 用 `@origamix/editor` 在 React 应用里编辑页面 Schema。画布和流程图共用一份草稿，撤销和重做也走同一套历史。
 
-## 接入
+## 安装与启动
+
+在工作区消费包中声明 `"@origamix/editor": "workspace:*"` 和直接使用的 UI 依赖。通过 Vite 启动宿主。
+
+## API 与用法
+
+用 `useEditor` 创建实例。下例中的 schema 和 registration 由宿主提供，updateLocalDraft 接收通过校验的本地修改。
+
+[会话](#会话) · [最小示例](#最小示例) · [插件](PLUGINS.md) · [检查](#检查)
 
 ```tsx
 import { Editor, useEditor } from '@origamix/editor';
@@ -17,7 +25,7 @@ const PageEditor = () => {
 };
 ```
 
-实例选项接收文档配置与宿主回调。`<Editor>` 接收实例以及可选的画布宽度、子元素和样式。
+实例选项接收文档配置与宿主回调。`<Editor>` 接收实例以及可选的子元素和样式类。
 
 在消费方的 Tailwind 样式入口导入：
 
@@ -34,12 +42,12 @@ const PageEditor = () => {
 ```tsx
 <Editor editor={editor}>
   <MyToolbar />
-  <EditorSurface />
+  <EditorView />
   <MyDialogs />
 </Editor>
 ```
 
-每个 `Editor` 连接一个编辑会话。工具栏、对话框和编辑区域可以作为同级组件，通过 `useEditorContext` 和 `useEditorSelector` 共享实例。传入 children 时，宿主指定完整布局并放置一个 `EditorSurface`。省略 children 时，`Editor` 自动渲染默认编辑区。
+每个 `Editor` 连接一个编辑会话。工具栏、对话框和编辑区域可以作为同级组件，通过 `useEditorContext` 和 `useEditorSelector` 共享实例。传入 children 时，宿主指定完整布局并放置一个 `EditorView`。省略 children 时，`Editor` 自动渲染默认编辑区。
 
 ### Core 与 React UI
 
@@ -47,7 +55,7 @@ const PageEditor = () => {
 
 ### 会话
 
-一次 `useEditor` 调用创建稳定实例，持有一份独立草稿、选中态、模式和历史。初始 Schema、物料和模式只在建立会话时读取。切页、确认重新读取或更换物料集时，宿主更新调用 `useEditor` 的组件的 React `key` 以重建编辑会话。保存回执、权限和主题更新不重建会话。宿主可以使用 `onViewChange` 和 `initialMode` 保留编辑模式。画布宽度通过 `EditorSurface viewportWidth={width}` 传入，省略时填满可用空间。
+一次 `useEditor` 调用创建稳定实例，持有一份独立草稿、选中态、模式和历史。初始 Schema、物料和模式只在建立会话时读取。切页、确认重新读取或更换物料集时，宿主更新调用 `useEditor` 的组件的 React `key` 以重建编辑会话。保存回执、权限和主题更新不重建会话。宿主可以使用 `onViewChange` 和 `initialMode` 保留编辑模式。画布宽度通过 `EditorView viewportWidth={width}` 传入，省略时填满可用空间。
 
 `onChange(schema, { mode })` 在 Schema 编辑、撤销或重做被接受后触发，提供独立快照。加载和选择变化不触发它。可选的同步 `validateSchema` 用于增加宿主约束。非法候选保留原草稿和历史。`beforeViewChange(mode)` 可等待宿主提交草稿，失败时保持当前视图。Editor 只消费通用的 `readOnly`、`targetSelection` 和 `pageNavigation` 等输入。
 
@@ -73,7 +81,7 @@ const PageEditor = () => {
 
 ## HyperInput
 
-流程节点的取值字段统一使用 Shared 的 HyperValue。HyperInput 提供字符串、数字、布尔值、空值、JSON、上下文、表达式和函数。函数弹窗支持参数绑定、代码编辑、确认、取消和校验；编辑过程不执行代码。请求参数、条件、属性与变量设置、方法参数、显隐和自定义 JS 共用该输入与 Runtime 求值器；元素 ID、事件和连线等结构字段继续使用选择器。节点契约版本随 Origamix 统一发布，旧 Schema 转换只由 Server 在页面打开时执行。
+流程节点的取值字段统一使用 Shared 的 HyperValue。HyperInput 提供字符串、数字、布尔值、空值、上下文、表达式和函数。函数弹窗支持参数绑定、代码编辑、确认、取消和校验；编辑过程不执行代码。请求参数、条件、属性与变量设置、方法参数、显隐和自定义 JS 共用该输入与 Runtime 求值器；元素 ID、事件和连线等结构字段继续使用选择器。只有当前契约版本的 Schema 可以进入编辑会话。
 
 逻辑流表单使用 Shared 定义的值类型与字段方式：请求头、查询参数、请求体使用函数；条件判断使用表达式或函数，不提供 JSON 类型或额外比较器。节点属性、增删、连线及编排变化均提交完整图快照，通过 `onChange(schema, { mode: 'logic' })` 通知宿主，由 App 决定立即进入 Working 队列。函数弹窗确认后才提交配置，取消保留原值。
 

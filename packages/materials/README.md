@@ -1,6 +1,16 @@
-# Materials
+# @origamix/materials
 
-这里放 Ant Design 页面组件、编辑配置和校验规则。添加物料时，把组件和配置放到同一个物料目录，再生成清单。
+本包提供 Ant Design 页面组件、编辑配置和校验规则。添加物料时，把组件和配置放到同一个物料目录，再生成清单。
+
+## 安装与启动
+
+仓库内执行 `pnpm --filter @origamix/materials... build`。独立项目见[发布包用法](README.public.md)。
+
+## API 与用法
+
+运行页面使用 `@origamix/materials/antd`，编辑注册只在工作区使用。要增加一个字段，从[物料定义](#添加或扩展物料)开始。
+
+[包入口](#包入口) · [状态与事件](#属性事件与运行状态) · [运行时接入](#运行时接入) · [验证](#开发与发布)
 
 属性面板、事件与逻辑流读值的完整配置契约，见 [物料定义实现](src/material-definition.ts)。
 

@@ -1,6 +1,16 @@
-# Runtime
+# @origamix/runtime
 
 App 预览和生成项目用同一个 Runtime 渲染页面。调用方传入页面 Schema 和要用的物料。
+
+## 安装与启动
+
+React 19 应用通过 `pnpm add @origamix/runtime` 安装。使用官方物料还需要与项目匹配的 Materials 及其 peer 依赖。
+
+## API 与用法
+
+用 `OrigamixPage` 渲染 Schema。页面业务状态属于本次运行会话，切换 React key 会创建新会话。
+
+[接口](#接口) · [完整渲染示例](#完整渲染示例) · [事件逻辑](#事件逻辑) · [验证](#验证与构建)
 
 ## 代码结构
 
@@ -27,7 +37,7 @@ import { OrigamixPage } from '@origamix/runtime';
 
 调用者提供 Schema 和物料注册表。Runtime 负责页面运行状态和 React 渲染。组件按元素订阅更新，渲染时会检查物料并捕获错误；可选 `onOutcome` 返回诊断，`renderError` 允许调用者提供重试界面。调用方可以通过改变 `OrigamixPage` 的 React `key` 开启新会话。
 
-该根入口也导出 `DesignRenderer`、`MaterialRegistry`、`RuntimeMaterialProps`、`RuntimeDiagnostic`、`RuntimeOutcome` 和 `findUnknownMaterialTypes`。UI 风格、诊断上传及页面刷新属于调用方；生成项目无需依赖 App、Shared 或 Server。
+该根入口也导出 `DesignRenderer`、`MaterialRegistry`、`RuntimeMaterialProps`、`RuntimeDiagnostic`、`RuntimeOutcome` 和 `findUnknownMaterialTypes`。UI 风格、诊断上传及页面刷新属于调用方；生成项目的应用外壳直接使用 Shared，页面渲染无需 App 或 Server。
 
 ## 事件逻辑
 
@@ -104,7 +114,7 @@ React 按元素订阅不可变的 Engine 节点，更新输出文本不会重建
 
 物料收到 `om_mode: 'design' | 'render'`，设计占位通过 om_dropPlaceholder 提供；运行态通过 om_setRuntimeState、om_setContextActions 上报业务状态和注册方法。内置物料在设计态允许 Tabs 等必要设计交互，但跳过运行生命周期；自定义组件也必须遵守此约定。
 
-既有页面源码使用旧 `@origamix/runtime/react` 导入时，需要显式改成根入口；Origamix 不自动改写用户已有页面源码。新生成页面直接使用根入口。Schema 数据格式保持兼容。
+既有页面源码使用旧 `@origamix/runtime/react` 导入时，需要显式改成根入口；Origamix 不自动改写用户已有页面源码。新生成页面直接使用根入口。
 
 工作区与发布包统一从 `dist` 消费 JavaScript 和类型声明。单独构建时先构建 Shared，再构建 Runtime；根 `pnpm build:libs` 按依赖顺序准备这些产物。
 

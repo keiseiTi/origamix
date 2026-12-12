@@ -9,14 +9,14 @@ hero:
   actions:
     - theme: brand
       text: 快速开始
-      link: /start/source.html
+      link: /start/source
     - theme: alt
       text: 获取源码
       link: https://github.com/keiseiTi/origamix
 features:
-  - title: 编辑页面
-    details: 让 Agent 修改页面，再通过组件与属性编辑继续调整。成功的修改自动保留为草稿。
-    link: /intro/workflow
+  - title: 患者管理实战
+    details: 从空白页搭建查询表单、登记弹窗和患者表，验证后交付源码。
+    link: /tutorial/index
   - title: 保存和恢复版本
     details: 预览草稿，明确保存版本，再应用到项目。历史恢复不会自动覆盖真实项目。
     link: /guide/history
@@ -27,7 +27,7 @@ features:
 
 ## 本地启动
 
-准备 Node.js 24.15.0 至 24.x 和 pnpm，在仓库根目录运行：
+准备 Node.js 24.15.0 至 24.x 和 pnpm 10，在仓库根目录运行：
 
 ```sh
 pnpm install --frozen-lockfile

@@ -29,7 +29,7 @@ pnpm dev
 
 ## 修改源码后
 
-App、Editor、UI 使用 HMR。Shared、Runtime、Materials、Server 或 Main/Preload 修改后，开发启动器构建依赖、准备资源并自动重启桌面端。终端输入 `p` 并回车可暂停／恢复自动重启；调试 Agent 或编辑未提交内容时可先暂停，避免重启打断当前操作。完整说明见[开发与验证](/architecture/development)。
+App、Editor、UI 使用 HMR。只改 Server 时重启后端。改动 Materials 时还会重启 Vite 并刷新工作台。修改 Shared、Runtime 或 Main/Preload 时完整重启桌面端。终端输入 `p` 并回车可暂停／恢复自动重启；调试 Agent 或编辑未提交内容时可先暂停，避免重启打断当前操作。完整说明见[开发与验证](/architecture/development)。
 
 桌面开发无需环境文件。使用浏览器开发时，在 `packages/server/.env.local` 配置 MySQL。
 

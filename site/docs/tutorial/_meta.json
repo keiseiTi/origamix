@@ -1,0 +1,22 @@
+[
+  {
+    "name": "index",
+    "label": "患者管理实战",
+    "type": "file"
+  },
+  {
+    "name": "query",
+    "label": "查询和回填",
+    "type": "file"
+  },
+  {
+    "name": "mutations",
+    "label": "提交与删除",
+    "type": "file"
+  },
+  {
+    "name": "delivery",
+    "label": "验收和交付",
+    "type": "file"
+  }
+]

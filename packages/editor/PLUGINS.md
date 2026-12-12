@@ -26,7 +26,7 @@ const plugin = defineEditorPlugin({
 - `setup({ editor, signal })` 可读取文档和注册监听，允许返回清理函数。画布卸载时中止 signal 并反向清理，旧挂载获得的命令随之失效。
 - `schema.beforeChange` 同步转换提交候选，之后统一运行 Schema 和 Manifest 校验。校验失败时保留草稿和撤销历史。撤销重做重新发布变更事件。
 - `schema.change` 和节点事件在提交成功后通知。监听器得到冻结快照。
-- 需要自定义工具栏、顶部或底部内容时，将组件和 `EditorSurface` 一起放入 `Editor`。这些组件可使用同一个 Editor Context。
+- 需要自定义工具栏、顶部或底部内容时，将组件和 `EditorView` 一起放入 `Editor`。这些组件可使用同一个 Editor Context。
 
 ## 默认历史插件
 

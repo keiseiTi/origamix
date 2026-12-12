@@ -1,8 +1,8 @@
 [
   {
-    "text": "项目介绍",
-    "link": "/intro/index",
-    "activeMatch": "/intro/",
+    "text": "快速开始",
+    "link": "/start/environment",
+    "activeMatch": "^/(intro|start)/",
     "items": [
       {
         "text": "什么是 Origamix",
@@ -15,14 +15,7 @@
       {
         "text": "当前能力与限制",
         "link": "/intro/status"
-      }
-    ]
-  },
-  {
-    "text": "快速开始",
-    "link": "/start/environment",
-    "activeMatch": "/start/",
-    "items": [
+      },
       {
         "text": "环境准备",
         "link": "/start/environment"
@@ -59,12 +52,12 @@
         "link": "/guide/editor"
       },
       {
-        "text": "布局配置",
-        "link": "/guide/layout"
-      },
-      {
         "text": "逻辑流与函数配置",
         "link": "/guide/flow-editor"
+      },
+      {
+        "text": "布局配置",
+        "link": "/guide/layout"
       },
       {
         "text": "页面预览",
@@ -85,13 +78,91 @@
     ]
   },
   {
-    "text": "项目架构",
+    "text": "患者管理实战",
+    "link": "/tutorial/index",
+    "activeMatch": "/tutorial/",
+    "items": [
+      {
+        "text": "患者管理实战",
+        "link": "/tutorial/index"
+      },
+      {
+        "text": "查询和回填",
+        "link": "/tutorial/query"
+      },
+      {
+        "text": "提交与删除",
+        "link": "/tutorial/mutations"
+      },
+      {
+        "text": "验收和交付",
+        "link": "/tutorial/delivery"
+      }
+    ]
+  },
+  {
+    "text": "扩展开发",
+    "link": "/extend/index",
+    "activeMatch": "/extend/",
+    "items": [
+      {
+        "text": "选择扩展入口",
+        "link": "/extend/index"
+      },
+      {
+        "text": "公开 API",
+        "link": "/extend/api"
+      },
+      {
+        "text": "开发物料",
+        "link": "/extend/material"
+      },
+      {
+        "text": "编辑器插件",
+        "link": "/extend/plugin"
+      }
+    ]
+  },
+  {
+    "text": "架构设计",
     "link": "/architecture/index",
     "activeMatch": "/architecture/",
     "items": [
       {
         "text": "整体架构",
         "link": "/architecture/index"
+      },
+      {
+        "text": "草稿、版本与交付",
+        "link": "/architecture/working"
+      },
+      {
+        "text": "Operation 与原子提交",
+        "link": "/architecture/operations"
+      },
+      {
+        "text": "项目助手与页面助手",
+        "link": "/architecture/agents"
+      },
+      {
+        "text": "Desktop 与 Web",
+        "link": "/architecture/hosts"
+      },
+      {
+        "text": "持久化与中断恢复",
+        "link": "/architecture/recovery"
+      },
+      {
+        "text": "Editor：统一编辑器",
+        "link": "/architecture/editor"
+      },
+      {
+        "text": "Runtime：页面渲染",
+        "link": "/architecture/runtime"
+      },
+      {
+        "text": "Materials：页面物料",
+        "link": "/architecture/materials"
       },
       {
         "text": "Desktop：桌面宿主",
@@ -102,14 +173,6 @@
         "link": "/architecture/app"
       },
       {
-        "text": "Editor：统一编辑器",
-        "link": "/architecture/editor"
-      },
-      {
-        "text": "UI：公共基础控件",
-        "link": "/architecture/ui"
-      },
-      {
         "text": "Server：本地后端",
         "link": "/architecture/server"
       },
@@ -118,24 +181,35 @@
         "link": "/architecture/shared"
       },
       {
-        "text": "Materials：页面物料",
-        "link": "/architecture/materials"
-      },
-      {
-        "text": "Runtime：页面渲染",
-        "link": "/architecture/runtime"
-      },
-      {
         "text": "Template：生成项目骨架",
         "link": "/architecture/template"
       },
       {
-        "text": "Layout：契约与接口",
+        "text": "项目布局契约",
         "link": "/architecture/layout"
+      },
+      {
+        "text": "UI：公共基础控件",
+        "link": "/architecture/ui"
       },
       {
         "text": "开发与验证",
         "link": "/architecture/development"
+      }
+    ]
+  },
+  {
+    "text": "开发与贡献",
+    "link": "/contribute/index",
+    "activeMatch": "/contribute/",
+    "items": [
+      {
+        "text": "开发与贡献",
+        "link": "/contribute/index"
+      },
+      {
+        "text": "验证与发布",
+        "link": "/contribute/checks"
       }
     ]
   }

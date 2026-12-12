@@ -48,15 +48,9 @@ This file is a repository map and durable guardrails, not a product specificatio
 - Include labels, keyboard focus, hover/disabled feedback, empty/loading states and actionable errors. Failed saves preserve drafts; a successful request is not proof of successful rendering.
 - Preserve user changes. Never patch generated outputs, caches, real project data or dependency trees instead of their source.
 
-## Verification and definition of done
+## Tests and verification
 
-### Automated test scope
-
-Automated tests cover only the product's core flow and the rejection or recovery behavior required to keep that flow safe. The core flow is:
-
-> Open an authorized project and page → Agent or visual editor updates the page's sole Working Schema → user previews or continues editing → user explicitly saves an immutable Revision → user explicitly applies that saved Revision to the real project.
-
-Keep automated coverage for these core-flow behaviors:
+Cover the authorized project workflow and its rejection or recovery paths. Prefer extending an existing scenario in the owning layer. Add the smallest new scenario only for a distinct uncovered core risk. Data integrity and security coverage has no numeric cap.
 
 1. **Open and resume:** authorized project/page ownership is enforced, and reopening a page restores its retained Working Schema.
 2. **Agent edit:** one Run is bound to one project/page and its starting Working version; typed operations are validated and applied atomically without creating a Revision or writing the target project.
@@ -70,53 +64,15 @@ The minimum rejection coverage inside those flows is invalid operations/material
 
 Do not add automated tests for copy, styling, layout, visual appearance, simple controls, component composition, ordinary request forwarding, getters/setters, implementation details, behavior-preserving refactors, third-party behavior or exhaustive input combinations. Verify UI appearance and basic control behavior through interaction checks instead. Evaluation/release gates and architecture enforcement may retain focused tests because they protect the core flow mechanically.
 
-Each business rule has one primary test layer:
+- Shared checks representative contracts. Server services own business logic, persistence, authorization, concurrency and recovery. HTTP covers authentication, adaptation and a few end-to-end flows. App covers browser-only risks such as stale responses, pending retry identity and failed-save draft retention.
+- Use temporary projects, databases and fake credentials. Preserve existing checks. Compare failures with a baseline and disclose unverified behavior.
+- Run commands from the root. See [README](README.md) for setup and [verification](site/docs/contribute/checks.md) for integration prerequisites. After TypeScript or UI changes run `pnpm check` (lint, typecheck, test, build). Add relevant package integration checks. Package only for packaging changes or on request.
+- Verify changed UI by interaction in both themes. Report graphical checks you could not perform. For documentation, verify paths, commands, Markdown, links and affected public imports. Run `pnpm docs:check` after preparing public libraries and `pnpm site:build` for the site.
+- Review the final diff, update owning documentation when boundaries, commands or paths change, and report results and remaining risks. Close temporary services. Use redacted diagnostics and request or revision IDs.
 
-- **Shared:** representative protocol validation only.
-- **Server service:** business rules, persistence, authorization, concurrency and recovery; this is the primary automated test layer.
-- **HTTP:** authentication, request/response adaptation and a small number of end-to-end core flows; do not repeat service matrices.
-- **App:** only browser-owned core-flow risks that Server cannot prove, such as stale page responses, failed-save draft retention and stable retry identity; do not add presentation-component tests.
+## Tooling boundaries
 
-Before adding a test, identify the core-flow failure it prevents and why an existing scenario at the owning layer cannot cover it. Prefer modifying or replacing an existing scenario. Ordinary changes should add zero tests; when a genuinely uncovered core risk is introduced, add the smallest representative scenario rather than an exhaustive matrix. Security and data-integrity risks are not subject to a numeric cap.
-
-Run commands from the repository root unless a package guide says otherwise. Setup and development entry points (not required for every task):
-
-```sh
-pnpm install --frozen-lockfile
-pnpm dev
-pnpm dev:web
-```
-
-After TypeScript or UI changes, use `pnpm check` to run all four repository gates in dependency order. The individual entry points are:
-
-```sh
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-```
-
-- Root `pnpm typecheck` first builds workspace libraries because consumers resolve compiled Shared/Runtime/Materials exports; isolated consumer checks must prepare these dependencies first. Use package-filtered checks while iterating, then root gates before handoff. Add relevant integration checks from package guides for changed boundaries. Packaging is required only for packaging changes or explicit requests.
-- Keep tests within the automated-test scope above. Exercise the required rejection and recovery behavior, not only the successful path; use temporary directories and fake credentials.
-- UI changes need actual interaction checks in both themes. Build/unit success is not visual verification; report unavailable graphical checks.
-- Documentation-only changes require checking referenced paths, commands, scope and Markdown formatting. Do not claim application tests were run when they were not.
-- Review the final diff. Report changes, checks and results, plus remaining risks. Distinguish existing failures from regressions using evidence; never weaken checks just to obtain a green result.
-
-## Keep the harness useful
-
-- Make recurring high-impact mistakes mechanically detectable: prefer an existing regression scenario, validator or lint rule over a new isolated test. Add enforcement when justified by an uncovered core risk; otherwise name the gap rather than claiming coverage.
-- Server import/entry-point enforcement lives in `packages/server/scripts/eslint-boundaries.ts`, loaded by `eslint.config.mjs`; the Server package's `test:architecture` tests the rule and runs through root `pnpm test`. Server lint includes the rule source; the staged gate verifies changes to architecture rules.
-- Other existing enforcement lives in `eslint.config.mjs`, strict tsconfigs, Shared validation tests, Server schema/persistence/HTTP tests, package smoke scripts and the Lefthook pre-commit gate. These cover specific cases, not every invariant above.
-- For cross-package changes, answer “Which user-facing documentation changes as a result?” before handoff. When changing a boundary, command or directory, update its owning guide in the same change. Link to code/tests instead of copying implementation inventories; remove stale guidance.
-- Debug with reproducible inputs, request/revision identifiers and redacted errors. Close temporary servers/listeners after checks. Leave better verification evidence, not only a workaround.
-- This harness applies concise layered guidance and verification loops from [OpenAI's AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md) and [Codex best practices](https://learn.chatgpt.com/guides/best-practices). Package boundaries and checks above are Origamix-specific engineering decisions.
-
-- Root `scripts/check.ts` owns workspace and staged checks. It prepares Shared/Runtime, verifies the committed Materials Manifest once, then uses prepared Materials build, typecheck, and test scripts without regeneration. `*:prepared` scripts consume existing library artifacts and must not race library builds; pre-commit uses one ordered preparation/check sequence. Root lint includes `scripts/`.
-
-- Root `scripts/lib/` owns shared development and build helpers used by the workspace launchers. Packages own their host-specific entry points and build configuration.
-
-- Custom Node command entrypoints and integration launchers use TypeScript executed by tsx. Declare tsx in each invoking package, including public packages that invoke root packing tools; root scripts are checked by tsconfig.scripts.json. Preserve loader arguments for Node child scripts and keep Electron runtime fixtures distinct from Node launchers.
-
-- Project settings and Template use required manifest shell/layout/routing. Template owns the generated application shell. Layout effects are configuration feedback only. Page previews show Working in an isolated iframe. Layout settings are saved through ProjectService.
-
-- Vitest tests use package-local `@/…` imports for their own `src/`. App reuses its Vite config. Materials maps its local editor, manifest, runtime and validation entries under `antd/`; dependency imports such as `antd` and `antd/locale/…` keep their package resolution. Keep real file paths and standalone runner entrypoints relative. Server production imports must use relative paths or declared package exports.
+- `scripts/check.ts` prepares Shared/Runtime, checks the committed Materials Manifest once and consumes prepared artifacts in order. Do not race library builds with prepared checks. Root lint includes scripts and Server boundary rules. Lefthook runs the ordered staged checks.
+- Root `scripts/lib/` owns shared helpers. Packages own host entry points. Use TypeScript and declared tsx dependencies for Node commands, retain child loader arguments and separate Electron fixtures. Check scripts with `tsconfig.scripts.json`.
+- Vitest uses package-local `@/` aliases. Keep standalone launchers and actual paths relative. Server production imports are relative or declared exports. Preserve ESLint boundary tests in Server and the staged gate.
+- Link to code or tests for implementation detail. Keep setup in the root README, package usage in package READMEs and user workflows in Site. Record only durable local constraints here.

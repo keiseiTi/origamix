@@ -15,13 +15,13 @@
     "type": "file"
   },
   {
-    "name": "layout",
-    "label": "布局配置",
+    "name": "flow-editor",
+    "label": "逻辑流与函数配置",
     "type": "file"
   },
   {
-    "name": "flow-editor",
-    "label": "逻辑流与函数配置",
+    "name": "layout",
+    "label": "布局配置",
     "type": "file"
   },
   {

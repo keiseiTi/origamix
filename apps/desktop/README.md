@@ -1,6 +1,16 @@
-# Desktop
+# @origamix/desktop
 
 Electron 宿主，负责窗口、目录授权、safeStorage 凭据和后端进程生命周期。项目业务经 Server HTTP 执行；Desktop 不拥有项目数据库或 Schema 写入管线。
+
+## 安装与启动
+
+在仓库根目录安装依赖后运行 `pnpm dev`。窗口打开后选择临时目录，创建页面并验证预览。
+
+## API 与用法
+
+目录选择返回授权，工作台经 Preload 的命名能力访问 Main。页面业务使用 Server 的 HTTP 接口。
+
+[命令](#命令) · [模型与本地数据](#模型与本地数据) · [打包](#windows-构建包)
 
 ## 接口与组装
 
@@ -143,6 +153,6 @@ pnpm --filter @origamix/desktop test:resources "$PWD/release/win-unpacked/resour
 
 物料开发更新（包括 antd 组件实现、样式和 Manifest）会按顺序生成 Manifest、构建 Materials 与 Server、准备模板资源，再独立重启后端，通过现有状态通知更新 App 凭证，并重启 Vite、刷新 App。Electron 窗口保持不变；App 刷新会重置页面内存及组件临时状态。Shared、Runtime、Main、Preload 等混合变更仍整端重启。
 
-平台不再提供项目预览入口或 projectPreview 桌面能力。页面预览继续由 Renderer 的隔离 iframe 承担；项目设置只展示布局效果，完整应用在生成项目中运行验证。
+页面预览和工作台内的「预览应用」由 Renderer 使用隔离 iframe 承载。Main 不提供独立项目预览窗口或 projectPreview 桥接能力。
 
 开发监听按源码内容判断变更，忽略重复通知、文件时间戳及生成产物；真正变化时记录来源，再触发对应构建和重启。

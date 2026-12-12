@@ -12,12 +12,7 @@ description: 画布、属性面板、大纲树与逻辑流共用一个编辑包�
 组件和公共类型只从根入口导入，样式使用独立入口：
 
 ```tsx
-import {
-  Editor,
-  CodeEditor,
-  JsonAttributeField,
-  createEditorTransaction,
-} from '@origamix/editor';
+import { Editor, CodeEditor, EditorView, useEditor } from '@origamix/editor';
 import '@origamix/editor/styles.css';
 ```
 
@@ -31,7 +26,7 @@ App 收到 `onChange(schema, { mode })` 后，从快照生成操作并提交 Wor
 
 ## 契约与执行
 
-节点身份、默认值和参数格式来自 Shared。表单只编辑 HyperValue 与函数参数，执行归 Runtime；Server 根据当前契约校验数据。公开组件复用 [UI](/architecture/ui)，Monaco workers 由 App 配置。
+节点身份、默认值和参数格式来自 Shared。表单只编辑 HyperValue 与函数参数，执行归 Runtime；Server 根据当前契约校验数据。公开组件复用 [UI](/architecture/ui)，Monaco worker 由 Editor 按需加载，宿主构建器处理 worker 导入。
 
 具体操作见[可视化编辑](/guide/editor)与[逻辑流与函数配置](/guide/flow-editor)。
 

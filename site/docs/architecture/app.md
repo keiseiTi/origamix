@@ -15,7 +15,7 @@ React 工作台承载项目导航、Agent 会话、版本操作与预览，并�
 
 ## 协作边界
 
-使用 Shared 契约、Editor、UI、Materials 编辑配置和 Runtime 渲染。App 按 Server 解析的项目技术栈按需加载编辑物料，预览独立加载运行物料；加载失败显示重试，不自动更换物料集。浏览器源码不导入 Desktop 或 Server；Node 开发宿主通过 Server 的公开入口启动后端。
+使用 Shared 契约、Editor、UI、Materials 编辑配置和 Runtime 渲染。App 按 Server 解析的项目技术栈按需加载编辑物料，预览独立加载运行物料；加载失败显示重试，不自动更换物料集。浏览器源码不导入 Desktop 或 Server；开发启动器独立启动 Server，Vite 代理同源请求。
 
 ## 开发与验证
 

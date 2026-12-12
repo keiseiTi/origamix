@@ -1,0 +1,22 @@
+[
+  {
+    "name": "index",
+    "label": "选择扩展入口",
+    "type": "file"
+  },
+  {
+    "name": "api",
+    "label": "公开 API",
+    "type": "file"
+  },
+  {
+    "name": "material",
+    "label": "开发物料",
+    "type": "file"
+  },
+  {
+    "name": "plugin",
+    "label": "编辑器插件",
+    "type": "file"
+  }
+]

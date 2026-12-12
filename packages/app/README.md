@@ -1,6 +1,16 @@
-# App
+# @origamix/app
 
 React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状态与预览展示。外部消费的是 Vite 生成的 `dist/`，不导出内部组件或 Store 给其他包。
+
+## 安装与启动
+
+安装工作区依赖后运行 `pnpm dev`。浏览器开发按[配置说明](#浏览器开发配置)运行 `pnpm dev:web`。
+
+## API 与用法
+
+页面操作经 [services](src/services) 发往 Server。Editor 的变更回调、工作台的版本保存和桌面 Apply 分别对应不同操作。
+
+[页面状态](#页面操作与状态) · [失败恢复](#失败与恢复) · [部署](#部署正式-web-宿主) · [开发与验证](#开发与验证)
 
 每个保留的页面 Tab 持有一个 Agent Hook。页面级活动 Run 决定编辑、保存、Apply 与发送是否可用，选中会话决定消息、进度与澄清。首发创建会话后，按会话归档输入草稿。消息先读最近一页，终态或重连按序号对账，旧消息由用户继续加载。
 
@@ -114,9 +124,7 @@ pnpm start:web
 
 ## 事件节点配置
 
-编辑模式的“逻辑”视图从页面事件树选择事件，再将节点拖入画布。[节点定义适配](../editor/src/flow-editor/nodes/node-catalog.ts) 直接读取 [Shared 的 flowNodeManifests](../shared/src/flow/flow-node-manifest.ts)，复用节点名称、类型、默认配置、执行状态及连线信息。请求方法、条件运算符和超时范围同样读取清单；Editor 拥有各节点的配置表单，支持请求参数、多条属性/方法/变量设置、组件多选显隐、真/假条件及弹窗/抽屉操作。读取选项只来自 context.variables，写入选项只来自 context.writable，方法选项只显示公开的上下文方法。条件的右上、右下锚点分别连接真、假分支；开始节点由事件入口创建。
-
-布局配置中的「预览应用」在当前工作区展开沙箱 iframe，组合布局草稿与页面 Working Schema。退出后返回原配置页。可以通过应用菜单切换页面，独立页面按配置隐藏布局。打开预览会先提交目标页待写入的编辑草稿。浏览器路径、部署前缀与 404 回退请在生成项目中验证。
+编辑模式的“逻辑”视图从页面事件树选择事件，再将节点拖入画布。[节点定义适配](../editor/src/flow-editor/nodes/node-catalog.ts) 直接读取 [Shared 的 flowNodeManifests](../shared/src/flow/flow-node-manifest.ts)，复用节点名称、类型、默认配置、执行状态及连线信息。条件判断使用表达式或函数；Editor 拥有各节点的配置表单，支持请求参数、多条属性/方法/变量设置、组件多选显隐、真/假条件及弹窗/抽屉操作。读取选项只来自 context.variables，写入选项只来自 context.writable，方法选项只显示公开的上下文方法。条件的右上、右下锚点分别连接真、假分支；开始节点由事件入口创建。
 
 流程取值使用 Shared 的 HyperValue。表达式、函数和自定义 JS 通过 Runtime 在 sandbox 预览或生成页面中执行，工作台只编辑配置。逻辑修改继续沿用 Working 草稿、保存版本和应用到项目的流程。
 
@@ -143,7 +151,7 @@ Web 开发的 MySQL 配置位于 Server 的 `.env.local`。根启动器向独立
 
 ## 编辑器工具栏插件
 
-PageEditor 在 Editor 内组合 WorkspaceToolbar 和 EditorSurface。App 实现模式、设备宽度与历史控件，通过 Editor 命令和状态驱动交互。PageSession 持有画布宽度，并将它传给 EditorSurface。
+PageEditor 在 Editor 内组合 WorkspaceToolbar 和 EditorView。App 实现模式、设备宽度与历史控件，通过 Editor 命令和状态驱动交互。PageSession 持有画布宽度，并将它传给 EditorView。
 
 编辑器保存按钮和保存快捷键使用 App 的 `saveVersion`。该动作先 flush Working，再显式创建 Revision。普通保存只推进宿主队列的版本，继续使用当前画布会话及撤销历史。只有当前模式和活动页响应保存快捷键。
 
@@ -151,9 +159,9 @@ PageEditor 将 React `key` 放在调用 `useEditor` 的组件上，按 Working �
 
 ## 项目设置与页面预览
 
-在「布局配置」中用表单或 AI 助手修改同一份标签页草稿，点击「保存」提交 `shell`、`layout` 和 `routing`。保存失败会保留草稿。布局表单和对话随标签关闭而清除。操作步骤见[布局指南](../../site/docs/guide/layout.md)。
+在「布局配置」中用表单修改标签页草稿，点击「保存」提交 `shell`、`layout` 和 `routing`。保存失败会保留草稿。布局表单草稿随标签关闭而清除。操作步骤见[布局指南](../../site/docs/guide/layout.md)。
 
-页面预览读取当前 Working，在独立 iframe 中运行。布局配置的效果区用于核对应用外壳，完整路由和菜单在生成项目中运行。
+页面预览读取当前 Working，在独立 iframe 中运行。项目工具栏的「预览应用」在对话视图使用已保存的布局，在布局配置中使用当前表单草稿，并按需加载目标页 Working。布局效果区用于核对外壳。部署前缀、刷新和 404 回退在生成项目中验证。
 
 ### 页面 Agent 用量
 

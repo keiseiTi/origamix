@@ -7,6 +7,14 @@ description: 从工作台到项目文件，主要经过 App、Editor 和 Server�
 
 从工作台到项目文件，主要经过 App、Editor 和 Server。生成项目使用 Runtime 和 Materials 渲染页面。
 
+## 先看一条业务链路
+
+- 改完页面，独立应用为什么没有变化？看[草稿、版本与交付](/architecture/working)。
+- 编辑器与模型同时修改一份页面时，谁能提交？看[操作批次与并发校验](/architecture/operations)。
+- 项目任务怎样调用单页工具？看[项目助手与页面助手](/architecture/agents)。
+- 谁能访问目录、凭据和数据库？看[两种宿主](/architecture/hosts)。
+- 请求超时后能否重试？看[持久化与恢复](/architecture/recovery)。
+
 ## 包的分工
 
 | 包                                   | 目录                 | 职责                                 |
@@ -23,7 +31,7 @@ description: 从工作台到项目文件，主要经过 App、Editor 和 Server�
 
 ## 一次修改如何流转
 
-App 装配 Editor、物料与 Runtime。Editor 根据画布和逻辑图快照产生修改，App 提交编辑需求或操作；Server 校验页面归属、操作和 Working 版本，原子更新草稿；App 读取结果并通过 Runtime 与 Materials 预览。显式保存创建 Revision，显式应用才更新真实项目。
+App 装配 Editor、物料与 Runtime。Editor 根据画布和逻辑图快照产生修改，App 提交编辑需求或操作；Server 校验页面归属、操作和 Working 版本，原子更新草稿；App 读取结果并通过 Runtime 与 Materials 预览。显式保存创建 Revision。桌面端应用已保存版本，Web 端导出源码 ZIP。
 
 Desktop 通过命名能力提供目录授权和模型凭据，项目业务经 HTTP 进入 Server。预览没有桌面桥或后端凭据。
 

@@ -1,32 +1,16 @@
-# Runtime harness
+# Runtime maintenance
 
-Applies to `packages/runtime/`. Read the [root guide](../../AGENTS.md) first.
+Read the [root guide](../../AGENTS.md) first. See [README](README.md) for usage and commands.
 
-- `src/index.ts` is the sole public entry, exporting OrigamixPage, DesignRenderer and their contracts. `src/react.tsx` owns run-mode sessions; `src/design.tsx` owns declarative design rendering; `src/renderer.tsx` shares stable material rendering and layout traversal. `src/core/` owns local element subscriptions, layout parsing and flow dispatch. Workspace and published exports both use compiled dist; build Shared before Runtime, and Runtime before consumers.
-- This adapter is the shared rendering core for generated projects and App preview. Preview-specific refresh, diagnostics and last-known-good presentation stay in App and must not duplicate engine/material setup.
-- Callers use React's `key` on `OrigamixPage` to start a fresh runtime session.
-- Keep engine creation, unknown-material detection and render error capture inside the Runtime boundary. Expose framework-neutral diagnostic outcomes and optional presentation hooks; App owns styled recovery UI and diagnostic transport.
-- Report event flow failures through `OrigamixPage.onFlowError` and sanitized diagnostics. The caller owns their presentation.
-- Runtime renders a supplied Schema with an explicit material registry. It must not import App, Server, Desktop, persistence, routing or credentials.
-- `src/logic-nodes.ts` owns declarative event actions used by the React adapter. It resolves Shared HyperValue envelopes through `src/execute.ts`, executes HTTP requests without host credentials, and supports conditional, method, property, visibility, variable and modal/drawer actions. Expressions and functions, including customJS, execute only in the page Runtime. This is JavaScript execution, not a security sandbox; never invoke it in Editor, Main or Server. Object/array global defaults are JSON data; parse serialized JSON without executing initializers.
-- Shared's `src/flow/flow-node-manifest.ts` owns node identities and parameter schemas. Derive handler keys and parameter types from that contract and validate Engine data before dispatch. `start` captures each invocation payload before its first asynchronous action; `customJS` executes a FunctionValue through the same evaluator. Shared is a declared build dependency inlined into the runtime artifact; packed JavaScript/declarations must remain independently consumable without a workspace Shared install.
-- Keep all public APIs at the root entry; do not add framework or mode subpaths. Runtime does not bundle a material family.
-- Verify with `pnpm --filter @origamix/runtime lint`, `typecheck`, `test` and `build`; generated-project changes also require the Server template smoke.
+## Rendering
 
-- `src/material-state.ts` owns Engine-scoped business projections, capability checks and per-invocation event snapshots. User input must not call a renderer path that rebuilds all components; preserve focus and local composition. Initial material props are installed as one batch. Property writes notify the affected elements, update bound Form fields and provide field-local write revisions to shared material value hooks. These projections never update source Schema or Working.
+- Use a single compiled root entry, `src/index.ts`. Inline Shared as a declared build dependency. Keep registries caller-supplied. No App, Editor, Materials, Server, Desktop, host routing, storage or credentials.
+- `react.tsx` owns runtime sessions keyed by the caller. `design.tsx` never creates an engine, evaluates code, binds business events or initializes state. Both require current Schema, share `renderer.tsx` layout traversal and support isolated errors. Keep preview transport and recovery UI in App.
+- MaterialView consumes validated occupancy, flex and position props from the shared frame. Preserve selection attributes, refs and overlay frame placement. Never patch ancestors or force a full rerender on input.
+- `material-state.ts` scopes values, actions and field revisions per engine. Use role and valueProp capabilities, publish initial state before init and keep bound forms synchronized. Never mutate Working or source Schema.
+- Derive node handlers from Shared and validate before dispatch. Capture the first event argument as serializable event.payload per invocation. Isolate asynchronous results, abort requests and ignore late writes on disposal. `execute.ts` evaluates HyperValue and custom JS only in the page environment. Parse JSON defaults as data. Never forward host credentials. The evaluator is not a sandbox.
+- Report flow errors to the caller. Keep diagnostic transport sanitized and separate from raw local exceptions. Page navigation accepts only allowlisted project page IDs and a host callback.
 
-- DesignRenderer never creates an execution engine or binds business events, evaluates code, initializes runtime variables or provides runtime state/method callbacks. Editor owns selection, dragging, history and Schema mutations. Runtime cannot import Editor or Materials. Runtime sessions abort requests and ignore late writes on disposal; async event invocations own separate payload/result context.
+## Verification
 
-- Run and design renderers require the current Schema version. Runtime never migrates project data.
-
-- MaterialView owns the same layout frame in design/run modes, reading serializable origamixLayout metadata attached to registry components. It consumes validated layout-prefixed instance props before forwarding business props. Root frames include scoped baseline sizing CSS so generated projects need no editor stylesheet. Design renderMaterial accepts frame attributes/ref separately from material props.
-
-- Design renderMaterial may place its shared frame inside overlay content through framePlacement and om_renderDesignFrame. These design-only callbacks provide layout/selection geometry without creating an execution engine or mutating Schema.
-
-- Runtime material metadata supplies role and valueProp. Portal actions and Form writes use these capabilities, never concrete Ant Design names; initial state and event projection remain component-owned. Runtime snapshots the first event callback argument as serializable event.payload, without per-material event converters. Components publish initial state and register actions before lifecycle init runs.
-
-- Common layoutPosition/layoutX/layoutY/layoutZIndex are consumed on the same MaterialView frame in design/run modes. Container owns its relative positioning context.
-
-- MaterialView consumes validated layoutShrink alongside layoutGrow on the shared frame. Do not patch material DOM ancestors to force sizing.
-
-- Template owns the generated application shell. PageNavigationProvider injects only a current-project page-ID allowlist and router callback; it has no shared state or authentication behavior.
+Build Shared first. Run `pnpm check` and use `pnpm test:integration template` for generated-project changes. Exercise both design and runtime rendering when affected.

@@ -26,7 +26,10 @@ const test = () => {
 
 const check = (staged: boolean) => {
   prepare();
-  if (!staged) lint();
+  if (!staged) {
+    runPnpm('docs:check');
+    lint();
+  }
   typecheck();
   test();
   if (!staged) buildDesktop();

@@ -1,6 +1,16 @@
-# Server
+# @origamix/server
 
 Server 处理项目请求、页面草稿、版本、Apply 和 Agent。桌面和 Web 都通过本机 HTTP 访问后端，监听地址为 `127.0.0.1`。
+
+## 安装与启动
+
+从根目录用 `pnpm dev` 或 `pnpm dev:web` 启动配套宿主。独立 Web 开发前先配置[数据库](#web-server-配置)。
+
+## API 与用法
+
+宿主按[包入口](#包入口)启动服务，客户端通过受认证的 HTTP 访问。以修改文案为例，从[调用链](#常用调用链)追踪草稿、保存和 Apply。
+
+[数据位置](#数据存在哪里) · [错误与重试](#错误与重试) · [验证](#修改与验证) · [集成检查](#开发宿主与模板集成)
 
 | 宿主 | 启动入口                                                                                                     | 持久化                                                                                        |
 | ---- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -68,7 +78,7 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 可视化草稿允许未连接节点、空目标和未填写的函数体。Agent commit 对本次显式提交或新增绑定涉及的流程要求可执行完整性：节点可达、目标非空、函数参数有效、字面量请求地址有效，且 `result.*` 引用来自同一流程中所有路径都先经过的非开始节点。重复提交相同流程也不能跳过检查。该规则不会阻止保留其他事件的未完成草稿；提交失败不改变 Working、Revision 或目标文件。事件级 `setElementEventBinding` / `removeElementEventBinding` 仅修改指定元素事件，重新绑定不会隐式删除旧流程。
 
-版本历史由 `POST /api/v1/pages/revisions/list` 每次返回最多 50 条元数据并提供下一页偏移量。桌面读取版本元数据文件，较早的快照可直接提供元数据。完整快照通过 `POST /api/v1/pages/revisions/schema/get` 按需读取。恢复历史只把所选快照复制到 Working，并将其标记为未保存草稿；不会创建 Revision 或写入目标项目。
+版本历史由 `POST /api/v1/pages/revisions/list` 每次返回最多 50 条元数据并提供下一页偏移量。桌面读取版本元数据文件，较早的快照可直接提供元数据。完整快照通过 `POST /api/v1/pages/revisions/schema/get` 按需读取。恢复历史将快照复制到 Working，内容与最新保存版本不同时标记为未保存；不会创建 Revision 或写入目标项目。
 
 自动保留草稿、显式保存版本和历史恢复只更新 Working Schema / Revision，不会隐式写入真实项目的目标 Schema。
 
@@ -345,5 +355,3 @@ Web 模型设置存入当前 MySQL 数据库的 `model_settings` 表，开发和
 开发启动器按依赖顺序构建 Shared、Runtime、Materials 和 Server，成功后重启 Server 进程。根 `pnpm dev:web` 在 Server 就绪后启动独立 App 开发进程。生产 `pnpm start:web` 只运行 Server。App 单独运行的配置见 [App README](../app/README.md#浏览器开发配置)。
 
 工作区通过 `/api/v1/projects/list` 同时获取项目、页面和可用的导航配置。Web 的页面 Agent 状态查询按项目与页面确认归属，无需获取项目写锁。
-
-布局助手通过 `POST /api/v1/projects/layout-assistant/propose` 读取授权项目和当前页面清单，基于 App 提供的布局草稿进行问答、澄清或校验结构化操作。提案与页面 Run 独立，正式提交使用 `/projects/settings/update`。

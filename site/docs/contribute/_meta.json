@@ -1,0 +1,12 @@
+[
+  {
+    "name": "index",
+    "label": "开发与贡献",
+    "type": "file"
+  },
+  {
+    "name": "checks",
+    "label": "验证与发布",
+    "type": "file"
+  }
+]

@@ -1,9 +1,24 @@
 # @origamix/shared
 
-这里放 App、Server 和 Runtime 共用的类型、Schema 和校验函数。公共 API 从 [src/index.ts](src/index.ts) 导出。工作区也从 `dist/` 加载这个包，改完导出后先重新构建。
+本包提供 App、Server 和 Runtime 共用的类型、Schema 和校验函数。公共 API 从 [src/index.ts](src/index.ts) 导出。工作区也从 `dist/` 加载这个包，改完导出后先重新构建。
+
+## 安装与启动
+
+独立项目执行 `pnpm add @origamix/shared`。仓库内使用 `workspace:*`，运行 `pnpm --filter @origamix/shared build` 准备入口。
+
+## API 与用法
+
+从包根入口导入校验函数。输入为未知 JSON 时先检查结构，再读取页面数据。
+
+[页面与编辑请求](#页面和编辑请求) · [流程与版本](#流程节点和版本) · [本地检查](#本地检查)
 
 ```ts
-import { validatePage, type OrigamixPageSchema } from '@origamix/shared';
+import { isPageSchema, validatePage, type OrigamixPageSchema } from '@origamix/shared';
+
+const readPage = (input: unknown): OrigamixPageSchema => {
+  if (isPageSchema(input)) return input;
+  throw new Error(JSON.stringify(validatePage(input)));
+};
 ```
 
 ## 找代码
@@ -22,11 +37,11 @@ import { validatePage, type OrigamixPageSchema } from '@origamix/shared';
 
 用 `validatePage` 检查读入的 Schema。它会检查字段、布局引用和流程连线等关系。物料属性是否有效、页面是否归当前项目、Working 版本是否过期，由 Server 检查。
 
-这是一个只有根容器的页面。示例中的 `basicPage` 来自 Ant Design 物料。
+这是一个只有根容器的页面。示例沿用工作台新建页面时使用的 `container` 物料。
 
 ```json
 {
-  "elements": { "element_root": { "type": "basicPage", "props": {} } },
+  "elements": { "element_root": { "type": "container", "props": {} } },
   "layout": { "root": "element_root", "structure": { "element_root": [] } },
   "flows": {},
   "bindElements": [],

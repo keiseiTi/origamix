@@ -9,6 +9,7 @@
     "start:web": "pnpm --filter @origamix/server start:web",
     "dev:web": "node --import tsx scripts/web.ts",
     "site": "pnpm --filter @origamix/site dev",
+    "docs:check": "node --import tsx scripts/check-docs.ts",
     "site:build": "pnpm --filter @origamix/site build",
     "build": "node --import tsx scripts/build-desktop.ts",
     "build:web": "node --import tsx scripts/build-web.ts",
