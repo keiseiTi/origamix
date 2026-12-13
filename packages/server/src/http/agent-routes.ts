@@ -10,7 +10,8 @@ import { Type, type Static } from '@sinclair/typebox';
 
 import { PageScopeSchema, ProjectIdSchema } from './body-schemas';
 import type { AgentRunRecord } from '../agent/persistence/run-repository';
-import { notFound } from '../errors';
+import { fileSchemaPageResolver, getAgentChange, undoAgentChange } from '../schema/schema-service';
+import { conflict, notFound } from '../errors';
 import { registerAgentEventRoutes } from './agent-event-routes';
 import type { RouteRegistrationContext } from './types';
 
@@ -74,6 +75,43 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
   const RunScopeSchema = Type.Object(
     { projectId: ProjectIdSchema, runId: Type.String({ pattern: '^run_[A-Za-z0-9_-]+$' }) },
     { additionalProperties: false },
+  );
+  const ChangeScope = Type.Object(
+    {
+      ...PageScopeSchema.properties,
+      runId: RunScopeSchema.properties.runId,
+      conversationId: ConversationIdSchema,
+    },
+    { additionalProperties: false },
+  );
+  const UndoScope = Type.Object(
+    { ...ChangeScope.properties, expectedWorkingVersion: Type.Integer({ minimum: 1 }) },
+    { additionalProperties: false },
+  );
+  const resolvePage = input.resolveSchemaPage ?? fileSchemaPageResolver(input.projects);
+  const changeTarget = async (body: Static<typeof ChangeScope>) => {
+    const run = await requireOwnedRun(body.projectId, body.runId);
+    if (run.pageId !== body.pageId || run.conversationId !== body.conversationId)
+      throw notFound('运行不属于当前页面会话');
+    return { page: resolvePage(body.projectId, body.pageId), run };
+  };
+  server.post(
+    '/api/v1/agent/changes/get',
+    { schema: { body: ChangeScope } },
+    route<Static<typeof ChangeScope>>(async ({ body }) => {
+      const { page, run } = await changeTarget(body);
+      return { ...(await getAgentChange(page, run)), workingVersion: run.resultWorkingVersion };
+    }),
+  );
+  server.post(
+    '/api/v1/agent/changes/undo',
+    { schema: { body: UndoScope } },
+    route<Static<typeof UndoScope>>(async ({ body }) => {
+      const { page, run } = await changeTarget(body);
+      if ((await agent.service.pageActivity(body.projectId, body.pageId)).activeRun)
+        throw conflict('请等待页面任务完成');
+      return undoAgentChange(page, run, body.expectedWorkingVersion);
+    }),
   );
   const CancelRunBodySchema = Type.Object(
     { ...RunScopeSchema.properties, ...CancelAgentRunRequestSchema.properties },

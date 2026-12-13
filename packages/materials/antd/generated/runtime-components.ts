@@ -2,6 +2,7 @@
 import basicPageComponent from '../basic-page';
 import buttonComponent from '../button';
 import cascaderComponent from '../cascader';
+import chartComponent from '../chart';
 import checkboxComponent from '../checkbox';
 import containerComponent from '../container';
 import datePickerComponent from '../date-picker';
@@ -28,6 +29,7 @@ import {
   basicPageManifest,
   buttonManifest,
   cascaderManifest,
+  chartManifest,
   checkboxManifest,
   containerManifest,
   datePickerManifest,
@@ -55,6 +57,7 @@ export default {
   basicPage: [basicPageComponent, basicPageManifest],
   button: [buttonComponent, buttonManifest],
   cascader: [cascaderComponent, cascaderManifest],
+  chart: [chartComponent, chartManifest],
   checkbox: [checkboxComponent, checkboxManifest],
   container: [containerComponent, containerManifest],
   datePicker: [datePickerComponent, datePickerManifest],

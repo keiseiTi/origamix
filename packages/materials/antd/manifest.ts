@@ -34,6 +34,7 @@ const agentMaterialPriority = [
   'drawer',
   'table',
   'list',
+  'chart',
   'tabs',
   'text',
   'tree',

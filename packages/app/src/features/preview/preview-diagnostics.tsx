@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Button, Input } from '@origamix/ui';
 import { readExecutionSteps, repairFailure } from '@/features/preview/runtime-repair';
 import type { RuntimeObservation } from '@origamix/runtime';
 import {
@@ -23,7 +25,7 @@ const statusLabels: Record<RuntimeObservation['status'], string> = {
 type FlowRecord = Extract<RuntimeObservation, { kind: 'flow' }>;
 
 export const PreviewDiagnostics = ({
-  records,
+  records: liveRecords,
   diagnostics,
   snapshot,
   dropped,
@@ -41,13 +43,37 @@ export const PreviewDiagnostics = ({
   repairDisabled?: boolean;
   repairStatus?: React.ReactNode;
 }) => {
+  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [freeze, setFreeze] = useState<RuntimeObservation[] | null>(null);
+  const records = freeze ?? liveRecords;
+  const query = filter.trim().toLowerCase();
   let render: Extract<RuntimeObservation, { kind: 'render' }> | undefined;
-  const flows = new Map<number, FlowRecord>();
+  const flows = new Map<string, FlowRecord>();
+  const executionKey = (record: { runtimeSessionId: string; executionId: number }) =>
+    record.runtimeSessionId + ':' + record.executionId;
+  const traces = new Map<string, Extract<RuntimeObservation, { kind: 'node' | 'request' }>[]>();
   for (const record of records) {
     if (record.kind === 'render') render = record;
-    else if (record.kind === 'flow') flows.set(record.executionId, record);
+    else if (record.kind === 'flow') flows.set(executionKey(record), record);
+    else if (record.kind === 'node' || record.kind === 'request') {
+      const key = executionKey(record);
+      const trace = traces.get(key) ?? [];
+      trace.push(record);
+      traces.set(key, trace);
+    }
   }
   const executions = [...flows.values()].reverse();
+  const visible = executions.filter((flow) => {
+    const trace = traces.get(executionKey(flow)) ?? [];
+    return (
+      (!errorsOnly || flow.status === 'failed' || trace.some((s) => repairFailure(s))) &&
+      [flow.flowId, flow.elementId, ...trace.map((s) => s.nodeId)]
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
+    );
+  });
   const requests = records.filter((record) => record.kind === 'request');
   return (
     <aside
@@ -102,20 +128,48 @@ export const PreviewDiagnostics = ({
       {executions.length === 0 && (
         <p className='text-muted-foreground'>触发页面交互后，此处会显示流程与节点。</p>
       )}
-      {executions.map((flow) => {
+      <div className='mb-3 flex flex-wrap gap-2'>
+        <Input
+          aria-label='筛选流程、元素或节点 ID'
+          placeholder='输入流程、元素或节点 ID'
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <Button
+          size='sm'
+          variant={errorsOnly ? 'default' : 'outline'}
+          aria-pressed={errorsOnly}
+          onClick={() => setErrorsOnly(!errorsOnly)}
+        >
+          仅看异常
+        </Button>
+        <Button
+          size='sm'
+          variant='outline'
+          aria-pressed={!!freeze}
+          onClick={() => setFreeze(freeze ? null : [...records])}
+        >
+          {freeze ? '恢复实时记录' : '冻结时间线'}
+        </Button>
+      </div>
+      {freeze && <p role='status'>仅冻结显示，预览仍在运行。</p>}
+      {!visible.length && executions.length > 0 && <p>没有匹配的执行记录。</p>}
+      {visible.map((flow) => {
         const element = snapshot?.schema.elements[flow.elementId];
         const definition = snapshot?.schema.flows[flow.flowId];
-        const steps = records.filter(
-          (record) =>
-            (record.kind === 'node' || record.kind === 'request') &&
-            record.executionId === flow.executionId,
-        );
+        const steps = traces.get(executionKey(flow)) ?? [];
+        const firstError = steps.find((step) => repairFailure(step));
         return (
-          <details key={flow.executionId} className='mb-2 rounded-md border border-border p-2'>
+          <details key={executionKey(flow)} className='mb-2 rounded-md border border-border p-2'>
             <summary className='cursor-pointer rounded focus-visible:outline-2'>
               {element ? getElementLabel(flow.elementId, element) : flow.elementId}
               {' · '}
               {statusLabels[flow.status]}
+              {firstError && (
+                <span className='ml-1 break-all text-destructive'>
+                  首个异常 · {firstError.nodeId}
+                </span>
+              )}
               {flow.status !== 'started' && ` · ${Math.round(flow.durationMs)} ms`}
             </summary>
             <p className='mt-2 break-all text-muted-foreground'>
@@ -135,7 +189,11 @@ export const PreviewDiagnostics = ({
                 const failure = repairFailure(step);
                 const trace = failure && readExecutionSteps(records, flow, step.sequence);
                 return (
-                  <li key={step.sequence} className='break-all'>
+                  <li
+                    key={step.sequence}
+                    className={failure ? 'break-all rounded bg-destructive/10 p-2' : 'break-all'}
+                  >
+                    <span className='text-muted-foreground'>#{step.sequence} </span>
                     {step.kind === 'request' ? 'HTTP 请求' : (node?.type ?? '逻辑节点')}
                     {' · '}
                     {step.nodeId}
@@ -145,6 +203,41 @@ export const PreviewDiagnostics = ({
                     {step.kind === 'node' && step.code ? ` · ${step.code}` : ''}
                     {' · '}
                     {Math.round(step.durationMs)} ms
+                    {node && (
+                      <details className='my-1 text-xs'>
+                        <summary className='cursor-pointer focus-visible:outline-primary'>
+                          节点路径与排查
+                        </summary>
+                        <p>
+                          上游 {node.prev.join('、') || '起点'} · 当前 {node.id} · 下游{' '}
+                          {node.next.join('、') || '终点'}
+                        </p>
+                        {failure && (
+                          <p>
+                            {
+                              {
+                                HTTP_ERROR: '核对接口状态码、访问权限和请求方法。',
+                                TIMEOUT: '核对接口耗时与请求超时设置。',
+                                NETWORK_ERROR: '检查网络、跨域策略和服务地址。',
+                                CONFIGURATION_ERROR: '检查地址、参数表达式和请求配置。',
+                                NODE_EXECUTION_ERROR: '检查上游返回值、节点输入和表达式。',
+                              }[failure.code]
+                            }
+                          </p>
+                        )}
+                        {failure && (
+                          <p>
+                            已执行路径{' '}
+                            {trace
+                              ? trace
+                                  .filter((item) => item.kind === 'node')
+                                  .map((item) => item.nodeId)
+                                  .join(' → ') || '暂无已完成节点'
+                              : '记录不完整，请重新触发'}
+                          </p>
+                        )}
+                      </details>
+                    )}
                     {snapshot &&
                       onRepair &&
                       failure &&

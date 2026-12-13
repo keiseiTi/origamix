@@ -1,3 +1,5 @@
+import { AgentChangeDialog, type UndoChange } from './agent-change-dialog';
+import { SchemaChanges } from '@/features/history/schema-changes';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { ChatComposer } from '../../components/chat/chat-composer';
 import { Button, Spinner } from '@origamix/ui';
@@ -61,6 +63,8 @@ const ProgressSteps = ({ messages }: { messages: string[] }): React.JSX.Element 
 };
 
 export const ChatWorkspace = ({
+  projectId,
+  onUndo,
   pageId,
   pageName,
   draft,
@@ -71,6 +75,8 @@ export const ChatWorkspace = ({
   composerFooter,
   applyStatus,
 }: {
+  projectId: string;
+  onUndo: UndoChange;
   pageId: string;
   pageName: string;
   composerFooter?: ReactNode;
@@ -244,7 +250,24 @@ export const ChatWorkspace = ({
                         }
                       >
                         {message.role === 'assistant' ? (
-                          <MessageMarkdown content={messageText(message)} />
+                          <>
+                            <MessageMarkdown content={messageText(message)} />
+                            {message.runId &&
+                              session.conversationId &&
+                              message.conversationId === session.conversationId && (
+                                <AgentChangeDialog
+                                  key={session.conversationId + ':' + message.runId}
+                                  scope={{
+                                    projectId,
+                                    pageId,
+                                    runId: message.runId,
+                                    conversationId: session.conversationId,
+                                  }}
+                                  disabled={activity !== 'idle' || !canSend}
+                                  onUndo={onUndo}
+                                />
+                              )}
+                          </>
                         ) : (
                           messageText(message)
                         )}
@@ -256,6 +279,19 @@ export const ChatWorkspace = ({
                   </Fragment>
                 ))}
             </ol>
+          )}
+          {session.changes && (
+            <div className='mt-3 rounded-lg border border-border p-3'>
+              {typeof session.changes === 'string' ? (
+                <p className='text-xs text-muted-foreground'>
+                  {session.changes === 'expired'
+                    ? '草稿已有后续修改，请从回复下方查看本次修改记录。'
+                    : '未能读取即时摘要，请从回复下方查看修改记录。'}
+                </p>
+              ) : (
+                <SchemaChanges key={state.run?.runId} {...session.changes} title='本次 AI 修改' />
+              )}
+            </div>
           )}
           {!currentUserMessageId && progress && <div className='mt-4'>{progress}</div>}
           {state.streamedText && (

@@ -1,4 +1,5 @@
 import { useErrorToast } from '@/hooks/use-error-toast';
+import { SchemaChanges } from './schema-changes';
 import { CodeEditor } from '@origamix/editor';
 import { usePreferencesStore } from '@/store/preferences';
 import {
@@ -12,7 +13,7 @@ import {
   Spinner,
 } from '@origamix/ui';
 import { schemaService } from '@/services/schema';
-import { equalJson, type RevisionHistoryItem, type OrigamixPageSchema } from '@origamix/shared';
+import { type RevisionHistoryItem, type OrigamixPageSchema } from '@origamix/shared';
 import { Braces, History, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 interface RevisionHistoryProps {
@@ -20,7 +21,7 @@ interface RevisionHistoryProps {
   pageId: string;
   canRestore: boolean;
   onClose: () => void;
-  onRestore: (revisionId: string) => Promise<void>;
+  onRestore: (revisionId: string, expectedVersion: number) => Promise<void>;
 }
 const formatTime = (value: string): string => {
   const date = new Date(value);
@@ -38,8 +39,14 @@ const RevisionHistoryContent = ({
   const [restoreCandidate, setRestoreCandidate] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<RevisionHistoryItem[]>([]);
   const [selected, setSelected] = useState<RevisionHistoryItem | null>(null);
-  const [workingSchema, setWorkingSchema] = useState<OrigamixPageSchema | null>(null);
+  const [draft, setDraft] = useState<Awaited<ReturnType<typeof schemaService.workingState>> | null>(
+    null,
+  );
   const [schema, setSchema] = useState<OrigamixPageSchema | null>(null);
+  const [baseline, setBaseline] = useState<{
+    revision: RevisionHistoryItem;
+    schema: OrigamixPageSchema;
+  } | null>(null);
   const [offset, setOffset] = useState(0);
   const [nextOffset, setNextOffset] = useState<number>();
   const [loading, setLoading] = useState(true);
@@ -97,7 +104,7 @@ const RevisionHistoryContent = ({
       .then(([result, working]) => {
         if (!active) return;
         setSchema(result.schema);
-        setWorkingSchema(working?.schema ?? null);
+        setDraft(working);
       })
       .catch((reason) => {
         if (active) setViewError(reason instanceof Error ? reason.message : '无法读取历史版本');
@@ -111,19 +118,19 @@ const RevisionHistoryContent = ({
   const view = (revision: RevisionHistoryItem): void => {
     setSelected(revision);
     setSchema(null);
-    setWorkingSchema(null);
+    setDraft(null);
     setViewError(null);
     setViewing(true);
     setViewAttempt((attempt) => attempt + 1);
   };
 
-  const restore = async (revisionId: string): Promise<void> => {
+  const restore = async (revisionId: string, expectedVersion: number): Promise<void> => {
     if (!canRestore || restorePending.current) return;
     restorePending.current = true;
     setRestoring(revisionId);
     setRestoreError(null);
     try {
-      await onRestore(revisionId);
+      await onRestore(revisionId, expectedVersion);
       if (mounted.current) onClose();
     } catch (reason) {
       if (mounted.current)
@@ -134,38 +141,28 @@ const RevisionHistoryContent = ({
     }
   };
 
-  const changeSummary =
-    schema && workingSchema
-      ? (
-          [
-            ['组件', workingSchema.elements, schema.elements],
-            ['流程', workingSchema.flows, schema.flows],
-          ] as const
-        ).map(([label, before, after]) => {
-          const added = Object.keys(after).filter((id) => !Object.hasOwn(before, id)).length;
-          const removed = Object.keys(before).filter((id) => !Object.hasOwn(after, id)).length;
-          const modified = Object.keys(after).filter(
-            (id) => Object.hasOwn(before, id) && !equalJson(before[id], after[id]),
-          ).length;
-          return { label, added, removed, modified };
-        })
-      : [];
-
-  const summary = changeSummary.length > 0 && (
-    <ul className='space-y-1 text-xs text-muted-foreground' aria-label='恢复后相对当前草稿的变化'>
-      {changeSummary.map(({ label, added, removed, modified }) => (
-        <li key={label}>
-          {label} · 新增 {added} · 删除 {removed} · 修改 {modified}
-        </li>
-      ))}
-      {schema && workingSchema && !equalJson(schema.layout, workingSchema.layout) && (
-        <li>组件布局有变化</li>
-      )}
-      {schema && workingSchema && !equalJson(schema.bindElements, workingSchema.bindElements) && (
-        <li>事件绑定有变化</li>
-      )}
-    </ul>
-  );
+  const comparison = baseline?.schema ?? draft?.schema;
+  const summary =
+    schema && selected && comparison ? (
+      <SchemaChanges
+        before={comparison}
+        after={schema}
+        title={
+          baseline
+            ? formatTime(baseline.revision.createdAt) + ' → ' + formatTime(selected.createdAt)
+            : '当前草稿 → 所选版本'
+        }
+      />
+    ) : (
+      schema && (
+        <div role='alert' className='text-xs'>
+          无法读取当前草稿，暂不能对比。
+          <Button size='sm' variant='ghost' onClick={() => selected && view(selected)}>
+            重试
+          </Button>
+        </div>
+      )
+    );
 
   useErrorToast(loading ? undefined : listError);
   useErrorToast(restoreError);
@@ -187,16 +184,27 @@ const RevisionHistoryContent = ({
               正在计算差异…
             </p>
           )}
-          {selected?.revisionId === restoreCandidate && !viewing && summary}
+          <div className='max-h-[45dvh] overflow-auto'>
+            {selected?.revisionId === restoreCandidate &&
+              !viewing &&
+              (viewError ? <p role='alert'>无法读取版本，请取消后重试。</p> : summary)}
+          </div>
           <DialogFooter>
             <Button variant='outline' onClick={() => setRestoreCandidate(null)}>
               取消
             </Button>
             <Button
+              disabled={
+                !canRestore ||
+                viewing ||
+                !draft ||
+                !schema ||
+                selected?.revisionId !== restoreCandidate
+              }
               onClick={() => {
                 const revisionId = restoreCandidate;
                 setRestoreCandidate(null);
-                if (revisionId) void restore(revisionId);
+                if (revisionId && draft) void restore(revisionId, draft.workingVersion);
               }}
             >
               恢复为草稿
@@ -299,6 +307,7 @@ const RevisionHistoryContent = ({
                             disabled={!canRestore || restoring !== null}
                             aria-label={`恢复 ${formatTime(revision.createdAt)} 的版本`}
                             onClick={() => {
+                              setBaseline(null);
                               view(revision);
                               setRestoreCandidate(revision.revisionId);
                             }}
@@ -358,9 +367,32 @@ const RevisionHistoryContent = ({
             </div>
           ) : schema ? (
             <>
-              {summary && (
-                <div className='shrink-0 border-b border-border px-4 py-2'>{summary}</div>
-              )}
+              <div className='max-h-[50%] shrink-0 overflow-auto border-b border-border px-4 py-2'>
+                {baseline ? (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    className='mb-2'
+                    onClick={() => setBaseline(null)}
+                  >
+                    改与当前草稿对比
+                  </Button>
+                ) : (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    className='mb-2'
+                    onClick={() => selected && setBaseline({ revision: selected, schema })}
+                  >
+                    设为对比基准
+                  </Button>
+                )}
+                {baseline && baseline.revision.revisionId === selected?.revisionId ? (
+                  <p className='text-xs'>请在版本列表中查看另一个版本。</p>
+                ) : (
+                  summary
+                )}
+              </div>
               <div className='shrink-0 border-b border-border px-4 py-2'>
                 <code className='block break-all select-all font-mono text-[10px] text-muted-foreground'>
                   {selected?.schemaHash}

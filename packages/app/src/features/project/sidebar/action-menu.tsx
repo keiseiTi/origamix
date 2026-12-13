@@ -6,6 +6,7 @@ import {
   DropdownMenuTrigger,
 } from '@origamix/ui';
 
+import { workbenchHost } from '@/lib/workbench-host';
 import { Ellipsis, Copy, Download, Pencil, Trash2 } from 'lucide-react';
 
 interface SidebarActionMenuProps {
@@ -51,7 +52,7 @@ export const SidebarActionMenu = ({
         {onExport && (
           <DropdownMenuItem onClick={onExport}>
             <Download />
-            导出项目 ZIP
+            {workbenchHost() === 'web' ? '导出项目 ZIP' : '项目交付检查'}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem variant='destructive' onClick={onDelete}>

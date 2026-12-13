@@ -25,6 +25,10 @@ import {
 } from '@origamix/shared';
 import {
   applyWorkingSchemaOperations,
+  inspectDelivery,
+  readExportPage,
+  getAgentChange,
+  undoAgentChange,
   validateWorkingSchemaOperations,
   getWorkingSchemaState,
   initializePageSchema,
@@ -119,6 +123,8 @@ describe('Schema Service', () => {
   it('atomically retains repeated block UI/logic expansions and rejects stale or invalid batches', async () => {
     const page = await createPageFixture();
     await initializePageSchema(page, schema);
+    expect((await inspectDelivery(page)).issues).toEqual([]);
+    expect((await readExportPage(page)).schema).toEqual(schema);
     let state = await getWorkingSchemaState(page);
     const revisions = await listRevisionHistory(page);
     const target = await readFile(
@@ -376,6 +382,38 @@ describe('Schema Service', () => {
       }),
     ).rejects.toThrow('页面草稿已更新');
     expect((await getWorkingSchemaState(page)).workingHash).toBe(draft.workingHash);
+    const run = {
+      id: 'run_logic',
+      projectId: 'project_test',
+      pageId: page.pageId,
+      operationDigest: 'logic_digest',
+      status: 'completed',
+      baseWorkingVersion: initial.workingVersion,
+      resultWorkingVersion: draft.workingVersion,
+      resultWorkingHash: draft.workingHash,
+    };
+    expect(await getAgentChange(page, run)).toEqual({
+      before: initial.schema,
+      after: draft.schema,
+      canUndo: true,
+    });
+    await expect(
+      undoAgentChange(page, { ...run, operationDigest: 'wrong' }, draft.workingVersion),
+    ).rejects.toThrow();
+    await expect(
+      undoAgentChange(page, { ...run, pageId: 'page_other' }, draft.workingVersion),
+    ).rejects.toThrow();
+    await expect(inspectDelivery(page)).rejects.toThrow('INCOMPLETE_FLOW');
+    const undone = await undoAgentChange(page, run, draft.workingVersion);
+    await expect(readExportPage(page)).rejects.toThrow('INCOMPLETE_FLOW');
+    expect(undone.schema).toEqual(initial.schema);
+    expect(undone.workingVersion).toBe(draft.workingVersion + 1);
+    expect((await getAgentChange(page, run)).canUndo).toBe(false);
+    await expect(undoAgentChange(page, run, draft.workingVersion)).rejects.toThrow();
+    expect((await listRevisionHistory(page)).revisions).toHaveLength(1);
+    expect(
+      await readFile(join(page.projectPath, 'src/pages', page.slug, 'schema.json'), 'utf8'),
+    ).toBe(target);
   });
 
   // These cases protect the sole Working write boundary, including visual operations.

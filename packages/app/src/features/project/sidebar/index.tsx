@@ -157,14 +157,10 @@ export const Sidebar = ({
               );
           }}
           onSelectPage={onSelectPage}
-          onExport={
-            webHost
-              ? (project) => {
-                  keepSidebarOpen();
-                  setExportProject(project);
-                }
-              : undefined
-          }
+          onExport={(project) => {
+            keepSidebarOpen();
+            setExportProject(project);
+          }}
           onLifecycle={(target) => {
             if (target.kind === 'rename-page') {
               keepSidebarOpen();
@@ -207,6 +203,8 @@ export const Sidebar = ({
       </aside>
       {exportProject && (
         <ProjectExportDialog
+          key={exportProject.id}
+          webHost={webHost}
           projectId={exportProject.id}
           name={exportProject.name}
           onSelectPage={onSelectPage}

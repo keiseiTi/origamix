@@ -49,6 +49,7 @@ export interface AgentWorkingCommitReceipt {
   resultWorkingHash: string;
   operationDigest: string;
   preparedAt: string;
+  snapshots?: { before: OrigamixPageSchema; beforeHash: string; after: OrigamixPageSchema };
   committedAt?: string;
 }
 

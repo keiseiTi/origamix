@@ -55,7 +55,8 @@ export const flowNodeManifests = [
   {
     type: 'interfaceRequest',
     title: '接口请求',
-    description: '发送 HTTP 请求并返回响应数据',
+    description:
+      '发送 HTTP 请求，可声明响应类型与必填字段。mockJson 启用时只使用模拟数据，不发送请求。',
     executable: true,
     defaultProps: {
       url: { type: 'string', value: '' },
@@ -65,6 +66,27 @@ export const flowNodeManifests = [
       bodyParams: { type: 'function', value: { params: [], body: 'return null;' } },
     },
     propsSchema: props({
+      apiContract: Type.Optional(
+        Type.Union([
+          Type.Null(),
+          Type.Object(
+            {
+              name: Type.String({ minLength: 1, maxLength: 100 }),
+              response: Type.Union([
+                Type.Literal('any'),
+                Type.Literal('object'),
+                Type.Literal('array'),
+              ]),
+              required: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), {
+                maxItems: 64,
+                uniqueItems: true,
+              }),
+              mockJson: Type.Optional(Type.String({ minLength: 1, maxLength: 32768 })),
+            },
+            { additionalProperties: false },
+          ),
+        ]),
+      ),
       credentials: Type.Optional(
         Type.Union([Type.Literal('omit'), Type.Literal('same-origin'), Type.Literal('include')], {
           description: '是否携带浏览器业务Cookie，由流程显式选择；平台不会自动处理401。',

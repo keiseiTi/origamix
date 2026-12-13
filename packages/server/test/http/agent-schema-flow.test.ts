@@ -367,6 +367,39 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       repairedResponse.json().data.runId,
     );
     expect((await attemptRepair({ ...evidence, durationMs: 2 })).statusCode).toBe(409);
+    const changeScope = {
+      projectId: project.id,
+      pageId: page.id,
+      conversationId: started.run.conversationId,
+      runId: started.run.id,
+    };
+    const history = await server.inject({
+      method: 'POST',
+      url: '/api/v1/agent/changes/get',
+      headers,
+      payload: changeScope,
+    });
+    expect(history.statusCode).toBe(200);
+    expect(history.json().data).toMatchObject({
+      before: before.schema,
+      after: edited.schema,
+      canUndo: false,
+    });
+    const otherConversation = await server.inject({
+      method: 'POST',
+      url: '/api/v1/agent/changes/get',
+      headers,
+      payload: { ...changeScope, conversationId: 'conversation_other' },
+    });
+    expect(otherConversation.statusCode).toBe(404);
+    const staleUndo = await server.inject({
+      method: 'POST',
+      url: '/api/v1/agent/changes/undo',
+      headers,
+      payload: { ...changeScope, expectedWorkingVersion: repaired.workingVersion },
+    });
+    expect(staleUndo.statusCode).toBe(409);
+    expect((await getWorkingSchemaState(pageRef)).schema).toEqual(repaired.schema);
     edited = repaired;
 
     const working = await getWorkingSchemaState(pageRef);

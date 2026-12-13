@@ -33,6 +33,15 @@ export const prepareWorkingDraft = (
       resultWorkingVersion: updated.workingVersion,
       resultWorkingHash: updated.workingHash,
       operationDigest: options.agentCommit.operationDigest,
+      ...(updated !== current
+        ? {
+            snapshots: {
+              before: current.schema,
+              beforeHash: current.workingHash,
+              after: updated.schema,
+            },
+          }
+        : {}),
       preparedAt: new Date().toISOString(),
     };
   }

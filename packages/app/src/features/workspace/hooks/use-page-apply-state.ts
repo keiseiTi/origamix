@@ -221,12 +221,34 @@ export const usePageApplyState = ({
     onSchemaCommitted(result.workingVersion);
   };
 
-  const restoreRevision = async (revisionId: string): Promise<void> => {
+  const undoAgentChange = async (conversationId: string, runId: string, version: number) => {
+    const key = pageOperationKey(projectId, pageId);
+    await working.flush();
+    if (pageKeyRef.current !== key) throw new Error('页面已切换');
+    try {
+      const result = await schemaService.undoAgentChange(
+        { projectId, pageId, conversationId, runId },
+        version,
+      );
+      if (pageKeyRef.current === key) onSchemaCommitted(result.workingVersion);
+    } catch (error) {
+      if (pageKeyRef.current === key && !isMutationRejected(error)) {
+        const latest = await schemaService.workingState(projectId, pageId);
+        if (pageKeyRef.current === key && latest.workingVersion !== version)
+          onSchemaCommitted(latest.workingVersion);
+      }
+      throw error;
+    }
+  };
+
+  const restoreRevision = async (revisionId: string, expectedVersion: number): Promise<void> => {
     const requestPageKey = pageOperationKey(projectId, pageId);
     await working.flush();
     if (pageKeyRef.current !== requestPageKey) return;
     const current = await schemaService.workingState(projectId, pageId);
     if (pageKeyRef.current !== requestPageKey) return;
+    if (current.workingVersion !== expectedVersion)
+      throw new Error('草稿已更新，请重新查看差异后再恢复。');
     const restored = await schemaService.restoreRevision(
       projectId,
       pageId,
@@ -243,6 +265,7 @@ export const usePageApplyState = ({
     saveVersion,
     applyPage,
     reloadFromProject,
+    undoAgentChange,
     restoreRevision,
   };
 };

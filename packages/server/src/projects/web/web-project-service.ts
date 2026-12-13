@@ -32,6 +32,7 @@ import type { SchemaPageRef } from '../../schema/schema-contracts';
 import {
   discardInitializedPageSchema,
   getWorkingSchemaState,
+  readExportPage,
   initializePageSchema,
 } from '../../schema/schema-service';
 import {
@@ -203,7 +204,7 @@ export class WebProjectService {
   exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
     const snapshot = await this.withProject(projectId, (_repository, project, connection) =>
       captureProjectExport(project.manifest, (pageId) =>
-        getWorkingSchemaState(pageRef(connection, project, findPage(project, pageId))),
+        readExportPage(pageRef(connection, project, findPage(project, pageId))),
       ),
     );
     return buildProjectSnapshot(snapshot, template);

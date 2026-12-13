@@ -1,3 +1,4 @@
+import { useAgentChanges, type AgentBaseline, type AgentChanges } from './use-agent-changes';
 import {
   isAgentCommitRetryBlocked,
   type AgentRun,
@@ -22,6 +23,7 @@ import { useAgentSubmission } from './use-agent-submission';
 
 export type AgentChatSession = {
   state: ReturnType<typeof agentChatReducer>;
+  changes?: AgentChanges;
   activity: 'unknown' | 'idle' | 'running';
   pendingSubmission: boolean;
   canSend: boolean;
@@ -204,7 +206,10 @@ export const useAgentChat = (
         : 'idle';
   const canSend = activity === 'idle' && historyReady === pageKey;
 
+  const [baseline, setBaseline] = useState<AgentBaseline | null>(null);
+  const changes = useAgentChanges(projectId, pageId, conversationId, state.run, baseline);
   const submit = useAgentSubmission({
+    setBaseline,
     projectId,
     pageId,
     pageKey,
@@ -310,6 +315,7 @@ export const useAgentChat = (
   };
 
   return {
+    changes,
     state: pageActivity.error && !state.error ? { ...state, error: pageActivity.error } : state,
     activity,
     canSend,

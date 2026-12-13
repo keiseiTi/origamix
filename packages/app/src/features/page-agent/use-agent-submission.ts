@@ -1,3 +1,4 @@
+import type { AgentBaseline } from './use-agent-changes';
 import { type CreateAgentRunRequest, type RuntimeRepairEvidence } from '@origamix/shared';
 import { useCallback } from 'react';
 import { createAgentRun } from '@/services/agent';
@@ -19,6 +20,7 @@ interface SubmissionOptions extends Pick<
   pageId: string;
   pageKey: string;
   canSend: boolean;
+  setBaseline: (value: AgentBaseline | null) => void;
   sendingRef: React.RefObject<boolean>;
   selectionRef: React.RefObject<string | null | undefined>;
   authorityRequestRef: React.RefObject<number>;
@@ -35,6 +37,7 @@ export const useAgentSubmission = ({
   pageId,
   pageKey,
   canSend,
+  setBaseline,
   sendingRef,
   selectionRef,
   authorityRequestRef,
@@ -86,9 +89,11 @@ export const useAgentSubmission = ({
       let input: CreateAgentRunRequest | undefined;
       let accepted = false;
       try {
+        let before: Awaited<ReturnType<typeof schemaService.workingState>> | undefined;
         let baseWorkingVersion = retryInput?.baseWorkingVersion;
         if (baseWorkingVersion === undefined) {
           const working = await schemaService.workingState(projectId, pageId);
+          before = working;
           baseWorkingVersion = working.workingVersion;
           if (
             submission.repair &&
@@ -131,6 +136,11 @@ export const useAgentSubmission = ({
             created.conversationId,
             !isRepair && !input.clarification && !input.retryOfRunId ? content : undefined,
           );
+        setBaseline(
+          before
+            ? { runId: created.runId, version: before.workingVersion, schema: before.schema }
+            : null,
+        );
         selectionRef.current = created.conversationId;
         setConversationId(created.conversationId);
         acceptRun({ ...created.run, conversationId: created.conversationId });
@@ -193,6 +203,7 @@ export const useAgentSubmission = ({
       projectId,
       pageKey,
       canSend,
+      setBaseline,
       loadAuthority,
       captureSession,
       readMessages,

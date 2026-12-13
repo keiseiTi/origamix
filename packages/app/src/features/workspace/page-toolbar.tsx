@@ -42,7 +42,7 @@ export interface PageToolbarProps {
   onRefreshState?: () => Promise<void>;
   onApply: () => Promise<void>;
   onReloadFromProject: () => Promise<void>;
-  onRestoreRevision: (revisionId: string) => Promise<void>;
+  onRestoreRevision: (revisionId: string, expectedVersion: number) => Promise<void>;
   applyStatus: ApplyStatus;
   canApply: boolean;
   isWeb?: boolean;

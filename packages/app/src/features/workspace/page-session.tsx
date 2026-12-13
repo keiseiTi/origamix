@@ -141,6 +141,8 @@ const PageSessionContent = ({
           active={active && mode === 'chat'}
         />
         <ChatWorkspace
+          projectId={projectId}
+          onUndo={pageApply.undoAgentChange}
           pageId={page.id}
           pageName={page.name}
           draft={draft}

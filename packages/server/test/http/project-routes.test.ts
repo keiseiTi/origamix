@@ -106,6 +106,21 @@ describe('Project and Schema HTTP flows', () => {
         return response.json().data?.result;
       })
       .toMatchObject({ actions: [{ kind: 'layout' }] });
+    const history = await server.inject({
+      method: 'POST',
+      url: '/api/v1/projects/agent/runs/list',
+      headers,
+      payload: { projectId: project.id },
+    });
+    expect(history.json().data).toMatchObject([{ runId: 'first_request', projectId: project.id }]);
+    const delivery = () =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/pages/delivery/check',
+        headers,
+        payload: { projectId: project.id, pageId: page.id },
+      });
+    expect((await delivery()).json().data).toEqual({ issues: [] });
     expect((await service.getSettings(project.id)).layout).toEqual(layout);
 
     expect(
@@ -145,6 +160,7 @@ describe('Project and Schema HTTP flows', () => {
       },
     });
     expect(draftResponse.statusCode, draftResponse.body).toBe(200);
+    expect((await delivery()).json().data.issues).toHaveLength(1);
     expect(draftResponse.json().data).toMatchObject({
       workingVersion: workingVersion + 1,
       schema: {

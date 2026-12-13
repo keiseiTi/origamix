@@ -124,6 +124,29 @@ const handlers: NodeHandlers = {
     const configuredAt = context.observeRequest ? performance.now() : 0;
     try {
       const { data } = context;
+      const contract = data.apiContract;
+      const matches = (value: unknown) => {
+        if (!contract) return true;
+        const row = (item: unknown) =>
+          item !== null &&
+          typeof item === 'object' &&
+          !Array.isArray(item) &&
+          contract.required.every((key) => Object.hasOwn(item, key));
+        if (contract.response === 'array')
+          return Array.isArray(value) && (!contract.required.length || value.every(row));
+        return (contract.response === 'any' && !contract.required.length) || row(value);
+      };
+      if (contract?.mockJson !== undefined) {
+        const sample: unknown = JSON.parse(contract.mockJson);
+        if (!matches(sample)) throw new Error('模拟响应与 API 契约不匹配');
+        context.observeRequest?.({
+          status: 'completed',
+          statusCode: 200,
+          method: data.method.toUpperCase(),
+          durationMs: performance.now() - configuredAt,
+        });
+        return { ok: true, status: 200, data: sample, error: null };
+      }
       const url = new URL(String(await executeHyperValue(context, data.url)));
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
         throw new Error('请求地址必须使用 HTTP 或 HTTPS');
@@ -159,18 +182,27 @@ const handlers: NodeHandlers = {
           : {}),
       });
       const text = await response.text();
-      context.observeRequest?.({
-        status: response.ok ? 'completed' : 'http_error',
-        statusCode: response.status,
-        method,
-        durationMs: performance.now() - (started ?? configuredAt),
-      });
       let result: unknown = text;
       try {
         result = text ? JSON.parse(text) : null;
       } catch {
         /* Preserve text responses as data. */
       }
+      if (response.ok && !matches(result)) {
+        context.observeRequest?.({
+          status: 'configuration_error',
+          method,
+          statusCode: response.status,
+          durationMs: performance.now() - (started ?? configuredAt),
+        });
+        return { ok: false, status: response.status, data: null, error: '响应与 API 契约不匹配' };
+      }
+      context.observeRequest?.({
+        status: response.ok ? 'completed' : 'http_error',
+        statusCode: response.status,
+        method,
+        durationMs: performance.now() - (started ?? configuredAt),
+      });
       return {
         ok: response.ok,
         status: response.status,

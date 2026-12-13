@@ -7,6 +7,7 @@ const schemaMocks = vi.hoisted(() => ({
   applyState: vi.fn(),
   workingState: vi.fn(),
   saveRevision: vi.fn(),
+  restoreRevision: vi.fn(),
   apply: vi.fn(),
   reloadFromProject: vi.fn(),
 }));
@@ -43,6 +44,23 @@ describe('usePageApplyState', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it('keeps edits flushed after the restore comparison was opened', async () => {
+    const committed = vi.fn();
+    schemaMocks.workingState.mockResolvedValue({ workingVersion: 4 });
+    const { result } = renderHook(() =>
+      usePageApplyState({
+        projectId: 'project_1',
+        pageId: 'page_a',
+        externalWorkingChange: null,
+        working,
+        onSchemaCommitted: committed,
+      }),
+    );
+    await expect(result.current.restoreRevision('revision_1', 3)).rejects.toThrow();
+    expect(schemaMocks.restoreRevision).not.toHaveBeenCalled();
+    expect(committed).not.toHaveBeenCalled();
   });
 
   it('ignores an old apply-state response after the same page advances to a new Revision', async () => {

@@ -1,3 +1,4 @@
+import { ApiContractFields } from './api-contract-fields';
 import { getElementLabel } from '@origamix/shared';
 import type LogicFlow from '@logicflow/core';
 import { useFlowEditorSession } from '../flow-editor-context';
@@ -125,6 +126,11 @@ export const NodeProperties = ({
       )}
       {type === 'interfaceRequest' && (
         <>
+          <ApiContractFields
+            key={node.id + JSON.stringify(properties.apiContract)}
+            properties={properties}
+            onChange={onChange}
+          />
           <FieldLabel>业务 Cookie</FieldLabel>
           <FlowSelect
             label='业务 Cookie'

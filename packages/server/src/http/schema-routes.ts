@@ -9,6 +9,7 @@ import {
 import {
   applyWorkingSchemaOperations,
   getSchemaRevision,
+  inspectDelivery,
   getWorkingSchemaState,
   listRevisionHistory,
   restoreRevisionToWorking,
@@ -41,6 +42,13 @@ const RestoreRevisionBodySchema = Type.Object(
 export const registerSchemaRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
   const resolvePage = input.resolveSchemaPage ?? fileSchemaPageResolver(input.projects);
 
+  server.post(
+    '/api/v1/pages/delivery/check',
+    { schema: { body: PageScopeSchema } },
+    route<Static<typeof PageScopeSchema>>(({ body }) =>
+      inspectDelivery(resolvePage(body.projectId, body.pageId)),
+    ),
+  );
   server.post(
     '/api/v1/pages/working-operations/apply',
     { schema: { body: WorkingOperationsBodySchema } },

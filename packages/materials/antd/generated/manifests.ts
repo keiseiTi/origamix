@@ -405,6 +405,104 @@ export const cascaderManifest = withMaterialManifestDefaults({
     required: [],
   },
 });
+export const chartManifest = withMaterialManifestDefaults({
+  type: 'chart',
+  title: '分类统计图',
+  layout: {
+    display: 'block',
+  },
+  role: 'display',
+  description: '用横向条形图比较分类数值，或用环形图显示各项占比。',
+  keywords: ['图表', '占比', '统计', '条形图', '环形图'],
+  usage: '通过 items 设置分类和数值，可用接口请求和设置组件属性节点更新。',
+  constraints: ['最多 100 条，label 为非空字符串，value 为非负有限数值。'],
+  acceptsChildren: false,
+  context: {
+    variables: [],
+    writable: [
+      {
+        name: 'items',
+        description: '分类数据数组，每项包含 label 和 value',
+      },
+    ],
+    actions: [],
+    events: [],
+  },
+  defaultProps: {
+    title: '分类统计',
+    mode: 'bar',
+    items: [
+      {
+        label: '已完成',
+        value: 32,
+      },
+      {
+        label: '处理中',
+        value: 12,
+      },
+      {
+        label: '待处理',
+        value: 6,
+      },
+    ],
+  },
+  propsSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      title: {
+        type: 'string',
+        title: '标题',
+        default: '分类统计',
+      },
+      mode: {
+        type: 'string',
+        enum: ['bar', 'share'],
+        title: '图表类型',
+        default: 'bar',
+      },
+      unit: {
+        type: 'string',
+        title: '单位',
+      },
+      items: {
+        type: 'array',
+        maxItems: 100,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['label', 'value'],
+          properties: {
+            label: {
+              type: 'string',
+              minLength: 1,
+            },
+            value: {
+              type: 'number',
+              minimum: 0,
+            },
+          },
+        },
+        title: '分类数据',
+        default: [
+          {
+            label: '已完成',
+            value: 32,
+          },
+          {
+            label: '处理中',
+            value: 12,
+          },
+          {
+            label: '待处理',
+            value: 6,
+          },
+        ],
+      },
+    },
+    required: [],
+  },
+});
 export const checkboxManifest = withMaterialManifestDefaults({
   type: 'checkbox',
   layout: {
@@ -3612,6 +3710,7 @@ export const uploadManifest = withMaterialManifestDefaults({
 export default [
   buttonManifest,
   cascaderManifest,
+  chartManifest,
   checkboxManifest,
   containerManifest,
   datePickerManifest,

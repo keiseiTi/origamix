@@ -42,6 +42,23 @@ const validateElement = (
       ),
     );
   };
+  if (element.type === 'chart' && props.items !== undefined) {
+    if (
+      !Array.isArray(props.items) ||
+      props.items.length > 100 ||
+      props.items.some(
+        (item) =>
+          !isRecord(item) ||
+          typeof item.label !== 'string' ||
+          !item.label.trim() ||
+          typeof item.value !== 'number' ||
+          !Number.isFinite(item.value) ||
+          item.value < 0 ||
+          Object.keys(item).some((key) => key !== 'label' && key !== 'value'),
+      )
+    )
+      issue('items', '请提供最多 100 项，每项只包含非空 label 和非负数值 value。');
+  }
   if (element.type === 'list' && props.items !== undefined) {
     const items = props.items;
     if (!Array.isArray(items)) {

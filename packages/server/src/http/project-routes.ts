@@ -34,6 +34,16 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
   const projectAgent = input.projectAgent;
   if (projectAgent) {
     server.addHook('preClose', projectAgent.shutdown);
+    const RunList = Type.Pick(ProjectAgentConversationQuerySchema, ['projectId', 'before'], {
+      additionalProperties: false,
+    });
+    server.post(
+      '/api/v1/projects/agent/runs/list',
+      { schema: { body: RunList } },
+      route<Static<typeof RunList>>(({ body }) =>
+        projectAgent.listProjectRuns(body.projectId, body.before),
+      ),
+    );
     server.post(
       '/api/v1/projects/agent/runs/start',
       { schema: { body: ProjectAgentStartSchema } },

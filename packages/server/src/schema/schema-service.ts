@@ -160,6 +160,60 @@ export const getWorkingSchemaState = async (
   });
 };
 
+const validateDelivery = async (page: SchemaPageRef, schema: OrigamixPageSchema) => {
+  await validateWritableSchema(page, schema, new Set(Object.keys(schema.flows)));
+  for (const [flowId, flow] of Object.entries(schema.flows)) {
+    for (const node of Object.values(flow.nodes)) {
+      const contract = node.props.apiContract;
+      if (
+        node.type === 'interfaceRequest' &&
+        contract &&
+        typeof contract === 'object' &&
+        'mockJson' in contract
+      )
+        throw invalid(
+          '流程 ' + flowId + ' 的节点 ' + node.id + ' 仍使用模拟数据，请先切换至真实接口',
+        );
+    }
+  }
+};
+
+const checkSaved = async (page: SchemaPageRef, working: WorkingSchemaFile) => {
+  const saved = await storeFor(page).readRevision(page, working.lastSavedRevisionId);
+  validateSnapshot(saved);
+  if (
+    saved.revisionId !== working.lastSavedRevisionId ||
+    saved.schemaHash !== working.savedSchemaHash ||
+    hashSchema(working.schema) !== working.workingHash
+  )
+    throw invalid('草稿或保存版本的校验值不匹配');
+  await validateDelivery(page, working.schema);
+};
+
+export const readExportPage = (page: SchemaPageRef) =>
+  withSchemaPageQueue(page, async (scoped) => {
+    const working = await getSchemaUnlocked(scoped);
+    if (working.workingHash === working.savedSchemaHash) await checkSaved(scoped, working);
+    return workingResult(working);
+  });
+
+export const inspectDelivery = (page: SchemaPageRef) =>
+  withSchemaPageQueue(page, async (scoped) => {
+    const retained = await commitsFor(scoped).recover(scoped);
+    const working = retained && validateWorkingRecord(scoped, retained);
+    if (working) await checkSaved(scoped, working);
+    const issues: string[] = [];
+    if (working && working.workingHash !== working.savedSchemaHash) issues.push('草稿尚未保存');
+    if (isFileSchemaPage(scoped)) {
+      const target = requireCompatibleSchema(await readTargetSchema(scoped));
+      const hash = hashSchema(target);
+      if (working && hash !== working.savedSchemaHash)
+        issues.push(hash !== working.baselineHash ? '项目文件已被外部修改' : '已保存版本尚未应用');
+      if (!working || hash !== working.workingHash) await validateDelivery(scoped, target);
+    } else if (!working) throw notFound('缺少页面草稿');
+    return { issues };
+  });
+
 /** Inspect live references without importing previously unopened file-backed pages. */
 export const inspectPageForDeletion = (page: SchemaPageRef, targetId: string) =>
   withSchemaPageQueue(page, async (resolved) => {
@@ -337,6 +391,71 @@ export const getAgentWorkingCommitEvidence = (page: SchemaPageRef, runId: string
     const receipt = await storeFor(page).readAgentCommit(page, runId);
     if (!receipt) return undefined;
     return { receipt, working: await readRecoveredWorking(page) };
+  });
+
+interface CommittedRun {
+  id: string;
+  projectId: string;
+  pageId: string;
+  status: string;
+  baseWorkingVersion: number;
+  operationDigest?: string;
+  resultWorkingVersion?: number;
+  resultWorkingHash?: string;
+}
+
+const readChange = async (page: SchemaPageRef, run: CommittedRun) => {
+  if (
+    run.pageId !== page.pageId ||
+    (!isFileSchemaPage(page) && run.projectId !== page.projectId) ||
+    run.status !== 'completed' ||
+    !run.operationDigest ||
+    run.resultWorkingVersion !== run.baseWorkingVersion + 1
+  )
+    throw notFound('本次运行没有可查看的修改记录');
+  const receipt = await storeFor(page).readAgentCommit(page, run.id);
+  if (!receipt?.snapshots) throw notFound('该运行未保留修改快照');
+  const { before, beforeHash, after } = receipt.snapshots;
+  if (
+    receipt.version !== 1 ||
+    !['prepared', 'committed'].includes(receipt.state) ||
+    receipt.runId !== run.id ||
+    receipt.projectId !== run.projectId ||
+    receipt.pageId !== page.pageId ||
+    receipt.operationDigest !== run.operationDigest ||
+    receipt.baseWorkingVersion !== run.baseWorkingVersion ||
+    receipt.resultWorkingVersion !== run.resultWorkingVersion ||
+    receipt.resultWorkingHash !== run.resultWorkingHash ||
+    hashSchema(requireCompatibleSchema(after)) !== run.resultWorkingHash ||
+    hashSchema(requireCompatibleSchema(before)) !== beforeHash ||
+    beforeHash === run.resultWorkingHash
+  )
+    throw invalid('修改快照与运行记录不一致');
+  const current = await getSchemaUnlocked(page);
+  const canUndo =
+    current.workingVersion === run.resultWorkingVersion &&
+    current.workingHash === run.resultWorkingHash &&
+    hashSchema(current.schema) === current.workingHash;
+  return { before, after, canUndo, current };
+};
+
+export const getAgentChange = (page: SchemaPageRef, run: CommittedRun) =>
+  withSchemaPageQueue(page, async (scoped) => {
+    const { before, after, canUndo } = await readChange(scoped, run);
+    return { before, after, canUndo };
+  });
+
+export const undoAgentChange = (
+  page: SchemaPageRef,
+  run: CommittedRun,
+  expectedWorkingVersion: number,
+) =>
+  withSchemaPageQueue(page, async (scoped) => {
+    const { before, canUndo, current } = await readChange(scoped, run);
+    if (!canUndo || current.workingVersion !== expectedWorkingVersion)
+      throw conflict('草稿已变化，不能撤销这次修改');
+    await validateWritableSchema(scoped, before);
+    return writeWorkingDraft(scoped, current, before);
   });
 
 const readWorkingAtVersion = async (page: SchemaPageRef, baseWorkingVersion: number) => {

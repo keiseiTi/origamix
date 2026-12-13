@@ -393,6 +393,23 @@ describe('declarative event execution', () => {
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ value: 1 }), { status: 200 }));
     vi.stubGlobal('fetch', request);
+    const defaults = getFlowNodeManifest('interfaceRequest')!.defaultProps;
+    const apiContract = {
+      name: '记录',
+      response: 'array',
+      required: ['id'],
+      mockJson: '[{"id":1}]',
+    };
+    expect(
+      await logicNodes.interfaceRequest!({ engine, data: { ...defaults, apiContract } }),
+    ).toMatchObject({ ok: true, data: [{ id: 1 }] });
+    expect(
+      await logicNodes.interfaceRequest!({
+        engine,
+        data: { ...defaults, apiContract: { ...apiContract, mockJson: '[{}]' } },
+      }),
+    ).toMatchObject({ ok: false, data: null });
+    expect(request).not.toHaveBeenCalled();
     const result = await logicNodes.interfaceRequest!({
       engine,
       data: {

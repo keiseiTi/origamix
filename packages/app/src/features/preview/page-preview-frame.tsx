@@ -111,6 +111,7 @@ export const PagePreviewFrame = ({
       </div>
       {showDiagnostics && (
         <PreviewDiagnostics
+          key={displayedSnapshot?.snapshotId ?? frameKey}
           records={observation.records}
           dropped={observation.dropped}
           snapshot={displayedSnapshot}

@@ -48,6 +48,42 @@ describe('Agent recovery', () => {
     vi.useRealTimers();
   });
 
+  it.each([true, false])(
+    'attributes only the committed Working snapshot to an Agent Run (matching hash: %s)',
+    async (matches) => {
+      const run = {
+        projectId: 'project_1',
+        pageId: 'page_a',
+        conversationId: 'conversation_1',
+        runId: 'run_1',
+        status: 'completed',
+        baseWorkingVersion: 1,
+        resultWorkingVersion: 2,
+        resultWorkingHash: 'a'.repeat(64),
+      };
+      mocks.createAgentRun.mockResolvedValue({ ...run, run });
+      const before = { elements: {} };
+      const after = { elements: { button: { type: 'Button', props: {} } } };
+      mocks.workingState
+        .mockResolvedValueOnce({ workingVersion: 1, schema: before })
+        .mockResolvedValue({
+          workingVersion: 2,
+          workingHash: (matches ? 'a' : 'b').repeat(64),
+          schema: after,
+        });
+      const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
+      await waitFor(() => expect(hook.result.current.canSend).toBe(true));
+      await act(async () => hook.result.current.send('添加按钮'));
+      await waitFor(() =>
+        expect(hook.result.current.changes).toEqual(matches ? { before, after } : 'expired'),
+      );
+      act(() => {
+        hook.result.current.selectConversation(null);
+      });
+      expect(hook.result.current.changes).toBeUndefined();
+    },
+  );
+
   it('blocks submissions until recovery succeeds, including after a failed recovery', async () => {
     mocks.listConversations.mockRejectedValueOnce(new Error('offline'));
     const hook = renderHook(() => useAgentChat('project_1', 'page_a'));

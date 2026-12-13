@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
 import {
+  isPageSchema,
   type OrigamixPageSchema,
   type ReloadFromProjectRequest,
   type WorkingSchemaOperation,
@@ -24,7 +25,58 @@ interface WorkingSchemaResult extends SchemaResult {
   baselineHash: string;
 }
 
+export interface ChangeTarget {
+  projectId: string;
+  pageId: string;
+  conversationId: string;
+  runId: string;
+}
+interface ChangeResult {
+  before: OrigamixPageSchema;
+  after: OrigamixPageSchema;
+  canUndo: boolean;
+  workingVersion: number;
+}
 export const schemaService = {
+  delivery: (projectId: string, pageId: string) =>
+    request<{ issues: string[] }>(
+      '/pages/delivery/check',
+      { projectId, pageId },
+      (v): v is { issues: string[] } =>
+        !!v &&
+        typeof v === 'object' &&
+        'issues' in v &&
+        Array.isArray(v.issues) &&
+        v.issues.every((x) => typeof x === 'string'),
+    ),
+  agentChange: (scope: ChangeTarget) =>
+    request<ChangeResult>(
+      '/agent/changes/get',
+      { ...scope },
+      (v): v is ChangeResult =>
+        typeof v === 'object' &&
+        v !== null &&
+        'before' in v &&
+        isPageSchema(v.before) &&
+        'after' in v &&
+        isPageSchema(v.after) &&
+        'canUndo' in v &&
+        typeof v.canUndo === 'boolean' &&
+        'workingVersion' in v &&
+        Number.isSafeInteger(v.workingVersion),
+    ),
+  undoAgentChange: (scope: ChangeTarget, expectedWorkingVersion: number) =>
+    request<WorkingSchemaResult>(
+      '/agent/changes/undo',
+      { ...scope, expectedWorkingVersion },
+      (v): v is WorkingSchemaResult =>
+        typeof v === 'object' &&
+        v !== null &&
+        'workingVersion' in v &&
+        v.workingVersion === expectedWorkingVersion + 1 &&
+        'schema' in v &&
+        isPageSchema(v.schema),
+    ),
   workingState: (projectId: string, pageId: string): Promise<WorkingSchemaResult> =>
     request<WorkingSchemaResult>('/pages/working-state/get', { projectId, pageId }),
   listRevisions: (projectId: string, pageId: string, offset = 0): Promise<RevisionHistory> =>
