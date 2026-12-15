@@ -405,104 +405,6 @@ export const cascaderManifest = withMaterialManifestDefaults({
     required: [],
   },
 });
-export const chartManifest = withMaterialManifestDefaults({
-  type: 'chart',
-  title: '分类统计图',
-  layout: {
-    display: 'block',
-  },
-  role: 'display',
-  description: '用横向条形图比较分类数值，或用环形图显示各项占比。',
-  keywords: ['图表', '占比', '统计', '条形图', '环形图'],
-  usage: '通过 items 设置分类和数值，可用接口请求和设置组件属性节点更新。',
-  constraints: ['最多 100 条，label 为非空字符串，value 为非负有限数值。'],
-  acceptsChildren: false,
-  context: {
-    variables: [],
-    writable: [
-      {
-        name: 'items',
-        description: '分类数据数组，每项包含 label 和 value',
-      },
-    ],
-    actions: [],
-    events: [],
-  },
-  defaultProps: {
-    title: '分类统计',
-    mode: 'bar',
-    items: [
-      {
-        label: '已完成',
-        value: 32,
-      },
-      {
-        label: '处理中',
-        value: 12,
-      },
-      {
-        label: '待处理',
-        value: 6,
-      },
-    ],
-  },
-  propsSchema: {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      title: {
-        type: 'string',
-        title: '标题',
-        default: '分类统计',
-      },
-      mode: {
-        type: 'string',
-        enum: ['bar', 'share'],
-        title: '图表类型',
-        default: 'bar',
-      },
-      unit: {
-        type: 'string',
-        title: '单位',
-      },
-      items: {
-        type: 'array',
-        maxItems: 100,
-        items: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['label', 'value'],
-          properties: {
-            label: {
-              type: 'string',
-              minLength: 1,
-            },
-            value: {
-              type: 'number',
-              minimum: 0,
-            },
-          },
-        },
-        title: '分类数据',
-        default: [
-          {
-            label: '已完成',
-            value: 32,
-          },
-          {
-            label: '处理中',
-            value: 12,
-          },
-          {
-            label: '待处理',
-            value: 6,
-          },
-        ],
-      },
-    },
-    required: [],
-  },
-});
 export const checkboxManifest = withMaterialManifestDefaults({
   type: 'checkbox',
   layout: {
@@ -1772,6 +1674,65 @@ export const numberManifest = withMaterialManifestDefaults({
       },
       fieldName: {
         type: 'string',
+      },
+    },
+    required: [],
+  },
+});
+export const progressManifest = withMaterialManifestDefaults({
+  type: 'progress',
+  title: '进度条',
+  layout: {
+    display: 'block',
+  },
+  role: 'display',
+  description: '使用线形、圆形或仪表盘展示任务完成百分比。',
+  keywords: ['进度条', '完成率', '百分比'],
+  usage: '设置 percent 展示进度，可通过设置组件属性节点动态更新。',
+  constraints: ['percent 为 0 到 100 的数值，active 状态仅适用于线形进度条。'],
+  acceptsChildren: false,
+  context: {
+    variables: [],
+    writable: [
+      {
+        name: 'percent',
+        description: '完成百分比，范围为 0 到 100',
+      },
+    ],
+    actions: [],
+    events: [],
+  },
+  defaultProps: {
+    percent: 50,
+    type: 'line',
+    showInfo: true,
+  },
+  propsSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      percent: {
+        type: 'number',
+        minimum: 0,
+        maximum: 100,
+        title: '完成百分比',
+        default: 50,
+      },
+      type: {
+        type: 'string',
+        enum: ['line', 'circle', 'dashboard'],
+        title: '类型',
+        default: 'line',
+      },
+      status: {
+        type: 'string',
+        enum: ['normal', 'active', 'success', 'exception'],
+        title: '状态',
+      },
+      showInfo: {
+        type: 'boolean',
+        title: '显示数值或状态图标',
+        default: true,
       },
     },
     required: [],
@@ -3710,7 +3671,6 @@ export const uploadManifest = withMaterialManifestDefaults({
 export default [
   buttonManifest,
   cascaderManifest,
-  chartManifest,
   checkboxManifest,
   containerManifest,
   datePickerManifest,
@@ -3721,6 +3681,7 @@ export default [
   listManifest,
   modalManifest,
   numberManifest,
+  progressManifest,
   radioManifest,
   selectManifest,
   sliderManifest,

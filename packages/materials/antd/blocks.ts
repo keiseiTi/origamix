@@ -1,5 +1,5 @@
 import type { BlockDefinition } from '@origamix/shared';
-import { dashboard, workload } from './blocks/dashboard';
+import { workload } from './blocks/workload';
 import { formBlocks } from './blocks/forms';
 import { listSections, managementBlocks, searchTableBlock } from './blocks/lists';
 import { loginBlock } from './blocks/login';
@@ -26,6 +26,5 @@ export const antdBlocks: readonly BlockDefinition[] = [
     ),
   },
   ...listSections,
-  dashboard,
   workload,
 ];

@@ -2,7 +2,6 @@
 import basicPageComponent from '../basic-page';
 import buttonComponent from '../button';
 import cascaderComponent from '../cascader';
-import chartComponent from '../chart';
 import checkboxComponent from '../checkbox';
 import containerComponent from '../container';
 import datePickerComponent from '../date-picker';
@@ -13,6 +12,7 @@ import inputComponent from '../input';
 import listComponent from '../list';
 import modalComponent from '../modal';
 import numberComponent from '../number';
+import progressComponent from '../progress';
 import radioComponent from '../radio';
 import selectComponent from '../select';
 import sliderComponent from '../slider';
@@ -29,7 +29,6 @@ import {
   basicPageManifest,
   buttonManifest,
   cascaderManifest,
-  chartManifest,
   checkboxManifest,
   containerManifest,
   datePickerManifest,
@@ -40,6 +39,7 @@ import {
   listManifest,
   modalManifest,
   numberManifest,
+  progressManifest,
   radioManifest,
   selectManifest,
   sliderManifest,
@@ -57,7 +57,6 @@ export default {
   basicPage: [basicPageComponent, basicPageManifest],
   button: [buttonComponent, buttonManifest],
   cascader: [cascaderComponent, cascaderManifest],
-  chart: [chartComponent, chartManifest],
   checkbox: [checkboxComponent, checkboxManifest],
   container: [containerComponent, containerManifest],
   datePicker: [datePickerComponent, datePickerManifest],
@@ -68,6 +67,7 @@ export default {
   list: [listComponent, listManifest],
   modal: [modalComponent, modalManifest],
   number: [numberComponent, numberManifest],
+  progress: [progressComponent, progressManifest],
   radio: [radioComponent, radioManifest],
   select: [selectComponent, selectManifest],
   slider: [sliderComponent, sliderManifest],
