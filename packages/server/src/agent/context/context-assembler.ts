@@ -1,3 +1,4 @@
+import { applicationSummary } from '../tools/application-summary';
 import { SYSTEM_POLICY } from './system-policy';
 import { AgentEngineError } from '../model/agent-engine';
 import type { getManifestMaterials } from '../../projects/shared/project-materials';
@@ -250,7 +251,9 @@ export class ContextAssembler {
         FLOW_GENERATION_GUIDE +
         '\n项目页面导航（只读，不得猜测页面 ID）：' +
         JSON.stringify(materials.navigation ?? null) +
-        '\nnavigatePage 仅使用 {pageId} 跳转当前项目的明确页面；没有登录或返回原访问页等隐式目标。页面变量与请求仍由页面事件流管理。',
+        '\n项目应用配置摘要：' +
+        JSON.stringify(applicationSummary(manifest.application)) +
+        '\nnavigatePage 仅使用 {pageId} 跳转当前项目的明确页面；没有登录或返回原访问页等隐式目标。app.name 读取声明的应用变量，setGlobalVariable 使用 scope=app。认证成功由路由守卫跳转，退出在 customJS 中调用 app.auth.clear()。',
       logicSummary: logicSummary(current.schema),
       schemaOutline: outline(current.schema),
       schemaFragment: schema.value,

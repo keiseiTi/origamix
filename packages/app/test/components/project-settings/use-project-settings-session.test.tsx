@@ -68,3 +68,36 @@ it('retains local edits after a settings conflict and explicitly saves against t
     }),
   );
 });
+
+it('reviews Agent changes against fresh settings and preserves a competing manual draft', async () => {
+  mocks.settings.mockResolvedValue(settings);
+  const hook = renderHook(() => useProjectSettingsSession(settings.projectId));
+  await act(async () => undefined);
+  const latest = {
+    ...settings,
+    manifestHash: 'b'.repeat(64),
+    pages: [{ pageId: 'page_new', name: 'New', slug: 'new' }],
+  };
+  mocks.settings.mockResolvedValue(latest);
+  const proposal = {
+    projectId: settings.projectId,
+    manifestHash: settings.manifestHash,
+    patch: { loginPageId: 'page_new' },
+  };
+  await act(async () => {
+    await expect(hook.result.current.adoptProposal(proposal)).rejects.toThrow('重新生成');
+  });
+  expect(hook.result.current.dirty).toBe(false);
+  proposal.manifestHash = latest.manifestHash;
+  await act(async () => {
+    await hook.result.current.adoptProposal(proposal);
+  });
+  expect(hook.result.current.draft?.shell.loginPageId).toBe('page_new');
+  expect(mocks.updateSettings).not.toHaveBeenCalled();
+  await expect(hook.result.current.adoptProposal(proposal)).rejects.toThrow('草稿');
+  mocks.updateSettings.mockResolvedValueOnce(hook.result.current.draft);
+  await act(async () => hook.result.current.save());
+  expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ expectedHash: latest.manifestHash }),
+  );
+});

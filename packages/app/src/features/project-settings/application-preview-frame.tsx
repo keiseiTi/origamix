@@ -2,8 +2,11 @@ import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
+import { SimulationDialog } from './simulation-dialog';
 import { EyeOff, House } from 'lucide-react';
 import {
+  authenticatedHomePage,
+  applicationIssue,
   defaultProjectShell,
   isPagePreviewReport,
   projectShellIssue,
@@ -39,7 +42,20 @@ export const ApplicationPreviewFrame = ({
   const current = useRef<HostToPreviewMessage | undefined>(undefined);
   const activeRequest = useRef(false);
   const busy = result?.pageId !== requestedPageId || result.attempt !== attempt;
-  const issue = projectShellIssue(shell, pages);
+  const [simulation, setSimulation] = useState<Record<string, unknown>>();
+  const issue =
+    projectShellIssue(shell, pages) ??
+    (settings.application && applicationIssue(settings.application, pages, shell));
+  const restart = (values?: Record<string, unknown>) => {
+    closePreviewPort(port);
+    current.current = undefined;
+    setPage(undefined);
+    setRenderResult(undefined);
+    setResult(undefined);
+    setSimulation(values);
+    requestPage(initialPageId);
+    setAttempt((value) => value + 1);
+  };
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
@@ -53,6 +69,18 @@ export const ApplicationPreviewFrame = ({
       port.current = channel;
       channel.onmessage = ({ data }: MessageEvent) => {
         if (port.current !== channel) return;
+        if (
+          data?.type === 'origamix.preview.failure' &&
+          current.current &&
+          data.snapshotId === current.current.snapshot.snapshotId
+        ) {
+          setRenderResult({
+            snapshotId: current.current.snapshot.snapshotId,
+            error:
+              '应用初始化或路由检查失败，请检查登录页、首页、变量及初始化接口。预览的真实请求需使用独立的 HTTP(S) 基础地址。',
+          });
+          return;
+        }
         if (data?.type === 'origamix.preview.outcome' && isPagePreviewReport(data.report)) {
           const report = data.report;
           const snapshot = current.current?.snapshot;
@@ -113,7 +141,13 @@ export const ApplicationPreviewFrame = ({
           snapshot,
           layout: {
             title: settings.name,
-            shell: layout.enabled ? shell : defaultProjectShell(),
+            application: settings.application,
+            simulation: simulation ? { values: simulation } : undefined,
+            shell: settings.application?.auth.enabled
+              ? { ...shell, homePageId: authenticatedHomePage(pages, shell) }
+              : layout.enabled
+                ? shell
+                : defaultProjectShell(),
             enabled: layout.enabled,
             variant: layout.initialVariant,
             pages: pages.map(({ pageId, name }) => ({ pageId, name })),
@@ -137,7 +171,18 @@ export const ApplicationPreviewFrame = ({
     return () => {
       discarded = true;
     };
-  }, [attempt, issue, layout, pages, projectId, requestedPageId, settings.name, shell]);
+  }, [
+    attempt,
+    issue,
+    layout,
+    pages,
+    projectId,
+    requestedPageId,
+    settings.name,
+    shell,
+    settings.application,
+    simulation,
+  ]);
 
   const snapshotId = page?.snapshot.snapshotId;
   const awaitingRender = Boolean(snapshotId && renderResult?.snapshotId !== snapshotId);
@@ -146,12 +191,15 @@ export const ApplicationPreviewFrame = ({
 
   useEffect(() => {
     if (!snapshotId || !awaitingRender || busy || previewError) return;
-    const timer = window.setTimeout(() => {
-      if (current.current?.snapshot.snapshotId === snapshotId)
-        setRenderResult({ snapshotId, error: '预览未在规定时间内完成渲染，请重试' });
-    }, 10_000);
+    const timer = window.setTimeout(
+      () => {
+        if (current.current?.snapshot.snapshotId === snapshotId)
+          setRenderResult({ snapshotId, error: '预览未在规定时间内完成渲染，请重试' });
+      },
+      10_000 + (settings.application?.onInit ? settings.application.request.timeout : 0),
+    );
     return () => window.clearTimeout(timer);
-  }, [snapshotId, awaitingRender, busy, previewError]);
+  }, [snapshotId, awaitingRender, busy, previewError, settings.application]);
 
   const previewUrl = new URL('preview.html', document.baseURI);
   previewUrl.search = new URLSearchParams({
@@ -167,6 +215,16 @@ export const ApplicationPreviewFrame = ({
           {settings.name} / 应用预览
         </span>
         <div className='flex shrink-0 items-center gap-1'>
+          {settings.application?.auth.enabled && (
+            <SimulationDialog
+              config={settings.application}
+              active={!!simulation}
+              onStart={restart}
+            />
+          )}
+          <Button size='sm' variant='outline' onClick={() => restart()}>
+            重置预览
+          </Button>
           {requestedPageId !== initialPageId && (
             <ToolbarTooltip
               label='返回应用起始页'
@@ -213,11 +271,7 @@ export const ApplicationPreviewFrame = ({
                   {previewError}
                 </p>
                 {!issue && (
-                  <Button
-                    size='sm'
-                    variant='outline'
-                    onClick={() => setAttempt((value) => value + 1)}
-                  >
+                  <Button size='sm' variant='outline' onClick={() => restart(simulation)}>
                     重试预览
                   </Button>
                 )}

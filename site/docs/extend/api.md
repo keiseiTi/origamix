@@ -30,17 +30,21 @@ export const PatientPage = () => {
 
 页面结构校验不能确认物料全部安装。排查空白页面时，先核对物料集版本，再检查未知物料、样式扫描路径和渲染诊断。
 
+## 应用生命周期
+
+用 `createOrigamixApp` 创建应用，在路由启动前等待 `initialize()`。通过 `OrigamixAppProvider` 包裹页面，配合 `useOrigamixApp` 和 `useAppVariable` 读取当前会话。在退出项目时调用 `dispose()`。Shared 的 `authenticatedHomePage` 和 `applicationAccess` 分别用于选择认证首页与判定访问权限。
+
 ## 发布入口
 
 下表逐项对应打包时采用的 exports。每行列出常用导出，完整签名以包内声明文件为准。
 
-| 模块                                  | 常用导出                                                     | 用途                         |
-| ------------------------------------- | ------------------------------------------------------------ | ---------------------------- |
-| `@origamix/shared`                    | `isPageSchema`、`validatePage`、`SCHEMA_VERSION`             | 数据协议与纯校验             |
-| `@origamix/runtime`                   | `OrigamixPage`、`DesignRenderer`、`PageNavigationProvider`   | 运行、设计渲染和受限页面导航 |
-| `@origamix/materials/antd`            | `default`、`RuntimeProvider`、`materialSet`                  | 注册页面组件，接入主题       |
-| `@origamix/materials/antd/manifest`   | `antdMaterialManifest`、`getAntdMaterialManifests`           | 读取纯数据物料定义           |
-| `@origamix/materials/antd/validation` | `validateAntdMaterialProps`、`validateAntdMaterialSemantics` | 校验属性和物料关系           |
-| `@origamix/materials/antd/layout`     | `ApplicationShell`、`LayoutIcon`                             | 构建应用外壳和菜单           |
+| 模块                                  | 常用导出                                                                                     | 用途                         |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------- |
+| `@origamix/shared`                    | `isPageSchema`、`validatePage`、`SCHEMA_VERSION`                                             | 数据协议与纯校验             |
+| `@origamix/runtime`                   | `OrigamixPage`、`DesignRenderer`、`PageNavigationProvider`                                   | 运行、设计渲染和受限页面导航 |
+| `@origamix/materials/antd`            | `default`、`RuntimeProvider`、`materialSet`                                                  | 注册页面组件，接入主题       |
+| `@origamix/materials/antd/manifest`   | `antdMaterialManifest`、`getAntdMaterialManifests`、`describeAntdBlocks`、`prepareAntdBlock` | 读取纯数据物料定义           |
+| `@origamix/materials/antd/validation` | `validateAntdMaterialProps`、`validateAntdMaterialSemantics`                                 | 校验属性和物料关系           |
+| `@origamix/materials/antd/layout`     | `ApplicationShell`、`LayoutIcon`                                                             | 构建应用外壳和菜单           |
 
 在仓库中运行 `pnpm build:libs` 后执行 `pnpm docs:check`，核对发布入口、表中导出和文档示例的导入。发布前还需[安装实际归档验证](/contribute/checks)。

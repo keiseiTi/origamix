@@ -1,3 +1,4 @@
+import { applicationSummary } from './application-summary';
 import { instantiateBlock, type BlockDefinition } from '@origamix/shared';
 import { nanoid } from 'nanoid';
 import { Type, type Static, type TSchema } from '@sinclair/typebox';
@@ -232,7 +233,7 @@ export const createReadOnlyAgentTools = (
           {
             name: 'prepare_block',
             description:
-              '列出组合模块及其用途和参数，或将选定模块展开为普通 operations。只准备、不写入。可调整返回的 addElement 属性，再合并到 complete_page_run。',
+              '列出组合模块及其用途和参数，或将选定模块展开为普通 operations。只准备、不写入。只给 blockId 和可选 parameters 可查动态字段。可调整返回的 insertSubtree 属性，再合并到 complete_page_run。',
             parameters: strictObject({
               blockId: Type.Optional(Type.String()),
               parentId: Type.Optional(Type.String()),
@@ -254,17 +255,40 @@ export const createReadOnlyAgentTools = (
               const current = await load(signal);
               const blocks: readonly BlockDefinition[] = current.materials.blocks;
               if (!input.blockId)
-                return blocks.map((block) => ({
-                  id: block.id,
-                  title: block.title,
-                  description: block.description,
-                  parameters: block.parameters.map((parameter) => ({
-                    name: parameter.name,
-                    label: parameter.label,
+                return [
+                  ...current.materials.describeBlocks(),
+                  ...blocks.map((block) => ({
+                    id: block.id,
+                    title: block.title,
+                    description: block.description,
+                    parameters: block.parameters.map((parameter) => ({
+                      name: parameter.name,
+                      label: parameter.label,
+                    })),
                   })),
-                }));
-              const block = blocks.find((item) => item.id === input.blockId);
-              if (!block || !input.parentId) throw invalid('模块或目标容器无效');
+                ];
+              const parameters = input.parameters ?? {};
+              if (!input.parentId)
+                return (
+                  current.materials
+                    .describeBlocks(parameters)
+                    .find((item) => item.id === input.blockId) ??
+                  blocks.find((item) => item.id === input.blockId)?.parameters ??
+                  []
+                );
+              let block = blocks.find((item) => item.id === input.blockId);
+              if (!block) {
+                try {
+                  const auth = current.manifest.application?.auth;
+                  block = current.materials.prepareBlock(input.blockId, {
+                    auth: auth?.mode ?? 'token',
+                    ...parameters,
+                  });
+                } catch (reason) {
+                  throw invalid(reason instanceof Error ? reason.message : '组合模块配置无效');
+                }
+              }
+              if (!block) throw invalid('模块或目标容器无效');
               const result = instantiateBlock({
                 block,
                 schema: current.schema,
@@ -306,6 +330,7 @@ export const createReadOnlyAgentTools = (
             revisionId,
             schemaVersion: schema.extensions.origamix.schemaVersion,
             rootElementId: schema.layout.root,
+            application: applicationSummary(manifest.application),
             elementCount: Object.keys(schema.elements).length,
             materialTypes: [...new Set(materialTypes)].sort(),
             materialSet: materials.manifest.materialSet,

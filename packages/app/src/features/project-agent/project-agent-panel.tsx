@@ -15,6 +15,7 @@ export const ProjectAgentPanel = ({
   projectAgent,
   onConfigureModel,
   onOpenLayout,
+  onProposal,
   onSelectPage,
 }: {
   projectId: string;
@@ -22,6 +23,7 @@ export const ProjectAgentPanel = ({
   projectAgent: ReturnType<typeof useProjectAgent>;
   onConfigureModel?: () => void;
   onOpenLayout: () => void;
+  onProposal: (proposal: import('@origamix/shared').ApplicationProposal) => void;
   onSelectPage: (pageId: string) => void;
 }) => {
   const project = useWorkspaceStore((state) => state.projects.find(({ id }) => id === projectId));
@@ -172,6 +174,15 @@ export const ProjectAgentPanel = ({
                   onOpenPage={(pageId) => void openPage(pageId)}
                 />
                 <div className='flex flex-wrap gap-2'>
+                  {turn.status === 'completed' && turn.result?.proposal && (
+                    <Button
+                      size='sm'
+                      variant='outline'
+                      onClick={() => onProposal(turn.result!.proposal!)}
+                    >
+                      审阅应用配置
+                    </Button>
+                  )}
                   {turn.result?.actions?.map((action, actionIndex) => {
                     if (action.kind === 'layout')
                       return (

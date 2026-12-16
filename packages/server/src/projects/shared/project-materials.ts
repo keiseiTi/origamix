@@ -3,6 +3,8 @@ import { validateAntdMaterialSemantics } from '@origamix/materials/antd/validati
 import {
   antdMaterialManifest,
   antdBlocks,
+  describeAntdBlocks,
+  prepareAntdBlock,
   antdAgentMaterialCatalog,
   antdValidationMaterialRegistry,
 } from '@origamix/materials/antd/manifest';
@@ -26,6 +28,8 @@ export const getProjectMaterials = (stack: ProjectStack) => {
   return {
     manifest: antdMaterialManifest,
     blocks: antdBlocks,
+    describeBlocks: describeAntdBlocks,
+    prepareBlock: prepareAntdBlock,
     agentCatalog: antdAgentMaterialCatalog,
     validation: {
       materialSet: stack.materialSet,

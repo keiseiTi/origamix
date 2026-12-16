@@ -2,7 +2,7 @@ import { useErrorToast } from '@/hooks/use-error-toast';
 import { Spinner } from '@origamix/ui';
 import { RuntimePreview } from '@/preview/runtime-preview';
 import { LayoutEffect } from './layout-effect';
-import { PageNavigationProvider } from '@origamix/runtime';
+import { PreviewSession } from './preview-session';
 import { useEffect, useState, useRef } from 'react';
 import {
   isHostToPreviewMessage,
@@ -128,7 +128,17 @@ export const PreviewApp = (): React.JSX.Element | null => {
       });
     return (
       <div className='h-screen overflow-auto bg-background text-foreground'>
-        <PageNavigationProvider pages={layout.pages} onNavigate={navigate}>
+        <PreviewSession
+          layout={layout}
+          pageId={snapshot.pageId}
+          navigate={navigate}
+          fail={() =>
+            observationPort.current?.postMessage({
+              type: 'origamix.preview.failure',
+              snapshotId: snapshot.snapshotId,
+            })
+          }
+        >
           <LayoutEffect
             mode={snapshot.theme}
             config={layout.shell}
@@ -141,7 +151,7 @@ export const PreviewApp = (): React.JSX.Element | null => {
           >
             {runtime}
           </LayoutEffect>
-        </PageNavigationProvider>
+        </PreviewSession>
       </div>
     );
   }

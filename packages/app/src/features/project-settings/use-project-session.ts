@@ -2,6 +2,8 @@ import { notifyProjectPagesChanged } from '@/services/project-page-events';
 import { toast } from '@/lib/workbench-toast';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
+  previewApplicationProposal,
+  type ApplicationProposal,
   applicationIssue,
   PROJECT_SETTINGS_AGENT_ACTIVE,
   equalJson,
@@ -151,6 +153,26 @@ export const useProjectSettingsSession = (projectId: string) => {
     setError(projectShellIssue(merged.shell, merged.pages) ?? undefined);
   };
 
+  const adoptProposal = async (proposal: ApplicationProposal) => {
+    const form = readDraft();
+    if (!form || hasChanges(form)) throw new Error('请先处理当前配置草稿，再重新生成建议。');
+    const readGeneration = generation.current;
+    saving.current = true;
+    setBusy(true);
+    try {
+      const next = await projectsService.settings(projectId);
+      if (generation.current !== readGeneration || current.current !== form) return false;
+      if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
+      applyLatest(next, previewApplicationProposal(next, proposal));
+      return true;
+    } finally {
+      if (generation.current === readGeneration) {
+        saving.current = false;
+        setBusy(false);
+      }
+    }
+  };
+
   const reviewLatest = async () => {
     const form = current.current;
     if (!form || form.draft.projectId !== projectId || saving.current) return;
@@ -190,6 +212,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     busy,
     dirty: activeForm ? hasChanges(activeForm) : false,
     stale: Boolean(stale),
+    adoptProposal,
     reviewLatest,
     conflicts: review?.conflicts,
     latest,

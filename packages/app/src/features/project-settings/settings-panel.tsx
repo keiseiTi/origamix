@@ -1,6 +1,10 @@
 import { ApplicationFlowEditor } from '@origamix/editor';
 import { ApplicationFields } from './application-fields';
-import { defaultApplicationConfig } from '@origamix/shared';
+import {
+  authenticatedHomePage,
+  type ApplicationProposal,
+  defaultApplicationConfig,
+} from '@origamix/shared';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { ProjectAgentConversationActions } from '../project-agent/project-agent-conversation-actions';
@@ -77,6 +81,27 @@ export const SettingsPanel = ({
   const { draft, setDraft, error, busy, save } = session;
   const [mode, setMode] = useState<'chat' | 'layout'>('chat');
   const locked = busy;
+  const [proposal, setProposal] = useState<ApplicationProposal>();
+  const [proposalError, setProposalError] = useState('');
+  const acceptProposal = async () => {
+    if (!proposal || !draft || busy) return;
+    try {
+      if (!(await session.adoptProposal(proposal))) return;
+      setSection(
+        proposal.patch.auth
+          ? 'auth'
+          : proposal.patch.request
+            ? 'request'
+            : proposal.patch.loginPageId || proposal.patch.homePageId
+              ? 'routing'
+              : 'variables',
+      );
+      setMode('layout');
+      setProposal(undefined);
+    } catch (reason) {
+      setProposalError(reason instanceof Error ? reason.message : '配置建议无效');
+    }
+  };
   const [editingInit, setEditingInit] = useState(false);
   const application = draft?.application ?? defaultApplicationConfig();
   const [previewPageId, setSelectedPage] = useState('');
@@ -116,8 +141,11 @@ export const SettingsPanel = ({
   const previewStartPage =
     mode === 'layout'
       ? initialPageId
-      : ((previewSettings?.layout.enabled ? previewSettings.shell.homePageId : undefined) ??
-        previewSettings?.pages[0]?.pageId);
+      : previewSettings?.application?.auth.enabled
+        ? (authenticatedHomePage(previewSettings.pages, previewSettings.shell) ??
+          previewSettings.pages[0]?.pageId)
+        : ((previewSettings?.layout.enabled ? previewSettings.shell.homePageId : undefined) ??
+          previewSettings?.pages[0]?.pageId);
   const layoutToggleLabel = draft?.layout.enabled ? '关闭布局' : '启用布局';
   const showingPreview = Boolean(previewSettings && applicationPreviewPage);
 
@@ -128,6 +156,7 @@ export const SettingsPanel = ({
     <>
       {previewSettings && applicationPreviewPage && (
         <ApplicationPreviewFrame
+          key={projectId + ':' + previewSettings.manifestHash}
           settings={previewSettings}
           initialPageId={applicationPreviewPage}
           onExit={() => setApplicationPreviewPage(undefined)}
@@ -319,12 +348,49 @@ export const SettingsPanel = ({
             </DialogContent>
           </Dialog>
         )}
+        {proposal?.projectId === projectId && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open && !busy) setProposal(undefined);
+            }}
+          >
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>审阅应用配置建议</DialogTitle>
+                <p className='text-sm text-muted-foreground'>
+                  请核对请求地址、认证范围和初始化脚本。采用后只更新配置草稿，保存后才写入项目。
+                </p>
+              </DialogHeader>
+              <pre className='max-h-[50vh] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs'>
+                {JSON.stringify(proposal.patch, null, 2)}
+              </pre>
+              {proposalError && (
+                <p role='alert' className='text-sm text-destructive'>
+                  {proposalError}
+                </p>
+              )}
+              <DialogFooter>
+                <Button variant='outline' disabled={busy} onClick={() => setProposal(undefined)}>
+                  取消
+                </Button>
+                <Button disabled={busy || !draft} onClick={acceptProposal}>
+                  采用并检查草稿
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )}
         <div hidden={mode !== 'chat'} className='min-h-0 flex-1 overflow-hidden'>
           <ProjectAgentPanel
             projectAgent={projectAgent}
             projectId={projectId}
             visible={active && mode === 'chat' && !showingPreview}
             onConfigureModel={onConfigureModel}
+            onProposal={(value) => {
+              setProposalError('');
+              setProposal(value);
+            }}
             onOpenLayout={() => setMode('layout')}
             onSelectPage={onSelectPage}
           />

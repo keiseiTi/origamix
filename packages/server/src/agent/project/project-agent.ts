@@ -1,5 +1,9 @@
 import {
-  ProjectAgentResultSchema,
+  getFlowNodeManifest,
+  initializationNodeTypes,
+  ApplicationPatchSchema,
+  previewApplicationProposal,
+  type ApplicationProposal,
   ProjectAgentPlanSchema,
   isProjectAgentPlan,
   type ProjectAgentPlan,
@@ -8,6 +12,7 @@ import {
   type ProjectSettings,
   type RunBudget,
 } from '@origamix/shared';
+import { applicationSummary } from '../tools/application-summary';
 import { Type } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { ApiError, invalid } from '../../errors';
@@ -24,7 +29,10 @@ const systemPrompt = [
   '追加与替换有实质歧义时先澄清。页面任务说明必须包含用户明确提出的要求。',
   '如果用户本次明确选择了页面，所有现有页面修改步骤必须指向被选中的页面。',
   '输出一个 JSON 对象。可在 actions 中提供打开布局配置或页面的建议；页面只能引用项目清单中的 pageId。',
-  JSON.stringify(ProjectAgentResultSchema),
+  '修改应用变量、接口基础地址/请求头、认证策略、白名单、公开页面、登录页、首页或初始化流程时调用 propose_application，只提交明确要求修改的字段。用户审阅后才能保存。禁止索要、生成或记录真实凭证。不要在回答中输出 proposal。',
+  '变量按名称新增或替换，defaultValue 使用字符串（非字符串类型填 JSON 文本）。数组整体替换，未知原值先澄清。onInit 使用 {flow:{startId,nodes}}，节点包含 id/type/props/prev/next，仅限 start、interfaceRequest、condition、setGlobalVariable(scope=app)、customJS。删除初始化用 null。',
+  '需要创建页面时先执行页面计划，再根据实际 pageId 在后续回合提议配置。不要与配置建议混合提交。登录/退出逻辑委派 Page Agent，复用现有节点，不识别固定接口。',
+  '回答格式 {text:string, clarification?:{question:string,candidatePageIds?:string[]},actions?:({kind:"layout"}|{kind:"page",pageId:string})[]}。',
 ].join('\n');
 
 export const createProjectAgent =
@@ -53,6 +61,7 @@ export const createProjectAgent =
     const { engine, modelRef } = await input.getModel();
     let text: string;
     let plan: ProjectAgentPlan | undefined;
+    let proposal: ApplicationProposal | undefined;
     let calls = 0;
     const resolveSchema = Type.Object(
       { name: Type.String({ minLength: 1, maxLength: 128 }) },
@@ -69,7 +78,7 @@ export const createProjectAgent =
         throw new AgentEngineError('BUDGET_EXCEEDED', '项目工具调用次数超限');
     };
     const submit = (steps: unknown) => {
-      if (plan || !isProjectAgentPlan(steps)) throw invalid('项目步骤无效或已提交');
+      if (plan || proposal || !isProjectAgentPlan(steps)) throw invalid('项目步骤无效或已提交');
       plan = steps;
       return { planned: true };
     };
@@ -83,6 +92,7 @@ export const createProjectAgent =
           shell: settings.shell,
           layout: settings.layout,
           routing: settings.routing,
+          application: applicationSummary(settings.application),
           history: request.history,
           message: request.message,
           selectedPageId: request.selectedPageId,
@@ -90,14 +100,60 @@ export const createProjectAgent =
         tools: [
           {
             name: 'get_project_overview',
-            description: '读取当前项目的页面、布局、导航和路由。',
+            description: '读取当前项目的页面、布局、导航、路由和应用配置摘要。',
             parameters: Type.Object({}, { additionalProperties: false }),
             execute: async (_args, toolSignal) => {
               restrict(toolSignal);
-              const { name, pages, layout, shell, routing } = await input.getSettings(
+              const { name, pages, layout, shell, routing, application } = await input.getSettings(
                 request.projectId,
               );
-              return { name, pages, layout, shell, routing };
+              return {
+                name,
+                pages,
+                layout,
+                shell,
+                routing,
+                application: applicationSummary(application),
+              };
+            },
+          },
+          {
+            name: 'get_initialization_node',
+            description: '编排 onInit 前按需查询初始化节点的参数协议和约束。不得读取运行时数据。',
+            parameters: Type.Object(
+              { type: Type.Union(initializationNodeTypes.map((type) => Type.Literal(type))) },
+              { additionalProperties: false },
+            ),
+            execute: async (args, toolSignal) => {
+              restrict(toolSignal);
+              const type = initializationNodeTypes.find(
+                (type) => type === (args as { type?: unknown } | null)?.type,
+              );
+              if (!type) throw invalid('不支持的应用初始化节点');
+              return getFlowNodeManifest(type);
+            },
+          },
+          {
+            name: 'propose_application',
+            description:
+              '生成一份待用户审阅的应用配置变更。不写入项目。变量按名称合并，其他数组整体替换。不要传入凭证。',
+            parameters: ApplicationPatchSchema,
+            execute: async (args, toolSignal) => {
+              restrict(toolSignal);
+              if (plan || proposal || !Check(ApplicationPatchSchema, args))
+                throw invalid('应用配置建议无效或已提交');
+              const candidate = {
+                projectId: request.projectId,
+                manifestHash: settings.manifestHash,
+                patch: args,
+              };
+              try {
+                previewApplicationProposal(settings, candidate);
+              } catch (error) {
+                throw invalid(error instanceof Error ? error.message : '请检查应用配置');
+              }
+              proposal = candidate;
+              return { proposed: true, saved: false };
             },
           },
           {
@@ -172,10 +228,12 @@ export const createProjectAgent =
       const json = text.trim().replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1');
       result = JSON.parse(json);
     } catch {
-      if (plan) result = { text: '已生成项目执行计划。' };
+      if (proposal) result = { text: '已生成应用配置建议，请审阅并保存。' };
+      else if (plan) result = { text: '已生成项目执行计划。' };
       else throw invalid('项目助手返回格式无效，请重试');
     }
-    if (!isProjectAgentResult(result)) throw invalid('项目助手返回格式无效，请重试');
+    if (!isProjectAgentResult(result) || result.proposal)
+      throw invalid('项目助手返回格式无效，请重试');
     const pageActions = result.actions?.filter((action) => action.kind === 'page') ?? [];
     if (pageActions.length) {
       const latest = await input.getSettings(request.projectId);
@@ -189,5 +247,9 @@ export const createProjectAgent =
       )
     )
       throw invalid('项目助手引用了不可用的候选页面');
-    return { ...result, ...(plan && !result.clarification ? { plan } : {}) };
+    return {
+      ...result,
+      ...(proposal && !result.clarification ? { proposal } : {}),
+      ...(plan && !result.clarification ? { plan } : {}),
+    };
   };

@@ -23,3 +23,15 @@ export const applicationAccess = (
   if (authenticated || auth.publicPageIds.includes(pageId)) return 'allow';
   return shell.loginPageId ? 'login' : 'misconfigured';
 };
+
+export const authenticatedHomePage = (
+  pages: readonly { pageId: string; slug: string }[],
+  shell: { loginPageId?: string; homePageId?: string },
+) => {
+  const candidates = pages.filter((page) => page.pageId !== shell.loginPageId);
+  return (
+    candidates.find((page) => page.pageId === shell.homePageId) ??
+    candidates.find((page) => page.slug === 'home') ??
+    candidates[0]
+  )?.pageId;
+};

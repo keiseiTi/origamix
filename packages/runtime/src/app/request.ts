@@ -19,6 +19,7 @@ export const createTransport = (
   { request, auth }: ApplicationConfig,
   signal: AbortSignal,
   origin?: string,
+  workbenchOrigin?: string,
 ) => {
   const base =
     origin || /^https?:/i.test(request.baseURL)
@@ -74,6 +75,8 @@ export const createTransport = (
     },
   });
   const send = async (url: URL, options: RequestInit = {}) => {
+    if (workbenchOrigin !== undefined && url.origin === workbenchOrigin)
+      throw new Error('应用预览不能访问工作台地址');
     const method = (options.method ?? 'GET').toUpperCase();
     const trusted =
       base &&
@@ -101,7 +104,10 @@ export const createTransport = (
       ...options,
       headers,
       method,
-      credentials: trusted ? (options.credentials ?? request.credentials) : 'omit',
+      credentials:
+        trusted && workbenchOrigin === undefined
+          ? (options.credentials ?? request.credentials)
+          : 'omit',
       redirect: 'error',
       signal: combined,
     });
@@ -116,6 +122,7 @@ export const createTransport = (
   };
   return {
     auth: session,
+    simulateLogin: () => change('', true),
     resolveURL: (path: string) => resolveRequestURL(path, base),
     timeout: request.timeout,
     send,

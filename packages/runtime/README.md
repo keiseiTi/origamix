@@ -169,6 +169,10 @@ import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 
 事件流程按拓扑顺序串行执行。一次事件中，被选中的分支可激活后继节点，汇合节点在可达的前置节点之后执行一次。物料方法拒绝时，节点报告失败并停止推进当前事件流程。
 
+### 预览会话
+
+工作台在隔离 iframe 内创建应用。传入 `preview: { workbenchOrigin, simulateLogin }` 后，应用请求拒绝工作台同源地址，强制省略浏览器凭据，且不会用工作台地址补全相对 BaseURL。模拟登录在初始化后清空令牌并标记登录，后续 `auth.clear()` 和失效响应仍可清除登录状态。生成应用不传此选项。
+
 ### 应用初始化
 
 在创建路由前等待 `app.initialize()`。配置了 `application.onInit` 时，应用复用流程引擎执行一次初始化。并发调用共享同一 Promise，成功后重复调用不会再运行。可通过 `app.status` 读取 created、initializing、ready、error 或 disposed。

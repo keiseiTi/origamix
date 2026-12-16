@@ -241,3 +241,22 @@ describe('read-only Agent tools', () => {
     });
   });
 });
+
+it('prepares a bound login flow only with explicit business endpoints and keeps Working unchanged', async () => {
+  const { execute } = setup();
+  const args = { blockId: 'login-page', parentId: 'element_root' };
+  await expect(execute('prepare_block', args)).rejects.toThrow('登录接口');
+  const result = (await execute('prepare_block', {
+    ...args,
+    parameters: { endpoint: '/session', mode: 'sms', smsEndpoint: '/message' },
+  })) as { operations: import('@origamix/shared').SchemaOperation[] };
+  expect(result.operations).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ operation: 'setElementEventBinding', event: 'onFinish' }),
+      expect.objectContaining({ operation: 'addFlow' }),
+    ]),
+  );
+  expect(JSON.stringify(result.operations)).toContain('/session');
+  expect(JSON.stringify(result.operations)).toContain('/message');
+  expect(schema.flows).toEqual({});
+});

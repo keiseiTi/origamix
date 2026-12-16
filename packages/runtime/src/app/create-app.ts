@@ -12,7 +12,7 @@ import { createTransport } from './request';
 
 export const createOrigamixApp = (
   input: ApplicationConfig = defaultApplicationConfig(),
-  options: { origin?: string } = {},
+  options: { origin?: string; preview?: { workbenchOrigin: string; simulateLogin: boolean } } = {},
 ) => {
   const config = structuredClone(input);
   const issue = applicationIssue(config);
@@ -20,7 +20,12 @@ export const createOrigamixApp = (
   const controller = new AbortController();
   const { signal } = controller;
   const store = createAppStore(config.variables, signal);
-  const { auth, resolveURL, timeout, send } = createTransport(config, signal, options.origin);
+  const { auth, resolveURL, timeout, send, simulateLogin } = createTransport(
+    config,
+    signal,
+    options.preview ? undefined : options.origin,
+    options.preview?.workbenchOrigin,
+  );
   let status: 'created' | 'initializing' | 'ready' | 'error' = 'created';
   let pending: Promise<void> | undefined;
 
@@ -67,6 +72,7 @@ export const createOrigamixApp = (
       .then(run)
       .then(() => {
         signal.throwIfAborted();
+        if (options.preview?.simulateLogin && config.auth.enabled) simulateLogin();
         status = 'ready';
       })
       .catch((error: unknown) => {

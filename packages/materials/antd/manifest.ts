@@ -61,3 +61,24 @@ export const getAntdMaterialManifests = (types: readonly string[]) => {
 export default antdMaterialManifest;
 
 export { antdBlocks } from './blocks';
+import { loginBlocks } from './blocks/login-builder';
+
+// Expose only pure data from trusted builders, never the editor registrations.
+export const describeAntdBlocks = (parameters: Record<string, string> = {}) =>
+  loginBlocks.map(({ id, title, description, configure }) => {
+    const defaults = configure!.defaults;
+    return {
+      id,
+      title,
+      description,
+      defaults,
+      parameters: configure!
+        .fields({ ...defaults, ...parameters })
+        .map(({ name, label, optional, options }) => ({ name, label, optional, options })),
+    };
+  });
+export const prepareAntdBlock = (id: string, parameters: Record<string, string>) => {
+  const builder = loginBlocks.find((block) => block.id === id)?.configure;
+  if (!builder) return;
+  return builder.build({ ...builder.defaults, ...parameters });
+};

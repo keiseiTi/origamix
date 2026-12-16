@@ -1,4 +1,4 @@
-import { readProjectShell, type ProjectManifest } from '@origamix/shared';
+import { authenticatedHomePage, readProjectShell, type ProjectManifest } from '@origamix/shared';
 import manifest from '../../origamix.project.json';
 import { readLayoutVariant, readRoutingConfig } from './routing-config';
 
@@ -18,12 +18,7 @@ const shell: ReturnType<typeof readProjectShell> = manifest.layout.enabled
 const application = (manifest as ProjectManifest).application;
 if (application?.auth.enabled) {
   shell.loginPageId = savedShell.loginPageId;
-  const candidates = pages.filter((page) => page.pageId !== shell.loginPageId);
-  shell.homePageId = (
-    candidates.find((page) => page.pageId === savedShell.homePageId) ??
-    candidates.find((page) => page.slug === 'home') ??
-    candidates[0]
-  )?.pageId;
+  shell.homePageId = authenticatedHomePage(pages, savedShell);
 }
 export const projectConfig = {
   routing,

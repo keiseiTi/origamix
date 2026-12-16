@@ -1,9 +1,13 @@
+import { prepareAntdBlock } from '@origamix/materials/antd/manifest';
 import { verifyStandaloneProject } from '../../../../scripts/verify-standalone-project.ts';
 import {
+  instantiateBlock,
+  createElementId,
   BUILTIN_PROJECT_STACK,
   defaultApplicationConfig,
   initializationDocument,
 } from '@origamix/shared';
+import { nanoid } from 'nanoid';
 import assert from 'node:assert/strict';
 import { startServer } from '@origamix/server/runtime';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -139,6 +143,15 @@ try {
     projectId: created.id,
     pageId: about.id,
   });
+  const parameters = { endpoint: '/session' };
+  const login = instantiateBlock({
+    block: prepareAntdBlock('login-page', parameters)!,
+    parameters,
+    schema: aboutWorking.schema,
+    parentId: aboutWorking.schema.layout.root,
+    createId: () => 'node_' + nanoid(),
+    createElementId: (type, taken) => createElementId(type, nanoid, taken),
+  });
   const aboutDraft = await request('/pages/working-operations/apply', {
     projectId: created.id,
     pageId: about.id,
@@ -150,6 +163,7 @@ try {
         parentId: aboutWorking.schema.layout.root,
         element: { type: 'text', props: { type: 'h1', text: 'About application page' } },
       },
+      ...login.operations,
     ],
   });
   const aboutSaved = await request('/pages/revisions/save', {
@@ -164,6 +178,10 @@ try {
     expectedWorkingVersion: aboutSaved.workingVersion,
     clientRequestId: 'about-apply',
   });
+  assert.deepEqual(
+    JSON.parse(await readFile(join(project, 'src/pages/about/schema.json'), 'utf8')).flows,
+    login.schema.flows,
+  );
   const application = defaultApplicationConfig();
   application.auth.enabled = true;
   application.onInit = { flow: initializationDocument().flows.onInit! };

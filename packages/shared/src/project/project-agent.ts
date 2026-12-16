@@ -1,3 +1,4 @@
+import { ApplicationProposalSchema } from './application-proposal.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { CreatePageSchema } from '../page/page-api.ts';
 import { ClarificationResultSchema } from '../agent/agent-outcome.ts';
@@ -95,6 +96,7 @@ export const ProjectAgentClarificationSchema = Type.Object(
 export const ProjectAgentResultSchema = Type.Object(
   {
     text,
+    proposal: Type.Optional(ApplicationProposalSchema),
     clarification: Type.Optional(ProjectAgentClarificationSchema),
     actions: Type.Optional(
       Type.Array(

@@ -368,7 +368,11 @@ export {
 } from './project/project-routing.ts';
 export type { ProjectRouting, InitialLayoutVariant } from './project/project-routing.ts';
 
-export { applicationPages, applicationAccess } from './project/application-pages.ts';
+export {
+  authenticatedHomePage,
+  applicationPages,
+  applicationAccess,
+} from './project/application-pages.ts';
 
 export {
   LayoutAssistantRequestSchema,
@@ -460,3 +464,8 @@ export {
   initializationIssue,
   type Initialization,
 } from './project/initialization.ts';
+export {
+  ApplicationPatchSchema,
+  previewApplicationProposal,
+  type ApplicationProposal,
+} from './project/application-proposal.ts';
