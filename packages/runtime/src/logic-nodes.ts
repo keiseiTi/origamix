@@ -1,3 +1,4 @@
+import { resolveRequestURL } from './app/request';
 import { navigateEnginePage } from './page-navigation';
 import {
   assertRuntimeField,
@@ -8,7 +9,7 @@ import {
 import type { FlowExecuteContext, LogicNodes } from './core/types';
 import { isFlowNodeProps, type FlowNodeProps, type RuntimeFlowNodeType } from '@origamix/shared';
 
-import { executeHyperValue } from './execute';
+import { executeHyperValue, resolveHyperContext } from './execute';
 
 type Context = FlowExecuteContext<Record<string, unknown>>;
 type NodeContext<T extends RuntimeFlowNodeType> = Omit<Context, 'data'> & {
@@ -45,6 +46,33 @@ const portal =
       commitMaterialProps(context.engine, { [id]: { open } });
   };
 
+const bindings = new WeakMap<Context['engine'], Map<string, () => void>>();
+const bindProperty = (engine: Context['engine'], id: string, prop: string, reference?: string) => {
+  const key = id + ':' + prop;
+  let active = bindings.get(engine);
+  active?.get(key)?.();
+  active?.delete(key);
+  if (!reference || !engine.app) return;
+  if (!active) {
+    const listeners = new Map<string, () => void>();
+    bindings.set(engine, listeners);
+    active = listeners;
+    engine.signal.addEventListener(
+      'abort',
+      () => {
+        listeners.forEach((stop) => stop());
+        bindings.delete(engine);
+      },
+      { once: true },
+    );
+  }
+  const refresh = () => {
+    const value = resolveHyperContext({ engine, data: {} }, reference);
+    commitMaterialProps(engine, { [id]: { [prop]: value } });
+  };
+  active.set(key, engine.app.store.subscribe(reference.split('.')[1]!, refresh));
+};
+
 /** Declarative actions shared by preview and generated projects. */
 const handlers: NodeHandlers = {
   setElementProps: async (context) => {
@@ -66,6 +94,15 @@ const handlers: NodeHandlers = {
       }
     }
     if (context.signal?.aborted || engine.disposed) return;
+    for (const { elementId: id, propName, value, follow } of data.setters) {
+      if (!Object.hasOwn(changes, id) || !Object.hasOwn(changes[id]!, propName)) continue;
+      const reference =
+        follow && value.type === 'contextValue' && value.value.startsWith('app.')
+          ? value.value
+          : undefined;
+      if (reference) changes[id]![propName] = resolveHyperContext({ engine, data: {} }, reference);
+      bindProperty(engine, id, propName, reference);
+    }
     commitMaterialProps(engine, changes);
   },
   visibleElement: async (context) => {
@@ -81,10 +118,18 @@ const handlers: NodeHandlers = {
   setGlobalVariable: async (context) => {
     const entries = context.data.setters;
     const changes: [string, unknown][] = [];
+    const appChanges: [string, unknown][] = [];
     for (const setter of entries)
       if (typeof setter.name === 'string' && setter.name && safeKey(setter.name))
-        changes.push([setter.name, await executeHyperValue(context, setter.value)]);
+        (setter.scope === 'app' ? appChanges : changes).push([
+          setter.name,
+          await executeHyperValue(context, setter.value),
+        ]);
     if (context.signal?.aborted || context.engine.disposed) return;
+    if (appChanges.length) {
+      if (!context.engine.app) throw new Error('缺少应用上下文');
+      context.engine.app.store.setMany(Object.fromEntries(appChanges));
+    }
     for (const [name, value] of changes) context.engine.setGlobalVariable(name, value);
   },
   emitElementAction: async (context) => {
@@ -147,7 +192,10 @@ const handlers: NodeHandlers = {
         });
         return { ok: true, status: 200, data: sample, error: null };
       }
-      const url = new URL(String(await executeHyperValue(context, data.url)));
+      const app = context.engine.app;
+      const url = (app?.resolveURL ?? resolveRequestURL)(
+        String(await executeHyperValue(context, data.url)),
+      );
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
         throw new Error('请求地址必须使用 HTTP 或 HTTPS');
       const method = String(data.method ?? 'get').toUpperCase();
@@ -167,20 +215,24 @@ const handlers: NodeHandlers = {
       const body = await executeHyperValue(context, data.bodyParams);
       if (method !== 'GET' && body !== null && body !== undefined && !headers.has('content-type'))
         headers.set('content-type', 'application/json');
-      timeout = AbortSignal.timeout(10000);
-      requestSignal = context.signal ? AbortSignal.any([context.signal, timeout]) : timeout;
+      timeout = app ? undefined : AbortSignal.timeout(10000);
+      const pageSignal = context.signal ?? context.engine.signal;
+      requestSignal = timeout ? AbortSignal.any([pageSignal, timeout]) : pageSignal;
       requestMethod = method;
       if (context.observeRequest) started = performance.now();
-      const response = await fetch(url.toString(), {
+      const options: RequestInit = {
         method,
         headers,
-        credentials: data.credentials ?? 'omit',
+        credentials: data.credentials ?? (app ? undefined : 'omit'),
         redirect: 'error',
         signal: requestSignal,
         ...(method !== 'GET' && body !== null && body !== undefined
           ? { body: JSON.stringify(body) }
           : {}),
-      });
+      };
+      const response = await (app
+        ? app.request(url.toString(), options)
+        : fetch(url.toString(), options));
       const text = await response.text();
       let result: unknown = text;
       try {
@@ -211,7 +263,8 @@ const handlers: NodeHandlers = {
       };
     } catch (error) {
       const status =
-        timeout?.aborted && requestSignal?.reason === timeout.reason
+        (timeout?.aborted && requestSignal?.reason === timeout.reason) ||
+        (error instanceof Error && error.name === 'TimeoutError')
           ? 'timeout'
           : context.signal?.aborted
             ? 'cancelled'
@@ -235,7 +288,7 @@ const handlers: NodeHandlers = {
     if (!context.signal?.aborted && !context.engine.disposed)
       navigateEnginePage(context.engine, context.data.pageId);
   },
-  customJS: (context) => executeHyperValue(context, context.data.value),
+  customJS: (context) => executeHyperValue(context, context.data.value, true),
 };
 
 // The Engine accepts untyped data. Validate it before entering a typed handler.

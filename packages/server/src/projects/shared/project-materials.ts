@@ -1,3 +1,4 @@
+import { variableMetadata } from './project-settings';
 import { validateAntdMaterialSemantics } from '@origamix/materials/antd/validation';
 import {
   antdMaterialManifest,
@@ -40,7 +41,10 @@ export const getManifestMaterials = (manifest: ProjectManifest) => {
   const materials = getProjectMaterials(resolveProjectStack(manifest));
   const navigation =
     manifest.runtime === 'origamix'
-      ? { pages: manifest.pages.map(({ pageId, name }) => ({ pageId, name })) }
+      ? {
+          ...variableMetadata(manifest),
+          pages: manifest.pages.map(({ pageId, name }) => ({ pageId, name })),
+        }
       : undefined;
   return { ...materials, navigation, validation: { ...materials.validation, navigation } };
 };

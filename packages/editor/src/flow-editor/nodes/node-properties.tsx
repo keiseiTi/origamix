@@ -134,17 +134,19 @@ export const NodeProperties = ({
           <FieldLabel>业务 Cookie</FieldLabel>
           <FlowSelect
             label='业务 Cookie'
-            value={String(properties.credentials ?? 'omit')}
+            value={String(properties.credentials ?? 'inherit')}
             options={[
+              { value: 'inherit', label: '继承应用设置' },
               { value: 'omit', label: '不携带' },
               { value: 'same-origin', label: '同源携带' },
               { value: 'include', label: '允许跨域携带' },
             ]}
-            onChange={(credentials) => onChange({ credentials })}
+            onChange={(credentials) =>
+              onChange({ credentials: credentials === 'inherit' ? undefined : credentials })
+            }
           />
           <p className='text-xs text-muted-foreground'>
-            跨域携带 Cookie 需要业务接口允许当前来源与凭据。响应状态及 401
-            如何处理，由后续流程决定。
+            跨域 Cookie 需接口允许当前来源与凭据。应用只对 BaseURL 范围内的请求携带凭据。
           </p>
 
           <HyperInput

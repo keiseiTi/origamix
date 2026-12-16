@@ -2,7 +2,7 @@ import { parseLayout } from './layout';
 import type { RuntimeEngine, RuntimeSchema, Listener } from './types';
 
 /** Runtime projections are independent of the source document and Editor session. */
-export const createEngine = (schema: RuntimeSchema): RuntimeEngine => {
+export const createEngine = (schema: RuntimeSchema, app?: RuntimeEngine['app']): RuntimeEngine => {
   const listeners = new Map<string, Set<Listener>>();
   const contexts = new Map<string, Record<string, unknown>>();
   const globals = new Map<string, unknown>();
@@ -25,6 +25,7 @@ export const createEngine = (schema: RuntimeSchema): RuntimeEngine => {
   };
 
   const engine: RuntimeEngine = {
+    app,
     elements: structuredClone(schema.elements),
     layouts: parseLayout(schema),
     injectionCallback: {},

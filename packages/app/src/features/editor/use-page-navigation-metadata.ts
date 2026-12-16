@@ -22,7 +22,10 @@ export const usePageNavigationMetadata = (projectId: string, active: boolean) =>
           if (current && sequence === identity)
             setResult({
               projectId,
-              value: info.runtime === 'origamix' ? { pages: info.pages } : undefined,
+              value:
+                info.runtime === 'origamix'
+                  ? { pages: info.pages, appVariables: info.appVariables }
+                  : undefined,
             });
         })
         .catch((reason: unknown) => {

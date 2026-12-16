@@ -35,6 +35,7 @@ export const validateFlowReferences = (
   navigation?: import('@origamix/shared').PageNavigationMetadata,
 ): MaterialValidationError[] => {
   const errors: MaterialValidationError[] = [];
+  const appVariables = new Set(navigation?.appVariables?.map((item) => item.name));
   const globals = new Set(
     schema.context.globalVariables.flatMap((value) =>
       record(value) && typeof value.name === 'string' ? [value.name] : [],
@@ -73,7 +74,9 @@ export const validateFlowReferences = (
           report(at, 'Invalid context reference');
           return;
         }
-        if (kind === 'global') {
+        if (kind === 'app') {
+          if (!appVariables.has(name)) report(at, '应用变量未声明：' + name);
+        } else if (kind === 'global') {
           if (!globals.has(name)) report(at, 'Global variable must be declared in this page');
         } else if (kind === 'state' || kind === 'method') {
           const manifest = target(name, at);
@@ -162,6 +165,11 @@ export const validateFlowReferences = (
       if (node.type === 'setElementProps' && isFlowNodeProps('setElementProps', node.props)) {
         for (const [index, setter] of node.props.setters.entries()) {
           const at = `${path}/props/setters/${index}`;
+          if (
+            setter.follow &&
+            !(setter.value.type === 'contextValue' && setter.value.value.startsWith('app.'))
+          )
+            report(at, '跟随更新需要引用应用变量');
           const manifest = target(setter.elementId, `${at}/elementId`);
           if (
             manifest &&
@@ -230,10 +238,16 @@ export const validateFlowReferences = (
       }
       if (node.type === 'setGlobalVariable' && isFlowNodeProps('setGlobalVariable', node.props)) {
         for (const [index, setter] of node.props.setters.entries())
-          if ((setter.name || complete) && (!safeKey(setter.name) || !globals.has(setter.name)))
+          if (
+            (setter.name || complete) &&
+            (!safeKey(setter.name) ||
+              !(setter.scope === 'app' ? appVariables : globals).has(setter.name))
+          )
             report(
               `${path}/props/setters/${index}/name`,
-              'Global variable must be declared in this page',
+              setter.scope === 'app'
+                ? '应用变量未声明：' + setter.name
+                : 'Global variable must be declared in this page',
             );
         if (complete && !node.props.setters.length)
           report(
@@ -249,7 +263,9 @@ export const validateFlowReferences = (
         node.props.url.type === 'string'
       ) {
         try {
-          const url = new URL(node.props.url.value);
+          const address = node.props.url.value;
+          if (!address.trim() || /^(?:\/\/)|\\/.test(address)) throw new Error('Invalid URL');
+          const url = new URL(address, 'https://project.invalid/');
           if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
             throw new Error('Invalid URL');
         } catch {

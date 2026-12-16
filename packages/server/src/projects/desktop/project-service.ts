@@ -1,4 +1,4 @@
-import { pagesWithout } from '../shared/page-references';
+import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
 import {
   requirePageName,
@@ -198,10 +198,22 @@ export class ProjectService {
         const manifest = this.manifest.parseManifest(source);
         if (manifest.projectId !== input.projectId || manifest.runtime !== 'origamix')
           throw invalid('项目不支持应用设置');
+        if (input.expectedHash && input.expectedHash !== manifestHash(source))
+          throw conflict('项目配置已变化，请先核对最新设置');
         const next = await prepareSettingsUpdate(manifest, input, () =>
           this.projects.hasActiveRuns(input.projectId),
         );
         if (next.changed) {
+          await checkVariableChanges(manifest, next.manifest, async ({ pageId, slug }) => {
+            await resolvePageDirectory(project.path, manifest.pageDirectory, slug);
+            const ref = requireFileSchemaPage(
+              project,
+              this.projects.getPage(input.projectId, pageId),
+            );
+            if (ref.relativePath !== join('src', manifest.pageDirectory, slug) || ref.slug !== slug)
+              throw conflict('页面路径已变化，请重新打开项目');
+            return ref;
+          });
           await this.manifest.writeManifest(project.path, next.manifest, source);
         }
         await this.reconcile(project.path);

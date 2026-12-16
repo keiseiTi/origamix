@@ -1,4 +1,4 @@
-import { pagesWithout } from '../shared/page-references';
+import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
 import {
   requirePageName,
@@ -67,6 +67,7 @@ const configuration = ({
   shell,
   layout,
   routing,
+  application,
 }: ProjectManifest) => ({
   runtime,
   framework,
@@ -76,6 +77,7 @@ const configuration = ({
   shell,
   layout,
   routing,
+  ...(application ? { application } : {}),
 });
 
 const toProject = (row: ProjectRow, manifest: ProjectManifest): Omit<ProjectRecord, 'path'> => ({
@@ -351,13 +353,19 @@ export class WebProjectService {
     );
 
   updateSettings = (input: ProjectSettingsUpdate) =>
-    this.withProject(input.projectId, async (repository, { manifest }) => {
+    this.withProject(input.projectId, async (repository, project, connection) => {
+      const { manifest } = project;
+      if (input.expectedHash && input.expectedHash !== hashJson(manifest))
+        throw conflict('项目配置已变化，请先核对最新设置');
       const next = await prepareSettingsUpdate(
         manifest,
         input,
         async () => !(await repository.assertNoActiveRuns(input.projectId)),
       );
       if (next.changed) {
+        await checkVariableChanges(manifest, next.manifest, ({ pageId }) =>
+          pageRef(connection, project, findPage(project, pageId)),
+        );
         await writeConfiguration(repository, next.manifest);
       }
       return projectSettings(next.manifest, hashJson(next.manifest));

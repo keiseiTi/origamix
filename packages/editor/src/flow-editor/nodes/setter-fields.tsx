@@ -3,7 +3,7 @@ import { getElementLabel } from '@origamix/shared';
 import { useFlowEditorSession } from '../flow-editor-context';
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Button, FieldLabel } from '@origamix/ui';
+import { Button, Switch, FieldLabel } from '@origamix/ui';
 
 import { FlowSelect } from '../flow-select';
 import { HyperInput } from './hyper-value-input';
@@ -19,7 +19,7 @@ export const SettersFields = ({
   properties: Record<string, unknown>;
   onChange: (patch: Record<string, unknown>) => void;
 }): React.JSX.Element => {
-  const { schema, materials, catalog } = useFlowEditorSession();
+  const { schema, materials, catalog, pageNavigation } = useFlowEditorSession();
   const global = type === 'setGlobalVariable';
   const method = type === 'emitElementAction';
   const setters: Record<string, unknown>[] = Array.isArray(properties.setters)
@@ -34,10 +34,17 @@ export const SettersFields = ({
 
   return (
     <div className='space-y-3'>
-      {global && !schema.context?.globalVariables?.length && (
-        <p className='text-xs text-muted-foreground'>请先在页面工具的全局变量中定义变量。</p>
-      )}
+      {global &&
+        !schema.context?.globalVariables?.length &&
+        !pageNavigation?.appVariables?.length && (
+          <p className='text-xs text-muted-foreground'>请先在项目设置或页面工具中定义变量。</p>
+        )}
       {setters.map((setter, index) => {
+        const source = asRecord(setter.value);
+        const canFollow =
+          type === 'setElementProps' &&
+          source.type === 'contextValue' &&
+          String(source.value).startsWith('app.');
         const element = schema.elements[String(setter.elementId ?? '')];
         const material = materials.find((item) => item.type === element?.type);
         const fieldLabels = new Map(
@@ -70,13 +77,28 @@ export const SettersFields = ({
                 <Trash2 size={13} />
               </Button>
             </div>
+            {global && (
+              <FlowSelect
+                label={'变量作用域 ' + (index + 1)}
+                value={String(setter.scope ?? 'page')}
+                options={[
+                  { value: 'page', label: '页面变量' },
+                  { value: 'app', label: '应用变量' },
+                ]}
+                onChange={(scope) => patch(index, { scope, name: '' })}
+              />
+            )}
             <FieldLabel>{global ? '全局变量' : '目标组件'}</FieldLabel>
             <FlowSelect
               label={`${label} ${index + 1} ${global ? '全局变量' : '目标组件'}`}
               value={String(global ? (setter.name ?? '') : (setter.elementId ?? ''))}
               options={
                 global
-                  ? (schema.context?.globalVariables ?? []).map((variable) => ({
+                  ? (
+                      (setter.scope === 'app'
+                        ? pageNavigation?.appVariables
+                        : schema.context?.globalVariables) ?? []
+                    ).map((variable) => ({
                       value: variable.name,
                       label: variable.name,
                     }))
@@ -125,8 +147,26 @@ export const SettersFields = ({
             <HyperInput
               label={method ? '方法参数' : '设置值'}
               value={setter.value}
-              onChange={(value) => patch(index, { value })}
+              onChange={(value) =>
+                patch(index, {
+                  value,
+                  ...(type === 'setElementProps' &&
+                  !(value.type === 'contextValue' && value.value.startsWith('app.'))
+                    ? { follow: false }
+                    : {}),
+                })
+              }
             />
+            {canFollow && (
+              <FieldLabel className='flex items-center gap-2'>
+                <Switch
+                  aria-label='跟随应用变量更新'
+                  checked={setter.follow === true}
+                  onCheckedChange={(follow) => patch(index, { follow })}
+                />
+                跟随应用变量更新
+              </FieldLabel>
+            )}
           </div>
         );
       })}

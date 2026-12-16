@@ -1,3 +1,4 @@
+import { scriptContext } from './app/script';
 import {
   assertRuntimeField,
   assertRuntimeMethod,
@@ -25,6 +26,15 @@ export const resolveHyperContext = (context: Context, reference: string): unknow
   if (!name || !safe(name) || path.some((key) => !safe(key)))
     throw new Error('Invalid context reference');
   switch (kind) {
+    case 'app':
+      if (!context.engine.app) throw new Error('缺少应用上下文');
+      return path.reduce<unknown>(
+        (item, key) =>
+          item !== null && typeof item === 'object' && Object.hasOwn(item, key)
+            ? (item as Record<string, unknown>)[key]
+            : undefined,
+        context.engine.app.store.get(name),
+      );
     case 'global':
       return readPath(context.engine.getGlobalVariable(name), path);
     case 'result':
@@ -60,7 +70,11 @@ export const resolveHyperContext = (context: Context, reference: string): unknow
 };
 
 /** Project code executes in the page environment, never in Editor, Main or Server. */
-export const executeHyperValue = (context: Context, hyperValue: HyperValue): unknown => {
+export const executeHyperValue = (
+  context: Context,
+  hyperValue: HyperValue,
+  custom = false,
+): unknown => {
   switch (hyperValue.type) {
     case 'string':
     case 'number':
@@ -80,6 +94,10 @@ export const executeHyperValue = (context: Context, hyperValue: HyperValue): unk
       )
         throw new Error('Function parameter names must be valid and unique');
       const values = params.map((param) => resolveHyperContext(context, param.value));
+      if (custom && context.engine.app && !names.includes('app')) {
+        names.push('app');
+        values.push(scriptContext(context.engine.app, context.signal ?? context.engine.signal));
+      }
       return new Function(...names, `"use strict";\n${body}`)(...values);
     }
   }

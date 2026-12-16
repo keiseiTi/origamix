@@ -59,7 +59,7 @@ export const HyperInput = ({
   onChange: (value: HyperValue) => void;
   showTypes?: readonly HyperValue['type'][];
 }): React.JSX.Element => {
-  const { schema, materials, catalog } = useFlowEditorSession();
+  const { schema, materials, catalog, pageNavigation } = useFlowEditorSession();
   const data = asRecord(value);
   const type = String(data.type ?? showTypes?.[0] ?? 'string') as HyperValue['type'];
   const [open, setOpen] = useState(false);
@@ -118,6 +118,13 @@ export const HyperInput = ({
           tags: ['事件'],
         },
       ],
+      (pageNavigation?.appVariables ?? []).map((item) => ({
+        value: 'app.' + item.name,
+        name: item.name,
+        label: '应用变量 · ' + item.name,
+        property: item.name,
+        tags: ['应用变量', item.type],
+      })),
       (schema.context?.globalVariables ?? []).map((item) => ({
         value: `global.${item.name}`,
         name: item.name,
@@ -206,7 +213,7 @@ export const HyperInput = ({
           />
           <Input
             aria-label={`${label}上下文路径`}
-            placeholder='state.元素ID.业务属性 / event.payload / global.变量 / result.节点ID.data'
+            placeholder='state.元素ID.业务属性 / event.payload / app.变量 / global.变量 / result.节点ID.data'
             value={String(data.value ?? '')}
             onChange={(event) => onChange({ type, value: event.target.value })}
           />
@@ -309,7 +316,7 @@ export const HyperInput = ({
             ))}
           </div>
           <p className='text-xs text-muted-foreground'>
-            参数从页面上下文读取；使用 return 返回值。代码只在页面运行时执行。
+            参数可引用 app.变量名 或 global.变量名。自定义 JS 节点可调用 app.store 和 app.auth。
           </p>
           <CodeEditor
             ariaLabel={`${label}函数体`}
@@ -336,7 +343,9 @@ export const HyperInput = ({
                 if (
                   names.some((name) => !/^[A-Za-z_$][\w$]*$/.test(name)) ||
                   new Set(names).size !== names.length ||
-                  params.some((param) => !/^(state|global|result|method)\..+/.test(param.value))
+                  params.some(
+                    (param) => !/^(state|app|event|global|result|method)\..+/.test(param.value),
+                  )
                 ) {
                   setError('请填写唯一的有效参数名和上下文来源');
                   return;

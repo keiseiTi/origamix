@@ -1,3 +1,4 @@
+import { AppContext } from './app/context';
 import { createObservation, type RuntimeObservation, type RuntimeObserver } from './observation';
 import { bindPageNavigation, usePageNavigation } from './page-navigation';
 import {
@@ -8,6 +9,7 @@ import {
 import {
   Component,
   useMemo,
+  useContext,
   useCallback,
   useState,
   useRef,
@@ -165,6 +167,7 @@ const RuntimeCanvas = ({
   observer?: RuntimeObserver;
   onFlowError?: (error: unknown) => void;
 }): React.JSX.Element => {
+  const app = useContext(AppContext);
   const navigation = usePageNavigation();
   const [failedSchema, setFailedSchema] = useState<Schema | null>(null);
   const activeSchema = useRef<Schema | null>(schema);
@@ -184,7 +187,7 @@ const RuntimeCanvas = ({
   const flowFailed = failedSchema === schema;
 
   const engine = useMemo(() => {
-    const instance = createEngine(schema);
+    const instance = createEngine(schema, app);
     bindPageNavigation(instance, navigation);
     installMaterialState(instance, materials);
     withFlowEngine({
@@ -200,7 +203,7 @@ const RuntimeCanvas = ({
     });
     bindMaterialEventPayloads(instance);
     return instance;
-  }, [schema, materials, navigation, observer]);
+  }, [schema, materials, navigation, observer, app]);
 
   useLayoutEffect(() => {
     engine.activate();

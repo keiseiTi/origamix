@@ -8,3 +8,5 @@ export type { RuntimeDiagnosticsProps, ElementErrorPresentation } from './diagno
 
 export { PageNavigationProvider } from './page-navigation';
 export type { RuntimeObservation } from './observation';
+export { createOrigamixApp, type OrigamixApp } from './app/create-app';
+export { OrigamixAppProvider, useOrigamixApp, useAppVariable } from './app/context';

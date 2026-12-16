@@ -1,6 +1,7 @@
 import { requireProjectName } from './project-validation';
 import { createHash } from 'node:crypto';
 import {
+  applicationIssue,
   PROJECT_SETTINGS_AGENT_ACTIVE,
   equalJson,
   isProjectLayoutEnabled,
@@ -24,14 +25,26 @@ export const projectSettings = (
   name: manifest.name,
   pages: manifest.pages,
   shell: manifest.shell,
+  ...(manifest.application ? { application: manifest.application } : {}),
   layout: manifest.layout,
   routing: manifest.routing,
   manifestHash,
 });
 
+export const variableMetadata = (manifest: ProjectManifest) =>
+  manifest.application
+    ? {
+        appVariables: manifest.application.variables.map(({ name, type, description }) => ({
+          name,
+          type,
+          description,
+        })),
+      }
+    : {};
 export const projectNavigation = (manifest: ProjectManifest): ProjectNavigationInfo => ({
   runtime: manifest.runtime,
   layoutEnabled: isProjectLayoutEnabled(manifest),
+  ...variableMetadata(manifest),
   loginPageId: manifest.shell.loginPageId,
   pages: manifest.pages.map(({ pageId, name }) => ({ pageId, name })),
 });
@@ -44,10 +57,14 @@ const prepareProjectSettings = (manifest: ProjectManifest, input: ProjectSetting
   const shell = input.shell ?? manifest.shell;
   const layout = { ...manifest.layout, ...input.layout };
   const routing = input.routing ?? manifest.routing;
-  const issue = projectShellIssue(shell, manifest.pages);
+  const application = input.application ?? manifest.application;
+  const issue =
+    projectShellIssue(shell, manifest.pages) ??
+    (application && applicationIssue(application, manifest.pages));
   if (issue) throw invalid(issue);
   const changed =
     manifest.name !== name ||
+    (application !== undefined && !equalJson(manifest.application, application)) ||
     !equalJson(manifest.shell, shell) ||
     !equalJson(manifest.layout, layout) ||
     !sameProjectRouting(manifest.routing, routing);
@@ -55,6 +72,7 @@ const prepareProjectSettings = (manifest: ProjectManifest, input: ProjectSetting
     changed,
     manifest: {
       ...manifest,
+      ...(application ? { application } : {}),
       name,
       shell,
       layout,

@@ -86,7 +86,6 @@ export const ApiContractFields = ({
             ...structuredClone(getFlowNodeManifest('interfaceRequest')!.defaultProps),
             url: { type: 'string', value: selected.url },
             method: selected.method,
-            credentials: 'omit',
           }
         : {}),
     });

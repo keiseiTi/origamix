@@ -1,3 +1,5 @@
+import { ApplicationFields } from './application-fields';
+import { defaultApplicationConfig } from '@origamix/shared';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { ProjectAgentConversationActions } from '../project-agent/project-agent-conversation-actions';
@@ -133,7 +135,7 @@ export const SettingsPanel = ({
         className={
           showingPreview
             ? 'hidden'
-            : 'flex min-h-0 min-w-0 flex-1 flex-col text-foreground bg-white'
+            : 'flex min-h-0 min-w-0 flex-1 flex-col text-foreground bg-background'
         }
       >
         <WorkbenchToolbar>
@@ -144,12 +146,12 @@ export const SettingsPanel = ({
               )}
               {mode === 'chat' && (
                 <ToolbarTooltip
-                  label='布局配置'
+                  label='项目配置'
                   trigger={
                     <Button
                       size='icon-sm'
                       variant='ghost'
-                      aria-label='布局配置'
+                      aria-label='项目配置'
                       onClick={() => setMode('layout')}
                     >
                       <PanelsTopLeft aria-hidden='true' />
@@ -206,13 +208,13 @@ export const SettingsPanel = ({
                     />
                   )}
                   <ToolbarTooltip
-                    label={busy ? '正在保存布局配置…' : '保存布局配置'}
+                    label={busy ? '正在保存项目配置…' : '保存项目配置'}
                     disabled={!session.dirty || locked || session.stale}
                     trigger={
                       <Button
                         size='icon-sm'
                         variant='ghost'
-                        aria-label='保存布局配置'
+                        aria-label='保存项目配置'
                         aria-busy={busy}
                         disabled={!session.dirty || locked || session.stale}
                         onClick={() => void save()}
@@ -289,7 +291,12 @@ export const SettingsPanel = ({
                     <p className='mb-2 font-medium'>{label}</p>
                     <pre className='max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs'>
                       {JSON.stringify(
-                        { shell: value.shell, layout: value.layout, routing: value.routing },
+                        {
+                          shell: value.shell,
+                          layout: value.layout,
+                          routing: value.routing,
+                          application: value.application,
+                        },
                         null,
                         2,
                       )}
@@ -371,10 +378,16 @@ export const SettingsPanel = ({
                   className='h-full min-h-0 min-w-0 gap-0 overflow-hidden rounded-lg border border-border bg-card'
                 >
                   <div className='shrink-0 border-b border-border p-3'>
-                    <TabsList aria-label='布局配置' className='grid w-full grid-cols-3'>
+                    <TabsList
+                      aria-label='项目配置'
+                      className='grid h-auto w-full grid-cols-3 gap-1'
+                    >
                       <TabsTrigger value='appearance'>外观</TabsTrigger>
                       <TabsTrigger value='navigation'>导航菜单</TabsTrigger>
                       <TabsTrigger value='routing'>页面与路由</TabsTrigger>
+                      <TabsTrigger value='variables'>全局变量</TabsTrigger>
+                      <TabsTrigger value='request'>接口请求</TabsTrigger>
+                      <TabsTrigger value='auth'>身份认证</TabsTrigger>
                     </TabsList>
                   </div>
                   <TabsContent value='appearance' className='min-h-0 overflow-y-auto p-4'>
@@ -535,6 +548,21 @@ export const SettingsPanel = ({
                       />
                     </fieldset>
                   </TabsContent>
+                  {(['variables', 'request', 'auth'] as const).map((tab) => (
+                    <TabsContent key={tab} value={tab} className='min-h-0 overflow-y-auto p-4'>
+                      <fieldset
+                        disabled={locked}
+                        className='grid min-w-0 gap-4 disabled:opacity-60'
+                      >
+                        <ApplicationFields
+                          tab={tab}
+                          pages={draft.pages}
+                          config={draft.application ?? defaultApplicationConfig()}
+                          onChange={(application) => setDraft({ ...draft, application })}
+                        />
+                      </fieldset>
+                    </TabsContent>
+                  ))}
                 </Tabs>
               </div>
             </div>

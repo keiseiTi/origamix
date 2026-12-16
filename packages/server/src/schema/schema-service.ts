@@ -215,7 +215,30 @@ export const inspectDelivery = (page: SchemaPageRef) =>
   });
 
 /** Inspect live references without importing previously unopened file-backed pages. */
-export const inspectPageForDeletion = (page: SchemaPageRef, targetId: string) =>
+const referencesVariable = (value: unknown, names: ReadonlySet<string>): boolean => {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Record<string, unknown>;
+  if (item.scope === 'app' && typeof item.name === 'string' && names.has(item.name)) return true;
+  if (
+    typeof item.value === 'string' &&
+    (item.type === 'contextValue' || typeof item.name === 'string') &&
+    item.value.startsWith('app.') &&
+    names.has(item.value.split('.')[1]!)
+  )
+    return true;
+  if (typeof item.body === 'string') {
+    const body = item.body;
+    for (const [, name] of body.matchAll(
+      /app\s*\.\s*store\s*\.\s*(?:get|set|reset)\s*\(\s*['"`]([\w$]+)['"`]/g,
+    ))
+      if (name && names.has(name)) return true;
+  }
+  return Object.values(item).some((entry) => referencesVariable(entry, names));
+};
+export const inspectPageReferences = (
+  page: SchemaPageRef,
+  target: { pageId: string } | { variables: ReadonlySet<string> },
+) =>
   withSchemaPageQueue(page, async (resolved) => {
     const retained = await commitsFor(resolved).recover(resolved);
     const working = retained && validateWorkingRecord(resolved, retained);
@@ -223,7 +246,7 @@ export const inspectPageForDeletion = (page: SchemaPageRef, targetId: string) =>
       ? requireCompatibleSchema(await readTargetSchema(resolved))
       : undefined;
     if (!working && !applied) throw conflict('无法核对页面工作副本');
-    if (resolved.pageId === targetId) {
+    if ('pageId' in target && resolved.pageId === target.pageId) {
       if (working && working.workingHash !== working.savedSchemaHash)
         throw conflict('页面有未保存的草稿，请先保存版本再删除');
       if (working && applied) {
@@ -236,7 +259,11 @@ export const inspectPageForDeletion = (page: SchemaPageRef, targetId: string) =>
     const inspect = (schema: OrigamixPageSchema, source: string) => {
       for (const [flowId, flow] of Object.entries(schema.flows)) {
         for (const [nodeId, node] of Object.entries(flow.nodes)) {
-          if (node.type === 'navigatePage' && node.props.pageId === targetId)
+          if (
+            'pageId' in target
+              ? node.type === 'navigatePage' && node.props.pageId === target.pageId
+              : referencesVariable(node.props, target.variables)
+          )
             return source + ' 的流程 ' + flowId + '（节点 ' + nodeId + '）';
         }
       }

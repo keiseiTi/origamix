@@ -1,3 +1,4 @@
+import { ApplicationConfigSchema, applicationIssue } from './application.ts';
 import { ProjectShellSchema, projectShellIssue } from './project-shell.ts';
 
 import { ProjectRoutingSchema, InitialLayoutVariantSchema } from './project-routing.ts';
@@ -22,6 +23,7 @@ export const ProjectLayoutConfigSchema = Type.Object(
 export const ProjectManifestSchema = Type.Object(
   {
     shell: ProjectShellSchema,
+    application: Type.Optional(ApplicationConfigSchema),
     runtime: Type.Union([Type.Literal('origamix'), Type.Literal('external')]),
     code: Type.Optional(Type.String({ pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' })),
     projectId: Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' }),
@@ -43,6 +45,7 @@ export type ProjectManifest = Static<typeof ProjectManifestSchema>;
 export const isProjectManifest = (value: unknown): value is ProjectManifest => {
   if (!Value.Check(ProjectManifestSchema, value)) return false;
   try {
+    if (value.application && applicationIssue(value.application, value.pages)) return false;
     if (projectShellIssue(value.shell, value.pages)) return false;
     return true;
   } catch {

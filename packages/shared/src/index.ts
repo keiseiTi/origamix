@@ -445,3 +445,12 @@ export type {
   ProjectAgentRun,
   ProjectAgentResult,
 } from './project/project-agent.ts';
+export {
+  ApplicationConfigSchema,
+  defaultApplicationConfig,
+  applicationIssue,
+  appDefaultValue,
+  matchesAppType,
+  type AppVariable,
+  type ApplicationConfig,
+} from './project/application.ts';

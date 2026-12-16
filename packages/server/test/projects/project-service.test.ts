@@ -1,3 +1,4 @@
+import { defaultApplicationConfig } from '@origamix/shared';
 import { retainWorkingFixture } from '../helpers/retain-working-fixture';
 import { ProjectManifestStore } from '@/projects/desktop/project-manifest-store';
 import { access, cp, mkdtemp, readFile, rm, writeFile, rename, symlink } from 'node:fs/promises';
@@ -727,6 +728,59 @@ it('saves project settings without layout drafts and preserves configuration on 
       shell: { title: '', logo: '', navigation: [], standalonePageIds: [] },
     });
     await reopened.deletePage(project.id, page.id);
+  } finally {
+    database.close();
+  }
+});
+
+it('persists application declarations and rejects stale settings and removing a live variable', async () => {
+  const { project, page, service, database } = await deletionFixture();
+  try {
+    const application = defaultApplicationConfig();
+    application.variables.push({ name: 'user', type: 'object', defaultValue: 'null' });
+    const projectId = project.id;
+    const before = await service.getSettings(projectId);
+    await service.updateSettings({ projectId, application, expectedHash: before.manifestHash });
+    expect((await service.getSettings(projectId)).application).toEqual(application);
+    await expect(
+      service.updateSettings({
+        projectId,
+        application: defaultApplicationConfig(),
+        expectedHash: before.manifestHash,
+      }),
+    ).rejects.toThrow('已变化');
+    const ref = requireFileSchemaPage(project, page);
+    const current = await getWorkingSchemaState(ref);
+    const fixture = (name: string) =>
+      retainWorkingFixture(ref, {
+        baseWorkingVersion: current.workingVersion,
+        schema: {
+          ...current.schema,
+          flows: {
+            save: {
+              startId: 'start',
+              nodes: {
+                start: { id: 'start', type: 'start', props: {}, prev: [], next: ['write'] },
+                write: {
+                  id: 'write',
+                  type: 'setGlobalVariable',
+                  props: {
+                    setters: [{ name, scope: 'app', value: { type: 'null', value: null } }],
+                  },
+                  prev: ['start'],
+                  next: [],
+                },
+              },
+            },
+          },
+        },
+      });
+    await expect(fixture('missing')).rejects.toThrow('未声明');
+    await fixture('user');
+    await expect(
+      service.updateSettings({ projectId, application: defaultApplicationConfig() }),
+    ).rejects.toThrow('仍引用应用变量');
+    expect((await service.getSettings(projectId)).application).toEqual(application);
   } finally {
     database.close();
   }

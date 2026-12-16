@@ -1,6 +1,8 @@
+import { notifyProjectPagesChanged } from '@/services/project-page-events';
 import { toast } from '@/lib/workbench-toast';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
+  applicationIssue,
   PROJECT_SETTINGS_AGENT_ACTIVE,
   equalJson,
   projectShellIssue,
@@ -12,6 +14,7 @@ import { useWorkspaceStore } from '@/store/workspace';
 import { reconcileProjectSettings } from './reconcile-project';
 
 const hasChanges = ({ draft, baseline }: { draft: ProjectSettings; baseline: ProjectSettings }) =>
+  !equalJson(draft.application, baseline.application) ||
   !equalJson(draft.shell, baseline.shell) ||
   !equalJson(draft.layout, baseline.layout) ||
   !equalJson(draft.routing, baseline.routing);
@@ -78,7 +81,9 @@ export const useProjectSettingsSession = (projectId: string) => {
     const form = readDraft();
     if (!form || !hasChanges(form)) return;
     const snapshot = form.draft;
-    const issue = projectShellIssue(snapshot.shell, snapshot.pages);
+    const issue =
+      projectShellIssue(snapshot.shell, snapshot.pages) ??
+      (snapshot.application && applicationIssue(snapshot.application, snapshot.pages));
     if (issue) {
       setError(issue);
       return;
@@ -90,6 +95,8 @@ export const useProjectSettingsSession = (projectId: string) => {
     try {
       const next = await projectsService.updateSettings({
         projectId,
+        application: snapshot.application,
+        expectedHash: form.baseline.manifestHash,
         shell: snapshot.shell,
         layout: snapshot.layout,
         routing: snapshot.routing,
@@ -97,6 +104,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       if (generation.current !== saveGeneration || current.current !== form) return;
       if (next.projectId !== projectId) throw new Error('保存结果与当前项目不一致');
       publish({ draft: next, baseline: next, stale: false });
+      notifyProjectPagesChanged(projectId);
       toast.add({ title: '配置已保存', type: 'success' });
       const workspace = useWorkspaceStore.getState();
       workspace.setProjects((projects) =>

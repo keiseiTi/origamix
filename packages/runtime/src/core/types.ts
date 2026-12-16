@@ -30,6 +30,7 @@ export type RuntimeElementState = {
 };
 export type Listener = (...args: unknown[]) => unknown;
 export interface RuntimeEngine {
+  readonly app?: import('../app/create-app').OrigamixApp;
   elements: Record<string, RuntimeElementState>;
   layouts: LayoutNode[];
   injectionCallback: Record<string, Record<string, Listener[]>>;

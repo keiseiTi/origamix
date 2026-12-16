@@ -18,6 +18,7 @@ export const reconcileProjectSettings = (
     conflicts,
     draft: {
       ...latest,
+      application: merge('应用配置', base.application, draft.application, latest.application),
       shell: {
         title: merge('标题', base.shell.title, draft.shell.title, latest.shell.title),
         logo: merge('Logo', base.shell.logo, draft.shell.logo, latest.shell.logo),

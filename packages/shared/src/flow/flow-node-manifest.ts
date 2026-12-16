@@ -89,7 +89,7 @@ export const flowNodeManifests = [
       ),
       credentials: Type.Optional(
         Type.Union([Type.Literal('omit'), Type.Literal('same-origin'), Type.Literal('include')], {
-          description: '是否携带浏览器业务Cookie，由流程显式选择；平台不会自动处理401。',
+          description: '是否携带浏览器业务 Cookie，省略时继承应用请求配置。',
         }),
       ),
       url: value('HTTP(S) URL, resolved through HyperValue.'),
@@ -140,6 +140,7 @@ export const flowNodeManifests = [
           {
             elementId: target(),
             propName: Type.String({ description: '目标物料允许设置的属性名。' }),
+            follow: Type.Optional(Type.Boolean()),
             value: value('属性值。'),
           },
           { additionalProperties: false },
@@ -232,14 +233,15 @@ export const flowNodeManifests = [
   {
     type: 'setGlobalVariable',
     title: '设置全局变量',
-    description: '批量更新页面中的全局变量',
+    description: '批量更新应用或页面变量',
     executable: true,
     defaultProps: { setters: [{ name: '', value: { type: 'null', value: null } }] },
     propsSchema: props({
       setters: Type.Array(
         Type.Object(
           {
-            name: Type.String({ description: '当前页面已声明的全局变量名称。' }),
+            scope: Type.Optional(Type.Union([Type.Literal('app'), Type.Literal('page')])),
+            name: Type.String({ description: '所选作用域已声明的变量名称。' }),
             value: value('变量的新值。'),
           },
           { additionalProperties: false },
@@ -247,7 +249,7 @@ export const flowNodeManifests = [
       ),
     }),
     connections: sequence,
-    constraints: ['变量必须在当前页面 context.globalVariables 中声明；只修改运行时变量。'],
+    constraints: ['变量必须在对应的应用或页面中声明；只修改运行时变量。'],
   },
   ...(['openModalDrawer', 'closeModalDrawer'] as const).map((type) => ({
     type,

@@ -85,3 +85,7 @@ pnpm --filter @origamix/shared build
 ```
 
 改了公共协议，再用 `pnpm check` 验证消费方。维护约定见 [AGENTS.md](AGENTS.md)。
+
+## 项目应用协议
+
+项目清单的可选 `application` 字段由 [application.ts](src/project/application.ts) 定义。`defaultApplicationConfig()` 创建互相独立的初始配置，`applicationIssue(config, pages)` 检查变量、默认值、认证规则和公开页面引用。变量声明和请求配置属于项目，实际变量值与凭证仅属于运行实例。

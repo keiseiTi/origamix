@@ -1,3 +1,4 @@
+import { ApplicationConfigSchema } from './application.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { InitialLayoutVariantSchema, ProjectRoutingSchema } from './project-routing.ts';
@@ -85,6 +86,8 @@ export const ProjectSettingsUpdateSchema = Type.Object(
     projectId: Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' }),
     name: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
     shell: Type.Optional(ProjectShellSchema),
+    application: Type.Optional(ApplicationConfigSchema),
+    expectedHash: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
     layout: Type.Optional(
       Type.Object(
         { enabled: Type.Boolean(), initialVariant: Type.Optional(InitialLayoutVariantSchema) },

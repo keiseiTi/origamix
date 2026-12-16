@@ -181,6 +181,7 @@ export const instantiateBlock = (input: {
                 );
               if (node.type === 'setGlobalVariable')
                 props.setters = (props.setters as Record<string, unknown>[]).map((setter) => {
+                  if (setter.scope === 'app') return setter;
                   const name = variables.get(String(setter.name));
                   if (!name) throw new Error('模块变量引用无效');
                   return { ...setter, name };

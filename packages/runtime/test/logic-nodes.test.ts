@@ -1,3 +1,5 @@
+import { createOrigamixApp } from '@/app/create-app';
+import { defaultApplicationConfig } from '@origamix/shared';
 import { createObservation, type RuntimeObservation } from '@/observation';
 import { SCHEMA_VERSION } from '@origamix/shared';
 import {
@@ -488,4 +490,115 @@ describe('declarative event execution', () => {
       ),
     ).toThrow('unique');
   });
+});
+
+it('isolates app data across projects and cancels page bindings and stale script writes', async () => {
+  const config = defaultApplicationConfig();
+  config.variables.push(
+    { name: 'user', type: 'object', defaultValue: 'null' },
+    { name: 'org', type: 'number', defaultValue: '0' },
+  );
+  const app = createOrigamixApp(config);
+  const other = createOrigamixApp(config);
+  await app.initialize();
+  const login = createEngine(schema, app);
+  const home = createEngine(schema, app);
+  const write = logicNodes.customJS!({
+    engine: login,
+    data: {
+      value: {
+        type: 'function',
+        value: {
+          params: [],
+          body: "app.store.set('user',{name:'Ada'});return ()=>app.store.reset('user')",
+        },
+      },
+    },
+  }) as () => void;
+  login.dispose();
+  expect(write).toThrow();
+  expect(other.store.get('user')).toBeNull();
+  expect(() => app.store.setMany({ org: 1, user: 42 })).toThrow();
+  expect(app.store.get('org')).toBe(0);
+  await logicNodes.setElementProps!({
+    engine: home,
+    data: {
+      setters: [
+        {
+          elementId: 'button',
+          propName: 'text',
+          follow: true,
+          value: { type: 'contextValue', value: 'app.user.name' },
+        },
+      ],
+    },
+  });
+  expect(home.getState('button')?.text).toBe('Ada');
+  await logicNodes.setGlobalVariable!({
+    engine: home,
+    data: {
+      setters: [
+        { name: 'user', scope: 'app', value: { type: 'expression', value: "({name:'Bo'})" } },
+        { name: 'user', value: { type: 'string', value: 'page' } },
+      ],
+    },
+  });
+  expect(home.getState('button')?.text).toBe('Bo');
+  expect(home.getGlobalVariable('user')).toBe('page');
+  home.dispose();
+  app.store.resetAll();
+  expect(home.getState('button')?.text).toBe('Bo');
+  app.dispose();
+  other.dispose();
+  expect(() => app.store.get('user')).toThrow();
+});
+
+it('scopes credentials to the API base, honors exclusions and ignores stale unauthorized responses', async () => {
+  const config = defaultApplicationConfig();
+  config.request.baseURL = '/api';
+  config.request.headers = [{ name: 'X-Project', value: 'demo' }];
+  config.auth.enabled = true;
+  config.auth.rules = [{ path: '/public/**' }, { method: 'POST', path: '/login' }];
+  const app = createOrigamixApp(config, { origin: 'https://app.test' });
+  const engine = createEngine(schema, app);
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => new Response('{}'));
+  vi.stubGlobal('fetch', send);
+  app.auth.setToken('test');
+  await logicNodes.interfaceRequest!({
+    engine,
+    data: {
+      ...getFlowNodeManifest('interfaceRequest')!.defaultProps,
+      url: { type: 'string', value: '/profile' },
+    },
+  });
+  expect(send.mock.calls[0]?.[0]).toBe('https://app.test/api/profile');
+  const header = (i: number) => new Headers(send.mock.calls[i]?.[1]?.headers);
+  expect(header(0).get('authorization')).toBe('Bearer test');
+  await app.request('/login?x=2', { method: 'POST' });
+  await app.request('/public/info');
+  await app.request('https://outside.test/api/profile', { credentials: 'include' });
+  expect(header(1).has('authorization')).toBe(false);
+  expect(header(2).has('authorization')).toBe(false);
+  expect(header(3).has('authorization')).toBe(false);
+  expect(header(3).has('X-Project')).toBe(false);
+  expect(send.mock.calls[3]?.[1]?.credentials).toBe('omit');
+  send.mockImplementation(async () => new Response(null, { status: 401 }));
+  const old = app.request('/profile');
+  app.auth.setToken('new');
+  await old;
+  expect(app.auth.isAuthenticated()).toBe(true);
+  await app.request('/profile');
+  expect(app.auth.isAuthenticated()).toBe(false);
+  app.dispose();
+  config.auth.mode = 'cookie';
+  config.auth.policy = 'include';
+  config.request.credentials = 'include';
+  const cookie = createOrigamixApp(config, { origin: 'https://app.test' });
+  cookie.auth.setAuthenticated(true);
+  await cookie.request('/profile');
+  expect(send.mock.calls.at(-1)?.[1]?.credentials).toBe('include');
+  expect(cookie.auth.isAuthenticated()).toBe(true);
+  await cookie.request('/public/me');
+  expect(cookie.auth.isAuthenticated()).toBe(false);
+  cookie.dispose();
 });

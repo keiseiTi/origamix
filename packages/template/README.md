@@ -31,12 +31,12 @@ pnpm dev
 
 ## 改布局和路由
 
-从工作台的「布局配置」保存，或者编辑 `origamix.project.json`，然后重启开发服务。
+从工作台的「项目配置」保存，或者编辑 `origamix.project.json`，然后重启开发服务。
 
 - 用 `layout.enabled` 开关公共布局，用 `layout.initialVariant` 选侧边栏（`side`）、顶部（`top`）或混合（`mix`）。
 - 在 `shell` 里配置菜单、首页、404 和独立页面。菜单项用 `parentId` 指定上级。Logo 可以用外链，也可以把文件放到 `public/` 后填写 `/logo.png`。
 - 未指定首页时优先用 `home` 页面，否则使用第一个页面。关闭公共布局后，用第一个页面做首页，使用默认 404 和根路径 Browser 路由。
-- `shell.loginPageId` 指定哪个页面是登录页。登录态和访问控制由项目代码实现。
+- `shell.loginPageId` 指定哪个页面是登录页。登录流程由项目逻辑编排，页面访问控制由项目代码实现。
 
 ## 构建部署
 
@@ -53,3 +53,12 @@ pnpm preview
 | --------- | ---------------- | -------------------------------------- |
 | `browser` | `/admin/users`   | 将未知子路径回退到 `/admin/index.html` |
 | `hash`    | `/admin/#/users` | 托管 `/admin/` 下的静态文件            |
+
+## 应用配置
+
+新建项目的入口在路由外创建一个 OrigamixApp 实例。`origamix.project.json` 的 `application` 保存变量声明、请求选项和身份认证规则。修改后重启开发服务。旧项目的入口源码不会被自动替换。
+
+- `variables` 声明跨页面共享的数据。字符串默认值直接使用，数字、布尔值、对象和数组的默认值按 JSON 解析。刷新页面会恢复默认值。
+- `request.baseURL` 设为 `/api` 时，节点路径 `/login` 会请求 `/api/login`。项目公共请求头及认证仅用于同一来源、同一路径范围。节点可以覆盖默认 Cookie 策略。
+- `auth.rules` 使用相对于 BaseURL 的路径，可选择 HTTP 方法，支持完整路径和 `/public/**`。排除名单控制 Token 自动注入与认证失效处理。Cookie 收发由请求的 credentials 单独控制。
+- 当前会话受保护请求返回配置的失效状态码时，应用清除内存凭证。登录、退出和页面跳转仍由业务流程处理。公开页面列表只保存声明，尚无自动路由守卫。
