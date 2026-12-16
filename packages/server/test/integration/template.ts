@@ -1,5 +1,9 @@
 import { verifyStandaloneProject } from '../../../../scripts/verify-standalone-project.ts';
-import { BUILTIN_PROJECT_STACK } from '@origamix/shared';
+import {
+  BUILTIN_PROJECT_STACK,
+  defaultApplicationConfig,
+  initializationDocument,
+} from '@origamix/shared';
 import assert from 'node:assert/strict';
 import { startServer } from '@origamix/server/runtime';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -160,7 +164,11 @@ try {
     expectedWorkingVersion: aboutSaved.workingVersion,
     clientRequestId: 'about-apply',
   });
+  const application = defaultApplicationConfig();
+  application.auth.enabled = true;
+  application.onInit = { flow: initializationDocument().flows.onInit! };
   await request('/projects/settings/update', {
+    application,
     projectId: created.id,
     layout: { enabled: true, initialVariant: 'mix' },
     routing: { mode: 'hash', basePath: '/console/' },
@@ -168,6 +176,7 @@ try {
       title: 'Application settings',
       logo: '',
       homePageId: page.id,
+      loginPageId: about.id,
       notFoundPageId: about.id,
       standalonePageIds: [about.id],
       navigation: [
@@ -186,12 +195,13 @@ try {
   const configuredManifest = JSON.parse(
     await readFile(join(project, 'origamix.project.json'), 'utf8'),
   );
+  assert.deepEqual(configuredManifest.application, application);
   assert.equal(configuredManifest.shell.notFoundPageId, about.id);
   assert.equal(configuredManifest.shell.navigation[1].icon, 'HomeOutlined');
   assert.equal(await readFile(shellPath, 'utf8'), originalShell);
   const readme = await readFile(join(project, 'README.md'), 'utf8');
   assert.ok(readme.startsWith('# Template smoke'));
-  assert.ok(readme.includes('## 职责与入口'));
+  assert.ok(readme.includes('## API 与用法') && readme.includes('application.onInit'));
   await backend.close();
   backend = undefined;
   await verifyStandaloneProject(project, join(directory, 'archives'));

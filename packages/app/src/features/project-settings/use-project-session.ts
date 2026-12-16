@@ -83,7 +83,8 @@ export const useProjectSettingsSession = (projectId: string) => {
     const snapshot = form.draft;
     const issue =
       projectShellIssue(snapshot.shell, snapshot.pages) ??
-      (snapshot.application && applicationIssue(snapshot.application, snapshot.pages));
+      (snapshot.application &&
+        applicationIssue(snapshot.application, snapshot.pages, snapshot.shell));
     if (issue) {
       setError(issue);
       return;

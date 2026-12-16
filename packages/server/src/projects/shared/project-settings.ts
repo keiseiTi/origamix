@@ -1,3 +1,4 @@
+import { referencesVariable } from '../../schema/variable-references';
 import { requireProjectName } from './project-validation';
 import { createHash } from 'node:crypto';
 import {
@@ -60,8 +61,16 @@ const prepareProjectSettings = (manifest: ProjectManifest, input: ProjectSetting
   const application = input.application ?? manifest.application;
   const issue =
     projectShellIssue(shell, manifest.pages) ??
-    (application && applicationIssue(application, manifest.pages));
+    (application && applicationIssue(application, manifest.pages, shell));
   if (issue) throw invalid(issue);
+  if (application?.onInit && manifest.application) {
+    const names = new Set(application.variables.map((item) => item.name));
+    const removed = new Set(
+      manifest.application.variables.map((item) => item.name).filter((name) => !names.has(name)),
+    );
+    if (removed.size && referencesVariable(application.onInit.flow, removed))
+      throw invalid('应用初始化仍引用应用变量，请先修改流程');
+  }
   const changed =
     manifest.name !== name ||
     (application !== undefined && !equalJson(manifest.application, application)) ||

@@ -1,5 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
+import { InitializationSchema, initializationIssue } from './initialization.ts';
 
 const strict = { additionalProperties: false };
 const text = Type.String({ maxLength: 2048 });
@@ -30,6 +31,7 @@ const rule = Type.Object(
 );
 export const ApplicationConfigSchema = Type.Object(
   {
+    onInit: Type.Optional(InitializationSchema),
     variables: Type.Array(variable, { maxItems: 200 }),
     request: Type.Object(
       {
@@ -97,6 +99,7 @@ const forbidden =
 export const applicationIssue = (
   config: ApplicationConfig,
   pages?: readonly { pageId: string }[],
+  shell?: { loginPageId?: string; homePageId?: string },
 ): string | null => {
   if (!Check(ApplicationConfigSchema, config))
     return '应用配置无效，请检查变量名、请求超时和失效状态码';
@@ -111,6 +114,10 @@ export const applicationIssue = (
     } catch {
       return '请检查 ' + entry.name + ' 的默认值及 JSON 类型';
     }
+  }
+  if (config.onInit) {
+    const issue = initializationIssue(config.onInit, names);
+    if (issue) return issue;
   }
   if (
     !/^(?:\/(?!\/)|https?:\/\/[^/\s]+)[^?#\\\s]*$/i.test(request.baseURL) ||
@@ -151,6 +158,8 @@ export const applicationIssue = (
       path.split('/').some((s) => s === '.' || s === '..')
     )
       return '请填写 / 开头的完整路径或 /目录/**';
+  if (shell && auth.enabled && (!shell.loginPageId || shell.loginPageId === shell.homePageId))
+    return '启用认证时请在「页面与路由」指定登录页，并与首页区分';
   if (pages && auth.publicPageIds.some((id) => !pages.some((p) => p.pageId === id)))
     return '公开页面不存在，请重新选择';
   return null;

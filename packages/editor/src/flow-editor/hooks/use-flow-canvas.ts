@@ -11,7 +11,7 @@ import { createReactNode } from '../flow-node-renderer';
 import { defaultNodeProps } from '../nodes/node-catalog';
 
 export const useFlowCanvas = (target: EventTarget | null) => {
-  const { schema, materials, onChange, history } = useFlowEditorSession();
+  const { schema, materials, onChange, history, application } = useFlowEditorSession();
   const container = useRef<HTMLDivElement>(null);
   const lfRef = useRef<LogicFlow | null>(null);
   const lastGraph = useRef<LogicFlow.GraphData>({ nodes: [], edges: [] });
@@ -197,7 +197,7 @@ export const useFlowCanvas = (target: EventTarget | null) => {
       bounds.left + bounds.width / 2,
       bounds.top + bounds.height / 2,
     );
-    lf.addNode({ type, ...canvasOverlayPosition, properties: defaultNodeProps(type) });
+    lf.addNode({ type, ...canvasOverlayPosition, properties: defaultNodeProps(type, application) });
   };
 
   return {

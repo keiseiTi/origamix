@@ -55,7 +55,8 @@ export const readGraph = (schema: Schema, target: EventTarget): EventGraph => {
   const flow = binding && schema.flows?.[binding.flowId];
   // Layout metadata must never override a flow changed by Agent or history.
   if (
-    retained?.nodes?.every((node) => typeof node.x === 'number' && typeof node.y === 'number') &&
+    retained?.edges &&
+    retained.nodes?.every((node) => typeof node.x === 'number' && typeof node.y === 'number') &&
     flow
   ) {
     try {

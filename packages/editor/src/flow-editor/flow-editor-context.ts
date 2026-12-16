@@ -9,6 +9,8 @@ export const EditorPageNavigationContext = createContext<
 >(undefined);
 
 export interface FlowEditorSession {
+  application?: boolean;
+  theme?: 'dark' | 'light';
   pageNavigation?: import('@origamix/shared').PageNavigationMetadata;
   schema: Schema;
   materials: readonly Pick<Material, 'type' | 'title' | 'contextConfig' | 'editorConfig'>[];

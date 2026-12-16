@@ -19,7 +19,7 @@ export const SettersFields = ({
   properties: Record<string, unknown>;
   onChange: (patch: Record<string, unknown>) => void;
 }): React.JSX.Element => {
-  const { schema, materials, catalog, pageNavigation } = useFlowEditorSession();
+  const { schema, materials, catalog, pageNavigation, application } = useFlowEditorSession();
   const global = type === 'setGlobalVariable';
   const method = type === 'emitElementAction';
   const setters: Record<string, unknown>[] = Array.isArray(properties.setters)
@@ -77,7 +77,7 @@ export const SettersFields = ({
                 <Trash2 size={13} />
               </Button>
             </div>
-            {global && (
+            {global && !application && (
               <FlowSelect
                 label={'变量作用域 ' + (index + 1)}
                 value={String(setter.scope ?? 'page')}
@@ -178,7 +178,7 @@ export const SettersFields = ({
           onChange({
             setters: [
               ...setters,
-              (defaultNodeProps(type).setters as Record<string, unknown>[])[0]!,
+              (defaultNodeProps(type, application).setters as Record<string, unknown>[])[0]!,
             ],
           });
           setKeys((current) => [...current, nanoid()]);

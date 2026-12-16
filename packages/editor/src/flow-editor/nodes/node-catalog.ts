@@ -4,8 +4,10 @@ export const nodeKinds = flowNodeManifests.filter((node) => node.type !== 'start
 export const getNodeDefinition = getFlowNodeManifest;
 
 /** Each insertion owns its nested drafts; never mutate the shared catalog. */
-export const defaultNodeProps = (type: string): Record<string, unknown> =>
-  structuredClone(getNodeDefinition(type)?.defaultProps ?? {});
+export const defaultNodeProps = (type: string, application = false): Record<string, unknown> =>
+  application && type === 'setGlobalVariable'
+    ? { setters: [{ scope: 'app', name: '', value: { type: 'null', value: null } }] }
+    : structuredClone(getNodeDefinition(type)?.defaultProps ?? {});
 
 export const getNodePropertySchema = (type: string, field: string): Record<string, unknown> =>
   getNodeDefinition(type)?.propsSchema.properties?.[field] ?? {};

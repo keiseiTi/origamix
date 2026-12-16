@@ -27,3 +27,4 @@ export type {
   PanelConfig,
   AttributeConfig,
 } from './interfaces/material';
+export { ApplicationFlowEditor } from './flow-editor/application-flow-editor';

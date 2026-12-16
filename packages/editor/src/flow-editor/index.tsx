@@ -1,4 +1,5 @@
-import { getElementLabel } from '@origamix/shared';
+import { useFlowEditorSession } from './flow-editor-context';
+import { initializationNodeTypes, getElementLabel } from '@origamix/shared';
 import { Button } from '@origamix/ui';
 import { Maximize, Minus, Plus, Undo2, Redo2 } from 'lucide-react';
 import '@logicflow/core/lib/style/index.css';
@@ -16,6 +17,7 @@ interface FlowEditorProps {
 }
 
 export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.JSX.Element => {
+  const { application } = useFlowEditorSession();
   const {
     schema,
     materials,
@@ -38,42 +40,49 @@ export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.J
           aria-label='流程节点面板'
           className='flex w-60 shrink-0 flex-col overflow-auto border-r border-border bg-white dark:bg-zinc-950'
         >
-          <details open className='border-b border-border'>
-            <summary className='cursor-pointer px-3 py-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring'>
-              页面事件树
-            </summary>
-            <EventTree selected={target} onSelect={onTargetChange} />
-          </details>
+          {!application && (
+            <details open className='border-b border-border'>
+              <summary className='cursor-pointer px-3 py-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring'>
+                页面事件树
+              </summary>
+              <EventTree selected={target} onSelect={onTargetChange} />
+            </details>
+          )}
           <details open className='border-b border-border'>
             <summary className='cursor-pointer px-3 py-3 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring'>
               事件节点
             </summary>
             <div className='space-y-1 p-2 pt-0'>
-              {nodeKinds.map((kind) => (
-                <Button
-                  key={kind.type}
-                  variant='outline'
-                  size='sm'
-                  className='h-8 w-full cursor-grab justify-start text-xs font-normal active:cursor-grabbing'
-                  title={`${kind.description}；拖入画布，或按 Enter 添加`}
-                  disabled={!target}
-                  onPointerDown={(event) => {
-                    if (event.button !== 0) return;
-                    event.preventDefault();
-                    lfRef.current?.dnd.startDrag({
-                      type: kind.type,
-                      properties: defaultNodeProps(kind.type),
-                    });
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return;
-                    event.preventDefault();
-                    addWithKeyboard(kind.type);
-                  }}
-                >
-                  {kind.title}
-                </Button>
-              ))}
+              {nodeKinds
+                .filter(
+                  (kind) =>
+                    !application || initializationNodeTypes.some((type) => type === kind.type),
+                )
+                .map((kind) => (
+                  <Button
+                    key={kind.type}
+                    variant='outline'
+                    size='sm'
+                    className='h-8 w-full cursor-grab justify-start text-xs font-normal active:cursor-grabbing'
+                    title={`${kind.description}；拖入画布，或按 Enter 添加`}
+                    disabled={!target}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.preventDefault();
+                      lfRef.current?.dnd.startDrag({
+                        type: kind.type,
+                        properties: defaultNodeProps(kind.type, application),
+                      });
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      addWithKeyboard(kind.type);
+                    }}
+                  >
+                    {kind.title}
+                  </Button>
+                ))}
             </div>
           </details>
         </aside>

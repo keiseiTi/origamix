@@ -124,6 +124,8 @@ pnpm start:web
 
 ## 事件节点配置
 
+项目配置里的「应用初始化」复用逻辑画布，支持接口请求、条件判断、自定义 JS 和应用变量写入。完成后保存项目配置。工作台配置阶段不执行流程，使用新模板生成的应用在路由启动前执行。
+
 编辑模式的“逻辑”视图从页面事件树选择事件，再将节点拖入画布。[节点定义适配](../editor/src/flow-editor/nodes/node-catalog.ts) 直接读取 [Shared 的 flowNodeManifests](../shared/src/flow/flow-node-manifest.ts)，复用节点名称、类型、默认配置、执行状态及连线信息。条件判断使用表达式或函数；Editor 拥有各节点的配置表单，支持请求参数、多条属性/方法/变量设置、组件多选显隐、真/假条件及弹窗/抽屉操作。读取选项只来自 context.variables，写入选项只来自 context.writable，方法选项只显示公开的上下文方法。条件的右上、右下锚点分别连接真、假分支；开始节点由事件入口创建。
 
 流程取值使用 Shared 的 HyperValue。表达式、函数和自定义 JS 通过 Runtime 在 sandbox 预览或生成页面中执行，工作台只编辑配置。逻辑修改继续沿用 Working 草稿、保存版本和应用到项目的流程。

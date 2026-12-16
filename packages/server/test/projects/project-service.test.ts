@@ -1,4 +1,4 @@
-import { defaultApplicationConfig } from '@origamix/shared';
+import { defaultApplicationConfig, initializationDocument } from '@origamix/shared';
 import { retainWorkingFixture } from '../helpers/retain-working-fixture';
 import { ProjectManifestStore } from '@/projects/desktop/project-manifest-store';
 import { access, cp, mkdtemp, readFile, rm, writeFile, rename, symlink } from 'node:fs/promises';
@@ -781,6 +781,42 @@ it('persists application declarations and rejects stale settings and removing a 
       service.updateSettings({ projectId, application: defaultApplicationConfig() }),
     ).rejects.toThrow('仍引用应用变量');
     expect((await service.getSettings(projectId)).application).toEqual(application);
+  } finally {
+    database.close();
+  }
+});
+
+it('saves initialization without executing it and protects referenced variables', async () => {
+  const { project, service, database } = await deletionFixture();
+  try {
+    const projectId = project.id;
+    const application = defaultApplicationConfig();
+    application.variables = [{ name: 'user', type: 'object', defaultValue: 'null' }];
+    const flow = initializationDocument().flows.onInit!;
+    flow.nodes.start!.next = ['read'];
+    flow.nodes.read = {
+      id: 'read',
+      type: 'customJS',
+      prev: ['start'],
+      next: [],
+      props: {
+        value: { type: 'function', value: { params: [], body: "return app.store.get('user');" } },
+      },
+    };
+    application.onInit = { flow, positions: [{ id: 'read', x: 540, y: 160 }] };
+    await service.updateSettings({ projectId, application });
+    await expect(
+      service.updateSettings({ projectId, application: { ...application, variables: [] } }),
+    ).rejects.toThrow('初始化仍引用');
+    await expect(
+      service.updateSettings({
+        projectId,
+        application: { ...application, auth: { ...application.auth, enabled: true } },
+      }),
+    ).rejects.toThrow('登录页');
+    expect((await service.getSettings(projectId)).application).toEqual(application);
+    await service.updateSettings({ projectId, application: defaultApplicationConfig() });
+    expect((await service.getSettings(projectId)).application?.onInit).toBeUndefined();
   } finally {
     database.close();
   }

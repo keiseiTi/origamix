@@ -1,4 +1,5 @@
-import { SCHEMA_VERSION } from '@origamix/shared';
+import { defaultNodeProps } from '@/flow-editor/nodes/node-catalog';
+import { SCHEMA_VERSION, initializationDocument } from '@origamix/shared';
 import { describe, expect, it } from 'vitest';
 import type LogicFlow from '@logicflow/core';
 import type { OrigamixPageSchema as Schema } from '@origamix/shared';
@@ -179,4 +180,21 @@ describe('event graph commit', () => {
     expect(() => toFlow(graph)).toThrow('分支');
     expect(flow.nodes.check?.next).toEqual(['yes', 'no']);
   });
+});
+
+it('restores application node positions while deriving executable edges from the flow', () => {
+  const flow = initializationDocument().flows.onInit!;
+  flow.nodes.start!.next = ['write'];
+  flow.nodes.write = {
+    id: 'write',
+    type: 'setGlobalVariable',
+    prev: ['start'],
+    next: [],
+    props: defaultNodeProps('setGlobalVariable', true),
+  };
+  expect(flow.nodes.write.props.setters).toMatchObject([{ scope: 'app' }]);
+  const schema = initializationDocument({ flow, positions: [{ id: 'write', x: 610, y: 420 }] });
+  const graph = readGraph(schema, { elementId: 'app', event: 'onInit', label: '初始化' });
+  expect(graph.nodes.find((item) => item.id === 'write')).toMatchObject({ x: 610, y: 420 });
+  expect(toFlow(graph)).toEqual(flow);
 });

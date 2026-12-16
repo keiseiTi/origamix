@@ -47,7 +47,7 @@ export const ApplicationFields = ({
   pages,
   onChange,
 }: {
-  tab: keyof ApplicationConfig;
+  tab: Exclude<keyof ApplicationConfig, 'onInit'>;
   config: ApplicationConfig;
   pages: { pageId: string; name: string }[];
   onChange: (config: ApplicationConfig) => void;
@@ -318,7 +318,7 @@ export const ApplicationFields = ({
                 <Plus />
                 添加失效状态码
               </Button>
-              <p className={hint}>公开页面（仅保存配置，路由守卫尚未启用）</p>
+              <p className={hint}>公开页面可免登录访问。请在「页面与路由」指定登录页和首页。</p>
               {pages.map((page) => (
                 <div className='flex items-center justify-between gap-2' key={page.pageId}>
                   <FieldLabel htmlFor={'public-' + page.pageId}>{page.name}</FieldLabel>

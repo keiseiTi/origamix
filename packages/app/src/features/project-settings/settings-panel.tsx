@@ -1,3 +1,4 @@
+import { ApplicationFlowEditor } from '@origamix/editor';
 import { ApplicationFields } from './application-fields';
 import { defaultApplicationConfig } from '@origamix/shared';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
@@ -76,6 +77,8 @@ export const SettingsPanel = ({
   const { draft, setDraft, error, busy, save } = session;
   const [mode, setMode] = useState<'chat' | 'layout'>('chat');
   const locked = busy;
+  const [editingInit, setEditingInit] = useState(false);
+  const application = draft?.application ?? defaultApplicationConfig();
   const [previewPageId, setSelectedPage] = useState('');
   const [applicationPreviewPage, setApplicationPreviewPage] = useState<string>();
   const pageOptions = (draft?.pages ?? []).map((page) => ({
@@ -378,6 +381,40 @@ export const SettingsPanel = ({
                   className='h-full min-h-0 min-w-0 gap-0 overflow-hidden rounded-lg border border-border bg-card'
                 >
                   <div className='shrink-0 border-b border-border p-3'>
+                    <Button
+                      variant='outline'
+                      className='mb-2 w-full'
+                      disabled={locked}
+                      onClick={() => setEditingInit(true)}
+                    >
+                      应用初始化 · onInit{application.onInit ? '（已配置）' : ''}
+                    </Button>
+                    <Dialog open={editingInit} onOpenChange={setEditingInit}>
+                      <DialogContent className='flex h-[90vh] w-[96vw] flex-col sm:max-w-none'>
+                        <DialogHeader>
+                          <DialogTitle>应用初始化 · onInit</DialogTitle>
+                          <p className='text-xs text-muted-foreground'>
+                            首次进入或刷新应用时，在加载页面前执行。可通过接口请求与自定义 JS
+                            恢复会话。完成后请保存项目配置。
+                          </p>
+                        </DialogHeader>
+                        {editingInit && (
+                          <ApplicationFlowEditor
+                            initial={application.onInit}
+                            variables={application.variables}
+                            theme={theme}
+                            onConfirm={(onInit) => {
+                              const next = { ...application };
+                              if (onInit) next.onInit = onInit;
+                              else delete next.onInit;
+                              setDraft({ ...draft, application: next });
+                              setEditingInit(false);
+                            }}
+                            onCancel={() => setEditingInit(false)}
+                          />
+                        )}
+                      </DialogContent>
+                    </Dialog>
                     <TabsList
                       aria-label='项目配置'
                       className='grid h-auto w-full grid-cols-3 gap-1'
@@ -557,7 +594,7 @@ export const SettingsPanel = ({
                         <ApplicationFields
                           tab={tab}
                           pages={draft.pages}
-                          config={draft.application ?? defaultApplicationConfig()}
+                          config={application}
                           onChange={(application) => setDraft({ ...draft, application })}
                         />
                       </fieldset>

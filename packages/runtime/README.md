@@ -168,3 +168,9 @@ import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 观测回调异步交付。字段包含稳定标识、耗时、结果和固定错误码。现有 `onDiagnosticsChange` 继续提供当前物料与页面诊断。是否展示或保存记录由宿主决定。
 
 事件流程按拓扑顺序串行执行。一次事件中，被选中的分支可激活后继节点，汇合节点在可达的前置节点之后执行一次。物料方法拒绝时，节点报告失败并停止推进当前事件流程。
+
+### 应用初始化
+
+在创建路由前等待 `app.initialize()`。配置了 `application.onInit` 时，应用复用流程引擎执行一次初始化。并发调用共享同一 Promise，成功后重复调用不会再运行。可通过 `app.status` 读取 created、initializing、ready、error 或 disposed。
+
+请求返回配置的认证失效状态码时，条件节点仍能读取结果。其他请求错误和脚本异常会中止初始化，清空认证状态并恢复变量默认值。再次调用 `initialize()` 可重试。销毁实例会取消进行中的初始化，并阻止已结束流程的异步回调继续写入。

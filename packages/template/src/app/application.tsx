@@ -1,7 +1,8 @@
 // Origamix application shell 1.0.0
-import { useSyncExternalStore, useMemo, useCallback } from 'react';
-import { Outlet, useMatches, useNavigate, useHref } from 'react-router';
-import { PageNavigationProvider } from '@origamix/runtime';
+import { applicationAccess } from '@origamix/shared';
+import { Suspense, useSyncExternalStore, useMemo, useCallback } from 'react';
+import { Navigate, Outlet, useMatches, useNavigate, useHref } from 'react-router';
+import { useOrigamixApp, PageNavigationProvider } from '@origamix/runtime';
 import { projectConfig } from '../project/project-config';
 import { projectPages } from '../project/project-pages';
 import { ApplicationShell, RuntimeProvider } from '@origamix/materials/antd/layout';
@@ -37,6 +38,30 @@ const Application = (): React.JSX.Element => {
     [pages, navigate],
   );
 
+  const { auth } = useOrigamixApp();
+  const authenticated = useSyncExternalStore(
+    auth.subscribe,
+    auth.isAuthenticated,
+    auth.isAuthenticated,
+  );
+  const access = applicationAccess(
+    projectConfig.application?.auth,
+    shell,
+    currentPageId,
+    authenticated,
+  );
+  if (access !== 'allow') {
+    const target =
+      access === 'login' ? shell.loginPageId : access === 'home' ? shell.homePageId : undefined;
+    const page = pages.find((item) => item.pageId === target);
+    return page ? (
+      <Navigate to={page.path} replace />
+    ) : (
+      <main role='alert' className='p-8'>
+        请在项目配置中指定不同的登录页和首页。
+      </main>
+    );
+  }
   return (
     <RuntimeProvider mode={mode}>
       <div className='min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'>
@@ -50,7 +75,15 @@ const Application = (): React.JSX.Element => {
             currentPageId={currentPageId}
             onNavigate={go}
           >
-            <Outlet />
+            <Suspense
+              fallback={
+                <main role='status' className='p-8'>
+                  正在加载页面…
+                </main>
+              }
+            >
+              <Outlet />
+            </Suspense>
           </ApplicationShell>
         </PageNavigationProvider>
       </div>

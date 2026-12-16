@@ -59,7 +59,7 @@ export const HyperInput = ({
   onChange: (value: HyperValue) => void;
   showTypes?: readonly HyperValue['type'][];
 }): React.JSX.Element => {
-  const { schema, materials, catalog, pageNavigation } = useFlowEditorSession();
+  const { schema, materials, catalog, pageNavigation, application, theme } = useFlowEditorSession();
   const data = asRecord(value);
   const type = String(data.type ?? showTypes?.[0] ?? 'string') as HyperValue['type'];
   const [open, setOpen] = useState(false);
@@ -109,15 +109,17 @@ export const HyperInput = ({
       ];
     })
     .concat(
-      [
-        {
-          value: 'event.payload',
-          name: 'payload',
-          label: '当前事件 · 业务参数',
-          property: '业务参数',
-          tags: ['事件'],
-        },
-      ],
+      application
+        ? []
+        : [
+            {
+              value: 'event.payload',
+              name: 'payload',
+              label: '当前事件 · 业务参数',
+              property: '业务参数',
+              tags: ['事件'],
+            },
+          ],
       (pageNavigation?.appVariables ?? []).map((item) => ({
         value: 'app.' + item.name,
         name: item.name,
@@ -213,7 +215,11 @@ export const HyperInput = ({
           />
           <Input
             aria-label={`${label}上下文路径`}
-            placeholder='state.元素ID.业务属性 / event.payload / app.变量 / global.变量 / result.节点ID.data'
+            placeholder={
+              application
+                ? 'app.变量 / result.节点ID.data'
+                : 'state.元素ID.业务属性 / event.payload / app.变量 / global.变量 / result.节点ID.data'
+            }
             value={String(data.value ?? '')}
             onChange={(event) => onChange({ type, value: event.target.value })}
           />
@@ -316,9 +322,13 @@ export const HyperInput = ({
             ))}
           </div>
           <p className='text-xs text-muted-foreground'>
-            参数可引用 app.变量名 或 global.变量名。自定义 JS 节点可调用 app.store 和 app.auth。
+            {application
+              ? '参数可引用 app.变量名 或 result.前序节点ID。'
+              : '参数可引用 app.变量名 或 global.变量名。'}
+            自定义 JS 节点可调用 app.store 和 app.auth。
           </p>
           <CodeEditor
+            theme={theme}
             ariaLabel={`${label}函数体`}
             className='min-h-48 flex-1'
             language='javascript'
