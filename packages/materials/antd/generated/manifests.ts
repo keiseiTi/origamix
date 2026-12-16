@@ -599,6 +599,23 @@ export const containerManifest = withMaterialManifestDefaults({
         enum: ['layout', 'content'],
         title: '背景',
       },
+      backgroundImage: {
+        type: 'string',
+        title: '背景图片地址',
+      },
+      viewport: {
+        type: 'boolean',
+        title: '至少占满视口高度',
+      },
+      shadow: {
+        type: 'boolean',
+        title: '阴影',
+      },
+      radius: {
+        type: 'number',
+        minimum: 0,
+        title: '圆角（px）',
+      },
       padding: {
         anyOf: [
           {
@@ -1229,6 +1246,74 @@ export const formManifest = withMaterialManifestDefaults({
     required: [],
   },
 });
+export const imageManifest = withMaterialManifestDefaults({
+  type: 'image',
+  title: '图片',
+  layout: {
+    display: 'inline',
+  },
+  role: 'display',
+  description: '展示 Logo、插图或验证码图片。',
+  keywords: ['图片', 'Logo', '验证码'],
+  usage: '使用 HTTP(S) 或项目相对地址。',
+  constraints: [],
+  acceptsChildren: false,
+  context: {
+    variables: [
+      {
+        name: 'src',
+        description: '图片地址',
+      },
+    ],
+    writable: [
+      {
+        name: 'src',
+        description: '图片地址',
+      },
+    ],
+    actions: [],
+    events: [
+      {
+        name: 'onClick',
+        description: '点击图片',
+        params: [],
+      },
+    ],
+  },
+  defaultProps: {
+    alt: '图片',
+    fit: 'contain',
+    height: 96,
+  },
+  propsSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      src: {
+        type: 'string',
+        title: '图片地址',
+      },
+      alt: {
+        type: 'string',
+        title: '替代文本',
+        default: '图片',
+      },
+      height: {
+        type: 'number',
+        minimum: 1,
+        title: '高度（px）',
+        default: 96,
+      },
+      fit: {
+        type: 'string',
+        enum: ['contain', 'cover', 'fill'],
+        title: '填充方式',
+        default: 'contain',
+      },
+    },
+    required: [],
+  },
+});
 export const inputManifest = withMaterialManifestDefaults({
   type: 'input',
   layout: {
@@ -1297,6 +1382,10 @@ export const inputManifest = withMaterialManifestDefaults({
         type: 'string',
         enum: ['text', 'password', 'email', 'tel', 'url'],
         title: '输入类型',
+      },
+      visibilityToggle: {
+        type: 'boolean',
+        title: '允许切换密码显隐',
       },
       size: {
         type: 'string',
@@ -3677,6 +3766,7 @@ export default [
   datePickerRangeManifest,
   drawerManifest,
   formManifest,
+  imageManifest,
   inputManifest,
   listManifest,
   modalManifest,

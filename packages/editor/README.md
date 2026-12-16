@@ -88,3 +88,9 @@ const PageEditor = () => {
 ## 检查
 
 运行根目录的 `pnpm check`。核心测试覆盖编辑验证、历史、失效命令和流程图转换。App 测试覆盖 Working 保存失败和跨会话响应。维护规则见 [AGENTS.md](AGENTS.md)。
+
+## 动态组合模块
+
+在 `EditorMaterialRegistration.blocks` 中注册 `EditorBlock`。静态模块直接使用 Shared 的 `BlockDefinition`。动态模块可提供 `configure.defaults`、`fields(values)` 和 `build(values)`，根据当前值返回可见的文本或选择字段，并生成纯数据模块。构建函数应保持纯函数行为，配置错误可抛出供面板展示。仅在受信任的物料注册代码中定义这些函数。
+
+面板插入与拖拽使用同一份配置结果，经 `instantiateBlock` 分配标识并重写结构化引用，作为一次编辑进入历史记录。配置函数不会写入页面。

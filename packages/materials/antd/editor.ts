@@ -2,6 +2,7 @@ import type { EditorPlugin } from '@origamix/editor';
 import BasicPage from './basic-page/material-config';
 import { basicPageManifest } from './manifest';
 import Button from './button/material-config';
+import Image from './image/material-config';
 import Input from './input/material-config';
 import Select from './select/material-config';
 import Checkbox from './checkbox/material-config';
@@ -53,7 +54,7 @@ export const materialGroups = [
   },
   {
     title: '展示物料',
-    children: [Button, Text, Table, Progress, RecordList, Tree, Tabs],
+    children: [Button, Text, Image, Table, Progress, RecordList, Tree, Tabs],
   },
 ];
 
@@ -67,4 +68,9 @@ export const rootManifests = [basicPageManifest] as const;
 export { createAntdFormPlugin } from './plugins/form-plugin';
 import { createAntdFormPlugin } from './plugins/form-plugin';
 export const editorPlugins: readonly EditorPlugin[] = [createAntdFormPlugin()];
-export { antdBlocks } from './blocks';
+import { antdBlocks as staticBlocks } from './blocks';
+import { loginBlocks } from './blocks/login-builder';
+export const antdBlocks: readonly import('@origamix/editor').EditorBlock[] = [
+  ...loginBlocks,
+  ...staticBlocks,
+];

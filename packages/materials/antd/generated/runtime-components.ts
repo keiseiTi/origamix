@@ -8,6 +8,7 @@ import datePickerComponent from '../date-picker';
 import datePickerRangeComponent from '../date-picker-range';
 import drawerComponent from '../drawer';
 import formComponent from '../form';
+import imageComponent from '../image';
 import inputComponent from '../input';
 import listComponent from '../list';
 import modalComponent from '../modal';
@@ -35,6 +36,7 @@ import {
   datePickerRangeManifest,
   drawerManifest,
   formManifest,
+  imageManifest,
   inputManifest,
   listManifest,
   modalManifest,
@@ -63,6 +65,7 @@ export default {
   datePickerRange: [datePickerRangeComponent, datePickerRangeManifest],
   drawer: [drawerComponent, drawerManifest],
   form: [formComponent, formManifest],
+  image: [imageComponent, imageManifest],
   input: [inputComponent, inputManifest],
   list: [listComponent, listManifest],
   modal: [modalComponent, modalManifest],

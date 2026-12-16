@@ -9,7 +9,7 @@ export type EditorMode = 'view' | 'logic';
 /** Supplied by App after resolving the project's material set. No loader or concrete family here. */
 export type EditorMaterialRegistration = Readonly<{
   catalog: MaterialManifestCatalog;
-  blocks?: readonly import('@origamix/shared').BlockDefinition[];
+  blocks?: readonly EditorBlock[];
   plugins?: readonly EditorPlugin[];
   groups: readonly Readonly<{ title: string; children: readonly Material[] }>[];
   rootMaterials?: readonly Material[];
@@ -45,3 +45,18 @@ export interface EditorProps {
   children?: ReactNode;
   classNames?: string;
 }
+
+// Only trusted registrations can build templates. The result passed to the document is pure data.
+export type BlockField = {
+  name: string;
+  label: string;
+  optional?: boolean;
+  options?: { value: string; label: string }[];
+};
+export type EditorBlock = import('@origamix/shared').BlockDefinition & {
+  configure?: {
+    defaults: Record<string, string>;
+    fields: (values: Readonly<Record<string, string>>) => BlockField[];
+    build: (values: Readonly<Record<string, string>>) => import('@origamix/shared').BlockDefinition;
+  };
+};

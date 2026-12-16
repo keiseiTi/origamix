@@ -1,3 +1,4 @@
+import { assetURL } from '../utils/asset-url';
 import { theme } from 'antd';
 import { spacingToCss, type Spacing } from '../utils/spacing';
 import { getContainerStyle, type ContainerLayoutProps } from '../utils/container-layout';
@@ -13,6 +14,10 @@ export interface IProps extends MaterialComponentProps, ContainerLayoutProps {
   heightConfig?: 'fixed' | 'auto';
   height?: number | string;
   gridColumns?: GridColumns;
+  viewport?: boolean;
+  shadow?: boolean;
+  radius?: number;
+  backgroundImage?: string;
   surface?: 'layout' | 'content';
 }
 
@@ -34,6 +39,10 @@ export const Container = (props: IProps) => {
     display,
     gridColumns = '2',
     surface,
+    viewport,
+    shadow,
+    radius,
+    backgroundImage,
     flexDirection,
     gap,
     flexWrap,
@@ -43,6 +52,7 @@ export const Container = (props: IProps) => {
   } = props;
 
   const { token } = theme.useToken();
+  const background = assetURL(backgroundImage);
   const style: React.CSSProperties = {
     ...getContainerStyle({
       layoutMode,
@@ -62,7 +72,16 @@ export const Container = (props: IProps) => {
         : surface === 'content'
           ? token.colorBgContainer
           : undefined,
-    borderRadius: surface === 'content' ? token.borderRadiusLG : undefined,
+    borderRadius: radius ?? (surface === 'content' ? token.borderRadiusLG : undefined),
+    ...(viewport ? { minHeight: '100dvh' } : {}),
+    boxShadow: shadow ? token.boxShadowSecondary : undefined,
+    ...(background
+      ? {
+          backgroundImage: 'url("' + background + '")',
+          backgroundPosition: 'center',
+          backgroundSize: 'cover',
+        }
+      : {}),
   };
 
   if (heightConfig === 'auto') {

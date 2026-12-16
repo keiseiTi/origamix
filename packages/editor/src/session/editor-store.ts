@@ -29,7 +29,7 @@ export interface EditorEnvironment {
   plugins: readonly EditorPlugin[] | undefined;
   theme: EditorTheme;
   materialCatalog: readonly MaterialManifest[];
-  blocks: readonly import('@origamix/shared').BlockDefinition[];
+  blocks: readonly import('../interfaces/editor').EditorBlock[];
   rootMaterialTypes: readonly string[];
   targetSelection: EditorTargetSelection | undefined;
   readOnly: boolean;

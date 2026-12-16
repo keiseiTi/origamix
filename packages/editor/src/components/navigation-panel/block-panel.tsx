@@ -1,6 +1,6 @@
 import { createEditorElementId } from '../../schema/create-editor-element-id';
 import { nanoid } from 'nanoid';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Button,
   Input,
@@ -11,26 +11,45 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@origamix/ui';
-import { instantiateBlock, type BlockDefinition } from '@origamix/shared';
+import type { EditorBlock, BlockField } from '../../interfaces/editor';
+import { FlowSelect } from '../../flow-editor/flow-select';
+import { instantiateBlock } from '@origamix/shared';
 import { useEditorStore } from '../../session/editor-context';
 import { Draggable } from '../canvas/canvas-drag-controls';
 
-const BlockItem = ({ block }: { block: BlockDefinition }) => {
+const BlockItem = ({ block }: { block: EditorBlock }) => {
   const materials = useEditorStore((state) => state.materials);
   const schema = useEditorStore((state) => state.schema);
   const active = useEditorStore((state) => state.activeElement);
   const setSchema = useEditorStore((state) => state.setSchema);
   const readOnly = useEditorStore((state) => state.readOnly);
   const [open, setOpen] = useState(false);
-  const [parameters, setParameters] = useState<Record<string, string>>({});
+  const [parameters, setParameters] = useState<Record<string, string>>(
+    () => block.configure?.defaults ?? {},
+  );
   const [error, setError] = useState<string | null>(null);
+  const fields: BlockField[] = block.configure?.fields(parameters) ?? block.parameters;
+  const ready = fields.every((field) => field.optional || parameters[field.name]?.trim());
+  const prepared = useMemo(() => {
+    if (!ready) return {};
+    try {
+      return { definition: block.configure?.build(parameters) ?? block };
+    } catch (reason) {
+      return { issue: reason instanceof Error ? reason.message : '模块配置无效' };
+    }
+  }, [block, parameters, ready]);
+  const template = prepared.definition?.schema ?? block.schema;
   const root = materials.find(
-    (item) => item.type === block.schema.elements[block.schema.layout.root]?.type,
+    (item) => item.type === template.elements[template.layout.root]?.type,
   );
   if (!root) return null;
-  const ready = block.parameters.every((parameter) => parameters[parameter.name]?.trim());
-  const material = { ...root, title: block.title, block: { definition: block, parameters } };
+  const update = (name: string, value: string) => {
+    setError(null);
+    setParameters((previous) => ({ ...previous, [name]: value }));
+  };
+  const { definition, issue } = prepared;
   const insert = () => {
+    if (!definition || readOnly) return;
     try {
       const parentId =
         root.editorConfig?.presentation !== 'overlay' && active?.material.acceptsChildren
@@ -40,7 +59,7 @@ const BlockItem = ({ block }: { block: BlockDefinition }) => {
       if (!parent || (root.dropTypes && !root.dropTypes.includes(parent.type)))
         throw new Error('请先选择允许放置该模块的容器');
       const result = instantiateBlock({
-        block,
+        block: definition,
         parameters,
         schema,
         parentId,
@@ -56,8 +75,8 @@ const BlockItem = ({ block }: { block: BlockDefinition }) => {
   };
   return (
     <div className='space-y-2 rounded border border-border p-3'>
-      {ready && !readOnly ? (
-        <Draggable material={material}>
+      {definition && !readOnly ? (
+        <Draggable material={{ ...root, title: block.title, block: { definition, parameters } }}>
           <div className='cursor-grab rounded bg-muted p-2 text-sm'>{block.title} · 拖入画布</div>
         </Draggable>
       ) : (
@@ -75,30 +94,37 @@ const BlockItem = ({ block }: { block: BlockDefinition }) => {
               {block.description} 插入后可分别编辑元素和事件逻辑。
             </DialogDescription>
           </DialogHeader>
-          {block.parameters.map((parameter) => (
-            <label className='grid gap-2 text-sm' key={parameter.name}>
-              {parameter.label}
-              <Input
-                value={parameters[parameter.name] ?? ''}
-                onChange={(event) =>
-                  setParameters((previous) => ({
-                    ...previous,
-                    [parameter.name]: event.target.value,
-                  }))
-                }
-              />
-            </label>
-          ))}
-          {error && (
+          <div className='grid max-h-[55vh] gap-4 overflow-y-auto p-1'>
+            {fields.map(({ name, label, options, optional }) => (
+              <label className='grid gap-2 text-sm' key={name}>
+                {label}
+                {optional && '（可选）'}
+                {options ? (
+                  <FlowSelect
+                    label={label}
+                    options={options}
+                    value={parameters[name] ?? ''}
+                    onChange={(value) => update(name, value)}
+                  />
+                ) : (
+                  <Input
+                    value={parameters[name] ?? ''}
+                    onChange={(event) => update(name, event.target.value)}
+                  />
+                )}
+              </label>
+            ))}
+          </div>
+          {(error || issue) && (
             <p role='alert' className='text-sm text-destructive'>
-              {error}
+              {error || issue}
             </p>
           )}
           <DialogFooter>
             <Button variant='outline' onClick={() => setOpen(false)}>
               关闭
             </Button>
-            <Button disabled={!ready || readOnly} onClick={insert}>
+            <Button disabled={!definition || readOnly} onClick={insert}>
               插入当前容器
             </Button>
           </DialogFooter>

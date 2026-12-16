@@ -76,6 +76,12 @@ const InputMaterial = defineMaterial({
             },
           },
           {
+            label: '允许切换密码显隐',
+            field: 'visibilityToggle',
+            uiType: 'checkbox',
+            linkageShow: [{ field: 'type', value: 'password' }],
+          },
+          {
             label: '尺寸',
             field: 'size',
             uiType: 'select',
