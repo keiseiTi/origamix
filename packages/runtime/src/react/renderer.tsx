@@ -1,7 +1,8 @@
 import { MaterialErrorBoundary, UnknownMaterialError } from './diagnostics';
 import { getMaterialDisplay, type MaterialLayout } from '@origamix/shared';
 import type { ComponentType, ReactNode, HTMLAttributes, RefAttributes, CSSProperties } from 'react';
-import type { LayoutNode, MaterialRegistry } from './core/types';
+import type { LayoutNode } from '../core/types';
+import type { MaterialRegistry } from './types';
 
 /** Stable material identity is shared by run and design rendering. */
 const MaterialContent = ({

@@ -7,6 +7,20 @@ import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
 import { builtinModules } from 'node:module';
 
+const runtimeRestrictions = [
+  'node:*',
+  '@origamix/editor',
+  '@origamix/editor/*',
+  '@origamix/materials',
+  '@origamix/materials/*',
+  '@origamix/app',
+  '@origamix/app/*',
+  '@origamix/server',
+  '@origamix/server/*',
+  '@origamix/desktop',
+  '@origamix/desktop/*',
+];
+
 export default defineConfig([
   globalIgnores(['**/dist/**', 'packages/materials/antd/generated/**']),
   {
@@ -164,18 +178,27 @@ export default defineConfig([
         'error',
         {
           paths: [...builtinModules, 'electron'],
+          patterns: runtimeRestrictions,
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/runtime/src/core/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...builtinModules, 'electron', '..', '../..', '../index', '../../index'],
           patterns: [
-            'node:*',
-            '@origamix/editor',
-            '@origamix/editor/*',
-            '@origamix/materials',
-            '@origamix/materials/*',
-            '@origamix/app',
-            '@origamix/app/*',
-            '@origamix/server',
-            '@origamix/server/*',
-            '@origamix/desktop',
-            '@origamix/desktop/*',
+            ...runtimeRestrictions,
+            'react',
+            'react/*',
+            'react-dom',
+            'react-dom/*',
+            '**/react/**',
+            '@origamix/runtime',
+            '@/index',
           ],
         },
       ],

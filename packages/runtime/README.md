@@ -17,16 +17,22 @@ React 19 应用通过 `pnpm add @origamix/runtime` 安装。使用官方物料�
 ```text
 src/
   index.ts             公共入口
-  react.tsx            运行态页面会话
-  design.tsx           编辑态渲染
-  renderer.tsx         共享 React 渲染
-  app/                 应用实例、变量、凭证和请求
-  core/                元素状态、布局解析和流程调度
-  execute.ts           HyperValue 求值
-  logic-nodes.ts       流程节点动作
-  material-state.ts    物料状态、能力和事件载荷
+  core/                框架无关的运行逻辑
+    app/               应用实例、变量、凭证和请求
+    page.ts            页面引擎组装和元素事件分发
+    page-navigation.ts 页面跳转校验和引擎绑定
+    logic-nodes.ts     流程节点动作
+    execute.ts         HyperValue 求值
+    material-state.ts  物料状态、能力和事件载荷
+  react/               React 适配层
+    page.tsx           页面会话生命周期和元素订阅
+    design.tsx         编辑态渲染
+    renderer.tsx       共享 React 渲染
+    app-context.tsx    应用 Provider 和 Hooks
 test/                 核心流程测试
 ```
+
+`react/` 依赖 `core/`，核心层不引用 React 或包根入口。两个目录均为内部实现，调用方统一从 `@origamix/runtime` 导入。
 
 ## 接口
 
@@ -68,13 +74,13 @@ Cookie 模式在服务端确认后调用 `app.auth.setAuthenticated(true)`。退
 
 ## 事件逻辑
 
-[logic-nodes.ts](src/logic-nodes.ts) 注册 `interfaceRequest`、`setElementProps`、`emitElementAction`、`visibleElement`、`condition`、`setGlobalVariable`、`openModalDrawer` 和 `closeModalDrawer`。属性、变量和方法节点使用 `setters` 数组，显隐节点使用 `elementIds`；弹窗操作只接受 `modal` / `drawer` 元素。
+[logic-nodes.ts](src/core/logic-nodes.ts) 注册 `interfaceRequest`、`setElementProps`、`emitElementAction`、`visibleElement`、`condition`、`setGlobalVariable`、`openModalDrawer` 和 `closeModalDrawer`。属性、变量和方法节点使用 `setters` 数组，显隐节点使用 `elementIds`；弹窗操作只接受 `modal` / `drawer` 元素。
 
 节点名称和参数类型由 Shared 的 `flow/flow-node-manifest.ts` 契约派生，实现表必须覆盖除引擎自带 `start` 外的所有节点。引擎传入的参数先按同一契约校验，失败会抛出错误并阻止该节点动作。`customJS` 通过统一求值器执行函数。Shared 作为构建依赖内联到发布产物，独立项目无需额外安装 Shared。
 
 取值字段统一使用 Shared 的 `HyperValue`：`{ type, value }`。字面值类型为 `string`、`number`、`boolean` 和 `null`；`contextValue` 读取 `state.elementId.property`、`event.payload.path`、`global.name`、`app.userInfo.name` 或 `result.nodeId.path`。函数参数也可绑定 `method.elementId.methodName`。上下文读取拒绝原型链路径。
 
-[execute.ts](src/execute.ts) 为所有节点统一求值：`expression` 执行表达式；`function` 根据 `{ params: [{ name, value: contextPath }], body }` 按顺序绑定参数并执行函数体，等待 Promise 返回值。`customJS` 的 `value` 使用函数类型。方法节点将求值结果作为单个参数传入，数组不展开。请求节点仍返回 `{ ok, status, data, error }`，支持 HTTP(S) URL。应用实例提供 BaseURL 时也支持相对路径，凭证由应用请求策略决定。脚本失败时会停止本次事件的后续动作，下一次触发可重新执行。`OrigamixPage` 的可选回调 `onFlowError(error)` 会收到原始错误，调用方决定如何处理。传给 `onOutcome` 的诊断仍只包含安全摘要。
+[execute.ts](src/core/execute.ts) 为所有节点统一求值：`expression` 执行表达式；`function` 根据 `{ params: [{ name, value: contextPath }], body }` 按顺序绑定参数并执行函数体，等待 Promise 返回值。`customJS` 的 `value` 使用函数类型。方法节点将求值结果作为单个参数传入，数组不展开。请求节点仍返回 `{ ok, status, data, error }`，支持 HTTP(S) URL。应用实例提供 BaseURL 时也支持相对路径，凭证由应用请求策略决定。脚本失败时会停止本次事件的后续动作，下一次触发可重新执行。`OrigamixPage` 的可选回调 `onFlowError(error)` 会收到原始错误，调用方决定如何处理。传给 `onOutcome` 的诊断仍只包含安全摘要。
 
 项目 JavaScript 在页面环境中执行，求值器本身不是沙箱。工作台预览继续使用既有的 sandbox iframe，不接收后端凭据或 Desktop bridge；生成页面在自身宿主环境中运行。Editor 和 Server 不执行项目代码。节点契约 1.0 不接受原来的原始值和 `$ref` 格式。
 
@@ -151,7 +157,7 @@ Runtime 包随应用统一发布。运行态和设计态只接受声明当前 Sc
 
 Template 根据项目清单配置路由和布局，使用 `@origamix/materials/antd/layout` 的 `ApplicationShell`。Runtime 在应用实例内共享业务状态，页面单独管理各自的流程和元素。工作台的独立预览读取当前页面的 Working 草稿。
 
-宿主通过 [PageNavigationProvider](src/page-navigation.tsx) 提供允许访问的页面列表和跳转回调。流程节点 `navigatePage` 使用稳定的页面 ID。目标不在列表中时会抛出错误，宿主不会收到跳转请求。
+宿主通过 [PageNavigationProvider](src/react/page-navigation.tsx) 提供允许访问的页面列表和跳转回调。流程节点 `navigatePage` 使用稳定的页面 ID。目标不在列表中时会抛出错误，宿主不会收到跳转请求。
 
 ```tsx
 import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';

@@ -1,19 +1,19 @@
-import { createOrigamixApp } from '@/app/create-app';
+import { createOrigamixApp } from '@/core/app/create-app';
 import { defaultApplicationConfig } from '@origamix/shared';
-import { createObservation, type RuntimeObservation } from '@/observation';
+import { createObservation, type RuntimeObservation } from '@/core/observation';
 import { SCHEMA_VERSION } from '@origamix/shared';
 import {
   installMaterialState,
   bindMaterialEventPayloads,
   captureRuntimeEvent,
-} from '@/material-state';
+} from '@/core/material-state';
 import { createEngine } from '@/core/engine';
 import { withFlowEngine } from '@/core/flow';
 import type { RuntimeSchema as Schema } from '@/core/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flowNodeManifests, getFlowNodeManifest } from '@origamix/shared';
-import { createLogicNodes, logicNodes } from '@/logic-nodes';
-import { executeHyperValue, resolveHyperContext } from '@/execute';
+import { createLogicNodes, logicNodes } from '@/core/logic-nodes';
+import { executeHyperValue, resolveHyperContext } from '@/core/execute';
 
 const schema: Schema = {
   elements: {

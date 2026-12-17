@@ -1,11 +1,13 @@
-import { AppContext } from './app/context';
-import { createObservation, type RuntimeObservation, type RuntimeObserver } from './observation';
-import { bindPageNavigation, usePageNavigation } from './page-navigation';
+import { AppContext } from './app-context';
 import {
-  installMaterialState,
-  bindMaterialEventPayloads,
-  captureRuntimeEvent,
-} from './material-state';
+  createObservation,
+  type RuntimeObservation,
+  type RuntimeObserver,
+} from '../core/observation';
+import { usePageNavigation } from './page-navigation';
+import { createPageEngine, createElementCallbacks } from '../core/page';
+import type { RuntimeSchema as Schema, RuntimeEngine as Engine } from '../core/types';
+import type { MaterialRegistry } from './types';
 import {
   Component,
   useMemo,
@@ -18,10 +20,6 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from 'react';
-import { createLogicNodes } from './logic-nodes';
-import { createEngine } from './core/engine';
-import { withFlowEngine } from './core/flow';
-import type { RuntimeSchema as Schema, MaterialRegistry } from './core/types';
 import { MaterialView, renderLayout } from './renderer';
 import {
   DiagnosticsContext,
@@ -75,9 +73,6 @@ export class RuntimeErrorBoundary extends Component<ErrorBoundaryProps, { error:
   }
 }
 
-type RuntimeComponents = MaterialRegistry;
-type Engine = ReturnType<typeof createEngine>;
-
 /** Subscribe per element so another element's event never remounts a focused input. */
 const RuntimeElement = ({
   id,
@@ -87,7 +82,7 @@ const RuntimeElement = ({
 }: {
   id: string;
   engine: Engine;
-  components: RuntimeComponents;
+  components: MaterialRegistry;
   children?: ReactNode;
   tabKey?: unknown;
 }): React.JSX.Element | null => {
@@ -98,23 +93,7 @@ const RuntimeElement = ({
   const getSnapshot = () => engine.elements[id];
   const element = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-  const callbacks = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(engine.injectionCallback[id] ?? {}).map(([event, handlers]) => [
-          event,
-          (...args: unknown[]) => {
-            let result: unknown;
-            for (const handler of handlers) {
-              const value = handler(...args);
-              if (result === undefined) result = value;
-            }
-            return result;
-          },
-        ]),
-      ),
-    [engine, id],
-  );
+  const callbacks = useMemo(() => createElementCallbacks(engine, id), [engine, id]);
 
   if (!element || element.hidden) return null;
 
@@ -137,7 +116,7 @@ const RuntimeTree = ({
   components,
 }: {
   engine: Engine;
-  components: RuntimeComponents;
+  components: MaterialRegistry;
 }): React.JSX.Element => {
   return (
     <>
@@ -186,24 +165,22 @@ const RuntimeCanvas = ({
 
   const flowFailed = failedSchema === schema;
 
-  const engine = useMemo(() => {
-    const instance = createEngine(schema, app);
-    bindPageNavigation(instance, navigation);
-    installMaterialState(instance, materials);
-    withFlowEngine({
-      engine: instance,
-      schema,
-      observer,
-      logicNodes: { start: captureRuntimeEvent, ...createLogicNodes() },
-      onError: (error) => {
-        if (activeSchema.current !== schema) return;
-        setFailedSchema(schema);
-        flowErrorHandler.current?.(error);
-      },
-    });
-    bindMaterialEventPayloads(instance);
-    return instance;
-  }, [schema, materials, navigation, observer, app]);
+  const engine = useMemo(
+    () =>
+      createPageEngine({
+        schema,
+        app,
+        navigation,
+        materials,
+        observer,
+        onError: (error) => {
+          if (activeSchema.current !== schema) return;
+          setFailedSchema(schema);
+          flowErrorHandler.current?.(error);
+        },
+      }),
+    [schema, materials, navigation, observer, app],
+  );
 
   useLayoutEffect(() => {
     engine.activate();

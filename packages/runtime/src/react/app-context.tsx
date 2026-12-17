@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, useCallback } from 'react';
-import type { OrigamixApp } from './create-app';
+import type { OrigamixApp } from '../core/app/create-app';
 export const AppContext = createContext<OrigamixApp | undefined>(undefined);
 export const OrigamixAppProvider = ({
   app,

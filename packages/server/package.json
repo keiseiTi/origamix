@@ -58,10 +58,11 @@
     "pino": "^10.3.1"
   },
   "devDependencies": {
+    "@types/node": "^24.13.3",
     "drizzle-kit": "1.0.0-rc.5",
     "eslint": "^10.9.0",
-    "tsdown": "^0.23.3",
     "tsx": "4.23.13",
-    "typescript-eslint": "^8.67.0"
+    "typescript-eslint": "^8.67.0",
+    "vitest": "^4.1.0"
   }
 }

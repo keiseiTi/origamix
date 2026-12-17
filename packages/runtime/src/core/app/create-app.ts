@@ -4,8 +4,8 @@ import {
   defaultApplicationConfig,
   type ApplicationConfig,
 } from '@origamix/shared';
-import { createEngine } from '../core/engine';
-import { withFlowEngine } from '../core/flow';
+import { createEngine } from '../engine';
+import { withFlowEngine } from '../flow';
 import { logicNodes } from '../logic-nodes';
 import { createAppStore } from './store';
 import { createTransport } from './request';

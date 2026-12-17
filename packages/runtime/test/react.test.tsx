@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ORIGAMIX_VERSION } from '@origamix/shared';
-import { DesignRenderer } from '@/design';
+import { DesignRenderer } from '@/react/design';
 import { expect, it } from 'vitest';
 import type { RuntimeSchema as Schema } from '@/core/types';
 

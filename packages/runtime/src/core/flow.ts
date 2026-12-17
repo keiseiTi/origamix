@@ -1,5 +1,5 @@
 import type { PageFlow } from '@origamix/shared';
-import type { RuntimeObserver } from '../observation';
+import type { RuntimeObserver } from './observation';
 import type { LogicNodes, RuntimeEngine, RuntimeSchema } from './types';
 
 /** Order reachable nodes so an active join runs after its active predecessors. */

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultApplicationConfig, getFlowNodeManifest } from '@origamix/shared';
-import { createOrigamixApp } from '@/app/create-app';
+import { createOrigamixApp } from '@/core/app/create-app';
 
 afterEach(() => vi.unstubAllGlobals());
 

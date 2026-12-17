@@ -6,7 +6,7 @@ import {
   commitMaterialProps,
   runtimeCapability,
 } from './material-state';
-import type { FlowExecuteContext, LogicNodes } from './core/types';
+import type { FlowExecuteContext, LogicNodes } from './types';
 import { isFlowNodeProps, type FlowNodeProps, type RuntimeFlowNodeType } from '@origamix/shared';
 
 import { executeHyperValue, resolveHyperContext } from './execute';

@@ -11,7 +11,9 @@ description: 从页面 Schema 到 React 渲染与事件执行。
 
 ## 关键入口
 
-`src/index.ts` 提供唯一根入口 `@origamix/runtime`，导出运行态 `OrigamixPage`、编辑态 `DesignRenderer`、未知物料检测和诊断契约。两种模式复用 `src/core/` 中的渲染与流程核心；编辑态不创建业务执行会话。工作区与发布归档统一使用 `dist`，生成项目不依赖编辑宿主。
+`src/index.ts` 提供唯一根入口 `@origamix/runtime`，导出运行态 `OrigamixPage`、编辑态 `DesignRenderer`、未知物料检测和诊断契约。工作区与发布归档统一使用 `dist`，生成项目不依赖编辑宿主。
+
+`src/core/` 管理应用状态、布局解析、页面引擎和流程执行，不依赖 React。`src/react/` 负责组件渲染、Context、Hooks 和会话生命周期。运行态与编辑态共用布局解析和 React 渲染器，只有运行态会调用 `core/page.ts` 创建页面引擎。
 
 ## 协作边界
 
@@ -19,7 +21,7 @@ description: 从页面 Schema 到 React 渲染与事件执行。
 
 ## 事件执行
 
-`src/logic-nodes.ts` 注册 Shared 定义的节点处理器；`src/execute.ts` 统一解析 HyperValue、上下文与函数参数。开始节点由引擎处理；自定义 JS 和其他节点函数都在页面 Runtime 执行，Editor 与 Server 只处理配置。
+`src/core/logic-nodes.ts` 注册 Shared 定义的节点处理器；`src/core/execute.ts` 统一解析 HyperValue、上下文与函数参数。开始节点由引擎处理；自定义 JS 和其他节点函数都在页面 Runtime 执行，Editor 与 Server 只处理配置。
 
 上下文使用 `state.elementId.property`、`global.name`、`result.nodeId.path`；函数参数还可绑定公开的 `method.elementId.methodName`。函数体接收按参数列表顺序解析的值，异步节点等待 Promise。方法节点把求值结果作为一个参数传入，数组不展开。
 

@@ -24,12 +24,13 @@
   "dependencies": {
     "@origamix/server": "workspace:*",
     "@origamix/shared": "workspace:*",
-    "@sinclair/typebox": "^0.34.52",
     "nanoid": "^6.0.1"
   },
   "devDependencies": {
+    "@types/node": "^24.13.3",
     "electron": "^44.0.0",
     "electron-builder": "^26.15.0",
-    "tsx": "4.23.13"
+    "tsx": "4.23.13",
+    "vitest": "^4.1.0"
   }
 }

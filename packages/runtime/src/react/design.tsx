@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode, type HTMLAttributes, type RefAttributes } from 'react';
-import { parseLayout } from './core/layout';
-import type { MaterialRegistry, RuntimeSchema } from './core/types';
+import { parseLayout } from '../core/layout';
+import type { RuntimeSchema } from '../core/types';
+import type { MaterialRegistry } from './types';
 import { DiagnosticsProvider, type RuntimeDiagnosticsProps } from './diagnostics';
 import { MaterialView, renderLayout } from './renderer';
 

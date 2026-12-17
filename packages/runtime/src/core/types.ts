@@ -1,27 +1,10 @@
-import type { RuntimeObservationData } from '../observation';
+import type { RuntimeObservationData } from './observation';
 import type { OrigamixPageSchema } from '@origamix/shared';
-import type { ComponentType, LazyExoticComponent, ReactNode } from 'react';
 
 /** Accept JSON module inference for extension metadata. */
 export type RuntimeSchema = Omit<OrigamixPageSchema, 'extensions'> & {
   extensions: Record<string, unknown>;
 };
-export type RuntimeMaterialProps = {
-  'data-element-id'?: string;
-  om_readonly?: boolean;
-  om_mode?: 'design' | 'render';
-  om_dropPlaceholder?: ReactNode;
-  om_designOpen?: boolean;
-  om_getDesignContainer?: () => HTMLElement;
-  om_designLayer?: number;
-  om_onDesignClose?: () => void;
-  om_renderDesignFrame?: (content: ReactNode) => ReactNode;
-  om_runtimeWrites?: Readonly<Record<string, number>>;
-  om_setRuntimeState?: (state: Record<string, unknown>) => void;
-  om_setContextActions?: (values: Record<string, unknown>) => void;
-  [key: string]: unknown;
-};
-export type MaterialRegistry = Record<string, ComponentType | LazyExoticComponent<ComponentType>>;
 export type LayoutNode = { id: string; children: LayoutNode[] };
 export type RuntimeElementState = {
   type: string;
@@ -30,7 +13,7 @@ export type RuntimeElementState = {
 };
 export type Listener = (...args: unknown[]) => unknown;
 export interface RuntimeEngine {
-  readonly app?: import('../app/create-app').OrigamixApp;
+  readonly app?: import('./app/create-app').OrigamixApp;
   elements: Record<string, RuntimeElementState>;
   layouts: LayoutNode[];
   injectionCallback: Record<string, Record<string, Listener[]>>;

@@ -1,6 +1,6 @@
 import { equalJson } from '@origamix/shared';
 import type { MaterialManifest } from '@origamix/shared';
-import type { RuntimeEngine, FlowExecuteContext } from './core/types';
+import type { RuntimeEngine, FlowExecuteContext } from './types';
 
 type Engine = RuntimeEngine;
 type Context = FlowExecuteContext<Record<string, unknown>>;
