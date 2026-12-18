@@ -28,6 +28,37 @@ import { createProjectAgent } from '@/agent/project/project-agent';
 import { createProjectAgentTools } from '@/agent/project/project-agent-tools';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
+it('settles a project deadline as a failure and releases the project for the next request', async () => {
+  const db = new ApplicationDatabase(':memory:');
+  vi.useFakeTimers();
+  try {
+    const service = createProjectAgentService({
+      repository: sqliteProjectAgentRepository(db),
+      authorize: async () => undefined,
+      answer: async (_request, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        }),
+    });
+    const projectId = 'project_test';
+    const first = await service.start({
+      projectId,
+      clientRequestId: 'deadline',
+      message: '创建列表',
+    });
+    await vi.advanceTimersByTimeAsync(90 * 60_000);
+    await expect(service.getRun(projectId, first.runId)).resolves.toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('90 分钟'),
+    });
+    await service.start({ projectId, clientRequestId: 'next_request', message: '查看页面' });
+    await service.shutdown();
+  } finally {
+    vi.useRealTimers();
+    db.close();
+  }
+});
+
 it('deduplicates a retained request, isolates project conversations, and recovers an interrupted run', async ({
   onTestFinished,
 }) => {
@@ -217,8 +248,7 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
         const tool = tools?.find(({ name }) => name === 'complete_page_run');
         if (!tool || !signal || !target.page) throw new Error('missing page execution scope');
         const current = await getWorkingSchemaState(target.page);
-        const input = {
-          outcome: 'apply_changes',
+        const batch = {
           operations: [
             {
               operation: 'updateElementProps',
@@ -226,8 +256,25 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
               set: { padding: 16 },
             },
           ],
-          response: '已调整页面容器',
         };
+        const preflight = tools?.find(({ name }) => name === 'validate_page_operations');
+        if (!preflight) throw new Error('missing preflight');
+        const { validationId } = (await preflight.execute(batch, signal)) as {
+          validationId: string;
+        };
+        expect(validationId).toEqual(expect.any(String));
+        expect((await getWorkingSchemaState(target.page)).workingVersion).toBe(
+          current.workingVersion,
+        );
+        batch.operations[0]!.set.padding = 99;
+        const input = { outcome: 'apply_changes', validationId, response: '已调整页面容器' };
+        await expect(
+          tool.execute({ ...input, validationId: 'another-run' }, signal),
+        ).rejects.toMatchObject({ statusCode: 422 });
+        await expect(tool.execute({ ...input, ...batch }, signal)).rejects.toMatchObject({
+          statusCode: 422,
+        });
+        await expect(preflight.execute(batch, signal)).rejects.toMatchObject({ statusCode: 422 });
         await onEvent?.({ type: 'tool_start', toolCallId: 'commit', toolName: tool.name, input });
         const result = await tool.execute(input, signal);
         await onEvent?.({

@@ -13,7 +13,7 @@ import type { AgentEngine } from '../../src/agent/model/agent-engine';
 import { createProjectAgentService } from '../../src/agent/project/project-agent-service';
 import { mysqlProjectAgentRepository } from '../../src/agent/project/project-agent-repository';
 import { WebAgentRunRepository } from '../../src/agent/persistence/web-agent-repository';
-import { resolveAgentRunBudget } from '../../src/agent/model/run-budget';
+import { DEFAULT_AGENT_RUN_BUDGET } from '../../src/agent/model/run-budget';
 import { AgentRunService } from '../../src/agent/page/run-service';
 import { hashOperations } from '../../src/agent/tools/operation-digest';
 import { WebConversationService } from '../../src/conversations/web-conversation-service';
@@ -248,7 +248,7 @@ try {
   const admission = {
     modelRef: 'deepseek-flash',
     runKind: 'page_assistant' as const,
-    budget: resolveAgentRunBudget(),
+    budget: DEFAULT_AGENT_RUN_BUDGET,
     promptVersion: '1',
     policyVersion: '1',
     toolsetVersion: '1',

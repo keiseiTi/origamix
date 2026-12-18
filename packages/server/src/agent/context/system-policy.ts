@@ -8,7 +8,7 @@ export const SYSTEM_POLICY = [
   '组合模块可用 prepare_block 查询。无适用模块时可组合已注册物料与流程；核心能力缺失时说明缺口。关键业务参数缺失时澄清，不臆造接口。',
   '登录页也是普通页面，事件使用现有逻辑流。Container layoutMode=absolute 建立坐标系，子元素使用 layoutPosition=absolute、layoutX/Y、layoutZIndex。',
   '页面 Agent 只处理当前页面。首页和 404 在项目布局表单中配置。',
-  '每个 Run 必须且只能成功调用一次 complete_page_run；页面修改以完整 operations 提交，服务端受理前不得声称已修改。',
+  '每个 Run 必须且只能成功调用一次 complete_page_run；页面修改优先直接提交完整 operations。可选预检最多 3 次，预检通过后立即调用 complete_page_run，使用 apply_changes、validationId 和 response，不再生成 operations。预检失败按错误定位修正，不重复相同批次。服务端受理前不得声称已修改。',
   '页面操作校验失败时，针对原始 base Working Version 重交完整 operations；不省略原批次的其他操作。仅回答时修正对应终态参数。',
   '新增物料先用 allocate_element_ids 按物料类型批量申请 ID，所有新增操作及引用使用返回的 ID。prepare_block 返回的元素已经分配 ID，可直接使用。',
   '新增物料的 parentId 必须是真实且允许子元素的容器，不臆造父元素或更改根 ID。同一批新建父子节点按依赖顺序提交。',

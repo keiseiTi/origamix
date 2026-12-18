@@ -18,7 +18,7 @@ import {
 } from '@/schema/schema-service';
 import { AgentRunRepository } from '@/agent/persistence/run-repository';
 import { AgentRunService } from '@/agent/page/run-service';
-import { resolveAgentRunBudget } from '@/agent/model/run-budget';
+import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 import { AgentToolAuditRepository } from '@/agent/persistence/tool-audit-repository';
 import { ConversationRepository } from '@/conversations/conversation-repository';
 import { ConversationService } from '@/conversations/conversation-service';
@@ -167,7 +167,7 @@ describe('Project page persistence and recovery', () => {
         baseWorkingVersion: 1,
         modelRef: 'fake/model',
         runKind: 'page_assistant',
-        budget: resolveAgentRunBudget(),
+        budget: DEFAULT_AGENT_RUN_BUDGET,
         promptVersion: '1',
         policyVersion: '1',
         toolsetVersion: '1',

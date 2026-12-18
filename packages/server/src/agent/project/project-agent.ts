@@ -1,3 +1,4 @@
+import { projectPlanningBudget, RunBudgetController } from '../model/run-budget';
 import {
   getFlowNodeManifest,
   initializationNodeTypes,
@@ -18,7 +19,6 @@ import { Check } from '@sinclair/typebox/value';
 import { ApiError, invalid } from '../../errors';
 import { AgentEngineError, type AgentEngine } from '../model/agent-engine';
 import { redactAgentMessage } from '../events/safe-error';
-import { RunBudgetController } from '../tools/registry';
 
 const systemPrompt = [
   '你是 Origamix 项目助手。根据项目已保存的页面、菜单、布局和路由回答问题，解释影响范围和建议修改步骤。',
@@ -46,6 +46,7 @@ export const createProjectAgent =
       projectId: string;
       message: string;
       selectedPageId?: string;
+      onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
       history: { role: 'user' | 'assistant'; text: string }[];
     },
     signal: AbortSignal,
@@ -53,16 +54,12 @@ export const createProjectAgent =
     if (!request.message.trim()) throw invalid('请输入项目问题');
     const settings = await input.getSettings(request.projectId);
     signal.throwIfAborted();
-    const budget = new RunBudgetController({
-      ...input.budget,
-      maxModelCalls: Math.min(input.budget.maxModelCalls, 6),
-      maxRequestOutputTokens: Math.min(input.budget.maxRequestOutputTokens ?? 8000, 8000),
-    });
+    const budget = new RunBudgetController(projectPlanningBudget(input.budget));
     const { engine, modelRef } = await input.getModel();
     let text: string;
     let plan: ProjectAgentPlan | undefined;
     let proposal: ApplicationProposal | undefined;
-    let calls = 0;
+
     const resolveSchema = Type.Object(
       { name: Type.String({ minLength: 1, maxLength: 128 }) },
       { additionalProperties: false },
@@ -74,8 +71,7 @@ export const createProjectAgent =
     const restrict = (toolSignal: AbortSignal) => {
       signal.throwIfAborted();
       toolSignal.throwIfAborted();
-      if (++calls > input.budget.maxToolCalls)
-        throw new AgentEngineError('BUDGET_EXCEEDED', '项目工具调用次数超限');
+      budget.consumeToolCall();
     };
     const submit = (steps: unknown) => {
       if (plan || proposal || !isProjectAgentPlan(steps)) throw invalid('项目步骤无效或已提交');
@@ -208,11 +204,7 @@ export const createProjectAgent =
         ],
         signal,
         timeoutMs: budget.budget.maxDurationMs,
-        budget: {
-          remainingModelCalls: () => budget.remainingModelCalls(),
-          beforeRequest: (...args) => budget.beforeRequest(...args),
-          recordUsage: (usage) => budget.recordUsage(usage),
-        },
+        budget,
       });
       text = answer.text;
     } catch (error) {
@@ -220,6 +212,8 @@ export const createProjectAgent =
       if (error instanceof AgentEngineError)
         throw new ApiError(redactAgentMessage(error.message), error.code === 'TIMEOUT' ? 504 : 422);
       throw error;
+    } finally {
+      request.onUsage?.(budget.snapshot());
     }
     signal.throwIfAborted();
 

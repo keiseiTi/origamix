@@ -1,3 +1,4 @@
+import { createPageSubmissionTools } from '../tools/page-preflight';
 import type { DiagnosticLogger } from '../../logging/logger';
 import { AgentService } from './agent-service';
 import { ContextAssembler } from '../context/context-assembler';
@@ -114,8 +115,12 @@ export const createPageAgentRuntime = (input: {
           ids,
         ),
         ...createDomainAgentTools(scope, { projects, docs, diagnostics }),
-        createValidatePageOperationsTool(projects, scope, ids, resolvePage),
-        complete,
+        ...createPageSubmissionTools(
+          scope.runId,
+          createValidatePageOperationsTool(projects, scope, ids, resolvePage),
+          complete,
+          logger,
+        ),
       ]);
     },
     audit: async (audit) => {

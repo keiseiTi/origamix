@@ -1,3 +1,4 @@
+import { PROJECT_EXECUTION_MINUTES } from '../model/run-budget';
 import { equalJson } from '@origamix/shared';
 import type { ProjectAgentRun } from '@origamix/shared';
 import { ApiError, conflict, invalid } from '../../errors';
@@ -48,6 +49,23 @@ export const createProjectExecution = ({
     history: Parameters<typeof answer>[0]['history'],
     task: ActiveRun,
   ) => {
+    // Only count active execution. A user clarification or confirmation starts
+    // a new window, and completed steps remain protected by durable checkpoints.
+    const startedAt = Date.now();
+    const deadline = new ApiError(
+      `项目任务执行超过 ${PROJECT_EXECUTION_MINUTES} 分钟，请核对已完成步骤后继续`,
+      504,
+    );
+    const timer = setTimeout(
+      () => task.controller.abort(deadline),
+      PROJECT_EXECUTION_MINUTES * 60_000,
+    );
+    let inputTokens = 0;
+    let outputTokens = 0;
+    const onUsage = (usage: { inputTokens: number; outputTokens: number }) => {
+      inputTokens += usage.inputTokens;
+      outputTokens += usage.outputTokens;
+    };
     let working = run;
     const save = async (patch: Partial<ProjectAgentRun>) => {
       const next = { ...working, ...patch, updatedAt: nextUpdatedAt(working) };
@@ -68,6 +86,7 @@ export const createProjectExecution = ({
               : run.message,
             selectedPageId: run.clarificationResponse?.pageId,
             history,
+            onUsage,
           },
           task.controller.signal,
         );
@@ -86,7 +105,13 @@ export const createProjectExecution = ({
         const executing = { ...step, status: 'running' as const };
         await saveStep(executing);
         try {
-          const settled = await tools.execute(working, executing, saveStep, task.controller.signal);
+          const settled = await tools.execute(
+            working,
+            executing,
+            saveStep,
+            task.controller.signal,
+            onUsage,
+          );
           await saveStep(settled);
           if (settled.status !== 'completed') break;
         } catch (error) {
@@ -117,19 +142,43 @@ export const createProjectExecution = ({
               : 'completed',
       };
     } catch (error) {
-      outcome = task.controller.signal.aborted
-        ? { status: 'cancelled' }
-        : {
-            status: 'failed',
-            error: error instanceof ApiError ? error.message : '项目助手运行失败，请重试',
-          };
+      outcome =
+        task.controller.signal.reason === deadline
+          ? { status: 'failed', error: deadline.message }
+          : task.controller.signal.aborted
+            ? { status: 'cancelled' }
+            : {
+                status: 'failed',
+                error: error instanceof ApiError ? error.message : '项目助手运行失败，请重试',
+              };
+    }
+    clearTimeout(timer);
+    const previous = working;
+    if (task.controller.signal.reason === deadline) {
+      // Keep any child receipt for reconciliation on explicit resume.
+      working = {
+        ...working,
+        steps: working.steps.map((step) =>
+          step.status === 'running'
+            ? { ...step, status: 'failed', errorCode: 'TIMEOUT', message: deadline.message }
+            : step,
+        ),
+      };
     }
     task.settlement = {
       outcome: { ...working, ...outcome, updatedAt: nextUpdatedAt(working) },
-      previous: working,
+      previous,
     };
     try {
       await persistOutcome(task);
+      logger?.info({
+        event: 'project_agent.execution',
+        runId: run.runId,
+        status: outcome.status,
+        durationMs: Date.now() - startedAt,
+        inputTokens,
+        outputTokens,
+      });
     } catch {
       logger?.error({ event: 'project_agent.finish_failed', runId: run.runId });
     }

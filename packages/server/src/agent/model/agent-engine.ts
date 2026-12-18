@@ -87,6 +87,8 @@ export interface AgentEngineTool {
   name: string;
   description: string;
   parameters: TSchema;
+  available?: () => boolean;
+  resolveInput?: (input: unknown) => unknown;
   execute: (input: unknown, signal: AbortSignal) => Promise<unknown>;
 }
 
@@ -143,6 +145,7 @@ export interface AgentEngineUsage {
 export interface AgentEngineRequest {
   budget?: {
     remainingModelCalls?: () => number;
+    remainingHint?: () => string;
     beforeRequest: (
       estimatedInputTokens: number,
       contextWindow: number,

@@ -12,7 +12,7 @@ import { webAgentUsage } from '../../agent/usage/agent-usage-repository';
 import { AgentUsageService } from '../../agent/usage/agent-usage-service';
 import type { RowDataPacket } from 'mysql2/promise';
 import { WebAgentRunRepository } from '../../agent/persistence/web-agent-repository';
-import { resolveAgentRunBudget } from '../../agent/model/run-budget';
+import { DEFAULT_AGENT_RUN_BUDGET } from '../../agent/model/run-budget';
 import type { AgentEngine } from '../../agent/model/agent-engine';
 import { WebConversationService } from '../../conversations/web-conversation-service';
 import { webQueries, openWebDatabase } from '../../database/mysql-web';
@@ -81,10 +81,6 @@ export const startWebServer = async (input: {
     const usageRepository = webAgentUsage(pool);
     const runs = new WebAgentRunRepository(pool);
     const conversations = new WebConversationService(pool, projects, runs);
-    const budget = resolveAgentRunBudget(
-      process.env.ORIGAMIX_AGENT_BUDGET_PROFILE,
-      process.env.ORIGAMIX_AGENT_BUDGET_JSON,
-    );
     const injectedEngine = input.agentEngine;
     const getRunModel = () =>
       injectedEngine
@@ -103,7 +99,7 @@ export const startWebServer = async (input: {
       engine: input.agentEngine ?? modelSettings.getRunModel().engine,
       audit: (event) => runs.appendAudit(event),
       recordReportedUsage: usageRepository.record,
-      budget,
+      budget: DEFAULT_AGENT_RUN_BUDGET,
     });
     const template = input.templateDownload;
     const projectAgent = createProjectAgentService({
@@ -121,7 +117,7 @@ export const startWebServer = async (input: {
       answer: createProjectAgent({
         getSettings: projects.getSettings,
         getModel: async () => getRunModel(),
-        budget,
+        budget: DEFAULT_AGENT_RUN_BUDGET,
       }),
       logger,
     });

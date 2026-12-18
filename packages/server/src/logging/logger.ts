@@ -14,6 +14,8 @@ const eventFields: Readonly<Record<string, readonly string[]>> = {
     'resultWorkingVersion',
     'errorCode',
   ],
+  'agent.preflight': ['runId', 'attempts', 'valid', 'errorCode', 'repeated'],
+  'project_agent.execution': ['runId', 'durationMs', 'status', 'inputTokens', 'outputTokens'],
   'agent.model_usage': [
     'runId',
     'requestIndex',

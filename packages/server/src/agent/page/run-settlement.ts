@@ -8,7 +8,7 @@ import {
 import { inspectWorkingCommit } from './run-recovery';
 import { AgentEngineError, workingCommitUnconfirmed } from '../model/agent-engine';
 import { redactAgentMessage } from '../events/safe-error';
-import { RunBudgetController } from '../tools/registry';
+import type { RunBudgetController } from '../model/run-budget';
 import type { RunExecutorDependencies, RunResult } from './run-executor';
 
 export const textContent = (text: string): MessageContent => ({

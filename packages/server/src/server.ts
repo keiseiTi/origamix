@@ -18,7 +18,7 @@ import { fileSchemaPageResolver, getWorkingSchemaState } from './schema/schema-s
 import { createHttpServer } from './http/server';
 import { RuntimeDiagnosticCache } from './diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from './diagnostics/diagnostic-service';
-import { resolveAgentRunBudget } from './agent/model/run-budget';
+import { DEFAULT_AGENT_RUN_BUDGET } from './agent/model/run-budget';
 import { DEEPSEEK_FLASH_MODEL_ID } from './agent/model/agent-engine';
 import { AgentToolAuditRepository } from './agent/persistence/tool-audit-repository';
 import { createServerLifecycle } from './hosts/server-lifecycle';
@@ -40,10 +40,6 @@ export const startServer = async (input: {
   const port = input.port ?? 1029;
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     throw new Error('后端端口必须为 0 到 65535 的整数');
-  const agentBudget = resolveAgentRunBudget(
-    process.env.ORIGAMIX_AGENT_BUDGET_PROFILE,
-    process.env.ORIGAMIX_AGENT_BUDGET_JSON,
-  );
   const database = (() => {
     try {
       return new ApplicationDatabase(input.databasePath);
@@ -86,7 +82,7 @@ export const startServer = async (input: {
       history: conversations,
       engine,
       diagnostics: runtimeDiagnostics,
-      budget: agentBudget,
+      budget: DEFAULT_AGENT_RUN_BUDGET,
       getModelRef,
       recordReportedUsage: usageRepository.record,
       audit: (event) => {
@@ -108,7 +104,7 @@ export const startServer = async (input: {
       answer: createProjectAgent({
         getSettings: projectService.getSettings,
         getModel: async () => ({ engine, modelRef: await getModelRef() }),
-        budget: agentBudget,
+        budget: DEFAULT_AGENT_RUN_BUDGET,
       }),
       logger,
     });

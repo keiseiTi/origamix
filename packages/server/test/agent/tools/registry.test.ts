@@ -1,10 +1,9 @@
-import { resolveAgentRunBudget } from '@/agent/model/run-budget';
+import { DEFAULT_AGENT_RUN_BUDGET, RunBudgetController } from '@/agent/model/run-budget';
 import { Type } from '@sinclair/typebox';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RunBudget } from '@origamix/shared';
 import {
   AgentToolRegistry,
-  RunBudgetController,
   createDefaultAgentToolEntries,
   type ToolAuditEvent,
 } from '@/agent/tools/registry';
@@ -76,13 +75,39 @@ describe('Agent tool policy and budget', () => {
     });
   });
 
+  it('allows the observed patient-list workload beyond ten minutes but enforces the new deadline', () => {
+    vi.useFakeTimers();
+    try {
+      const tracker = new RunBudgetController(DEFAULT_AGENT_RUN_BUDGET);
+      for (let turn = 0; turn < 15; turn++) {
+        tracker.beforeRequest(106_924, 160_000, 32_000);
+        tracker.recordUsage({ inputTokens: 41_078, outputTokens: 2_499 });
+      }
+      vi.advanceTimersByTime(601_000);
+      expect(tracker.beforeRequest(110_000, 160_000, 32_000)).toBe(32_000);
+      tracker.recordUsage({ inputTokens: 60_000, outputTokens: 3_000 });
+      vi.advanceTimersByTime(300_000);
+      expect(() => tracker.beforeRequest(100, 160_000, 32_000)).toThrow('运行时长');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    [128_000, 102_400, 25_600],
+    [256_000, 204_800, 51_200],
+    [1_000_000, 800_000, 96_000],
+    [2_000_000, 1_600_000, 96_000],
+  ])('reserves output space in a %i-token context', (window, limit, output) => {
+    const tracker = new RunBudgetController(DEFAULT_AGENT_RUN_BUDGET);
+    expect(() => tracker.beforeRequest(limit + 1, window, 384_000)).toThrow('单次输入');
+    expect(tracker.beforeRequest(limit, window, 384_000)).toBe(output);
+    tracker.recordUsage({ inputTokens: limit, outputTokens: output });
+    expect(tracker.beforeRequest(100, window, 8192)).toBe(8192);
+  });
+
   it('enforces model, output, and repair budgets', () => {
-    expect(() => resolveAgentRunBudget('standard', '{"maxModelCalls":0}')).toThrow();
-    expect(() => resolveAgentRunBudget('standard', '{"maxInputTokens":1}')).toThrow();
-    expect(() => resolveAgentRunBudget('unknown')).toThrow();
-    const configured = new RunBudgetController(
-      resolveAgentRunBudget('complex', '{"maxModelCalls":1}'),
-    );
+    const configured = new RunBudgetController({ ...DEFAULT_AGENT_RUN_BUDGET, maxModelCalls: 1 });
     configured.beforeRequest(100, 100000, 16000);
     configured.recordUsage({ inputTokens: 100, outputTokens: 1 });
     expect(() => configured.beforeRequest(100, 100000, 16000)).toThrow('模型调用次数');

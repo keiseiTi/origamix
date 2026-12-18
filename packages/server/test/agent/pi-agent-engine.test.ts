@@ -1,17 +1,18 @@
+import { createPageSubmissionTools } from '@/agent/tools/page-preflight';
 import { Type } from '@sinclair/typebox';
 import { createModels } from '@earendil-works/pi-ai';
 import {
   fauxAssistantMessage,
+  type FauxResponseStep,
   fauxProvider,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux';
 import { describe, expect, it, vi } from 'vitest';
-import { RunBudgetController } from '@/agent/tools/registry';
-import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
+import { DEFAULT_AGENT_RUN_BUDGET, RunBudgetController } from '@/agent/model/run-budget';
 import { DEEPSEEK_FLASH_MODEL_ID, type AgentEngineEvent } from '@/agent/model/agent-engine';
 import { PiAgentEngine } from '@/agent/model/pi-agent-engine';
 
-const setup = (responses: ReturnType<typeof fauxAssistantMessage>[], tokensPerSecond = 10_000) => {
+const setup = (responses: FauxResponseStep[], tokensPerSecond = 10_000) => {
   const faux = fauxProvider({ provider: 'deepseek', tokensPerSecond });
   faux.setResponses(responses);
   const models = createModels();
@@ -26,6 +27,73 @@ const setup = (responses: ReturnType<typeof fauxAssistantMessage>[], tokensPerSe
 };
 
 describe('PiAgentEngine', () => {
+  it('bounds repeated preflights and keeps the latest candidate for direct repair', async () => {
+    const preflight = (padding: number) =>
+      fauxAssistantMessage(
+        fauxToolCall('validate_page_operations', {
+          operations: [{ operation: 'updateElementProps', elementId: 'root', set: { padding } }],
+        }),
+        { stopReason: 'toolUse' },
+      );
+    const { engine, stream } = setup([
+      preflight(991),
+      preflight(991),
+      preflight(992),
+      fauxAssistantMessage(
+        fauxToolCall('complete_page_run', {
+          outcome: 'apply_changes',
+          operations: [
+            { operation: 'updateElementProps', elementId: 'root', set: { padding: 16 } },
+          ],
+          response: '完成',
+        }),
+        { stopReason: 'toolUse' },
+      ),
+    ]);
+    const validate = vi.fn(async () => ({
+      valid: false,
+      errors: [{ code: 'BAD_PROP', path: '/padding' }],
+    }));
+    const commit = vi.fn(async () => ({ accepted: true }));
+    const tools = createPageSubmissionTools(
+      'test',
+      {
+        name: 'validate_page_operations',
+        description: 'preflight',
+        parameters: Type.Object({ operations: Type.Array(Type.Unknown()) }),
+        execute: validate,
+      },
+      {
+        name: 'complete_page_run',
+        description: 'complete',
+        parameters: Type.Object({}),
+        execute: commit,
+      },
+    );
+    await engine.run({
+      modelId: DEEPSEEK_FLASH_MODEL_ID,
+      systemPrompt: 'test',
+      prompt: '创建患者列表',
+      budget: new RunBudgetController(DEFAULT_AGENT_RUN_BUDGET),
+      tools,
+    });
+    expect(validate).toHaveBeenCalledTimes(2);
+    expect(commit).toHaveBeenCalledOnce();
+    const messages = stream.mock.calls[3]![1].messages;
+    expect(messages.at(-1)).toMatchObject({ toolsRemoved: [{ name: 'validate_page_operations' }] });
+    const calls = messages
+      .flatMap((message) => (message.role === 'assistant' ? message.content : []))
+      .filter((item) => item.type === 'toolCall');
+    expect(calls[0]?.arguments).toMatchObject({ superseded: true });
+    expect(calls.at(-1)?.arguments).toMatchObject({ operations: [{ set: { padding: 992 } }] });
+    await expect(tools[0]!.execute({}, new AbortController().signal)).rejects.toMatchObject({
+      statusCode: 422,
+    });
+    await expect(tools[0]!.execute({}, new AbortController().signal)).rejects.toMatchObject({
+      code: 'BUDGET_EXCEEDED',
+    });
+  });
+
   it('leaves room for submission and repair after more than ten discovery turns', async () => {
     const { engine, stream } = setup([
       ...Array.from({ length: 11 }, () =>
@@ -409,6 +477,34 @@ describe('PiAgentEngine', () => {
     });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
+  });
+
+  it('aborts a silent provider without waiting for the full page deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const { engine } = setup([
+        async (_context, options) => {
+          await new Promise<void>((resolve) =>
+            options?.signal?.addEventListener('abort', () => resolve(), { once: true }),
+          );
+          return fauxAssistantMessage('delayed');
+        },
+      ]);
+      const pending = engine.run({
+        modelId: DEEPSEEK_FLASH_MODEL_ID,
+        systemPrompt: 'test',
+        prompt: 'ping',
+        timeoutMs: 900_000,
+      });
+      const failure = expect(pending).rejects.toMatchObject({
+        code: 'TIMEOUT',
+        message: expect.stringContaining('3 分钟'),
+      });
+      await vi.advanceTimersByTimeAsync(180_001);
+      await failure;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('terminates a provider request when the Run timeout is reached', async () => {

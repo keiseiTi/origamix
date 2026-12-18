@@ -89,7 +89,7 @@ export const createCompletePageRunTool = (
     name: terminalToolName,
     description:
       '结束当前页面请求。' +
-      '每个 Run 必须且只能成功调用一次。需要修改时提交完整 operations 和最终回复；多个已有元素匹配但用户没有指定目标或明确批量范围时，必须提交 needs_clarification、question 和真实元素 candidates，不得先修改。只回答、无需修改或拒绝时提交对应 outcome。',
+      '每个 Run 必须且只能成功调用一次。修改时提交完整 operations 或本 Run 预检成功的 validationId（二选一），并提供最终回复；多个已有元素匹配但用户没有指定目标或明确批量范围时，必须提交 needs_clarification、question 和真实元素 candidates，不得先修改。只回答、无需修改或拒绝时提交对应 outcome。',
     parameters: CompletePageRunToolParametersSchema,
     execute: async (raw, signal) => {
       if (!Value.Check(CompletePageRunInputSchema, raw)) {

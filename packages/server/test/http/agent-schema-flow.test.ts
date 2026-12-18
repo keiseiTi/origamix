@@ -1,3 +1,5 @@
+import { createPageSubmissionTools } from '@/agent/tools/page-preflight';
+import { createValidatePageOperationsTool } from '@/agent/tools/validate-page-operations';
 import { AgentUsageService } from '@/agent/usage/agent-usage-service';
 import { desktopAgentUsage } from '@/agent/usage/agent-usage-repository';
 import { createAgentElementIds } from '@/agent/tools/element-ids';
@@ -110,13 +112,26 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
     const faux = fauxProvider({ provider: 'deepseek', tokensPerSecond: 100_000 });
     faux.setResponses([
       fauxAssistantMessage(
-        fauxToolCall('complete_page_run', {
-          outcome: 'apply_changes',
+        fauxToolCall('validate_page_operations', {
           operations: JSON.parse(JSON.stringify(operations)),
-          response: '已生成隐藏按钮的点击逻辑',
         }),
         { stopReason: 'toolUse' },
       ),
+      ({ messages }) => {
+        const reply = messages.find((message) => message.role === 'toolResult');
+        if (reply?.role !== 'toolResult' || reply.content[0]?.type !== 'text')
+          throw new Error('No preflight result');
+        const { validationId } = JSON.parse(reply.content[0].text);
+        if (!validationId) throw new Error('Missing validation receipt');
+        return fauxAssistantMessage(
+          fauxToolCall('complete_page_run', {
+            outcome: 'apply_changes',
+            validationId,
+            response: '已生成隐藏按钮的点击逻辑',
+          }),
+          { stopReason: 'toolUse' },
+        );
+      },
     ]);
     const models = createModels();
     models.setProvider(faux.provider);
@@ -146,10 +161,15 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
             readSnapshot,
             elementIds,
           ),
-          createCompletePageRunTool(
-            { projects, runs, runService, logger, loadMaterials: loadProjectMaterials },
-            { ...scope, maxSchemaBytes: 256 * 1024 },
-            elementIds,
+          ...createPageSubmissionTools(
+            scope.runId,
+            createValidatePageOperationsTool(projects, scope, elementIds),
+            createCompletePageRunTool(
+              { projects, runs, runService, logger, loadMaterials: loadProjectMaterials },
+              { ...scope, maxSchemaBytes: 256 * 1024 },
+              elementIds,
+            ),
+            logger,
           ),
         ]),
     });
@@ -229,6 +249,12 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       expect.arrayContaining([
         expect.objectContaining({ event: 'http.request.completed', requestId, statusCode: 202 }),
         expect.objectContaining({ event: 'agent.run.accepted', requestId, runId: started.run.id }),
+        expect.objectContaining({
+          event: 'agent.preflight',
+          valid: true,
+          attempts: 1,
+          runId: started.run.id,
+        }),
         expect.objectContaining({
           event: 'working.commit.completed',
           runId: started.run.id,

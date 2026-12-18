@@ -1,3 +1,4 @@
+import { compactToolHistory } from '../context/compact-tool-history';
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
 import type { Model, StreamFunction } from '@earendil-works/pi-ai';
 import type { SimpleStreamOptions } from '@earendil-works/pi-ai';
@@ -127,6 +128,18 @@ export class PiAgentEngine implements AgentEngine {
           controller.abort();
         }, request.timeoutMs)
       : undefined;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    const watchStream = () => {
+      if (idleTimer) idleTimer.refresh();
+      else
+        idleTimer = setTimeout(() => {
+          controller.abort(new AgentEngineError('TIMEOUT', '模型连续 3 分钟未返回数据', true));
+        }, 180_000);
+    };
+    const stopWatching = () => {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    };
     const emit = async (event: AgentEngineEvent) => request.onEvent?.(event);
     let text = '';
     const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
@@ -162,18 +175,34 @@ export class PiAgentEngine implements AgentEngine {
           if (fatalRunError) throw fatalRunError;
           if (controller.signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
           const remainingCalls = request.budget?.remainingModelCalls?.();
-          // Inject a fresh hint for this request only, without accumulating stale
-          // countdowns in the conversation or discarding exact tool read results.
+          const unavailable = new Set(
+            request.tools
+              ?.filter((tool) => tool.available && !tool.available())
+              .map((tool) => tool.name),
+          );
+          const hint = request.budget?.remainingHint?.() ?? '';
+          const page = !request.tools?.some((tool) => tool.name === 'submit_project_plan');
+          const projectHint = '请在预算内完成项目规划，禁止重复查询。';
+          const pageHint = unavailable.has('validate_page_operations')
+            ? '预检已结束，不得再次调用。若已获得 validationId，立即用它提交，否则修正后直接提交。'
+            : '';
+          const usageRatio =
+            measureInputContext(context).estimatedInputTokens / currentModel.contextWindow;
+          const windowHint =
+            usageRatio >= 0.7 ? '上下文即将达到输入上限，请停止可选读取，优先提交或澄清。' : '';
           const requestContext =
             remainingCalls === undefined
               ? context
               : normalizeContext({
                   ...context,
                   messages: [
-                    ...context.messages,
+                    ...compactToolHistory(context.messages, usageRatio),
                     {
                       role: 'system',
-                      content: `本 Run 剩余模型请求 ${remainingCalls} 次（包含当前响应），不是工具调用次数。独立且参数已知的只读工具请在同一响应中一起调用；分页或依赖前次结果的读取仍须等待结果。复用已读能力，不重复读取相同内容。至少预留 3 次模型请求用于终态提交及校验修复。${remainingCalls <= 3 ? '已进入提交与修复预留轮次：优先使用已核实的信息完成终态提交，避免无关读取和重复预检。' : ''}缺少必要信息时使用终态工具澄清，不得猜测字段或跳过校验，也不得在终态提交成功前声称修改完成。`,
+                      ...(unavailable.size
+                        ? { toolsRemoved: [...unavailable].map((name) => ({ name })) }
+                        : {}),
+                      content: `本 Run 剩余模型请求 ${remainingCalls} 次（包含当前响应），不是工具调用次数。${hint}${windowHint}${page ? pageHint + (remainingCalls <= 3 ? '已进入提交与修复预留轮次：优先提交，避免重复预检。' : '合并独立只读调用，复用已读信息，至少预留 3 次模型请求用于提交和修复。') + '缺少必要信息时使用终态工具澄清，不得猜测或跳过校验。' : projectHint}`,
                       timestamp: Date.now(),
                     },
                   ],
@@ -188,6 +217,7 @@ export class PiAgentEngine implements AgentEngine {
             ) ?? Math.min(16_000, currentModel.maxTokens);
           streamedBytes = 0;
           requestStartedAt = Date.now();
+          watchStream();
           return this.options.stream(currentModel, requestContext, {
             ...options,
             signal: controller.signal,
@@ -224,6 +254,8 @@ export class PiAgentEngine implements AgentEngine {
     let eventProcessingError: unknown;
     let eventQueue = Promise.resolve();
     const unsubscribe = agent.subscribe((event) => {
+      if (event.type === 'message_update' && idleTimer) watchStream();
+      if (event.type === 'message_end' && event.message.role === 'assistant') stopWatching();
       eventQueue = eventQueue.then(async () => {
         try {
           if (controller.signal.aborted) agent.abort();
@@ -336,6 +368,7 @@ export class PiAgentEngine implements AgentEngine {
       }
       throw normalized;
     } finally {
+      stopWatching();
       if (timer) clearTimeout(timer);
       request.signal?.removeEventListener('abort', forwardAbort);
       controller.signal.removeEventListener('abort', abortListener);

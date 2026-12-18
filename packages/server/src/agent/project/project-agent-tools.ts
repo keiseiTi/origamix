@@ -76,6 +76,7 @@ export const createProjectAgentTools = ({
     step: Step,
     checkpoint: (step: Step) => Promise<void>,
     signal: AbortSignal,
+    onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void,
   ): Promise<Step> => {
     signal.throwIfAborted();
     const { projectId } = run;
@@ -254,6 +255,7 @@ export const createProjectAgentTools = ({
         if (!retained) throw notFound('页面运行记录不存在');
         child = retained;
       }
+      onUsage?.(child);
       const outcome = child.outcomeJson;
       if (child.outcome === 'needs_clarification' && Check(ClarificationResultSchema, outcome))
         return {
