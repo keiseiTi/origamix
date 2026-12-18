@@ -17,6 +17,7 @@ type WorkbenchProject = Omit<ProjectRecord, 'path'> & { path?: string };
 type WorkbenchProjectWithPages = WorkbenchProject &
   Pick<ProjectWithPages, 'pages'> & {
     navigation?: ProjectNavigationInfo;
+    manifestMissing?: boolean;
   };
 
 export const projectsService = {

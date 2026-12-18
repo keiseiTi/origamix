@@ -18,6 +18,7 @@ export interface ProjectItem {
   name: string;
   path?: string;
   pages: PageItem[];
+  manifestMissing?: boolean;
   runtime?: 'origamix' | 'external';
   layoutEnabled?: boolean;
   loginPageId?: string;

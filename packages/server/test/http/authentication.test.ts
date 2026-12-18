@@ -235,8 +235,8 @@ describe('HTTP authentication and responses', () => {
       success: true,
       code: 200,
       data: expect.arrayContaining([
-        { ...project, pages: [page] },
-        { ...emptyProject, pages: [] },
+        { ...project, pages: [page], manifestMissing: true },
+        { ...emptyProject, pages: [], manifestMissing: true },
       ]),
     });
     expect(response.json().data).toHaveLength(2);

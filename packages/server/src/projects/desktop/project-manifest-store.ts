@@ -10,7 +10,7 @@ import {
   validateResolvedProjectStack,
 } from '@origamix/shared';
 
-import { conflict, invalid, notFound } from '../../errors';
+import { conflict, invalid, notFound, ProjectManifestMissingError } from '../../errors';
 
 export class ProjectManifestStore {
   async writeManifest(
@@ -40,7 +40,7 @@ export class ProjectManifestStore {
       return await readFile(join(projectPath, 'origamix.project.json'), 'utf8');
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-        throw invalid('项目配置文件 origamix.project.json 缺失，请恢复后重新打开');
+        throw new ProjectManifestMissingError();
       throw error;
     }
   }

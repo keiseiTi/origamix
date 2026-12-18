@@ -29,10 +29,11 @@ const ProjectNavigationRow = ({
   project: ProjectItem;
   activePageId: string | null;
 }): React.JSX.Element => {
+  const nameColor = project.manifestMissing ? ' text-red-700 dark:text-red-400' : '';
   const [metadataError, setMetadataError] = useState<string>();
   const [metadataAttempt, setMetadataAttempt] = useState(0);
   useEffect(() => {
-    if (project.runtime !== undefined) return;
+    if (project.manifestMissing || project.runtime !== undefined) return;
     let current = true;
     void projectsService
       .navigation(project.id)
@@ -60,16 +61,17 @@ const ProjectNavigationRow = ({
     return () => {
       current = false;
     };
-  }, [project.id, project.runtime, metadataAttempt]);
+  }, [project.id, project.manifestMissing, project.runtime, metadataAttempt]);
 
-  useErrorToast(metadataError);
+  useErrorToast(project.manifestMissing ? undefined : metadataError);
+
   return (
     <section className='mb-1'>
       <div className='group flex h-8.5 items-center gap-2 rounded-lg px-2 text-zinc-700 hover:bg-white dark:text-zinc-300 dark:hover:bg-zinc-900'>
         {project.runtime === 'external' ? (
           <>
             <Folder size={14} />
-            <span className='min-w-0 flex-1 truncate'>{project.name}</span>
+            <span className={`min-w-0 flex-1 truncate${nameColor}`}>{project.name}</span>
           </>
         ) : (
           <Button
@@ -79,7 +81,7 @@ const ProjectNavigationRow = ({
             onClick={() => onSelectPage(projectTabId(project.id))}
           >
             <Folder size={14} />
-            <span className='truncate'>{project.name}</span>
+            <span className={`truncate${nameColor}`}>{project.name}</span>
           </Button>
         )}
         <div>
@@ -104,7 +106,7 @@ const ProjectNavigationRow = ({
           </Button>
         </div>
       </div>
-      {metadataError && (
+      {metadataError && !project.manifestMissing && (
         <div className='px-3 py-1 text-xs text-destructive'>
           <Button
             size='sm'
@@ -136,7 +138,7 @@ const ProjectNavigationRow = ({
               <span title={pageType}>
                 <Icon size={13} aria-label={pageType} />
               </span>
-              <span className='truncate'>{page.name}</span>
+              <span className={`truncate${nameColor}`}>{page.name}</span>
             </Button>
             <SidebarActionMenu
               label={`${page.name} 页面操作`}

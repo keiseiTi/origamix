@@ -12,9 +12,10 @@ interface PageTabsProps {
 }
 
 export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Element => {
-  const { openPages, activeTabId } = useWorkspaceStore(
+  const { openPages, activeTabId, projects } = useWorkspaceStore(
     useShallow((state) => ({
       openPages: state.openPages,
+      projects: state.projects,
       activeTabId: state.activeTabId,
     })),
   );
@@ -51,6 +52,9 @@ export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Elemen
       )}
       {openPages.map((page, index) => {
         const active = page.id === activeTabId;
+        const manifestMissing = projects.find(
+          (project) => project.id === page.projectId,
+        )?.manifestMissing;
         return (
           <div
             key={page.id}
@@ -64,7 +68,7 @@ export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Elemen
           >
             <button
               type='button'
-              className='h-full min-w-0 flex-1 truncate px-2 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary'
+              className={`h-full min-w-0 flex-1 truncate px-2 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary${manifestMissing ? ' text-red-700 dark:text-red-400' : ''}`}
               aria-current={active ? 'page' : undefined}
               title={page.name}
               onClick={() => onSelect(page.id)}

@@ -1,4 +1,3 @@
-import { ProjectRunHistory } from './project-run-history';
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '@origamix/ui';
 import { toast } from '@/lib/workbench-toast';
@@ -77,13 +76,6 @@ export const ProjectAgentPanel = ({
 
   return (
     <section aria-label='项目助手' className='flex h-full min-h-0 min-w-0 flex-col'>
-      <div className='flex justify-end px-3'>
-        <ProjectRunHistory
-          key={projectId}
-          projectId={projectId}
-          onOpenPage={(id) => void openPage(id)}
-        />
-      </div>
       <div ref={messages} className='agent-chat-scrollbar min-h-0 flex-1 overflow-y-auto'>
         <div className='mx-auto min-h-full w-[min(780px,calc(100%-40px))] space-y-4 py-8 pb-7 sm:w-[min(780px,calc(100%-64px))]'>
           <ChatWelcome

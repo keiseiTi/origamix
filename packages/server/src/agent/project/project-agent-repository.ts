@@ -22,7 +22,7 @@ export interface ConversationPage {
 export interface ProjectAgentRepository {
   list(
     projectId: string,
-    conversationId?: string,
+    conversationId: string,
     options?: RunPage & { completedOnly?: boolean },
   ): Promise<ProjectAgentRun[]>;
   listConversations(projectId: string, options?: ConversationPage): Promise<ConversationSummary[]>;
@@ -39,12 +39,12 @@ type RunTable = typeof projectAgentRuns | typeof webProjectAgentRuns;
 const runScope = (
   table: RunTable,
   projectId: string,
-  conversationId: string | undefined,
+  conversationId: string,
   { before, runIds, completedOnly }: RunPage & { completedOnly?: boolean },
 ) =>
   and(
     eq(table.projectId, projectId),
-    conversationId === undefined ? undefined : eq(table.conversationId, conversationId),
+    eq(table.conversationId, conversationId),
     before
       ? or(
           lt(table.createdAt, before.createdAt),

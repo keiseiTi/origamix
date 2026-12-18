@@ -108,13 +108,6 @@ it('deduplicates a retained request, isolates project conversations, and recover
   const updatedAt = '2099-01-01T00:00:00.000Z';
   await reopened.insert({ ...settled, runId: 'z_run', updatedAt });
   await reopened.insert({ ...settled, runId: 'other_run', conversationId: 'other', updatedAt });
-  const across = await restarted.listProjectRuns(projectId);
-  expect(across.map((item) => item.runId)).toEqual(expect.arrayContaining(['other_run', 'z_run']));
-  expect(
-    (
-      await restarted.listProjectRuns(projectId, { createdAt: first.createdAt, runId: 'z_run' })
-    ).some((item) => item.runId === 'z_run'),
-  ).toBe(false);
   const [latest] = await restarted.listConversations(projectId, { limit: 1 });
   expect(latest?.id).toBe('other');
   await expect(

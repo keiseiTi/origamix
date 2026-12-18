@@ -16,6 +16,15 @@ import { assertWorkbenchCaller, isTrustedWorkbenchUrl } from './workbench-securi
 import { modelProviders } from '@origamix/server/model-catalog';
 import type { BackendStatus } from '@origamix/shared';
 
+if (!app.isPackaged) {
+  // The terminal runner can close its output pipes before Electron finishes quitting.
+  const handleOutputError = (error: NodeJS.ErrnoException): void => {
+    if (error.code !== 'EPIPE') throw error;
+  };
+  process.stdout.on('error', handleOutputError);
+  process.stderr.on('error', handleOutputError);
+}
+
 let desktopConfig: ReturnType<typeof resolveDesktopConfig>;
 const workbenchEntryUrl = (): string =>
   desktopConfig.rendererUrl ?? pathToFileURL(desktopConfig.rendererPath).href;

@@ -20,6 +20,7 @@ import {
   withPageScope,
   withProjectScope,
 } from './body-schemas';
+import { ProjectManifestMissingError } from '../errors';
 import type { RouteRegistrationContext } from './types';
 
 const CreateDatabaseProjectSchema = Type.Omit(CreateProjectSchema, ['directoryGrantId'], {
@@ -34,16 +35,6 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
   const projectAgent = input.projectAgent;
   if (projectAgent) {
     server.addHook('preClose', projectAgent.shutdown);
-    const RunList = Type.Pick(ProjectAgentConversationQuerySchema, ['projectId', 'before'], {
-      additionalProperties: false,
-    });
-    server.post(
-      '/api/v1/projects/agent/runs/list',
-      { schema: { body: RunList } },
-      route<Static<typeof RunList>>(({ body }) =>
-        projectAgent.listProjectRuns(body.projectId, body.before),
-      ),
-    );
     server.post(
       '/api/v1/projects/agent/runs/start',
       { schema: { body: ProjectAgentStartSchema } },
@@ -123,10 +114,12 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
       return Promise.all(
         projects.map(async (project) => {
           // A missing or invalid local project remains visible so it can be reopened or removed.
-          const navigation = await input.projectService
-            .getNavigation(project.id)
-            .catch(() => undefined);
-          return { ...project, navigation };
+          try {
+            const navigation = await input.projectService.getNavigation(project.id);
+            return { ...project, navigation };
+          } catch (error) {
+            return { ...project, manifestMissing: error instanceof ProjectManifestMissingError };
+          }
         }),
       );
     }),

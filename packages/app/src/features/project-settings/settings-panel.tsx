@@ -167,7 +167,7 @@ export const SettingsPanel = ({
         className={
           showingPreview
             ? 'hidden'
-            : 'flex min-h-0 min-w-0 flex-1 flex-col text-foreground bg-background'
+            : 'flex min-h-0 min-w-0 flex-1 flex-col text-foreground bg-white'
         }
       >
         <WorkbenchToolbar>

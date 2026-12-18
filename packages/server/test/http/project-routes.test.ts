@@ -108,9 +108,13 @@ describe('Project and Schema HTTP flows', () => {
       .toMatchObject({ actions: [{ kind: 'layout' }] });
     const history = await server.inject({
       method: 'POST',
-      url: '/api/v1/projects/agent/runs/list',
+      url: '/api/v1/projects/agent/conversations/get',
       headers,
-      payload: { projectId: project.id },
+      payload: {
+        projectId: project.id,
+        conversationId: chat.json().data.conversationId,
+        limit: 20,
+      },
     });
     expect(history.json().data).toMatchObject([{ runId: 'first_request', projectId: project.id }]);
     const delivery = () =>

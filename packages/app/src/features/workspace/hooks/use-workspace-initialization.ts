@@ -15,6 +15,7 @@ export const useWorkspaceInitialization = (): void => {
           id: project.id,
           name: project.name,
           path: project.path,
+          manifestMissing: project.manifestMissing,
           runtime: project.navigation?.runtime,
           layoutEnabled: project.navigation?.layoutEnabled,
           loginPageId: project.navigation?.loginPageId,

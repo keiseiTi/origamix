@@ -17,11 +17,6 @@ export const createProjectHistory = (
 
   return {
     getRun,
-    listProjectRuns: async (projectId: string, before?: RunPage['before']) => {
-      await authorize(projectId);
-      const runs = await repository.list(projectId, undefined, { limit: 21, before });
-      return tools ? tools.projectRunReceipts(runs) : runs;
-    },
     getConversation: async (
       projectId: string,
       conversationId: string,
