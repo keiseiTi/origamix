@@ -10,6 +10,7 @@ export type IProps = MaterialEventProps<InputProps, 'onChange' | 'onPressEnter'>
   };
 
 import { useRuntimeValue } from '../runtime-state';
+
 export const Input = (props: IProps) => {
   const {
     onChange,
@@ -30,6 +31,7 @@ export const Input = (props: IProps) => {
   } = props;
   const [current, change] = useRuntimeValue('value', value, defaultValue ?? '', om_setRuntimeState);
   const Control = type === 'password' ? AntdInput.Password : AntdInput;
+
   return (
     <Control
       {...(type === 'password' ? { visibilityToggle: visibilityToggle ?? false } : { type })}

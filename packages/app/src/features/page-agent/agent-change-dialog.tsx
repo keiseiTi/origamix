@@ -28,6 +28,7 @@ export const AgentChangeDialog = ({
   const [confirm, setConfirm] = useState(false);
   const generation = useRef(0);
   const pending = useRef(false);
+
   const show = async () => {
     const attempt = ++generation.current;
     setOpen(true);
@@ -42,6 +43,7 @@ export const AgentChangeDialog = ({
         setNotice(e instanceof Error ? e.message : '无法读取修改记录');
     }
   };
+
   const undo = async () => {
     if (!data?.canUndo || disabled || pending.current) return;
     if (!confirm) {
@@ -62,6 +64,7 @@ export const AgentChangeDialog = ({
       setData(undefined);
     }
   };
+
   return (
     <>
       <Button size='sm' variant='ghost' onClick={() => void show()}>

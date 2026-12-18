@@ -12,6 +12,7 @@ export type RuntimeElementState = {
   hidden?: boolean;
 };
 export type Listener = (...args: unknown[]) => unknown;
+
 export interface RuntimeEngine {
   readonly app?: import('./app/create-app').OrigamixApp;
   elements: Record<string, RuntimeElementState>;
@@ -32,6 +33,7 @@ export interface RuntimeEngine {
   getGlobalVariable: (name: string) => unknown;
   injectCallback: (id: string, name: string, callback: Listener) => void;
 }
+
 export interface FlowExecuteContext<T> {
   data: T;
   engine: RuntimeEngine;
@@ -44,6 +46,7 @@ export interface FlowExecuteContext<T> {
     >,
   ) => void;
 }
+
 export type LogicNodes = Record<
   string,
   (context: FlowExecuteContext<Record<string, unknown>>) => unknown

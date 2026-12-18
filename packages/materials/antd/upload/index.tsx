@@ -19,6 +19,7 @@ const fileDescriptions = (value: unknown): Record<string, unknown>[] =>
 
 export type IProps = MaterialEventProps<UploadProps, 'onChange' | 'onRemove'> &
   RuntimeMaterialProps & { drag?: boolean; text?: string };
+
 export const Upload = ({
   children,
   drag,
@@ -68,4 +69,5 @@ export const Upload = ({
     </AntdUpload>
   );
 };
+
 export default Upload;

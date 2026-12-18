@@ -8,6 +8,7 @@ export type IProps = MaterialEventProps<
   'onClose' | 'afterOpenChange'
 > &
   RuntimeMaterialProps & { customSize?: number };
+
 export const Drawer = (props: IProps) => {
   const {
     children,
@@ -82,4 +83,5 @@ export const Drawer = (props: IProps) => {
   );
   return designing && !om_designOpen ? null : drawer;
 };
+
 export default Drawer;

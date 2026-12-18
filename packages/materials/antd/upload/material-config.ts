@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const material = defineMaterial({
   type: 'upload',
   layout: { display: 'block' },
@@ -154,4 +155,5 @@ const material = defineMaterial({
     ],
   },
 });
+
 export default material;

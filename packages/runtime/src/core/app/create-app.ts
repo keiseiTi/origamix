@@ -105,6 +105,8 @@ export const createOrigamixApp = (
     },
     dispose: () => controller.abort(),
   });
+
   return app;
 };
+
 export type OrigamixApp = ReturnType<typeof createOrigamixApp>;

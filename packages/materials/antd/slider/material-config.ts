@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const material = defineMaterial({
   formField: true,
   type: 'slider',
@@ -218,4 +219,5 @@ const material = defineMaterial({
     ],
   },
 });
+
 export default material;

@@ -3,8 +3,10 @@ import type { Key } from 'react';
 import { Tree as AntdTree, type TreeProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';
 import { useRuntimeValue } from '../runtime-state';
+
 export type IProps = MaterialEventProps<TreeProps, 'onSelect' | 'onCheck' | 'onExpand'> &
   RuntimeMaterialProps;
+
 export const Tree = (props: IProps) => {
   const {
     selectedKeys,
@@ -75,4 +77,5 @@ export const Tree = (props: IProps) => {
     />
   );
 };
+
 export default Tree;

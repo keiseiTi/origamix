@@ -9,6 +9,7 @@ export const fn = (body: string, params: Record<string, string> = {}) => ({
   type: 'function' as const,
   value: { body, params: Object.entries(params).map(([name, value]) => ({ name, value })) },
 });
+
 export const flow = (steps: { type: string; props: Record<string, unknown> }[]): PageFlow => {
   const all = [{ type: 'start', props: {} }, ...steps];
   return {
@@ -26,6 +27,7 @@ export const flow = (steps: { type: string; props: Record<string, unknown> }[]):
     ),
   };
 };
+
 export const request = (method: 'post' | 'get', body: string, params: Record<string, string>) => ({
   type: 'interfaceRequest',
   props: {
@@ -36,6 +38,7 @@ export const request = (method: 'post' | 'get', body: string, params: Record<str
     bodyParams: fn(method === 'post' ? body : 'return null;', method === 'post' ? params : {}),
   },
 });
+
 export const shell = (
   elements: BlockDefinition['schema']['elements'],
   structure: Record<string, string[]>,
@@ -50,6 +53,7 @@ export const shell = (
   context: { globalVariables: [] },
   extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
 });
+
 export const endpoint = (flowIds: string[], nodeId: string) => [
   {
     name: 'endpoint',
@@ -57,6 +61,7 @@ export const endpoint = (flowIds: string[], nodeId: string) => [
     paths: flowIds.map((id) => ['flows', id, 'nodes', nodeId, 'props', 'url', 'value']),
   },
 ];
+
 export const status = (nodeId: string) => ({
   type: 'setElementProps',
   props: {

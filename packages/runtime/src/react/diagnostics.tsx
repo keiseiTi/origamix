@@ -124,6 +124,7 @@ interface MaterialBoundaryProps {
   renderError?: RuntimeDiagnosticsProps['renderElementError'];
   onRenderError?: RuntimeDiagnosticsProps['onRenderError'];
 }
+
 class MaterialBoundary extends Component<MaterialBoundaryProps, { error: Error | null }> {
   static contextType = DiagnosticsContext;
   declare context: React.ContextType<typeof DiagnosticsContext>;
@@ -166,6 +167,7 @@ class MaterialBoundary extends Component<MaterialBoundaryProps, { error: Error |
     this.context?.set(this, null);
     this.setState({ error: null });
   };
+
   render(): ReactNode {
     if (!this.state.error) return this.props.children;
     const diagnostic = this.diagnostic();
@@ -194,6 +196,7 @@ class MaterialBoundary extends Component<MaterialBoundaryProps, { error: Error |
     return this.props.fallback(content);
   }
 }
+
 export const MaterialErrorBoundary = (props: MaterialBoundaryProps) => {
   const { renderElementError, onRenderError } = useContext(PresentationContext);
   const scope = useContext(DiagnosticScopeContext);

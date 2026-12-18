@@ -2,6 +2,7 @@ import { PaginationEditor } from '../property-editors/columns/pagination-editor'
 import { ColumnsEditor } from '../property-editors/columns/columns-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const material = defineMaterial({
   type: 'table',
   layout: { display: 'block' },
@@ -217,4 +218,5 @@ const material = defineMaterial({
     ],
   },
 });
+
 export default material;

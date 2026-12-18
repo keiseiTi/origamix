@@ -68,6 +68,7 @@ export const rootManifests = [basicPageManifest] as const;
 export { createAntdFormPlugin } from './plugins/form-plugin';
 import { createAntdFormPlugin } from './plugins/form-plugin';
 export const editorPlugins: readonly EditorPlugin[] = [createAntdFormPlugin()];
+
 import { antdBlocks as staticBlocks } from './blocks';
 import { loginBlocks } from './blocks/login-builder';
 export const antdBlocks: readonly import('@origamix/editor').EditorBlock[] = [

@@ -37,6 +37,7 @@ export const FlowEditorLoader = ({
   const [View, setView] = useState<FlowComponent | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let active = true;
     void loadFlowEditor().then(
@@ -51,6 +52,7 @@ export const FlowEditorLoader = ({
       active = false;
     };
   }, [attempt]);
+
   if (!View)
     return (
       <div
@@ -75,6 +77,7 @@ export const FlowEditorLoader = ({
         )}
       </div>
     );
+
   return (
     <FlowEditorSessionContext.Provider
       value={{

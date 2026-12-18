@@ -2,8 +2,10 @@ import { Flag, type StructuredEditorProps, type RecordValue } from '../collectio
 import { useState } from 'react';
 import { FieldLabel, Input } from '@origamix/ui';
 import { Choice } from '@/editor-controls/choice';
+
 const isRecord = (value: unknown): value is RecordValue =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
 export const PaginationEditor = ({ value, onChange }: StructuredEditorProps) => {
   const [pending, setPending] = useState<{
     base: unknown;

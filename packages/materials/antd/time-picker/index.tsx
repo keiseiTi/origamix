@@ -3,11 +3,13 @@ import { TimePicker as AntdTimePicker, type TimePickerProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';
 import { parseTimeValue, serializeTimeValue } from '../utils/date-value';
 import { useRuntimeValue } from '../runtime-state';
+
 export type IProps = MaterialEventProps<
   Omit<TimePickerProps, 'value' | 'defaultValue'>,
   'onChange' | 'onOk'
 > &
   RuntimeMaterialProps & { value?: string | null; defaultValue?: string };
+
 export const TimePicker = (props: IProps) => {
   const {
     value,
@@ -47,4 +49,5 @@ export const TimePicker = (props: IProps) => {
     />
   );
 };
+
 export default TimePicker;

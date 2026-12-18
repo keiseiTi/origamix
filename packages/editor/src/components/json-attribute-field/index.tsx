@@ -19,6 +19,7 @@ export const JsonAttributeField = ({
   const [text, setText] = useState(() => JSON.stringify(value === undefined ? [] : value, null, 2));
   const [error, setError] = useState<string>();
   const errorId = useId();
+
   const apply = (): void => {
     let candidate: unknown;
     try {
@@ -35,6 +36,7 @@ export const JsonAttributeField = ({
     setError(undefined);
     onChange(candidate);
   };
+
   return (
     <div
       role='group'

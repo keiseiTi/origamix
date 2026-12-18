@@ -67,6 +67,7 @@ export const createEditorCore = (
       set({ schema: next, selectedId: elementId, ...history.status() });
       events.change(before, next, options, { previousElementId, elementId });
     };
+
     return {
       schema: structuredClone(schema),
       selectedId: null,

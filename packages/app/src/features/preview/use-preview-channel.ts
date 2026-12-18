@@ -20,6 +20,7 @@ export interface PreviewChannelOptions {
   externalWorkingChange: number | symbol | null;
   theme: AppTheme;
 }
+
 export const usePreviewChannel = ({
   active,
   projectId,

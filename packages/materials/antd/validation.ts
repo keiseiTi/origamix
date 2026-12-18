@@ -8,8 +8,10 @@ export interface MaterialPropertyIssue {
   elementId: string;
   materialType: string;
 }
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
+
 const error = (
   _code: 'INVALID_MATERIAL_PROPS',
   path: string,
@@ -23,8 +25,10 @@ const error = (
   elementId,
   materialType,
 });
+
 const canonicalDate = (value: string): string =>
   value.length === 10 ? `${value}T00:00:00` : value.replace(' ', 'T');
+
 const validateElement = (
   elementId: string,
   element: OrigamixPageSchema['elements'][string],

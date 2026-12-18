@@ -5,8 +5,10 @@ import { endpoint, shell } from './schema';
 import { loginFlow, refreshImage, sendCode } from './login-flows';
 
 type Values = Readonly<Record<string, string>>;
+
 const choices = (...options: [string, string][]) =>
   options.map(([value, label]) => ({ value, label }));
+
 const toggle = choices(['yes', '开启'], ['no', '关闭']);
 const defaults = {
   layout: 'center',
@@ -23,6 +25,7 @@ const defaults = {
   auth: 'token',
   remember: 'no',
 };
+
 const fields = (page: boolean, v: Values): BlockField[] => [
   ...(page
     ? [
@@ -278,6 +281,7 @@ const template = (page: boolean, v: Values, width: number): BlockDefinition => {
     parameters,
   };
 };
+
 export const loginBlocks: EditorBlock[] = [true, false].map((page) => ({
   ...template(page, defaults, Number(defaults.width)),
   configure: { defaults, fields: (v) => fields(page, v), build: (v) => build(page, v) },

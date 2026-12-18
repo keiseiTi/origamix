@@ -43,11 +43,13 @@ export const createObservation = (sink: (record: RuntimeObservation) => void) =>
   let executionId = 0;
   let scheduled = false;
   let queue: RuntimeObservation[] = [];
+
   const runtimeSessionId =
     globalThis.crypto.randomUUID?.() ??
     Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, '0'),
     ).join('');
+
   return {
     nextExecution: () => ++executionId,
     emit: (data: RuntimeObservationData) => {

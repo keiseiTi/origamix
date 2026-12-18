@@ -32,6 +32,7 @@ interface SubmissionOptions extends Pick<
   setHistoryReady: (key: string | null) => void;
   dispatch: React.Dispatch<AgentChatAction>;
 }
+
 export const useAgentSubmission = ({
   projectId,
   pageId,

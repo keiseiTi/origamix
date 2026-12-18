@@ -23,11 +23,13 @@ interface RevisionHistoryProps {
   onClose: () => void;
   onRestore: (revisionId: string, expectedVersion: number) => Promise<void>;
 }
+
 const formatTime = (value: string): string => {
   const date = new Date(value);
   const pad = (number: number): string => String(number).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
+
 const RevisionHistoryContent = ({
   projectId,
   pageId,

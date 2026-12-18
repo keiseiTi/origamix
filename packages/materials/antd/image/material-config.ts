@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 export default defineMaterial({
   type: 'image',
   title: '图片',

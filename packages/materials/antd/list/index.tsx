@@ -46,4 +46,5 @@ export const RecordList = ({
     </ul>
   );
 };
+
 export default RecordList;

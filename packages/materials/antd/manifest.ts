@@ -77,6 +77,7 @@ export const describeAntdBlocks = (parameters: Record<string, string> = {}) =>
         .map(({ name, label, optional, options }) => ({ name, label, optional, options })),
     };
   });
+
 export const prepareAntdBlock = (id: string, parameters: Record<string, string>) => {
   const builder = loginBlocks.find((block) => block.id === id)?.configure;
   if (!builder) return;

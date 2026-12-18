@@ -4,6 +4,7 @@ import type { RuntimeEngine, FlowExecuteContext } from './types';
 
 type Engine = RuntimeEngine;
 type Context = FlowExecuteContext<Record<string, unknown>>;
+
 export interface RuntimeMaterialMetadata {
   role?: MaterialManifest['role'];
   valueProp?: string;
@@ -12,6 +13,7 @@ export interface RuntimeMaterialMetadata {
 }
 const metadata = new WeakMap<Engine, Readonly<Record<string, RuntimeMaterialMetadata>>>();
 const liveValues = new WeakMap<Engine, Record<string, Record<string, unknown>>>();
+
 export const writeRuntimeState = (
   engine: Engine,
   id: string,
@@ -21,22 +23,26 @@ export const writeRuntimeState = (
   const values = liveValues.get(engine);
   if (values) values[id] = { ...values[id], ...patch };
 };
+
 export const readRuntimeState = (engine: Engine, id: string): Record<string, unknown> => ({
   ...engine.getState(id),
   ...liveValues.get(engine)?.[id],
 });
 const activeEvent = new WeakMap<Engine, unknown>();
 const eventRuns = new WeakMap<object, unknown>();
+
 export const captureRuntimeEvent = (context: Context): void => {
   if (context.lastReturnedVal)
     eventRuns.set(context.lastReturnedVal, activeEvent.get(context.engine));
 };
 export const runtimeEvent = (context: Context): unknown =>
   eventRuns.get(context.lastReturnedVal ?? {});
+
 export const runtimeCapability = (
   engine: Engine,
   id: string,
 ): RuntimeMaterialMetadata | undefined => metadata.get(engine)?.[engine.elements[id]?.type ?? ''];
+
 export const assertRuntimeMethod = (engine: Engine, id: string, name: string): void => {
   if (
     metadata.has(engine) &&
@@ -44,6 +50,7 @@ export const assertRuntimeMethod = (engine: Engine, id: string, name: string): v
   )
     throw new Error('Context method is not callable');
 };
+
 export const assertRuntimeField = (
   engine: Engine,
   id: string,

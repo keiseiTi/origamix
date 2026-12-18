@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const material = defineMaterial({
   formField: true,
   type: 'switch',
@@ -65,4 +66,5 @@ const material = defineMaterial({
     ],
   },
 });
+
 export default material;

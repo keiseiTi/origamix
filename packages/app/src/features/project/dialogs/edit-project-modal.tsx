@@ -32,6 +32,7 @@ export const EditProjectModal = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let current = true;
     const load = async () => {
@@ -56,6 +57,7 @@ export const EditProjectModal = ({
       current = false;
     };
   }, [projectId, attempt]);
+
   const save = async () => {
     if (busy || (!settings && !external)) return;
     setBusy(true);

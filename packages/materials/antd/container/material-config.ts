@@ -3,6 +3,7 @@ import { getContainerLayoutConfigs } from './layout-panel';
 import { gridColumnsConfig } from '../grid/config';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const ContainerMaterial = defineMaterial({
   type: 'container',
   layout: { display: 'block' },
@@ -71,4 +72,5 @@ const ContainerMaterial = defineMaterial({
     ],
   },
 });
+
 export default ContainerMaterial;

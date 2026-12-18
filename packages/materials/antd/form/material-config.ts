@@ -1,6 +1,7 @@
 import { gridColumnsConfig } from '../grid/config';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const material = defineMaterial({
   type: 'form',
   layout: { display: 'block' },
@@ -201,4 +202,5 @@ const material = defineMaterial({
     ],
   },
 });
+
 export default material;

@@ -42,6 +42,7 @@ const RuleEditor = ({ value, onChange }: CollectionEditorProps) => {
         return next;
       }),
     );
+
   return (
     <div className='space-y-2'>
       {!rules.length && <p className='text-xs text-muted-foreground'>暂无校验规则</p>}

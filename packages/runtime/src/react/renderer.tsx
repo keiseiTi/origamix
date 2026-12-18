@@ -49,8 +49,10 @@ const MaterialContent = ({
   } = props;
 
   const block = getMaterialDisplay(Material?.origamixLayout, props) === 'block';
+
   const finiteSize = (value: unknown): number | undefined =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+
   const style: CSSProperties = {
     position: layoutPosition === 'absolute' && !root ? 'absolute' : undefined,
     left: layoutPosition === 'absolute' ? Number(layoutX ?? 0) : undefined,
@@ -148,6 +150,7 @@ const MaterialContent = ({
 type MaterialViewProps = Omit<Parameters<typeof MaterialContent>[0], 'errorContent' | 'failed'> & {
   resetToken?: unknown;
 };
+
 export const MaterialView = ({ resetToken, ...props }: MaterialViewProps): React.JSX.Element => (
   <MaterialErrorBoundary
     id={props.id}

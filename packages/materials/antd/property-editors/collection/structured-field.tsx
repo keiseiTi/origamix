@@ -1,10 +1,12 @@
 import type { CollectionEditorProps } from './use-collection-draft';
 import { Checkbox } from '@origamix/ui';
+
 export type RecordValue = Record<string, unknown>;
 export type StructuredEditorProps = CollectionEditorProps & {
   elementProps?: Readonly<RecordValue>;
   fields?: readonly { name: string; label: string }[];
 };
+
 export const Flag = ({
   label,
   checked,

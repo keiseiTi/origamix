@@ -75,6 +75,7 @@ export const PreviewDiagnostics = ({
     );
   });
   const requests = records.filter((record) => record.kind === 'request');
+
   return (
     <aside
       aria-label='运行诊断'

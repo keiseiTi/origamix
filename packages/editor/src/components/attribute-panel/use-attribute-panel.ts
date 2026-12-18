@@ -78,6 +78,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
           plugins ?? [],
         )
       : (material?.editorConfig?.panels ?? []);
+
   const panels = [
     ...materialPanels.map((panel) => ({
       ...panel,

@@ -2,6 +2,7 @@ import { Flag, type StructuredEditorProps, type RecordValue } from '../collectio
 import { useLiveProperty } from '@/editor-controls/use-live-property';
 import { validateAntdMaterialProps } from '../../validation';
 import { Button, FieldLabel, Input } from '@origamix/ui';
+
 export const TabItemsEditor = ({ value, onChange }: StructuredEditorProps) => {
   const {
     draft: items,
@@ -24,6 +25,7 @@ export const TabItemsEditor = ({ value, onChange }: StructuredEditorProps) => {
   );
   const update = (index: number, field: string, next: unknown) =>
     setItems(items.map((item, i) => (i === index ? { ...item, [field]: next } : item)));
+
   return (
     <div className='space-y-2'>
       {items.map((item, index) => (

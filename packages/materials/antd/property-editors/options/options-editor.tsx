@@ -51,6 +51,7 @@ const CollectionEditor = ({
       : validateOptions(rows);
   const { open, onOpenChange, draft, error, change, move, add, remove, confirm, deleteItem } =
     useCollectionDraft(options, validate, (next) => onChange?.(next));
+
   return (
     <div className='min-w-0 space-y-2'>
       <div className='overflow-hidden rounded-md border border-border'>

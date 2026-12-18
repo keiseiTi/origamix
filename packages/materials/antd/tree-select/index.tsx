@@ -7,6 +7,7 @@ export type IProps = MaterialEventProps<TreeSelectProps, 'onChange'> & RuntimeMa
 import { useRuntimeValue } from '../runtime-state';
 const raw = (item: unknown): unknown =>
   item !== null && typeof item === 'object' ? (item as { value: unknown }).value : item;
+
 export const TreeSelect = (props: IProps) => {
   const {
     value,
@@ -46,4 +47,5 @@ export const TreeSelect = (props: IProps) => {
     />
   );
 };
+
 export default TreeSelect;

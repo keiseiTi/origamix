@@ -15,4 +15,5 @@ export type RuntimeMaterialProps = {
   om_setContextActions?: (values: Record<string, unknown>) => void;
   [key: string]: unknown;
 };
+
 export type MaterialRegistry = Record<string, ComponentType | LazyExoticComponent<ComponentType>>;

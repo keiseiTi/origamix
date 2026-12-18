@@ -61,6 +61,7 @@ export const DesignRenderer = ({
     </DiagnosticsProvider>
   );
 };
+
 const DesignElement = ({
   id,
   type,

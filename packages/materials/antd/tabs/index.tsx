@@ -4,7 +4,9 @@ import { Children, isValidElement } from 'react';
 import { Tabs as AntdTabs, theme, type TabsProps } from 'antd';
 import type { RuntimeMaterialProps } from '@';
 import { useRuntimeValue } from '../runtime-state';
+
 export type IProps = MaterialEventProps<TabsProps, 'onChange' | 'onEdit'> & RuntimeMaterialProps;
+
 export const Tabs = (props: IProps) => {
   const {
     children,
@@ -70,4 +72,5 @@ export const Tabs = (props: IProps) => {
     />
   );
 };
+
 export default Tabs;

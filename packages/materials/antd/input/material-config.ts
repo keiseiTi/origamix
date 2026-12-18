@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
+
 const InputMaterial = defineMaterial({
   formField: true,
   type: 'input',
@@ -137,4 +138,5 @@ const InputMaterial = defineMaterial({
     ],
   },
 });
+
 export default InputMaterial;

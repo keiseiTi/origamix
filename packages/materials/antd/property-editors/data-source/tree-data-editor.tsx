@@ -13,7 +13,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@origamix/ui';
+
 type Node = RecordValue & { children?: Node[] };
+
 const nodeIssue = (nodes: Node[], kind: string): string => {
   for (const node of nodes) {
     const key = kind === 'tree' ? node.key : node.value;
@@ -32,6 +34,7 @@ const nodeIssue = (nodes: Node[], kind: string): string => {
   }
   return '';
 };
+
 const Nodes = ({
   nodes,
   change,
@@ -234,6 +237,7 @@ export const TreeSelectDataEditor = (props: StructuredEditorProps) => (
 export const CascaderDataEditor = (props: StructuredEditorProps) => (
   <NodeEditor {...props} kind='cascader' />
 );
+
 export const KeysEditor = ({ value, onChange, elementProps }: StructuredEditorProps) => {
   const keys: unknown[] = Array.isArray(value) ? value : [];
   const nodes: Node[] = [];
