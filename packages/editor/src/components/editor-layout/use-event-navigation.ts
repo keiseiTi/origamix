@@ -14,9 +14,6 @@ export const useEventNavigation = (onModeChange: (mode: EditorMode) => Promise<v
       priority: 'high',
       title: reason instanceof Error ? reason.message : '切换失败，编辑内容已保留',
     });
-  const returnToCanvas = () => {
-    void onModeChange('view').catch(reportError);
-  };
   const editEvent = (target: EventTarget, source: EventFocusTarget['source']): void => {
     void onModeChange('logic')
       .then(() => {
@@ -25,5 +22,5 @@ export const useEventNavigation = (onModeChange: (mode: EditorMode) => Promise<v
       })
       .catch(reportError);
   };
-  return { eventTarget, setEventTarget, pendingFocus, setPendingFocus, editEvent, returnToCanvas };
+  return { eventTarget, setEventTarget, pendingFocus, setPendingFocus, editEvent };
 };

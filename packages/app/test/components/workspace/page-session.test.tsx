@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { SCHEMA_VERSION, type OrigamixPageSchema } from '@origamix/shared';
 import type { CreateEditorOptions, EditorInstance, EditorMode } from '@origamix/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from '@/lib/workbench-toast';
 import { usePendingOperations } from '@/store/pending-operations';
 import { useWorkspaceStore } from '@/store/workspace';
 
@@ -201,7 +202,9 @@ describe('workspace recovery controls', () => {
     mocks.applyState.mockResolvedValue({ status: 'in_sync' });
     await act(async () => useWorkspaceStore.getState().changePageMode('page_a', 'edit'));
     mocks.flush.mockRejectedValueOnce(new Error('草稿保存失败'));
-    render(<PageSession {...props} active />, { wrapper: Toaster });
+    render(<PageSession {...props} active />, {
+      wrapper: ({ children }) => <Toaster toastManager={toast}>{children}</Toaster>,
+    });
     fireEvent.click(await screen.findByRole('button', { name: '逻辑' }));
     await waitFor(() => expect(screen.getByText('草稿保存失败')).toBeTruthy());
     expect(screen.getByRole('button', { name: '视图' }).getAttribute('aria-pressed')).toBe('true');

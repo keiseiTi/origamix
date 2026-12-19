@@ -16,6 +16,11 @@ export const useFlowCanvas = (target: EventTarget | null) => {
   const lfRef = useRef<LogicFlow | null>(null);
   const lastGraph = useRef<LogicFlow.GraphData>({ nodes: [], edges: [] });
   const [selected, setSelected] = useState<LogicFlow.NodeData | null>(null);
+  const [selectionTarget, setSelectionTarget] = useState(target);
+  if (selectionTarget !== target) {
+    setSelectionTarget(target);
+    setSelected(null);
+  }
   const historyRef = useRef(history);
 
   useEffect(() => {
@@ -70,10 +75,8 @@ export const useFlowCanvas = (target: EventTarget | null) => {
     }
   };
 
-  const initialGraph = useRef(target ? readGraph(schema, target) : null);
-
   useEffect(() => {
-    if (!container.current || !initialGraph.current) return;
+    if (!container.current || !target) return;
     const lf = new LogicFlow({
       container: container.current,
       grid: { size: 20, type: 'dot', config: { color: '#a1a1aa', thickness: 1 } },
@@ -105,7 +108,7 @@ export const useFlowCanvas = (target: EventTarget | null) => {
       polyline: { stroke: '#71717a', strokeWidth: 2 },
       anchor: { fill: '#ffffff', stroke: '#6366f1', r: 5 },
     });
-    lf.render(initialGraph.current);
+    lf.render(readGraph(schemaRef.current, target));
     lastGraph.current = structuredClone(lf.getGraphRawData());
     // LogicFlow may emit several events inside one model mutation (e.g. deleting
     // a node also deletes edges). Read the completed graph after that mutation.
@@ -168,9 +171,9 @@ export const useFlowCanvas = (target: EventTarget | null) => {
       lfRef.current = null;
       lf.destroy();
     };
-    // The event target owns one mounted canvas; schema changes are reconciled below.
+    // Replace only the LogicFlow instance on event changes; reconcile schema changes below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [target]);
 
   useEffect(() => {
     const lf = lfRef.current;

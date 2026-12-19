@@ -1,5 +1,3 @@
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@origamix/ui';
 import { useEventNavigation } from './use-event-navigation';
 import { FlowEditorLoader } from '../../flow-editor/flow-editor-loader';
 import type { EditorMode } from '../../interfaces/editor';
@@ -22,23 +20,12 @@ export const EditorLayout = ({
   mode: EditorMode;
   onModeChange: (mode: EditorMode) => Promise<void>;
 }): React.JSX.Element => {
-  const { eventTarget, setEventTarget, pendingFocus, setPendingFocus, editEvent, returnToCanvas } =
+  const { eventTarget, setEventTarget, pendingFocus, setPendingFocus, editEvent } =
     useEventNavigation(onModeChange);
   return (
     <div className='relative flex min-h-0 flex-1 flex-col'>
       {mode === 'logic' ? (
-        <>
-          <div className='flex shrink-0 items-center border-b border-border px-2 py-1'>
-            <Button size='sm' variant='ghost' onClick={returnToCanvas}>
-              <ArrowLeft /> 返回画布
-            </Button>
-          </div>
-          <FlowEditorLoader
-            key={eventTarget ? `${eventTarget.elementId}:${eventTarget.event}` : 'empty'}
-            target={eventTarget}
-            onTargetChange={setEventTarget}
-          />
-        </>
+        <FlowEditorLoader target={eventTarget} onTargetChange={setEventTarget} />
       ) : (
         <div className='relative flex size-full min-h-0 min-w-0 bg-zinc-50 dark:bg-zinc-900'>
           <NavigationPanel

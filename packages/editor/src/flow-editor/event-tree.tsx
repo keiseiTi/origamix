@@ -1,13 +1,13 @@
 import { getElementLabel } from '@origamix/shared';
 import { useFlowEditorSession } from './flow-editor-context';
-import { ChevronDown, ChevronRight, Zap } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import { useState } from 'react';
 import type { EventTarget } from './flow-graph';
 
 interface EventTreeNode {
   id: string;
   title: string;
-  events: EventTarget[];
+  events: (EventTarget & { configured: boolean })[];
   children: EventTreeNode[];
 }
 
@@ -55,6 +55,15 @@ const EventTreeItem = ({
               >
                 <Zap size={12} className='shrink-0' />
                 <span className='truncate'>{event.label}</span>
+                {event.configured && (
+                  <span
+                    title='已配置'
+                    className='ml-auto shrink-0 text-emerald-700 dark:text-emerald-400'
+                  >
+                    <Check size={13} aria-hidden='true' />
+                    <span className='sr-only'>已配置</span>
+                  </span>
+                )}
               </button>
             </li>
           ))}
@@ -76,6 +85,15 @@ export const EventTree = ({
 }): React.JSX.Element => {
   const { schema, materials } = useFlowEditorSession();
 
+  const configuredEvents = new Map<string, Set<string>>();
+  for (const binding of schema.bindElements ?? []) {
+    const flow = schema.flows?.[binding.flowId];
+    if (!flow || !Object.values(flow.nodes).some((node) => node.type !== 'start')) continue;
+    const events = configuredEvents.get(binding.id) ?? new Set<string>();
+    events.add(binding.event);
+    configuredEvents.set(binding.id, events);
+  }
+
   const build = (id: string, ancestors: Set<string>): EventTreeNode | null => {
     const element = schema.elements[id];
     if (!element || ancestors.has(id)) return null;
@@ -91,6 +109,7 @@ export const EventTree = ({
       events: (material?.contextConfig?.events ?? []).map((event) => ({
         elementId: id,
         event: event.name,
+        configured: configuredEvents.get(id)?.has(event.name) ?? false,
         label: event.description || event.name,
       })),
       children: (schema.layout.structure[id] ?? [])

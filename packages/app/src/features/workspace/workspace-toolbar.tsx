@@ -4,6 +4,7 @@ import { ViewportTools } from './toolbar/viewport-tools';
 import { HistoryTools } from './toolbar/history-tools';
 import { PageToolbarShell, type PageToolbarSharedProps } from './page-toolbar';
 import { EditorToolDialog, type EditorTool } from './editor-tool-dialog';
+
 export const WorkspaceToolbar = ({
   viewportWidth,
   onViewportWidthChange,
