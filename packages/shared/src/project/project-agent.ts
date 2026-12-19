@@ -180,6 +180,7 @@ export const ProjectAgentStepSchema = Type.Object(
           saveState: Type.Optional(
             Type.Union([Type.Literal('draft'), Type.Literal('saved'), Type.Literal('review')]),
           ),
+          operationCount: Type.Optional(Type.Integer({ minimum: 0 })),
           workingVersion: Type.Optional(Type.Integer({ minimum: 0 })),
           workingHash: Type.Optional(Type.String()),
         },
@@ -255,6 +256,7 @@ export const ProjectAgentResumeSchema = Type.Object(
     projectId,
     runId: id,
     submissionId: id,
+    expectedPageRunId: Type.Optional(id),
     pageId: Type.Optional(pageId),
     newPage: Type.Optional(newPage),
     optionId: Type.Optional(id),

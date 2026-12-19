@@ -228,6 +228,7 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   const conversations = new ConversationRepository(database);
   const conversationService = new ConversationService(database, projects, conversations, runs);
   const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+  let failChild = true;
   const target: { page?: ReturnType<typeof resolvePage> } = {};
   const page = createPageAgentRuntime({
     projects,
@@ -247,6 +248,10 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
       run: async ({ tools, signal, onEvent }) => {
         const tool = tools?.find(({ name }) => name === 'complete_page_run');
         if (!tool || !signal || !target.page) throw new Error('missing page execution scope');
+        if (failChild) {
+          failChild = false;
+          throw new Error('simulated page failure');
+        }
         const current = await getWorkingSchemaState(target.page);
         const batch = {
           operations: [
@@ -376,9 +381,26 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   const intent = { projectId: project.id, runId, submissionId: 'resume_edit' };
   await service.resume(intent);
   await service.resume(intent);
+  await expect.poll(read).toMatchObject({ status: 'failed' });
+  const failed = (await read()).steps[1]!.receipt!;
+  const child = runs.get(failed.pageRunId!)!;
+  expect(await service.findPageTask(child)).toMatchObject({ runId, status: 'retryable' });
+  const retry = { ...intent, submissionId: 'retry_child', expectedPageRunId: child.id };
+  await expect(service.resume({ ...retry, expectedPageRunId: 'run_other' })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  await service.resume(retry);
+  await service.resume(retry);
   await expect.poll(read).toMatchObject({ status: 'completed' });
+  const receipt = (await read()).steps[1]!.receipt!;
+  expect(receipt.pageConversationId).toBe(failed.pageConversationId);
+  expect(runs.get(receipt.pageRunId!)?.retryOfRunId).toBe(child.id);
+  expect(await service.findPageTask(child)).toMatchObject({
+    status: 'completed',
+    pageRunId: receipt.pageRunId,
+  });
   expect(createPage).toHaveBeenCalledOnce();
-  expect(startPage).toHaveBeenCalledTimes(2);
+  expect(startPage).toHaveBeenCalledTimes(3);
   const completed = await read();
   expect(completed.steps[1]?.receipt).toMatchObject({ pageId, saveState: 'draft' });
   // Simulate losing the parent checkpoint after the persisted child admission.
@@ -396,7 +418,7 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   await expect.poll(read).toMatchObject({ status: 'completed' });
   expect((await read()).steps[1]?.receipt?.pageRunId).toBe(completed.steps[1]?.receipt?.pageRunId);
   expect(createPage).toHaveBeenCalledOnce();
-  expect(startPage).toHaveBeenCalledTimes(2);
+  expect(startPage).toHaveBeenCalledTimes(3);
   const working = await getWorkingSchemaState(targetPage);
   expect(working.schema.elements[working.schema.layout.root]?.props.padding).toBe(16);
   await saveWorkingRevision(targetPage, working.workingVersion);

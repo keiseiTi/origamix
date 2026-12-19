@@ -25,6 +25,7 @@ export interface ProjectAgentRepository {
     conversationId: string,
     options?: RunPage & { completedOnly?: boolean },
   ): Promise<ProjectAgentRun[]>;
+  forPage(projectId: string, pageId: string): Promise<ProjectAgentRun[]>;
   listConversations(projectId: string, options?: ConversationPage): Promise<ConversationSummary[]>;
   get(projectId: string, runId: string): Promise<ProjectAgentRun | undefined>;
   insert(run: ProjectAgentRun): Promise<void>;
@@ -132,6 +133,18 @@ export const sqliteProjectAgentRepository = (
     return result.changes > 0;
   };
   return {
+    forPage: async (projectId, pageId) => {
+      const items = await db
+        .select({ document: table.document })
+        .from(table)
+        .where(
+          and(
+            eq(table.projectId, projectId),
+            sql`exists (select 1 from json_each(${table.document}, '$.steps') s where json_extract(s.value, '$.receipt.pageId') = ${pageId})`,
+          ),
+        );
+      return items.map(read);
+    },
     list: async (projectId, conversationId, options = {}) => {
       const items = await db
         .select({ document: table.document })
@@ -198,6 +211,18 @@ export const mysqlProjectAgentRepository = (
     return result.affectedRows > 0;
   };
   return {
+    forPage: async (projectId, pageId) => {
+      const items = await db
+        .select({ document: table.document })
+        .from(table)
+        .where(
+          and(
+            eq(table.projectId, projectId),
+            sql`JSON_CONTAINS(${table.document}, JSON_OBJECT('receipt', JSON_OBJECT('pageId', ${pageId})), '$.steps')`,
+          ),
+        );
+      return items.map(read);
+    },
     list: async (projectId, conversationId, options = {}) => {
       const items = await db
         .select({ document: table.document })

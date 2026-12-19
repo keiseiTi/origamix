@@ -1,5 +1,7 @@
+import { pageTaskUpdates, projectTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
 import { useAgentChanges, type AgentBaseline, type AgentChanges } from './use-agent-changes';
 import {
+  isProjectAgentRun,
   isAgentCommitRetryBlocked,
   type AgentRun,
   type RuntimeRepairEvidence,
@@ -7,7 +9,7 @@ import {
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { cancelAgentRun, getAgentRun, listConversations } from '@/services/agent';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
-import { subscribeBackendStatus } from '@/services/request';
+import { request as apiRequest, subscribeBackendStatus } from '@/services/request';
 import { schemaService } from '@/services/schema';
 import {
   agentChatReducer,
@@ -28,6 +30,7 @@ export type AgentChatSession = {
   pendingSubmission: boolean;
   canSend: boolean;
   hasRetryableRun: boolean;
+  updatedConversationId?: string;
   committedWorkingVersion: number | null;
   hasOlderMessages: boolean;
   loadingOlderMessages: boolean;
@@ -168,6 +171,54 @@ export const useAgentChat = (
     [clearMessages, pageKey, loadAuthority, refreshPageActivity],
   );
 
+  const [updatedConversationId, setUpdatedConversationId] = useState<string>();
+  const target = useTaskNavigation((state) => state.target);
+  const wasActive = useRef(active);
+  useEffect(() => {
+    const returning = active && !wasActive.current;
+    wasActive.current = active;
+    if (!active || sendingRef.current || pending || preparing) return;
+    if (target?.projectId === projectId && target.pageId === pageId) {
+      const timer = window.setTimeout(() => {
+        if (useTaskNavigation.getState().target !== target || sendingRef.current) return;
+        selectionRef.current = target.conversationId;
+        setConversationId(target.conversationId);
+        clearMessages();
+        setHistoryReady(null);
+        dispatch({ type: 'reset' });
+        useTaskNavigation.setState({ target: undefined });
+        void loadAuthority();
+      }, 0);
+      return () => window.clearTimeout(timer);
+    } else if (returning) void loadAuthority();
+  }, [active, target, projectId, pageId, pending, preparing, clearMessages, loadAuthority]);
+
+  useEffect(
+    () =>
+      pageTaskUpdates.subscribe(({ update }) => {
+        if (update?.projectId !== projectId || update.pageId !== pageId) return;
+        void refreshPageActivity(true);
+        if (selectionRef.current !== update.conversationId) {
+          setUpdatedConversationId(update.conversationId);
+        } else if (!sendingRef.current && !pending && !preparing) {
+          setHistoryReady(null);
+          void loadAuthority();
+        }
+      }),
+    [projectId, pageId, refreshPageActivity, loadAuthority, pending, preparing],
+  );
+  if (updatedConversationId && updatedConversationId === conversationId)
+    setUpdatedConversationId(undefined);
+
+  const task = state.run?.projectTask;
+  useEffect(() => {
+    if (!active || task?.status !== 'running') return;
+    const timer = window.setInterval(() => {
+      if (!sendingRef.current) void loadAuthority();
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [task?.status, active, loadAuthority]);
+
   const activeRunId = state.run && isRunActive(state.stage) ? state.run.runId : null;
   const clarification = state.run?.clarification;
 
@@ -201,7 +252,7 @@ export const useAgentChat = (
   const activity =
     !pageActivity.snapshot || pending || preparing
       ? 'unknown'
-      : pageRun || activeRunId
+      : pageRun || activeRunId || task?.status === 'running'
         ? 'running'
         : 'idle';
   const canSend = activity === 'idle' && historyReady === pageKey;
@@ -279,6 +330,8 @@ export const useAgentChat = (
   const retryRunId =
     retryText && !retryText.startsWith('选择澄清项：') ? failedRun?.runId : undefined;
 
+  const delegated = Boolean(task || /^project_[a-f0-9]{32}_\d+$/.test(failedRun?.requestId ?? ''));
+  const projectRetry = useRef<{ childId: string; submissionId: string } | null>(null);
   const retry = useCallback(async (): Promise<void> => {
     const request = usePendingOperations.getState().agents[pageKey];
     if (request) {
@@ -291,9 +344,49 @@ export const useAgentChat = (
     }
     if (retryRunId) {
       if (!canSend) throw new Error('请等待页面运行状态确认后再重试');
+      if (delegated) {
+        if (!task || task.pageRunId !== retryRunId || task.status !== 'retryable')
+          throw new Error('请在项目对话中查看最新任务');
+        if (sendingRef.current) return;
+        sendingRef.current = true;
+        const current = captureSession();
+        setHistoryReady(null);
+        if (projectRetry.current?.childId !== retryRunId)
+          projectRetry.current = { childId: retryRunId, submissionId: nanoid() };
+        try {
+          const run = await apiRequest(
+            '/projects/agent/runs/resume',
+            {
+              projectId,
+              runId: task.runId,
+              expectedPageRunId: retryRunId,
+              submissionId: projectRetry.current.submissionId,
+            },
+            isProjectAgentRun,
+          );
+          projectTaskUpdates.setState({ run });
+          projectRetry.current = null;
+        } finally {
+          sendingRef.current = false;
+          if (current()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
+        }
+        return;
+      }
       await submit({ text: retryText, retryOfRunId: retryRunId });
     } else await Promise.all([loadAuthority(), refreshPageActivity(true)]);
-  }, [canSend, pageKey, loadAuthority, refreshPageActivity, retryRunId, retryText, submit]);
+  }, [
+    canSend,
+    pageKey,
+    loadAuthority,
+    refreshPageActivity,
+    retryRunId,
+    retryText,
+    submit,
+    delegated,
+    task,
+    projectId,
+    captureSession,
+  ]);
 
   const selectConversation = (id: string | null): boolean => {
     const operations = usePendingOperations.getState();
@@ -319,7 +412,11 @@ export const useAgentChat = (
     state: pageActivity.error && !state.error ? { ...state, error: pageActivity.error } : state,
     activity,
     canSend,
-    hasRetryableRun: Boolean(retryRunId),
+    updatedConversationId:
+      task && task.conversationId !== conversationId ? task.conversationId : updatedConversationId,
+    hasRetryableRun: Boolean(
+      retryRunId && (!delegated || (task?.status === 'retryable' && task.pageRunId === retryRunId)),
+    ),
     committedWorkingVersion: pageActivity.committedWorkingVersion,
     hasOlderMessages,
     loadingOlderMessages,

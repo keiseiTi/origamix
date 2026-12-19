@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pageTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
 import { usePendingOperations } from '@/store/pending-operations';
 
 const mocks = vi.hoisted(() => ({
@@ -135,6 +136,58 @@ describe('Agent recovery', () => {
         content: { version: '1', blocks: [{ type: 'text', text: '添加表单' }] },
       }),
     );
+  });
+
+  it('keeps unrelated drafts selected and refreshes a linked task even when the retry finishes between activity polls', async () => {
+    mocks.listConversations.mockResolvedValue({
+      conversations: [{ conversationId: 'conversation_1' }],
+    });
+    let latest = 'run_old';
+    mocks.listMessages.mockImplementation(async (_project, _page, id) => ({
+      messages:
+        id === 'conversation_1'
+          ? []
+          : [
+              {
+                conversationId: id,
+                runId: latest,
+                messageId: latest,
+                role: 'user',
+                sequence: latest === 'run_old' ? 1 : 2,
+                content: { version: '1', blocks: [{ type: 'text', text: '编辑页面' }] },
+              },
+            ],
+    }));
+    mocks.getAgentRun.mockImplementation(async (_project, runId) => ({
+      run: {
+        runId,
+        status: runId === 'run_old' ? 'failed' : 'completed',
+        requestId: 'project_' + 'a'.repeat(32) + '_0',
+        projectTask:
+          runId === 'run_old'
+            ? {
+                runId: 'task',
+                pageRunId: runId,
+                conversationId: 'conversation_2',
+                status: 'retryable',
+              }
+            : undefined,
+      },
+    }));
+    const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
+    await waitFor(() => expect(hook.result.current.canSend).toBe(true));
+    const target = { projectId: 'project_1', pageId: 'page_a', conversationId: 'conversation_2' };
+    act(() => pageTaskUpdates.setState({ update: { ...target, runId: latest } }));
+    expect(hook.result.current.conversationId).toBe('conversation_1');
+    expect(hook.result.current.updatedConversationId).toBe('conversation_2');
+    act(() => useTaskNavigation.setState({ target }));
+    await waitFor(() => expect(hook.result.current.hasRetryableRun).toBe(true));
+    latest = 'run_retry';
+    act(() => pageTaskUpdates.setState({ update: { ...target, runId: latest } }));
+    await waitFor(() => expect(hook.result.current.state.run?.runId).toBe(latest));
+    expect(hook.result.current.hasRetryableRun).toBe(false);
+    expect(hook.result.current.conversationId).toBe('conversation_2');
+    expect(mocks.createAgentRun).not.toHaveBeenCalled();
   });
 
   it('refreshes an unconfirmed Working commit without sending a new Run', async () => {

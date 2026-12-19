@@ -16,7 +16,7 @@ export const Table = (props: IProps) => {
     columns,
     loading = false,
     pagination,
-    dataSource = [],
+    dataSource: rows,
     onChange,
     scrollX,
     scrollY,
@@ -31,6 +31,8 @@ export const Table = (props: IProps) => {
     ...rest
   } = props;
 
+  // A flow can clear a bound collection before or after the initial render.
+  const dataSource = Array.isArray(rows) ? rows : [];
   const { token } = theme.useToken();
   const [page, setPage] = useRuntimeValue('pagination', pagination, false, om_setRuntimeState);
   useLayoutEffect(() => {

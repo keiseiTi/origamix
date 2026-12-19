@@ -1,3 +1,4 @@
+import { projectTaskUpdates } from '@/hooks/project-page-task';
 import { useEffect, useRef, useState } from 'react';
 import {
   isProjectAgentConversationList,
@@ -148,6 +149,19 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
 
   useEffect(() => () => requestInFlightRef.current?.abort(), []);
 
+  useEffect(
+    () =>
+      projectTaskUpdates.subscribe(({ run }) => {
+        if (run?.projectId !== projectId || run.conversationId !== conversationId) return;
+        setRuns((current) =>
+          current.map((item) =>
+            item.runId === run.runId && item.updatedAt <= run.updatedAt ? run : item,
+          ),
+        );
+      }),
+    [projectId, conversationId],
+  );
+
   const activeRunId = activeRun?.runId;
   useEffect(() => {
     if (!activeRunId) return;
@@ -284,7 +298,12 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
         .filter(
           (run) =>
             run.status !== 'running' &&
-            run.steps.some(({ receipt }) => receipt?.workingHash && receipt.saveState !== 'saved'),
+            run.steps.some(
+              ({ receipt }) =>
+                receipt?.pageRunId &&
+                (run.status !== 'completed' ||
+                  (receipt.workingHash && receipt.saveState !== 'saved')),
+            ),
         )
         .map((run) => run.runId);
       for (let i = 0; i < ids.length; i += pageSize) {

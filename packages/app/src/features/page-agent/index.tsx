@@ -187,9 +187,10 @@ export const ChatWorkspace = ({
     .reverse()
     .find((message) => message.runId === state.run?.runId && message.role === 'user')?.messageId;
 
-  const progress = state.progressHistory.length > 0 && (
-    <ProgressSteps key={state.run?.runId ?? 'pending'} messages={state.progressHistory} />
-  );
+  const progress = state.run?.projectTask?.status !== 'completed' &&
+    state.progressHistory.length > 0 && (
+      <ProgressSteps key={state.run?.runId ?? 'pending'} messages={state.progressHistory} />
+    );
 
   const submit = async (): Promise<void> => {
     if (!draft.trim() || !canSend || modelConfigurationRequired) return;
@@ -251,7 +252,20 @@ export const ChatWorkspace = ({
                       >
                         {message.role === 'assistant' ? (
                           <>
-                            <MessageMarkdown content={messageText(message)} />
+                            {message.runId &&
+                            ((state.run?.retryOfRunId === message.runId &&
+                              state.run.status === 'completed') ||
+                              (state.run?.runId === message.runId &&
+                                state.run.projectTask?.status === 'completed')) ? (
+                              <details>
+                                <summary className='cursor-pointer text-sm text-muted-foreground'>
+                                  上次请求已重试成功
+                                </summary>
+                                <MessageMarkdown content={messageText(message)} />
+                              </details>
+                            ) : (
+                              <MessageMarkdown content={messageText(message)} />
+                            )}
                             {message.runId &&
                               session.conversationId &&
                               message.conversationId === session.conversationId && (
@@ -305,7 +319,11 @@ export const ChatWorkspace = ({
           {state.stage && (state.stage !== 'completed' || !progress) && (
             <div className='mt-3 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400'>
               <span role='status'>
-                {stageLabels[state.stage]}
+                {state.run?.projectTask?.status === 'completed'
+                  ? '项目任务已重试成功'
+                  : state.run?.projectTask?.status === 'running'
+                    ? '项目任务正在继续'
+                    : stageLabels[state.stage]}
                 {active && state.connection === 'connecting' ? ' · 正在连接实时进度' : ''}
                 {active && state.connection === 'connected' ? ' · 实时进度已连接' : ''}
                 {active && state.connection === 'recovering' ? ' · 正在恢复实时进度' : ''}
@@ -313,6 +331,19 @@ export const ChatWorkspace = ({
               {hasRetryableRun &&
                 !pendingSubmission &&
                 retryButton('重试', !canSend || modelConfigurationRequired)}
+            </div>
+          )}
+          {session.updatedConversationId && (
+            <div className='mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>
+              项目助手已更新此页面的对话
+              <Button
+                size='xs'
+                variant='outline'
+                disabled={activity !== 'idle'}
+                onClick={() => session.selectConversation(session.updatedConversationId!)}
+              >
+                查看最新对话
+              </Button>
             </div>
           )}
           {state.committedWorkingVersion && (

@@ -19,7 +19,7 @@ import type { SchemaPageRef } from '../../schema/schema-contracts';
 
 type Step = ProjectAgentRun['steps'][number];
 type Action = ProjectAgentPlan[number];
-const key = (run: ProjectAgentRun, step: Step) =>
+export const projectStepKey = (run: ProjectAgentRun, step: Step) =>
   createHash('sha256')
     .update(JSON.stringify([run.projectId, run.runId, step.stepId]))
     .digest('hex')
@@ -84,7 +84,7 @@ export const createProjectAgentTools = ({
     if (!action) throw invalid('项目步骤缺少执行参数');
 
     if (action.kind === 'create_page') {
-      const expectedId = `page_${key(run, step)}`;
+      const expectedId = `page_${projectStepKey(run, step)}`;
       const { pages } = await getSettings(projectId);
       const collisions = pages.filter(
         (page) => page.name === action.page.name.trim() || page.slug === action.page.slug,
@@ -184,10 +184,27 @@ export const createProjectAgentTools = ({
       throw notFound('目标页面不存在或不属于项目');
 
     const page = resolvePage(projectId, pageId);
-    const clientRequestId = `project_${key(run, step)}_${step.attempt ?? 0}`;
+    const clientRequestId = `project_${projectStepKey(run, step)}_${step.attempt ?? 0}`;
     let child = await pageRuns.findByClientRequest(projectId, pageId, clientRequestId);
     if (!child) {
       const working = await getWorkingSchemaState(page);
+      // A retry is a new admission in the original thread. Recovery above reuses
+      // an already admitted attempt and must never submit it twice.
+      const priorId = step.receipt?.pageRunId;
+      const prior = priorId ? await pageRuns.get(priorId) : undefined;
+      if (
+        priorId &&
+        (!prior ||
+          prior.projectId !== projectId ||
+          prior.pageId !== pageId ||
+          prior.conversationId !== step.receipt?.pageConversationId ||
+          prior.clientRequestId !==
+            `project_${projectStepKey(run, step)}_${(step.attempt ?? 0) - 1}` ||
+          !terminalStatuses.includes(prior.status) ||
+          isAgentCommitRetryBlocked(prior.errorCode) ||
+          prior.resultWorkingVersion)
+      )
+        throw conflict('上次页面任务状态已变化，请核对草稿');
       const source = step.response ? await pageRuns.get(step.response.runId) : undefined;
       const clarification = source?.outcomeJson;
       if (
@@ -220,6 +237,12 @@ export const createProjectAgentTools = ({
             },
           ],
         },
+        ...(prior
+          ? {
+              conversationId: prior.conversationId,
+              ...(prior.id !== step.response?.runId ? { retryOfRunId: prior.id } : {}),
+            }
+          : {}),
         ...(source && step.response && Check(ClarificationResultSchema, clarification)
           ? {
               conversationId: source.conversationId,
@@ -246,6 +269,8 @@ export const createProjectAgentTools = ({
     try {
       step = {
         ...step,
+        message: undefined,
+        errorCode: undefined,
         receipt: { pageId, pageRunId: childId, pageConversationId: child.conversationId },
       };
       await checkpoint(step);
@@ -274,7 +299,6 @@ export const createProjectAgentTools = ({
         return {
           ...step,
           status: 'failed',
-          retryFresh: true,
           errorCode: child.errorCode,
           message:
             child.errorMessage ??
@@ -284,7 +308,6 @@ export const createProjectAgentTools = ({
         return {
           ...step,
           status: 'failed',
-          retryFresh: true,
           message: message ?? '页面助手未执行修改',
         };
       return {
@@ -293,6 +316,7 @@ export const createProjectAgentTools = ({
         message: message ?? (child.resultWorkingHash ? '草稿已生成' : '页面助手已答复'),
         receipt: {
           ...step.receipt!,
+          operationCount: child.operationCount,
           workingHash: child.resultWorkingHash,
           workingVersion: child.resultWorkingVersion,
         },
@@ -350,6 +374,26 @@ export const createProjectAgentTools = ({
     projectReceipts,
     projectRunReceipts,
     getSettings,
+    // The parent deadline may have fired before it observed child settlement.
+    // An active or successful child must be reconciled through the existing admission.
+    needsNewAttempt: async (run: ProjectAgentRun, step: Step) => {
+      if (step.kind !== 'run_page_agent' || !step.receipt?.pageRunId) return false;
+      const child = await pageRuns.get(step.receipt.pageRunId);
+      if (
+        !child ||
+        child.projectId !== run.projectId ||
+        child.pageId !== step.receipt.pageId ||
+        child.conversationId !== step.receipt.pageConversationId
+      )
+        throw conflict('无法核对页面任务，请刷新后重试');
+      if (isAgentCommitRetryBlocked(child.errorCode)) throw conflict('页面草稿提交结果尚未确认');
+      return (
+        child.clientRequestId === `project_${projectStepKey(run, step)}_${step.attempt ?? 0}` &&
+        terminalStatuses.includes(child.status) &&
+        !child.resultWorkingVersion &&
+        (child.status !== 'completed' || child.outcome === 'refused')
+      );
+    },
     canRetry: (step: Step) => !isAgentCommitRetryBlocked(step.errorCode),
   };
 };

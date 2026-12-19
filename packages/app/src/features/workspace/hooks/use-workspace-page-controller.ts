@@ -1,3 +1,4 @@
+import { useTaskNavigation, type PageDestination } from '@/hooks/project-page-task';
 import { useCallback } from 'react';
 import {
   flushEditor,
@@ -8,9 +9,35 @@ import {
 
 export const useWorkspacePageController = ({ onPageSelected }: { onPageSelected: () => void }) => {
   const selectPage = useCallback(
-    (pageId: string): Promise<void> =>
+    (pageId: string, destination?: PageDestination): Promise<void> =>
       runWorkspaceTransition(pageId, () => {
-        useWorkspaceStore.getState().selectPage(pageId);
+        const store = useWorkspaceStore.getState();
+        if (
+          destination &&
+          !store.projects
+            .find((p) => p.id === destination.projectId)
+            ?.pages.some((page) => page.id === pageId)
+        )
+          return;
+        store.selectPage(pageId);
+        if (destination) {
+          useWorkspaceStore.setState((state) => ({
+            openPages: state.openPages.map((tab) =>
+              tab.id === pageId && tab.projectId === destination.projectId
+                ? { ...tab, mode: destination.mode }
+                : tab,
+            ),
+          }));
+        }
+        useTaskNavigation.setState({
+          target: destination?.conversationId
+            ? {
+                projectId: destination.projectId,
+                pageId,
+                conversationId: destination.conversationId,
+              }
+            : undefined,
+        });
         onPageSelected();
       }),
     [onPageSelected],

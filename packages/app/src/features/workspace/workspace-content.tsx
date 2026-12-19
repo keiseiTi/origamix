@@ -9,7 +9,10 @@ export interface WorkspaceContentProps {
   onConfigureModel: () => void;
   onOpenUsage: (scope: AgentUsageScope) => void;
   onCreateProject: () => void;
-  onSelectPage: (pageId: string) => void;
+  onSelectPage: (
+    pageId: string,
+    destination?: import('@/hooks/project-page-task').PageDestination,
+  ) => void;
 }
 
 export const WorkspaceContent = ({

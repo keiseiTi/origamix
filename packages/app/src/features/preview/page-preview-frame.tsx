@@ -195,8 +195,33 @@ export const PagePreviewFrame = ({
           }}
         />
       )}
+      {displayedSnapshot &&
+        !error &&
+        !renderDiagnostics.length &&
+        !displayedSnapshot.schema.layout.structure[displayedSnapshot.schema.layout.root]
+          ?.length && (
+          <p
+            role='status'
+            className='pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted-foreground'
+          >
+            当前页面暂无内容
+          </p>
+        )}
+      {renderDiagnostics.length > 0 && !showDiagnostics && (
+        <Button
+          size='sm'
+          className='absolute bottom-4 left-4 z-40 max-w-[90%] whitespace-normal'
+          variant='secondary'
+          onClick={() => setShowDiagnostics(true)}
+        >
+          {renderDiagnostics[0]?.safeMessage} · 查看运行诊断
+        </Button>
+      )}
       {error && (
         <div className='absolute top-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-popover p-2 shadow-sm'>
+          <span role='alert' className='text-sm'>
+            {error}
+          </span>
           <Button
             size='icon-sm'
             variant='secondary'

@@ -119,17 +119,23 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     selection: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
   ) => {
     if (requestInFlightRef.current || activeRun || loading) return;
+    const previous = runs.find((item) => item.runId === runId);
+    const expectedPageRunId =
+      previous?.status === 'awaiting_clarification'
+        ? undefined
+        : previous?.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId;
     const old = resumeIdentity.current;
     const body =
       old &&
       old.runId === runId &&
+      old.expectedPageRunId === expectedPageRunId &&
       old.pageId === selection.pageId &&
       old.optionId === selection.optionId &&
       old.message === selection.message &&
       old.newPage?.name === selection.newPage?.name &&
       old.newPage?.slug === selection.newPage?.slug
         ? old
-        : { projectId, runId, submissionId: nanoid(), ...selection };
+        : { projectId, runId, submissionId: nanoid(), expectedPageRunId, ...selection };
     resumeIdentity.current = body;
     const controller = new AbortController();
     requestInFlightRef.current = controller;

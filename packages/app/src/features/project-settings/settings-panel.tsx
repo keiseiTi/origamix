@@ -73,7 +73,10 @@ export const SettingsPanel = ({
   projectId: string;
   active: boolean;
   onConfigureModel?: () => void;
-  onSelectPage: (pageId: string) => void;
+  onSelectPage: (
+    pageId: string,
+    destination?: import('@/hooks/project-page-task').PageDestination,
+  ) => void;
 }) => {
   const theme = usePreferencesStore((state) => state.theme);
   const session = useProjectSettingsSession(projectId);

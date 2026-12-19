@@ -73,6 +73,19 @@ export const AgentRunSchema = strictObject({
   repairAttempts: Type.Optional(Type.Integer({ minimum: 0 })),
   resultWorkingVersion: Type.Optional(Type.Integer({ minimum: 1 })),
   resultWorkingHash: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
+  projectTask: Type.Optional(
+    strictObject({
+      runId: RequestIdSchema,
+      pageRunId: AgentRunIdSchema,
+      conversationId: ConversationIdSchema,
+      status: Type.Union([
+        Type.Literal('running'),
+        Type.Literal('completed'),
+        Type.Literal('retryable'),
+        Type.Literal('blocked'),
+      ]),
+    }),
+  ),
   retryOfRunId: Type.Optional(AgentRunIdSchema),
   errorCode: Type.Optional(Type.String({ minLength: 1 })),
   createdAt: IsoDateTimeSchema,

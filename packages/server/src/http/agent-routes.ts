@@ -208,10 +208,14 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
   server.post(
     `/api/v1/agent/runs/get`,
     { schema: { body: RunScopeSchema } },
-    route<Static<typeof RunScopeSchema>>(async (request) => ({
-      version: '1',
-      run: publicRun(await requireOwnedRun(request.body.projectId, request.body.runId)),
-    })),
+    route<Static<typeof RunScopeSchema>>(async (request) => {
+      const child = await requireOwnedRun(request.body.projectId, request.body.runId);
+      const projectTask = await input.projectAgent?.findPageTask(child);
+      return {
+        version: '1',
+        run: { ...publicRun(child), ...(projectTask ? { projectTask } : {}) },
+      };
+    }),
   );
   server.post(
     `/api/v1/agent/runs/cancel`,

@@ -7,20 +7,57 @@ import materials from '@origamix/materials/antd';
 
 afterEach(cleanup);
 
-it('restores the visible material value and flow state on a repeated write after user input', async () => {
-  const flow = (propName: string, elementId: string, value: unknown): PageFlow => ({
-    startId: 'start',
-    nodes: {
-      start: { id: 'start', props: {}, type: 'start', next: ['write'], prev: [] },
-      write: {
-        id: 'write',
-        type: 'setElementProps',
-        props: { setters: [{ elementId, propName, value }] },
-        next: [],
-        prev: ['start'],
+const flow = (propName: string, elementId: string, value: unknown): PageFlow => ({
+  startId: 'start',
+  nodes: {
+    start: { id: 'start', props: {}, type: 'start', next: ['write'], prev: [] },
+    write: {
+      id: 'write',
+      type: 'setElementProps',
+      props: { setters: [{ elementId, propName, value }] },
+      next: [],
+      prev: ['start'],
+    },
+  },
+});
+
+it('keeps the table mounted when initialization clears a paginated data source', async () => {
+  const schema: OrigamixPageSchema = {
+    elements: {
+      root: { type: 'container', props: {} },
+      table: {
+        type: 'table',
+        props: {
+          pagination: { pageSize: 10 },
+          rowKey: 'id',
+          columns: [{ title: 'Name', dataIndex: 'name' }],
+          dataSource: [{ id: 'one', name: 'Before' }],
+        },
       },
     },
-  });
+    layout: { root: 'root', structure: { root: ['table'] } },
+    flows: { clear: flow('dataSource', 'table', { type: 'null', value: null }) },
+    bindElements: [{ id: 'table', event: 'init', flowId: 'clear' }],
+    context: { globalVariables: [] },
+    extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
+  };
+  const completed: string[] = [];
+  const view = render(
+    <OrigamixPage
+      schema={schema}
+      materials={materials}
+      onObservation={(record) => {
+        if (record.kind === 'flow' && record.status === 'completed') completed.push(record.flowId);
+      }}
+    />,
+  );
+  await waitFor(() => expect(completed).toContain('clear'));
+  await waitFor(() => expect(view.queryByText('Before')).toBeNull());
+  expect(view.getByRole('table')).toBeTruthy();
+  expect(schema.elements.table?.props.dataSource).toHaveLength(1);
+});
+
+it('restores the visible material value and flow state on a repeated write after user input', async () => {
   const schema: OrigamixPageSchema = {
     elements: {
       root: { type: 'basicPage', props: {} },

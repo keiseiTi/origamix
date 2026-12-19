@@ -18,7 +18,16 @@ export const createProjectResume = (
     const run = await repository.get(projectId, runId);
     if (!run) throw notFound('项目运行记录不存在');
     const hash = createHash('sha256')
-      .update(JSON.stringify([pageId, optionId, body.message, newPage?.name, newPage?.slug]))
+      .update(
+        JSON.stringify([
+          pageId,
+          optionId,
+          body.message,
+          newPage?.name,
+          newPage?.slug,
+          ...(body.expectedPageRunId ? [body.expectedPageRunId] : []),
+        ]),
+      )
       .digest('hex');
     const retained = run.resumeRequests?.find((entry) => entry.id === submissionId);
     if (retained) {
@@ -31,6 +40,15 @@ export const createProjectResume = (
       throw conflict('该删除请求已拒绝');
     if (!['awaiting_clarification', 'failed', 'interrupted', 'cancelled'].includes(run.status))
       throw conflict('项目运行当前无法继续');
+    if (body.expectedPageRunId) {
+      const current = run.steps.find((step) => step.status !== 'completed');
+      if (
+        current?.kind !== 'run_page_agent' ||
+        current.receipt?.pageRunId !== body.expectedPageRunId ||
+        run.status === 'awaiting_clarification'
+      )
+        throw conflict('页面任务已更新，请刷新后查看');
+    }
     const { task, complete, release } = reserve(projectId, runId);
     try {
       const previous = await repository.get(projectId, runId);
@@ -54,7 +72,11 @@ export const createProjectResume = (
         clarificationResponse = { submissionId, pageId, message };
       } else if (pending) {
         if (!tools || !tools.canRetry(pending)) throw conflict('页面草稿提交结果尚未确认');
-        let next: ProjectAgentRun['steps'][number] = { ...pending, status: 'pending' };
+        let next: ProjectAgentRun['steps'][number] = {
+          ...pending,
+          status: 'pending',
+          message: undefined,
+        };
         if (run.status === 'awaiting_clarification' && pending.clarification) {
           if (newPage && !pageId && pending.action?.kind === 'create_page' && newPage.name.trim()) {
             next = {
@@ -90,7 +112,7 @@ export const createProjectResume = (
           };
         } else if (pending.errorCode === 'DELETE_CONFIRMATION_RECHECK') {
           next = { ...next, confirmation: undefined, errorCode: undefined };
-        } else if (pending.retryFresh) {
+        } else if (await tools.needsNewAttempt(run, pending)) {
           next = { ...next, retryFresh: undefined, attempt: (pending.attempt ?? 0) + 1 };
         }
         steps = steps.map((step) => (step.stepId === pending.stepId ? next : step));

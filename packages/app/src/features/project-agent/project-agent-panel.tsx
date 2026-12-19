@@ -23,7 +23,10 @@ export const ProjectAgentPanel = ({
   onConfigureModel?: () => void;
   onOpenLayout: () => void;
   onProposal: (proposal: import('@origamix/shared').ApplicationProposal) => void;
-  onSelectPage: (pageId: string) => void;
+  onSelectPage: (
+    pageId: string,
+    destination?: import('@/hooks/project-page-task').PageDestination,
+  ) => void;
 }) => {
   const project = useWorkspaceStore((state) => state.projects.find(({ id }) => id === projectId));
   const {
@@ -54,7 +57,11 @@ export const ProjectAgentPanel = ({
     }
     element.scrollTop = element.scrollHeight;
   }, [last?.runId, last?.updatedAt, sending, loading]);
-  const openPage = async (pageId: string) => {
+  const openPage = async (
+    pageId: string,
+    mode: 'preview' | 'edit' | 'chat',
+    conversationId?: string,
+  ) => {
     try {
       const hasPage = () =>
         useWorkspaceStore
@@ -68,7 +75,7 @@ export const ProjectAgentPanel = ({
           return;
         }
       }
-      onSelectPage(pageId);
+      onSelectPage(pageId, { projectId, mode, conversationId });
     } catch {
       toast.add({ type: 'error', title: '无法读取项目页面，请重试' });
     }
@@ -136,11 +143,12 @@ export const ProjectAgentPanel = ({
                 <p className='ml-auto w-fit max-w-[82%] rounded-2xl bg-zinc-100 px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'>
                   {turn.message}
                 </p>
-                {turn.result && (
-                  <div className='max-w-[88%] min-w-0 wrap-break-word text-zinc-700 dark:text-zinc-200'>
-                    <MessageMarkdown content={turn.result.text} />
-                  </div>
-                )}
+                {turn.result &&
+                  !(turn.steps.length && turn.result.text === '已生成项目执行计划。') && (
+                    <div className='max-w-[88%] min-w-0 wrap-break-word text-zinc-700 dark:text-zinc-200'>
+                      <MessageMarkdown content={turn.result.text} />
+                    </div>
+                  )}
                 {turn.status !== 'completed' && (
                   <p role='status' className='text-sm text-muted-foreground'>
                     {turn.error ??
@@ -163,7 +171,7 @@ export const ProjectAgentPanel = ({
                     void projectAgent.decide(turn.runId, operationId, decision)
                   }
                   onResume={(selection) => void projectAgent.resume(turn.runId, selection)}
-                  onOpenPage={(pageId) => void openPage(pageId)}
+                  onOpenPage={openPage}
                 />
                 <div className='flex flex-wrap gap-2'>
                   {turn.status === 'completed' && turn.result?.proposal && (

@@ -1,3 +1,4 @@
+import { pageTaskUpdates } from '@/hooks/project-page-task';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from '@/lib/workbench-toast';
 import { type ProjectAgentRun } from '@origamix/shared';
@@ -35,6 +36,31 @@ export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
     );
     return true;
   }, [projectId]);
+
+  const previousRuns = useRef<ProjectAgentRun[]>([]);
+  useEffect(() => {
+    for (const run of runs) {
+      const prior = previousRuns.current.find(
+        (item) => item.projectId === projectId && item.runId === run.runId,
+      );
+      if (!prior || prior === run) continue;
+      for (const step of run.steps) {
+        const receipt = step.receipt;
+        if (!receipt?.pageConversationId || !receipt.pageRunId) continue;
+        const old = prior.steps.find((item) => item.stepId === step.stepId);
+        if (old?.status === step.status && old.receipt?.pageRunId === receipt.pageRunId) continue;
+        pageTaskUpdates.setState({
+          update: {
+            projectId,
+            pageId: receipt.pageId,
+            conversationId: receipt.pageConversationId,
+            runId: receipt.pageRunId,
+          },
+        });
+      }
+    }
+    previousRuns.current = runs;
+  }, [runs, projectId]);
 
   const changedPages = runs
     .flatMap((run) =>
