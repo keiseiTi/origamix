@@ -31,7 +31,7 @@ export const ApplicationShell = ({
   pages,
   currentPageId,
   minHeight = '100vh',
-  showFooter = true,
+  showFooter = false,
   onNavigate,
   children,
 }: ApplicationShellProps): React.JSX.Element => {

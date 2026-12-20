@@ -101,11 +101,11 @@ describe('Conversation persistence', () => {
       typeof(r.project_id) AS project_ref_type, typeof(r.page_id) AS page_ref_type,
       typeof(r.conversation_id) AS conversation_ref_type,
       typeof(r.user_message_id) AS message_ref_type
-      FROM agent_runs r
+      FROM page_agent_runs r
       JOIN projects p ON p.id = r.project_id
       JOIN pages g ON g.id = r.page_id
-      JOIN conversations c ON c.id = r.conversation_id
-      JOIN messages m ON m.id = r.user_message_id`,
+      JOIN agent_conversations c ON c.id = r.conversation_id
+      JOIN agent_messages m ON m.id = r.user_message_id`,
         )
         .get(),
     ).toEqual({
@@ -136,10 +136,12 @@ describe('Conversation persistence', () => {
     );
     expect(() => service.startRun(input())).toThrow('injected run failure');
     expect(
-      fixture.database.connection.prepare('SELECT COUNT(*) AS count FROM conversations').get(),
+      fixture.database.connection
+        .prepare('SELECT COUNT(*) AS count FROM agent_conversations')
+        .get(),
     ).toMatchObject({ count: 0 });
     expect(
-      fixture.database.connection.prepare('SELECT COUNT(*) AS count FROM messages').get(),
+      fixture.database.connection.prepare('SELECT COUNT(*) AS count FROM agent_messages').get(),
     ).toMatchObject({ count: 0 });
     fixture.database.close();
   });
@@ -161,7 +163,7 @@ describe('Conversation persistence', () => {
     expect(() => service.history('project_a', 'page_a', started.conversation.id)).toThrow('不存在');
     const orphanMessage = database.connection
       .prepare(
-        'INSERT INTO messages (conversation_id, role, content_json, status, sequence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO agent_messages (conversation_id, role, content_json, status, sequence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
       .run(9999, 'user', JSON.stringify(content('x')), 2, 0, first.createdAt, first.createdAt);
     expect(conversations.listOrphanMessageIds()).toContain(
@@ -169,7 +171,7 @@ describe('Conversation persistence', () => {
     );
     const orphanConversation = database.connection
       .prepare(
-        'INSERT INTO conversations (project_id, page_id, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO agent_conversations (project_id, page_id, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       )
       .run(1, 9999, 'orphan', 0, first.createdAt, first.createdAt);
     expect(conversations.listOrphanConversationIds()).toContain(
@@ -183,7 +185,7 @@ describe('Conversation persistence', () => {
     const started = service.startRun(input());
     const badMessage = database.connection
       .prepare(
-        'INSERT INTO messages (conversation_id, role, content_json, status, sequence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO agent_messages (conversation_id, role, content_json, status, sequence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         Number(started.conversation.id.slice('conversation_'.length)),
@@ -196,7 +198,7 @@ describe('Conversation persistence', () => {
       );
     expect(() => conversations.listMessages(started.conversation.id)).toThrow('不是合法 JSON');
     database.connection
-      .prepare('DELETE FROM messages WHERE id = ?')
+      .prepare('DELETE FROM agent_messages WHERE id = ?')
       .run(badMessage.lastInsertRowid);
     const failed = service.failAssistant(
       started.run.id,

@@ -21,7 +21,13 @@ describe('ApplicationDatabase', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all() as Array<{ name: string }>;
     expect(tables.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(['projects', 'pages', 'conversations', 'messages', 'agent_runs']),
+      expect.arrayContaining([
+        'projects',
+        'pages',
+        'agent_conversations',
+        'agent_messages',
+        'page_agent_runs',
+      ]),
     );
     expect(database.connection.prepare('PRAGMA user_version').get()).toEqual({
       user_version: DATABASE_VERSION,

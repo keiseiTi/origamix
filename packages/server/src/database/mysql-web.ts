@@ -20,12 +20,26 @@ const versionDdl = `CREATE TABLE \`${versionTable}\` (
   id TINYINT PRIMARY KEY, version INT NOT NULL, schema_digest CHAR(64) CHARACTER SET ascii NOT NULL
 ) ENGINE=InnoDB`;
 const tables = [
+  `CREATE TABLE project_agent_steps (
+    project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    step_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    position INT NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    page_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin,
+    page_run_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin,
+    page_conversation_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin,
+    document JSON NOT NULL,
+    PRIMARY KEY (project_id, run_id, step_id),
+    KEY project_step_page (project_id, page_id, page_run_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE project_agent_runs (
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     conversation_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     status VARCHAR(24) CHARACTER SET ascii NOT NULL,
     created_at VARCHAR(24) NOT NULL,
+    updated_at VARCHAR(24) NOT NULL,
     document JSON NOT NULL,
     PRIMARY KEY (project_id, run_id),
     KEY project_agent_conversation (project_id, conversation_id, created_at)
@@ -54,7 +68,7 @@ const tables = [
     document JSON NOT NULL,
     PRIMARY KEY (project_id, page_id, kind, record_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE agent_runs (
+  `CREATE TABLE page_agent_runs (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     page_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -64,22 +78,28 @@ const tables = [
     UNIQUE KEY page_request (project_id, page_id, client_request_id),
     KEY run_status (status)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE conversations (
+  `CREATE TABLE agent_conversations (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    page_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    page_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin,
+    scope VARCHAR(12) NOT NULL DEFAULT 'page',
+    public_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin,
     updated_at VARCHAR(24) NOT NULL,
     document JSON NOT NULL,
+    UNIQUE KEY project_thread(project_id,public_id),
+    KEY thread_recency(project_id,scope,updated_at,public_id),
     KEY page_history (project_id, page_id, updated_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE messages (
+  `CREATE TABLE agent_messages (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     conversation_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin,
+    project_run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin,
     role VARCHAR(12) CHARACTER SET ascii NOT NULL,
     sequence_no INT UNSIGNED NOT NULL,
     document JSON NOT NULL,
     UNIQUE KEY conversation_sequence (conversation_id, sequence_no),
+    UNIQUE KEY project_message_role(conversation_id,project_run_id,role),
     UNIQUE KEY run_role (run_id, role)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE tool_audits (

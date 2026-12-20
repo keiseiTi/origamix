@@ -7,6 +7,7 @@ import {
   webPages,
   webProjects,
   webProjectAgentRuns,
+  webProjectAgentSteps,
   webSchemaRecords,
   webToolAudits,
   webVersion,
@@ -142,6 +143,7 @@ export class WebProjectRepository {
 
   /** Caller owns the project lock and transaction. */
   async deleteProject(projectId: string): Promise<void> {
+    await this.db.delete(webProjectAgentSteps).where(eq(webProjectAgentSteps.projectId, projectId));
     await this.db.delete(webProjectAgentRuns).where(eq(webProjectAgentRuns.projectId, projectId));
     await this.db.delete(webSchemaRecords).where(eq(webSchemaRecords.projectId, projectId));
     await this.db.delete(webPages).where(eq(webPages.project_id, projectId));

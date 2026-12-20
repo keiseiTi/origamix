@@ -34,9 +34,7 @@ export const ToolbarTooltip = ({
 }) => (
   <Tooltip>
     <TooltipTrigger
-      render={
-        <span className={cn('inline-flex shrink-0', disabled && '[&>*]:pointer-events-none')} />
-      }
+      render={<span className={cn('inline-flex shrink-0', disabled && '*:pointer-events-none')} />}
     >
       {trigger}
     </TooltipTrigger>

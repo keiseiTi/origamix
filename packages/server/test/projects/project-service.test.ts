@@ -184,7 +184,12 @@ describe('Project page persistence and recovery', () => {
       });
       await service.deletePage(project.id, page.id);
       expect(projects.getPage(project.id, page.id)).toBeUndefined();
-      for (const table of ['conversations', 'messages', 'agent_runs', 'agent_tool_audits']) {
+      for (const table of [
+        'agent_conversations',
+        'agent_messages',
+        'page_agent_runs',
+        'agent_tool_audits',
+      ]) {
         expect(database.connection.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()).toEqual(
           { count: 0 },
         );

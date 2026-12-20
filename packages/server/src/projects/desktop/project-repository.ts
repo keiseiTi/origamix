@@ -19,6 +19,7 @@ import {
   pages,
   projects,
   projectAgentRuns,
+  projectAgentSteps,
 } from '../../database/schema';
 import { conflict } from '../../errors';
 import { pageKey, projectKey, projectPublicId } from '../../database/identity';
@@ -179,6 +180,7 @@ export class ProjectRepository {
           .get()
       )
         return false;
+      client.delete(projectAgentSteps).where(eq(projectAgentSteps.projectId, projectId)).run();
       client.delete(projectAgentRuns).where(eq(projectAgentRuns.projectId, projectId)).run();
       const conversationIds = client
         .select({ id: conversations.id })

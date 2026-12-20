@@ -456,12 +456,12 @@ export const SettingsPanel = ({
                       disabled={locked}
                       onClick={() => setEditingInit(true)}
                     >
-                      应用初始化 · onInit{application.onInit ? '（已配置）' : ''}
+                      应用初始化{application.onInit ? '（已配置）' : ''}
                     </Button>
                     <Dialog open={editingInit} onOpenChange={setEditingInit}>
                       <DialogContent className='flex h-[90vh] w-[96vw] flex-col sm:max-w-none'>
                         <DialogHeader>
-                          <DialogTitle>应用初始化 · onInit</DialogTitle>
+                          <DialogTitle>应用初始化</DialogTitle>
                           <p className='text-xs text-muted-foreground'>
                             首次进入或刷新应用时，在加载页面前执行。可通过接口请求与自定义 JS
                             恢复会话。完成后请保存项目配置。
@@ -484,10 +484,7 @@ export const SettingsPanel = ({
                         )}
                       </DialogContent>
                     </Dialog>
-                    <TabsList
-                      aria-label='项目配置'
-                      className='grid h-auto w-full grid-cols-3 gap-1'
-                    >
+                    <TabsList aria-label='项目配置' className='grid h-16 w-full grid-cols-3 gap-1'>
                       <TabsTrigger value='appearance'>外观</TabsTrigger>
                       <TabsTrigger value='navigation'>导航菜单</TabsTrigger>
                       <TabsTrigger value='routing'>页面与路由</TabsTrigger>

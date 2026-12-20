@@ -39,7 +39,7 @@ const conversationFromRow = (
 ): ConversationRecord => ({
   id: encodeDatabaseId('conversation', row.id),
   projectId: projectPublicId(client, row.projectId),
-  pageId: pagePublicId(client, row.pageId),
+  pageId: pagePublicId(client, row.pageId!),
   title: row.title,
   status: conversationStatus.decode(row.status),
   createdAt: row.createdAt,
@@ -101,6 +101,7 @@ export class ConversationRepository {
       .from(conversations)
       .where(
         and(
+          eq(conversations.scope, 'page'),
           eq(conversations.id, decodeDatabaseId('conversation', id)),
           ...(includeDeleted
             ? []
@@ -146,6 +147,7 @@ export class ConversationRepository {
         .set({ status: conversationStatus.encode('deleted'), deletedAt, updatedAt: deletedAt })
         .where(
           and(
+            eq(conversations.scope, 'page'),
             eq(conversations.id, decodeDatabaseId('conversation', id)),
             ne(conversations.status, conversationStatus.encode('deleted')),
           ),
@@ -280,7 +282,7 @@ export class ConversationRepository {
         pages,
         and(eq(pages.id, conversations.pageId), eq(pages.projectId, conversations.projectId)),
       )
-      .where(or(isNull(projects.id), isNull(pages.id)))
+      .where(or(isNull(projects.id), and(eq(conversations.scope, 'page'), isNull(pages.id))))
       .orderBy(asc(conversations.id))
       .all()
       .map(({ id }) => encodeDatabaseId('conversation', id));

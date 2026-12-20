@@ -225,14 +225,14 @@ const metricsFor = (runId: string) => {
       input_tokens AS inputTokens, output_tokens AS outputTokens, model_calls AS executorCalls,
       tool_calls AS toolCalls, duration_ms AS durationMs, repair_attempts AS repairAttempts,
       error_code AS errorCode, failure_stage AS failureStage
-      FROM agent_runs WHERE run_id = ?`,
+      FROM page_agent_runs WHERE run_id = ?`,
       )
       .get(runId);
     const tools = database
       .prepare(
         `SELECT tool_name AS toolName, phase, safe_error_code AS errorCode,
       duration_ms AS durationMs FROM agent_tool_audits
-      WHERE run_id = (SELECT id FROM agent_runs WHERE run_id = ?) ORDER BY sequence`,
+      WHERE run_id = (SELECT id FROM page_agent_runs WHERE run_id = ?) ORDER BY sequence`,
       )
       .all(runId);
     return { ...metrics, errorCode: metrics?.errorCode, tools };

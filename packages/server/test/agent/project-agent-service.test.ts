@@ -28,8 +28,17 @@ import { createProjectAgent } from '@/agent/project/project-agent';
 import { createProjectAgentTools } from '@/agent/project/project-agent-tools';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
+const seedProject = (db: ApplicationDatabase) => {
+  db.connection
+    .prepare(
+      "INSERT INTO projects(project_id,path,name,created_at,last_opened_at) VALUES ('project_test','/test','Test','2026-01-01','2026-01-01')",
+    )
+    .run();
+};
+
 it('settles a project deadline as a failure and releases the project for the next request', async () => {
   const db = new ApplicationDatabase(':memory:');
+  seedProject(db);
   vi.useFakeTimers();
   try {
     const service = createProjectAgentService({
@@ -65,6 +74,7 @@ it('deduplicates a retained request, isolates project conversations, and recover
   const directory = await mkdtemp(join(tmpdir(), 'origamix-project-chat-'));
   const path = join(directory, 'app.db');
   let database = new ApplicationDatabase(path);
+  seedProject(database);
   onTestFinished(async () => {
     database.close();
     await rm(directory, { recursive: true });
@@ -159,6 +169,7 @@ it('shares a pending Run result write and fences it after the Run resumes', asyn
   onTestFinished,
 }) => {
   const database = new ApplicationDatabase(':memory:');
+  seedProject(database);
   onTestFinished(() => database.close());
   const repository = sqliteProjectAgentRepository(database);
   const write = repository.finish;
@@ -403,6 +414,49 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   expect(startPage).toHaveBeenCalledTimes(3);
   const completed = await read();
   expect(completed.steps[1]?.receipt).toMatchObject({ pageId, saveState: 'draft' });
+  const rows = database.connection
+    .prepare(
+      `
+    SELECT c.scope,c.page_id,m.role,m.sequence,json_extract(m.content_json,'$.blocks[0].text') AS body
+    FROM agent_conversations c JOIN agent_messages m ON c.id=m.conversation_id
+    WHERE c.public_id=? ORDER BY m.sequence`,
+    )
+    .all(completed.conversationId);
+  expect(rows).toEqual([
+    { scope: 'project', page_id: null, role: 'user', sequence: 1, body: completed.message },
+    {
+      scope: 'project',
+      page_id: null,
+      role: 'assistant',
+      sequence: 2,
+      body: completed.result!.text,
+    },
+  ]);
+  expect(conversations.listOrphanConversationIds()).toEqual([]);
+  expect(
+    database.connection
+      .prepare(
+        'SELECT page_run_id,page_conversation_id FROM project_agent_steps WHERE run_id=? AND step_id=?',
+      )
+      .get(runId, 'edit'),
+  ).toMatchObject({
+    page_run_id: receipt.pageRunId,
+    page_conversation_id: receipt.pageConversationId,
+  });
+  expect(
+    database.connection
+      .prepare(
+        "SELECT json_type(document,'$.steps') AS steps,json_type(document,'$.message') AS prompt,json_type(document,'$.result.text') AS answer FROM project_agent_runs WHERE run_id=?",
+      )
+      .get(runId),
+  ).toEqual({ steps: null, prompt: null, answer: null });
+  expect(
+    await repository.finish(
+      { ...completed, status: 'failed', steps: [] },
+      { status: 'running', updatedAt: completed.updatedAt },
+    ),
+  ).toBe(false);
+  expect((await read()).steps).toEqual(completed.steps);
   // Simulate losing the parent checkpoint after the persisted child admission.
   await repository.finish(
     {

@@ -28,7 +28,7 @@ export class WebConversationRepository {
     const query = this.db
       .select({ document: webConversations.document })
       .from(webConversations)
-      .where(eq(webConversations.id, id));
+      .where(and(eq(webConversations.scope, 'page'), eq(webConversations.id, id)));
     return (await (lock ? query.for('update') : query))[0]?.document as
       ConversationRecord | undefined;
   }

@@ -8,7 +8,7 @@ describe('Agent tool audit persistence', () => {
     try {
       database.connection
         .prepare(
-          `INSERT INTO agent_runs (
+          `INSERT INTO page_agent_runs (
         run_id, project_id, page_id, conversation_id, user_message_id, client_request_id,
         base_working_version, model_ref, status, budget_json, prompt_version, policy_version,
         toolset_version, material_manifest_version, created_at, updated_at

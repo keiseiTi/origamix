@@ -36,4 +36,4 @@ App 通过 `/api/v1/projects/agent/runs/start` 提交消息，用同一请求标
 
 布局表单在当前标签保存临时草稿。用户保存配置时，ProjectService 校验项目、清单基线和页面引用，再提交设置。
 
-项目 Agent 的运行记录存放在 `project_agent_runs`，会话查询使用 `project_agent_conversation` 索引。桌面 SQLite 和 Web MySQL 均使用 v1 结构。新空库直接初始化，已有数据库须通过版本和结构校验。
+项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`，通过会话的 `scope` 区分。各自的运行记录存放在 `project_agent_runs` 和 `page_agent_runs`。项目任务的步骤及关联页面回执存放在 `project_agent_steps`。桌面 SQLite 和 Web MySQL 均使用 v1 结构。新空库直接初始化，已有数据库须通过版本和结构校验。

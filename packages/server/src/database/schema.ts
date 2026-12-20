@@ -45,11 +45,14 @@ export const pages = sqliteTable(
 );
 
 export const conversations = sqliteTable(
-  'conversations',
+  'agent_conversations',
   {
     id: integer().primaryKey({ autoIncrement: true }),
     projectId: integer('project_id').notNull(),
-    pageId: integer('page_id').notNull(),
+    pageId: integer('page_id'),
+    scope: text('scope').notNull().default('page'),
+    publicId: text('public_id'),
+
     title: text().notNull(),
     status: integer().notNull().default(0),
     createdAt: text('created_at').notNull(),
@@ -57,16 +60,19 @@ export const conversations = sqliteTable(
     deletedAt: text('deleted_at'),
   },
   (table) => [
+    uniqueIndex('project_thread').on(table.projectId, table.publicId),
+    index('thread_recency').on(table.projectId, table.scope, table.updatedAt, table.publicId),
     index('idx_conversations_project_page').on(table.projectId, table.pageId, table.updatedAt),
   ],
 );
 
 export const messages = sqliteTable(
-  'messages',
+  'agent_messages',
   {
     id: integer().primaryKey({ autoIncrement: true }),
     conversationId: integer('conversation_id').notNull(),
     runId: integer('run_id'),
+    projectRunId: text('project_run_id'),
     role: text().notNull(),
     contentJson: text('content_json').notNull(),
     contentVersion: text('content_version').notNull().default('1'),
@@ -77,6 +83,7 @@ export const messages = sqliteTable(
     updatedAt: text('updated_at').notNull(),
   },
   (table) => [
+    uniqueIndex('project_message_role').on(table.conversationId, table.projectRunId, table.role),
     uniqueIndex('idx_messages_conversation_sequence').on(table.conversationId, table.sequence),
     index('idx_messages_conversation_created').on(table.conversationId, table.createdAt),
     index('idx_messages_run_id').on(table.runId),
@@ -84,7 +91,7 @@ export const messages = sqliteTable(
 );
 
 export const agentRuns = sqliteTable(
-  'agent_runs',
+  'page_agent_runs',
   {
     id: integer().primaryKey({ autoIncrement: true }),
     runId: text('run_id').notNull(),
@@ -169,10 +176,30 @@ export const projectAgentRuns = sqliteTable(
     conversationId: text('conversation_id').notNull(),
     status: text().notNull(),
     createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
     document: text({ mode: 'json' }).notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.runId] }),
     index('project_agent_conversation').on(table.projectId, table.conversationId, table.createdAt),
+  ],
+);
+
+export const projectAgentSteps = sqliteTable(
+  'project_agent_steps',
+  {
+    projectId: text('project_id').notNull(),
+    runId: text('run_id').notNull(),
+    stepId: text('step_id').notNull(),
+    position: integer('position').notNull(),
+    status: text('status').notNull(),
+    pageId: text('page_id'),
+    pageRunId: text('page_run_id'),
+    pageConversationId: text('page_conversation_id'),
+    document: text({ mode: 'json' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.runId, table.stepId] }),
+    index('project_step_page').on(table.projectId, table.pageId, table.pageRunId),
   ],
 );

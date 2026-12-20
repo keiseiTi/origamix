@@ -62,7 +62,7 @@ export const webSchemaRecords = mysqlTable(
 );
 
 export const webAgentRuns = mysqlTable(
-  'agent_runs',
+  'page_agent_runs',
   {
     id: varchar({ length: 64 }).primaryKey(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
@@ -78,28 +78,37 @@ export const webAgentRuns = mysqlTable(
 );
 
 export const webConversations = mysqlTable(
-  'conversations',
+  'agent_conversations',
   {
     id: varchar({ length: 64 }).primaryKey(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
-    pageId: varchar('page_id', { length: 64 }).notNull(),
+    pageId: varchar('page_id', { length: 64 }),
+    scope: varchar('scope', { length: 12 }).notNull().default('page'),
+    publicId: varchar('public_id', { length: 64 }),
+
     updatedAt: varchar('updated_at', { length: 24 }).notNull(),
     document: json().notNull(),
   },
-  (table) => [index('page_history').on(table.projectId, table.pageId, table.updatedAt)],
+  (table) => [
+    uniqueIndex('project_thread').on(table.projectId, table.publicId),
+    index('thread_recency').on(table.projectId, table.scope, table.updatedAt, table.publicId),
+    index('page_history').on(table.projectId, table.pageId, table.updatedAt),
+  ],
 );
 
 export const webMessages = mysqlTable(
-  'messages',
+  'agent_messages',
   {
     id: varchar({ length: 64 }).primaryKey(),
     conversationId: varchar('conversation_id', { length: 64 }).notNull(),
-    runId: varchar('run_id', { length: 64 }).notNull(),
+    runId: varchar('run_id', { length: 64 }),
+    projectRunId: varchar('project_run_id', { length: 64 }),
     role: varchar({ length: 12 }).$type<AgentMessage['role']>().notNull(),
     sequence: int('sequence_no', { unsigned: true }).notNull(),
     document: json().notNull(),
   },
   (table) => [
+    uniqueIndex('project_message_role').on(table.conversationId, table.projectRunId, table.role),
     uniqueIndex('conversation_sequence').on(table.conversationId, table.sequence),
     uniqueIndex('run_role').on(table.runId, table.role),
   ],
@@ -123,10 +132,30 @@ export const webProjectAgentRuns = mysqlTable(
     conversationId: varchar('conversation_id', { length: 64 }).notNull(),
     status: varchar({ length: 24 }).notNull(),
     createdAt: varchar('created_at', { length: 24 }).notNull(),
+    updatedAt: varchar('updated_at', { length: 24 }).notNull(),
     document: json().notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.runId] }),
     index('project_agent_conversation').on(table.projectId, table.conversationId, table.createdAt),
+  ],
+);
+
+export const webProjectAgentSteps = mysqlTable(
+  'project_agent_steps',
+  {
+    projectId: varchar('project_id', { length: 64 }).notNull(),
+    runId: varchar('run_id', { length: 64 }).notNull(),
+    stepId: varchar('step_id', { length: 64 }).notNull(),
+    position: int('position').notNull(),
+    status: varchar('status', { length: 24 }).notNull(),
+    pageId: varchar('page_id', { length: 128 }),
+    pageRunId: varchar('page_run_id', { length: 128 }),
+    pageConversationId: varchar('page_conversation_id', { length: 128 }),
+    document: json().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.runId, table.stepId] }),
+    index('project_step_page').on(table.projectId, table.pageId, table.pageRunId),
   ],
 );
