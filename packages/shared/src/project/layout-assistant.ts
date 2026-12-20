@@ -9,7 +9,7 @@ const text = Type.String({ minLength: 1, maxLength: 4000 });
 const operation = <K extends string, T extends Record<string, TSchema>>(kind: K, fields: T) =>
   Type.Object({ kind: Type.Literal(kind), ...fields }, { additionalProperties: false });
 
-const LayoutOperationSchema = Type.Union([
+export const LayoutOperationSchema = Type.Union([
   operation('appearance', {
     title: Type.Optional(ProjectShellSchema.properties.title),
     logo: Type.Optional(ProjectShellSchema.properties.logo),

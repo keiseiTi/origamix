@@ -64,6 +64,23 @@ const exampleMenu: ProjectMenuItem[] = [
   },
 ];
 
+const proposalSections = (patch: ApplicationProposal['patch']) => {
+  const ops = patch.layoutOperations ?? [];
+  const sections = new Map<string, string>();
+  if (ops.some((op) => op.kind.endsWith('MenuItem'))) sections.set('navigation', '导航菜单');
+  if (ops.some((op) => op.kind === 'appearance')) sections.set('appearance', '外观');
+  if (
+    patch.loginPageId !== undefined ||
+    patch.homePageId !== undefined ||
+    patch.notFoundPageId !== undefined ||
+    ops.some((op) => ['routing', 'pageSlot', 'pageLayout'].includes(op.kind))
+  )
+    sections.set('routing', '页面与路由');
+  if (patch.variables || patch.removeVariables) sections.set('variables', '全局变量');
+  if (patch.request) sections.set('request', '接口请求');
+  if (patch.auth) sections.set('auth', '身份认证');
+  return sections;
+};
 export const SettingsPanel = ({
   projectId,
   active,
@@ -90,15 +107,8 @@ export const SettingsPanel = ({
     if (!proposal || !draft || busy) return;
     try {
       if (!(await session.adoptProposal(proposal))) return;
-      setSection(
-        proposal.patch.auth
-          ? 'auth'
-          : proposal.patch.request
-            ? 'request'
-            : proposal.patch.loginPageId || proposal.patch.homePageId
-              ? 'routing'
-              : 'variables',
-      );
+      setSection(proposalSections(proposal.patch).keys().next().value ?? 'appearance');
+      setEditingInit(Boolean(proposal.patch.onInit || proposal.patch.appendInit));
       setMode('layout');
       setProposal(undefined);
     } catch (reason) {
@@ -362,7 +372,20 @@ export const SettingsPanel = ({
               <DialogHeader>
                 <DialogTitle>审阅应用配置建议</DialogTitle>
                 <p className='text-sm text-muted-foreground'>
-                  请核对请求地址、认证范围和初始化脚本。采用后只更新配置草稿，保存后才写入项目。
+                  涉及
+                  {[
+                    ...proposalSections(proposal.patch).values(),
+                    proposal.patch.appendInit
+                      ? '追加应用初始化'
+                      : proposal.patch.onInit === null
+                        ? '清除应用初始化'
+                        : proposal.patch.onInit
+                          ? '设置应用初始化（覆盖原流程）'
+                          : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join('、')}
+                  。采用后只更新配置草稿，保存后才写入项目。
                 </p>
               </DialogHeader>
               <pre className='max-h-[50vh] overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs'>

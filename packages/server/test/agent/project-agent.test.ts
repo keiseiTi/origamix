@@ -60,6 +60,15 @@ it('binds reviewed application patches to the saved project and withholds config
     application,
   };
   const patch = {
+    layoutOperations: [
+      { kind: 'appearance', enabled: true, variant: 'side', title: '管理平台' },
+      { kind: 'routing', routing: { mode: 'hash', basePath: '/app/' } },
+      { kind: 'pageLayout', pageId: 'page_auth', enabled: false },
+      {
+        kind: 'addMenuItem',
+        item: { id: 'main', title: '首页', pageId: 'page_main', hidden: false },
+      },
+    ],
     loginPageId: 'page_auth',
     homePageId: 'page_main',
     request: { timeout: 5000 },
@@ -78,6 +87,19 @@ it('binds reviewed application patches to the saved project and withholds config
           await expect(
             submit.execute({ ...patch, loginPageId: 'page_other' }, signal!),
           ).rejects.toThrow();
+          await expect(
+            submit.execute(
+              {
+                layoutOperations: [
+                  {
+                    kind: 'addMenuItem',
+                    item: { id: 'bad', title: '失效', pageId: 'page_other', hidden: false },
+                  },
+                ],
+              },
+              signal!,
+            ),
+          ).rejects.toThrow();
           await submit.execute(patch, signal!);
           return {
             text: '{"text":"请审阅"}',
@@ -93,6 +115,29 @@ it('binds reviewed application patches to the saved project and withholds config
   );
   expect(JSON.stringify(proposal)).not.toContain('private-fixture');
   const draft = previewApplicationProposal(settings, proposal!);
+  expect(draft.layout).toEqual({ enabled: true, initialVariant: 'side' });
+  expect(draft.routing).toEqual({ mode: 'hash', basePath: '/app/' });
+  expect(draft.shell.navigation?.[0]?.pageId).toBe('page_main');
+  expect(draft.shell.standalonePageIds).toEqual(['page_auth']);
+  expect(settings.shell.navigation).toBeUndefined();
+  const flow = initializationDocument().flows.onInit!;
+  flow.nodes.start!.next = ['restore'];
+  flow.nodes.restore = {
+    id: 'restore',
+    type: 'setGlobalVariable',
+    prev: ['start'],
+    next: [],
+    props: {
+      setters: [
+        { scope: 'app', name: 'profile', value: { type: 'contextValue', value: 'app.profile' } },
+      ],
+    },
+  };
+  const append = { ...proposal!, patch: { appendInit: { flow } } };
+  const next = previewApplicationProposal(draft, append);
+  expect(next.application?.onInit?.flow.nodes.start?.next).toEqual(['restore']);
+  expect(draft.application?.onInit?.flow.nodes.start?.next).toEqual([]);
+  expect(() => previewApplicationProposal(next, append)).toThrow();
   expect(draft.application?.request.headers).toEqual(application.request.headers);
   expect(draft.application?.auth.enabled).toBe(true);
   expect(settings.application?.auth.enabled).toBe(false);
@@ -102,4 +147,55 @@ it('binds reviewed application patches to the saved project and withholds config
   expect(() =>
     previewApplicationProposal({ ...settings, projectId: 'project_two' }, proposal!),
   ).toThrow();
+});
+
+it('adds the patient page to an existing sidebar without changing other settings', () => {
+  const settings: ProjectSettings = {
+    projectId: 'project_test',
+    name: 'Test',
+    manifestHash: 'saved',
+    pages: [{ pageId: 'page_patients', slug: 'patients', name: '患者列表' }],
+    shell: {
+      ...defaultProjectShell(),
+      navigation: [{ id: 'group', title: '管理', hidden: false }],
+    },
+    layout: { enabled: true, initialVariant: 'side' },
+    routing: { mode: 'browser', basePath: '/' },
+  };
+  const ref = { projectId: settings.projectId, manifestHash: settings.manifestHash };
+  const next = previewApplicationProposal(settings, {
+    ...ref,
+    patch: {
+      layoutOperations: [
+        {
+          kind: 'addMenuItem',
+          item: { id: 'patients', title: '患者列表', hidden: false, pageId: 'page_patients' },
+        },
+        { kind: 'moveMenuItem', id: 'patients', parentId: 'group' },
+      ],
+    },
+  });
+  expect(next.shell.navigation).toEqual([
+    settings.shell.navigation![0],
+    {
+      id: 'patients',
+      title: '患者列表',
+      hidden: false,
+      pageId: 'page_patients',
+      parentId: 'group',
+    },
+  ]);
+  expect(next.application).toBeUndefined();
+  expect(settings.shell.navigation).toHaveLength(1);
+  expect(() =>
+    previewApplicationProposal(next, {
+      ...ref,
+      patch: { layoutOperations: [{ kind: 'moveMenuItem', id: 'group', parentId: 'patients' }] },
+    }),
+  ).toThrow(/循环/);
+  const removed = previewApplicationProposal(next, {
+    ...ref,
+    patch: { layoutOperations: [{ kind: 'removeMenuItem', id: 'patients' }] },
+  });
+  expect(removed).toEqual(settings);
 });

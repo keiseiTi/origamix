@@ -87,7 +87,7 @@ export const ProjectAgentPanel = ({
         <div className='mx-auto min-h-full w-[min(780px,calc(100%-40px))] space-y-4 py-8 pb-7 sm:w-[min(780px,calc(100%-64px))]'>
           <ChatWelcome
             title={project ? `聊聊“${project.name}”` : '聊聊当前项目'}
-            description='可以询问项目的页面、导航和路由，或梳理一项需求涉及哪些改动。'
+            description='可以创建和修改页面，也可以调整导航、路由、认证和应用初始化等配置。'
           />
           <div role='log' aria-label='项目对话' className='space-y-4'>
             {loading && <p role='status'>正在加载项目对话…</p>}
@@ -230,7 +230,7 @@ export const ProjectAgentPanel = ({
           disabled={Boolean(activeRun) || sending || loading || configurationRequired}
           configurationRequired={configurationRequired}
           onConfigureModel={onConfigureModel}
-          placeholder='例如：这个项目有哪些页面？首页在哪里设置？'
+          placeholder='例如：把患者列表加入侧边导航菜单'
           contextLabel='项目'
           footerContent={input.trim().length > 4000 && <span role='status'>消息最多 4000 字</span>}
         />
