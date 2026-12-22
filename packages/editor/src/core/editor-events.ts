@@ -3,18 +3,11 @@ import { equalJson, type OrigamixPageSchema } from '@origamix/shared';
 import type {
   EditorChangeOptions,
   EditorElementChange,
-  EditorEventListener,
   EditorEvents,
-  EditorResolvedPosition,
 } from '../interfaces/editor-operation';
 import { editorSnapshot } from './editor-snapshots';
 
-export const elementPositions = (schema: OrigamixPageSchema): Map<string, EditorResolvedPosition> =>
-  new Map(
-    Object.entries(schema.layout.structure).flatMap(([parentId, children]) =>
-      children.map((id, index) => [id, { parentId, index }] as const),
-    ),
-  );
+import { elementPositions } from '../schema/schema-utils';
 
 // A sibling insertion/deletion shifts indices without moving surviving nodes.
 const reorderedIds = (before: string[], after: string[]): Set<string> => {
@@ -52,6 +45,7 @@ export const describeEditorChanges = (
   if (movedElementId) moved.add(movedElementId);
   else
     for (const [parentId, children] of Object.entries(after.layout.structure)) {
+      if (equalJson(before.layout.structure[parentId], children)) continue;
       const sameParent = (id: string) =>
         previous.get(id)?.parentId === parentId && next.get(id)?.parentId === parentId;
       for (const id of reorderedIds(
@@ -145,12 +139,13 @@ export const describeEditorChanges = (
 };
 
 export const createEditorEvents = () => {
-  const listeners = new Map<keyof EditorEvents, Set<(event: never) => void>>();
+  type Notifications = EditorEvents & { commit: undefined };
+  const listeners = new Map<keyof Notifications, Set<(event: never) => void>>();
   let notifying = false;
   const guard = (): void => {
     if (notifying) throw new Error('不能在编辑通知中同步修改页面');
   };
-  const emit = <K extends keyof EditorEvents>(type: K, payload: EditorEvents[K]): void => {
+  const emit = <K extends keyof Notifications>(type: K, payload: Notifications[K]): void => {
     if (!listeners.get(type)?.size) return;
     const snapshot = editorSnapshot(payload);
     const previous = notifying;
@@ -174,7 +169,10 @@ export const createEditorEvents = () => {
   };
   return {
     guard,
-    on: <K extends keyof EditorEvents>(type: K, listener: EditorEventListener<K>): (() => void) => {
+    on: <K extends keyof Notifications>(
+      type: K,
+      listener: (event: Notifications[K]) => void,
+    ): (() => void) => {
       let group = listeners.get(type);
       if (!group) {
         group = new Set();
@@ -207,7 +205,9 @@ export const createEditorEvents = () => {
     ): void => {
       if (!listeners.size) return;
       const meta = { transactionId: nanoid(), source: options.source ?? 'panel' };
-      const changes = [...listeners.keys()].some((key) => key !== 'selectionChange')
+      const changes = [...listeners.keys()].some(
+        (key) => key !== 'selectionChange' && key !== 'commit',
+      )
         ? describeEditorChanges(before, after, options.movedElementId)
         : [];
       // Hold the guard over the complete transaction, including all granular notifications.
@@ -228,6 +228,7 @@ export const createEditorEvents = () => {
             changes,
             ...(options.historyGroup ? { historyGroup: options.historyGroup } : {}),
           });
+        emit('commit', undefined);
       } finally {
         notifying = previous;
       }

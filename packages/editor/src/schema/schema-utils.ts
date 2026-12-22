@@ -2,14 +2,27 @@ import { isPageSchema, type OrigamixPageSchema as Schema, type PageFlow } from '
 
 type InsertElement = { id: string; type: string; props?: Record<string, unknown> };
 
+// Published layout structures are immutable. Draft operations replace the structure before editing children.
+type Position = { parentId: string; index: number };
+const layouts = new WeakMap<Schema['layout']['structure'], Map<string, Position>>();
+export const elementPositions = (schema: Schema): ReadonlyMap<string, Position> => {
+  const { structure } = schema.layout;
+  const cached = layouts.get(structure);
+  if (cached) return cached;
+  const positions = new Map<string, Position>();
+  for (const [parentId, children] of Object.entries(structure)) {
+    children.forEach((id, index) => positions.set(id, { parentId, index }));
+  }
+  layouts.set(structure, positions);
+  return positions;
+};
 const getParents = (schema: Schema, id: string): string[] => {
   const parents: string[] = [];
   const visited = new Set([id]);
+  const positions = elementPositions(schema);
   let current = id;
   while (current !== schema.layout.root) {
-    const parent = Object.keys(schema.layout.structure).find((key) =>
-      schema.layout.structure[key]?.includes(current),
-    );
+    const parent = positions.get(current)?.parentId;
     if (!parent) break;
     if (visited.has(parent)) throw new Error('页面布局包含循环');
     parents.push(parent);
@@ -17,6 +30,29 @@ const getParents = (schema: Schema, id: string): string[] => {
     current = parent;
   }
   return parents;
+};
+
+const depths = new WeakMap<Schema, Map<string, number>>();
+const getDepth = (schema: Schema, id: string): number => {
+  let cache = depths.get(schema);
+  if (!cache) {
+    cache = new Map([[schema.layout.root, 0]]);
+    depths.set(schema, cache);
+  }
+  const positions = elementPositions(schema);
+  const path = new Set<string>();
+  let current = id;
+  while (!cache.has(current)) {
+    const parent = positions.get(current)?.parentId;
+    if (!parent) break;
+    if (path.has(current)) throw new Error('页面布局包含循环');
+    path.add(current);
+    current = parent;
+  }
+  const depth = (cache.get(current) ?? 0) + path.size;
+  let level = depth;
+  for (const key of path) cache.set(key, level--);
+  return depth;
 };
 
 const insertAt = (
@@ -53,11 +89,10 @@ const insertAdjacentElement = (
   element: InsertElement,
   position: 'before' | 'after' | 'up' | 'down',
 ) => {
-  const parentId = getParents(schema, targetId)[0];
+  const positionInfo = elementPositions(schema).get(targetId);
+  const parentId = positionInfo?.parentId;
   if (!parentId) throw new Error('根元素不允许同级插入');
-  const index =
-    schema.layout.structure[parentId]!.indexOf(targetId) +
-    (position === 'after' || position === 'down' ? 1 : 0);
+  const index = positionInfo.index + (position === 'after' || position === 'down' ? 1 : 0);
   return {
     schema: insertAt(schema, parentId, element, index),
     operation: { elementId: element.id, parentId, index, element },
@@ -65,7 +100,8 @@ const insertAdjacentElement = (
 };
 
 const removeElement = (schema: Schema, id: string) => {
-  const parentId = getParents(schema, id)[0];
+  const original = elementPositions(schema).get(id);
+  const parentId = original?.parentId;
   if (!parentId || !schema.elements[id]) throw new Error('根元素不能删除');
   const removed = new Set<string>();
   const visit = (key: string) => {
@@ -115,7 +151,7 @@ const removeElement = (schema: Schema, id: string) => {
     operation: {
       elementId: id,
       parentId,
-      index: schema.layout.structure[parentId]!.indexOf(id),
+      index: original.index,
       element: { id, ...schema.elements[id]! },
     },
   };
@@ -129,10 +165,12 @@ const moveElement = (
 ) => {
   if (id === schema.layout.root || id === targetId || getParents(schema, targetId).includes(id))
     throw new Error('不能移动根元素或放入自身子树');
-  const oldParentId = getParents(schema, id)[0];
-  const parentId = options?.mode === 'same-level' ? getParents(schema, targetId)[0] : targetId;
+  const original = elementPositions(schema).get(id);
+  const oldParentId = original?.parentId;
+  const parentId =
+    options?.mode === 'same-level' ? elementPositions(schema).get(targetId)?.parentId : targetId;
   if (!oldParentId || !parentId || !schema.elements[parentId]) throw new Error('无效的移动位置');
-  const oldIndex = schema.layout.structure[oldParentId]!.indexOf(id);
+  const oldIndex = original.index;
   const structure = {
     ...schema.layout.structure,
     [oldParentId]: schema.layout.structure[oldParentId]!.filter((child) => child !== id),
@@ -177,6 +215,7 @@ const normalizeSchema = (candidate: Schema): Schema => {
 
 export const SchemaUtils = {
   getParents,
+  getDepth,
   insertElement,
   insertAdjacentElement,
   removeElement,

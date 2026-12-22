@@ -7,20 +7,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useMaterialCatalog } from '../../session/editor-environment';
 import { SchemaUtils } from '../../schema/schema-utils';
-import { useEditorStore } from '../../session/editor-context';
+import { useEditorStore, useEditorStoreApi } from '../../session/editor-context';
 import { type ActiveElement } from '../../session/editor-store';
 import type { AttributeConfig, Material } from '../../interfaces/material';
 import { isVisible } from './attribute-rules';
 
 export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) => {
-  const { activeElement, materials, schema, plugins, setActiveElement, setSchema } = useEditorStore(
+  const store = useEditorStoreApi();
+  const { activeElement, materials, schema, plugins, setActiveElement } = useEditorStore(
     useShallow((state) => ({
       activeElement: state.activeElement,
       materials: state.materials,
       schema: state.schema,
       plugins: state.plugins,
       setActiveElement: state.setActiveElement,
-      setSchema: state.setSchema,
     })),
   );
   const editor = useEditorContext();
@@ -31,11 +31,12 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
   const catalog = useMaterialCatalog();
   const element = activeElement ? schema.elements[activeElement.id] : undefined;
   const values = element?.props ?? {};
-  const parentTabsId = activeElement
-    ? SchemaUtils.getParents(schema, activeElement.id).find(
-        (id) => schema.elements[id]?.type === 'tabs',
-      )
-    : undefined;
+  const selectedId = activeElement?.id;
+  const ancestorIds = useMemo(
+    () => (selectedId ? SchemaUtils.getParents(schema, selectedId) : []),
+    [schema, selectedId],
+  );
+  const parentTabsId = ancestorIds.find((id) => schema.elements[id]?.type === 'tabs');
   const tabItems =
     parentTabsId && Array.isArray(schema.elements[parentTabsId]?.props?.items)
       ? (schema.elements[parentTabsId]!.props.items as { key: string; label: string }[])
@@ -61,7 +62,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
             manifest,
             elementId: activeElement.id,
             element: editorSnapshot(element),
-            ancestors: SchemaUtils.getParents(schema, activeElement.id).flatMap((elementId) => {
+            ancestors: ancestorIds.flatMap((elementId) => {
               const ancestor = schema.elements[elementId];
               const ancestorMaterial = materials.find((item) => item.type === ancestor?.type);
               return ancestor && ancestorMaterial
@@ -110,8 +111,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
   }, [activeElement?.id]);
 
   const parents = useMemo<ActiveElement[]>(() => {
-    if (!activeElement) return [];
-    return SchemaUtils.getParents(schema, activeElement.id)
+    return [...ancestorIds]
       .reverse()
       .map((id) => {
         const parent = schema.elements[id];
@@ -128,13 +128,21 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
           : null;
       })
       .filter((item): item is ActiveElement => item !== null);
-  }, [activeElement, materials, schema]);
+  }, [ancestorIds, materials, schema]);
 
   const update = (field: string, value: unknown): void => {
     if (!activeElement) return;
-    const result = SchemaUtils.setElementProps(schema, activeElement.id, { [field]: value });
+    const current = store.getState();
+    if (
+      current.activeElement?.id !== activeElement.id ||
+      current.activeElement.type !== activeElement.type
+    )
+      return;
     try {
-      setSchema(result.schema, { historyGroup: `props:${activeElement.id}:${field}` });
+      const result = SchemaUtils.setElementProps(current.schema, activeElement.id, {
+        [field]: value,
+      });
+      current.setSchema(result.schema, { historyGroup: `props:${activeElement.id}:${field}` });
     } catch (reason) {
       notifications.add({
         id: 'editor-attribute-error',

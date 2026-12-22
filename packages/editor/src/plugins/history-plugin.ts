@@ -33,7 +33,7 @@ export const historyPlugin = {
 
     return {
       record: (previous: OrigamixPageSchema, next: OrigamixPageSchema, group?: string) => {
-        const now = Date.now();
+        const now = performance.now();
         const last =
           group && group === lastGroup && now - lastEdit <= 600 ? undos.at(-1) : undefined;
         let entry = deriveHistoryEntry(previous, next);

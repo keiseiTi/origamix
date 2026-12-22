@@ -51,6 +51,81 @@ export const AttributeField = ({
   );
 };
 
+type ControlProps = Pick<AttributeFieldProps, 'config' | 'update'> & { value: unknown };
+const SelectControl = ({
+  config,
+  update,
+  value,
+  label,
+  options,
+}: ControlProps & { label: string; options: ReturnType<typeof optionsOf> }) => {
+  return (
+    <Select
+      aria-label={label}
+      items={options.map((option) => ({ label: option.label, value: String(option.value) }))}
+      value={
+        value == null
+          ? options.some((option) => option.value === undefined)
+            ? 'undefined'
+            : null
+          : String(value)
+      }
+      onValueChange={(key: string | null) =>
+        update(config.field, options.find((option) => String(option.value) === String(key))?.value)
+      }
+    >
+      <SelectTrigger className='w-full' aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={String(option.value)} value={String(option.value)}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+};
+const CustomControl = ({
+  config,
+  update,
+  value,
+  elementId,
+  values,
+  schema,
+}: ControlProps & Pick<AttributeFieldProps, 'elementId' | 'values' | 'schema'>) => {
+  const Component = (
+    config as unknown as {
+      render?: React.ComponentType<{
+        value?: unknown;
+        onChange?: (value: unknown) => void;
+        elementProps?: Readonly<Record<string, unknown>>;
+        fields?: readonly { name: string; label: string }[];
+      }>;
+    }
+  ).render;
+  return Component ? (
+    <div className='pt-3'>
+      <Component
+        key={`${elementId}:${config.field}:${config.resetOnValueChange === false ? '' : JSON.stringify(value)}`}
+        value={value}
+        elementProps={values}
+        fields={Object.keys(schema.elements)
+          .filter((id) => SchemaUtils.getParents(schema, id).includes(elementId))
+          .map((id: string) => schema.elements[id])
+          .filter(
+            (element) => typeof element?.props?.fieldName === 'string' && element.props.fieldName,
+          )
+          .map((element) => ({
+            name: String(element!.props.fieldName),
+            label: String(element!.props.fieldLabel || element!.props.fieldName),
+          }))}
+        onChange={(next) => update(config.field, next)}
+      />
+    </div>
+  ) : null;
+};
 const renderAttributeControl = ({
   config,
   elementId,
@@ -145,72 +220,29 @@ const renderAttributeControl = ({
       );
     case 'select':
       return (
-        <Select
-          aria-label={label}
-          items={options.map((option) => ({ label: option.label, value: String(option.value) }))}
-          value={
-            value == null
-              ? options.some((option) => option.value === undefined)
-                ? 'undefined'
-                : null
-              : String(value)
-          }
-          onValueChange={(key: string | null) =>
-            update(
-              config.field,
-              options.find((option) => String(option.value) === String(key))?.value,
-            )
-          }
-        >
-          <SelectTrigger className='w-full' aria-label={label}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((option) => (
-              <SelectItem key={String(option.value)} value={String(option.value)}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SelectControl
+          config={config}
+          value={value}
+          options={options}
+          update={update}
+          label={label}
+        />
       );
     case 'text':
       return (
         <span className='text-xs text-zinc-600 dark:text-zinc-300'>{String(value ?? '')}</span>
       );
-    case 'custom': {
-      const Component = (
-        config as unknown as {
-          render?: React.ComponentType<{
-            value?: unknown;
-            onChange?: (value: unknown) => void;
-            elementProps?: Readonly<Record<string, unknown>>;
-            fields?: readonly { name: string; label: string }[];
-          }>;
-        }
-      ).render;
-      return Component ? (
-        <div className='pt-3'>
-          <Component
-            key={`${elementId}:${config.field}:${config.resetOnValueChange === false ? '' : JSON.stringify(value)}`}
-            value={value}
-            elementProps={values}
-            fields={Object.keys(schema.elements)
-              .filter((id) => SchemaUtils.getParents(schema, id).includes(elementId))
-              .map((id: string) => schema.elements[id])
-              .filter(
-                (element) =>
-                  typeof element?.props?.fieldName === 'string' && element.props.fieldName,
-              )
-              .map((element) => ({
-                name: String(element!.props.fieldName),
-                label: String(element!.props.fieldLabel || element!.props.fieldName),
-              }))}
-            onChange={(next) => update(config.field, next)}
-          />
-        </div>
-      ) : null;
-    }
+    case 'custom':
+      return (
+        <CustomControl
+          config={config}
+          value={value}
+          update={update}
+          elementId={elementId}
+          schema={schema}
+          values={values}
+        />
+      );
     case 'color':
       return (
         <ColorPicker

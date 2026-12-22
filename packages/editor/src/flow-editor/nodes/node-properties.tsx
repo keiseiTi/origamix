@@ -9,19 +9,11 @@ import { getNodeDefinition, getNodePropertyChoices } from './node-catalog';
 import { SettersFields } from './setter-fields';
 import { HyperInput } from './hyper-value-input';
 
-export const NodeProperties = ({
-  node,
-  onChange,
-  eventLabel,
-}: {
-  node: LogicFlow.NodeData;
-  onChange: (patch: Record<string, unknown>) => void;
-  eventLabel?: string;
-}): React.JSX.Element => {
-  const { schema, materials, catalog, pageNavigation } = useFlowEditorSession();
+type Fields = { node: LogicFlow.NodeData; onChange: (patch: Record<string, unknown>) => void };
+const ElementFields = ({ node, onChange }: Fields) => {
+  const { schema, materials, catalog } = useFlowEditorSession();
+  const { type } = node;
   const properties = node.properties ?? {};
-  const type = node.type;
-  const definition = getNodeDefinition(String(type));
   const elementOptions = Object.entries(schema.elements).map(([id, item]) => ({
     value: id,
     label: getElementLabel(
@@ -38,30 +30,8 @@ export const NodeProperties = ({
   const ids = Array.isArray(properties.elementIds) ? properties.elementIds : [];
 
   return (
-    <div className='space-y-3'>
-      <div className='space-y-1.5'>
-        <FieldLabel htmlFor={`node-title-${node.id}`}>节点别名</FieldLabel>
-        <Input
-          id={`node-title-${node.id}`}
-          value={String(properties.title ?? '')}
-          placeholder={getNodeDefinition(String(type))?.title}
-          onChange={(event) => onChange({ title: event.target.value })}
-        />
-      </div>
-      {definition && <p className='text-xs text-muted-foreground'>{definition.description}</p>}
-      {type === 'start' && (
-        <p className='text-xs text-muted-foreground'>
-          {eventLabel ?? '事件'}触发后，从此节点开始执行。开始节点不可删除。
-        </p>
-      )}
-      {['setElementProps', 'setGlobalVariable', 'emitElementAction'].includes(String(type)) && (
-        <SettersFields
-          key={node.id}
-          type={String(type)}
-          properties={properties}
-          onChange={onChange}
-        />
-      )}
+    <>
+      {' '}
       {type === 'visibleElement' && (
         <>
           <FieldLabel>目标组件（可多选）</FieldLabel>
@@ -107,6 +77,118 @@ export const NodeProperties = ({
           )}
         </>
       )}
+    </>
+  );
+};
+const RequestFields = ({ node, onChange }: Fields) => {
+  const properties = node.properties ?? {};
+  return (
+    <>
+      <ApiContractFields
+        key={node.id + JSON.stringify(properties.apiContract)}
+        properties={properties}
+        onChange={onChange}
+      />
+      <FieldLabel>业务 Cookie</FieldLabel>
+      <FlowSelect
+        label='业务 Cookie'
+        value={String(properties.credentials ?? 'inherit')}
+        options={[
+          { value: 'inherit', label: '继承应用设置' },
+          { value: 'omit', label: '不携带' },
+          { value: 'same-origin', label: '同源携带' },
+          { value: 'include', label: '允许跨域携带' },
+        ]}
+        onChange={(credentials) =>
+          onChange({ credentials: credentials === 'inherit' ? undefined : credentials })
+        }
+      />
+      <p className='text-xs text-muted-foreground'>
+        跨域 Cookie 需接口允许当前来源与凭据。应用只对 BaseURL 范围内的请求携带凭据。
+      </p>
+
+      <HyperInput
+        label='请求 URL'
+        showTypes={['string', 'expression', 'function']}
+        value={properties.url ?? ''}
+        onChange={(url) => onChange({ url })}
+      />
+      <FieldLabel>请求方法</FieldLabel>
+      <FlowSelect
+        label='请求方法'
+        value={String(properties.method ?? 'get')}
+        options={getNodePropertyChoices('interfaceRequest', 'method').map((method) => ({
+          value: method,
+          label: method.toUpperCase(),
+        }))}
+        onChange={(method) => onChange({ method })}
+      />
+      <HyperInput
+        label='请求头参数'
+        showTypes={['function']}
+        value={properties.headers ?? {}}
+        onChange={(headers) => onChange({ headers })}
+      />
+      <HyperInput
+        label='查询参数'
+        showTypes={['function']}
+        value={properties.queryParams ?? {}}
+        onChange={(queryParams) => onChange({ queryParams })}
+      />
+      <HyperInput
+        label='请求体参数'
+        showTypes={['function']}
+        value={properties.bodyParams}
+        onChange={(bodyParams) => onChange({ bodyParams })}
+      />
+      <p className='text-xs text-muted-foreground'>
+        返回值包含 ok、status、data 和
+        error，后续节点可通过上下文选择节点结果。请求不携带工作台凭据。
+      </p>
+    </>
+  );
+};
+export const NodeProperties = ({
+  node,
+  onChange,
+  eventLabel,
+}: {
+  node: LogicFlow.NodeData;
+  onChange: (patch: Record<string, unknown>) => void;
+  eventLabel?: string;
+}): React.JSX.Element => {
+  const { pageNavigation } = useFlowEditorSession();
+  const properties = node.properties ?? {};
+  const type = node.type;
+  const definition = getNodeDefinition(String(type));
+  return (
+    <div className='space-y-3'>
+      <div className='space-y-1.5'>
+        <FieldLabel htmlFor={`node-title-${node.id}`}>节点别名</FieldLabel>
+        <Input
+          id={`node-title-${node.id}`}
+          value={String(properties.title ?? '')}
+          placeholder={definition?.title}
+          onChange={(event) => onChange({ title: event.target.value })}
+        />
+      </div>
+      {definition && <p className='text-xs text-muted-foreground'>{definition.description}</p>}
+      {type === 'start' && (
+        <p className='text-xs text-muted-foreground'>
+          {eventLabel ?? '事件'}触发后，从此节点开始执行。开始节点不可删除。
+        </p>
+      )}
+      {['setElementProps', 'setGlobalVariable', 'emitElementAction'].includes(String(type)) && (
+        <SettersFields
+          key={node.id}
+          type={String(type)}
+          properties={properties}
+          onChange={onChange}
+        />
+      )}
+      {['visibleElement', 'openModalDrawer', 'closeModalDrawer'].includes(String(type)) && (
+        <ElementFields node={node} onChange={onChange} />
+      )}{' '}
       {type === 'navigatePage' && (
         <>
           <FieldLabel>项目页面</FieldLabel>
@@ -124,71 +206,7 @@ export const NodeProperties = ({
           )}
         </>
       )}
-      {type === 'interfaceRequest' && (
-        <>
-          <ApiContractFields
-            key={node.id + JSON.stringify(properties.apiContract)}
-            properties={properties}
-            onChange={onChange}
-          />
-          <FieldLabel>业务 Cookie</FieldLabel>
-          <FlowSelect
-            label='业务 Cookie'
-            value={String(properties.credentials ?? 'inherit')}
-            options={[
-              { value: 'inherit', label: '继承应用设置' },
-              { value: 'omit', label: '不携带' },
-              { value: 'same-origin', label: '同源携带' },
-              { value: 'include', label: '允许跨域携带' },
-            ]}
-            onChange={(credentials) =>
-              onChange({ credentials: credentials === 'inherit' ? undefined : credentials })
-            }
-          />
-          <p className='text-xs text-muted-foreground'>
-            跨域 Cookie 需接口允许当前来源与凭据。应用只对 BaseURL 范围内的请求携带凭据。
-          </p>
-
-          <HyperInput
-            label='请求 URL'
-            showTypes={['string', 'expression', 'function']}
-            value={properties.url ?? ''}
-            onChange={(url) => onChange({ url })}
-          />
-          <FieldLabel>请求方法</FieldLabel>
-          <FlowSelect
-            label='请求方法'
-            value={String(properties.method ?? 'get')}
-            options={getNodePropertyChoices('interfaceRequest', 'method').map((method) => ({
-              value: method,
-              label: method.toUpperCase(),
-            }))}
-            onChange={(method) => onChange({ method })}
-          />
-          <HyperInput
-            label='请求头参数'
-            showTypes={['function']}
-            value={properties.headers ?? {}}
-            onChange={(headers) => onChange({ headers })}
-          />
-          <HyperInput
-            label='查询参数'
-            showTypes={['function']}
-            value={properties.queryParams ?? {}}
-            onChange={(queryParams) => onChange({ queryParams })}
-          />
-          <HyperInput
-            label='请求体参数'
-            showTypes={['function']}
-            value={properties.bodyParams}
-            onChange={(bodyParams) => onChange({ bodyParams })}
-          />
-          <p className='text-xs text-muted-foreground'>
-            返回值包含 ok、status、data 和
-            error，后续节点可通过上下文选择节点结果。请求不携带工作台凭据。
-          </p>
-        </>
-      )}
+      {type === 'interfaceRequest' && <RequestFields node={node} onChange={onChange} />}{' '}
       {type === 'customJS' && (
         <HyperInput
           label='自定义 JS'
@@ -218,7 +236,7 @@ export const NodeProperties = ({
           </p>
         </>
       )}
-      {!getNodeDefinition(String(type)) && (
+      {!definition && (
         <p role='alert' className='text-xs text-danger'>
           当前节点类型不受支持，请检查 Schema 配置。
         </p>

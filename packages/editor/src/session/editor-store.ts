@@ -53,6 +53,7 @@ export interface EditorStoreState extends EditorEnvironment {
   canUndo: boolean;
   canRedo: boolean;
   on: EditorOperations['on'];
+  onCommit: (listener: () => void) => () => void;
   assertCanMutate: () => void;
   setSchema: (schema: OrigamixPageSchema, options?: EditorChangeOptions) => void;
   setActiveElement: (element: ActiveElement | null, source?: EditorChangeOptions['source']) => void;
@@ -108,6 +109,7 @@ export const createEditorStore = (
     canUndo: false,
     canRedo: false,
     on: document.on,
+    onCommit: document.onCommit,
     assertCanMutate: document.assertCanMutate,
     setSchema: document.setSchema,
     undo: document.undo,
@@ -124,25 +126,37 @@ export const createEditorStore = (
     setInsertPosition: (insertPosition) => set({ insertPosition }),
   }));
 
+  const byType = new Map(materials.map((material) => [material.type, material]));
+  const isOverlay = (schema: OrigamixPageSchema, id: string) => {
+    const element = schema.elements[id];
+    return element && byType.get(element.type)?.editorConfig?.presentation === 'overlay';
+  };
+  const overlayPath = (schema: OrigamixPageSchema, id: string) =>
+    [...SchemaUtils.getParents(schema, id).reverse(), id].filter((key) => isOverlay(schema, key));
+
   core.subscribe((next, previous) => {
     const selection = pendingSelection.value;
     if (next.schema === previous.schema && selection === undefined) return;
-    const activeElement = selection !== undefined ? selection : store.getState().activeElement;
-    const element = next.selectedId ? next.schema.elements[next.selectedId] : undefined;
-    const openOverlayIds =
-      selection === undefined
-        ? store.getState().openOverlayIds.filter((id) => Boolean(next.schema.elements[id]))
-        : selection
-          ? [...SchemaUtils.getParents(next.schema, selection.id).reverse(), selection.id].filter(
-              (id) =>
-                materials.find(({ type }) => type === next.schema.elements[id]?.type)?.editorConfig
-                  ?.presentation === 'overlay',
-            )
-          : [];
+    const current = store.getState();
+    const id = next.selectedId;
+    const element = id ? next.schema.elements[id] : undefined;
+    const material = element && byType.get(element.type);
+    const activeElement = id && element && material ? { id, ...element, material } : null;
+    let openOverlayIds = current.openOverlayIds.filter((key) => isOverlay(next.schema, key));
+    if (activeElement) {
+      const path = overlayPath(next.schema, activeElement.id);
+      const prior = selection === undefined ? overlayPath(previous.schema, activeElement.id) : [];
+      if (
+        selection !== undefined ||
+        path.length !== prior.length ||
+        path.some((key, index) => key !== prior[index])
+      )
+        openOverlayIds = path;
+    } else if (selection !== undefined) openOverlayIds = [];
 
     store.setState({
       schema: next.schema,
-      activeElement: activeElement && element ? { ...activeElement, ...element } : null,
+      activeElement,
       openOverlayIds,
       canUndo: next.canUndo,
       canRedo: next.canRedo,

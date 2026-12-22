@@ -22,6 +22,7 @@ interface DocumentState {
     source: EditorChangeSource,
   ) => EditorReadonly<OrigamixPageSchema>;
   on: EditorOperations['on'];
+  onCommit: (listener: () => void) => () => void;
   assertCanMutate: () => void;
   setSchema: (schema: OrigamixPageSchema, options?: EditorChangeOptions) => void;
   select: (id: string | null, source?: EditorChangeSource) => void;
@@ -50,7 +51,7 @@ export const createEditorCore = (
       if (!isPageSchema(next)) throw new Error('编辑结果无效，原有草稿已保留');
       transforming = true;
       try {
-        get().validateSchema?.(next);
+        get().validateSchema?.(structuredClone(next));
       } finally {
         transforming = false;
       }
@@ -74,6 +75,7 @@ export const createEditorCore = (
       ...environment,
       ...history.status(),
       on: events.on,
+      onCommit: (listener) => events.on('commit', listener),
       assertCanMutate,
       setSchema: (candidate, options = {}) => {
         assertCanMutate();

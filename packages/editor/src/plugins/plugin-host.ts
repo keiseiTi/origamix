@@ -30,6 +30,7 @@ export const startEditorPlugins = (
   const cleanups: (() => void)[] = [];
   const controller = new AbortController();
   const dispose = (): void => {
+    if (controller.signal.aborted) return;
     invalidate();
     controller.abort();
     const errors: unknown[] = [];

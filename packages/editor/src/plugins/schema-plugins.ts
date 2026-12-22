@@ -43,9 +43,11 @@ export const createSchemaTransform = (plugins: readonly EditorPlugin[]) => {
     source: EditorChangeSource,
   ): EditorReadonly<OrigamixPageSchema> => {
     let next: EditorReadonly<OrigamixPageSchema> = candidate;
+    if (!hooks.length) return candidate;
+    const original = editorSnapshot(before);
     for (const hook of hooks) {
       const result = hook({
-        before: editorSnapshot(before),
+        before: original,
         candidate: editorSnapshot(next),
         source,
       });

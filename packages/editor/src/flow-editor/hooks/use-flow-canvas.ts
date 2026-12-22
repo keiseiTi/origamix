@@ -1,14 +1,60 @@
 import { useEffect, useRef, useState } from 'react';
-import { nanoid } from 'nanoid';
+
 import { equalJson, getElementLabel } from '@origamix/shared';
 import { useToastManager } from '@origamix/ui';
 import LogicFlow from '@logicflow/core';
 import { SelectionSelect } from '@logicflow/extension';
 import { useFlowEditorSession } from '../flow-editor-context';
-import { SchemaUtils } from '../../schema/schema-utils';
-import { nodeKinds, readGraph, toFlow, type EventTarget } from '../flow-graph';
+
+import { nodeKinds, readGraph, withFlowGraph, type EventTarget } from '../flow-graph';
 import { createReactNode } from '../flow-node-renderer';
 import { defaultNodeProps } from '../nodes/node-catalog';
+
+const createCommitQueue = (commit: () => void) => {
+  // LogicFlow may emit several events inside one model mutation (e.g. deleting
+  // a node also deletes edges). Read the completed graph after that mutation.
+  let scheduled = false;
+  let active = true;
+  const scheduleCommit = (): void => {
+    if (!active || scheduled) return;
+    scheduled = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      scheduled = false;
+      commit();
+    });
+  };
+
+  return {
+    scheduleCommit,
+    dispose: () => {
+      active = false;
+      if (scheduled) commit();
+    },
+  };
+};
+
+const bindKeyboard = (
+  lf: LogicFlow,
+  historyRef: { current: { undo: () => void; redo: () => void } },
+  clear: () => void,
+) => {
+  const shortcut = (keys: string[], action: () => void) =>
+    lf.keyboard.on(keys, () => {
+      action();
+      clear();
+      lf.container.focus();
+      return false;
+    });
+  lf.keyboard.off(['cmd+c', 'ctrl+c', 'cmd+v', 'ctrl+v']);
+  shortcut(['delete', 'backspace'], () => {
+    const elements = lf.getSelectElements(true);
+    elements.edges.forEach((edge) => lf.deleteEdge(edge.id));
+    elements.nodes.forEach((node) => lf.deleteNode(node.id));
+  });
+  shortcut(['cmd+z', 'ctrl+z'], () => historyRef.current.undo());
+  shortcut(['cmd+y', 'ctrl+y', 'cmd+shift+z', 'ctrl+shift+z'], () => historyRef.current.redo());
+};
 
 export const useFlowCanvas = (target: EventTarget | null) => {
   const { schema, materials, onChange, history, application } = useFlowEditorSession();
@@ -41,22 +87,7 @@ export const useFlowCanvas = (target: EventTarget | null) => {
     const graph = lf.getGraphRawData();
     if (equalJson(graph, lastGraph.current)) return;
     try {
-      const flow = toFlow(graph);
-      const binding = schema.bindElements?.find(
-        (item) => item.id === target.elementId && item.event === target.event,
-      );
-      const next = SchemaUtils.setEventFlow(
-        schema,
-        target.elementId,
-        target.event,
-        binding?.flowId ?? `flow-${nanoid()}`,
-        flow,
-      );
-      const candidate = SchemaUtils.setFlowGraph(
-        next,
-        `${target.elementId}::${target.event}`,
-        graph,
-      );
+      const candidate = withFlowGraph(schema, target, graph);
       const accepted = onChange(candidate);
       schemaRef.current = accepted;
       if (accepted !== candidate && !equalJson(accepted, candidate))
@@ -110,42 +141,8 @@ export const useFlowCanvas = (target: EventTarget | null) => {
     });
     lf.render(readGraph(schemaRef.current, target));
     lastGraph.current = structuredClone(lf.getGraphRawData());
-    // LogicFlow may emit several events inside one model mutation (e.g. deleting
-    // a node also deletes edges). Read the completed graph after that mutation.
-    let scheduled = false;
-    let active = true;
-    const scheduleCommit = (): void => {
-      if (scheduled) return;
-      scheduled = true;
-      queueMicrotask(() => {
-        if (!active) return;
-        scheduled = false;
-        commit();
-      });
-    };
-    // Canvas-scoped shortcuts must commit through the same Working pipeline.
-    // Keep the previously unavailable clipboard shortcuts disabled.
-    lf.keyboard.off(['cmd+c', 'ctrl+c', 'cmd+v', 'ctrl+v']);
-    lf.keyboard.on(['delete', 'backspace'], () => {
-      const elements = lf.getSelectElements(true);
-      elements.edges.forEach((edge) => lf.deleteEdge(edge.id));
-      elements.nodes.forEach((node) => lf.deleteNode(node.id));
-      setSelected(null);
-      lf.container.focus();
-      return false;
-    });
-    lf.keyboard.on(['cmd+z', 'ctrl+z'], () => {
-      historyRef.current.undo();
-      setSelected(null);
-      lf.container.focus();
-      return false;
-    });
-    lf.keyboard.on(['cmd+y', 'ctrl+y', 'cmd+shift+z', 'ctrl+shift+z'], () => {
-      historyRef.current.redo();
-      setSelected(null);
-      lf.container.focus();
-      return false;
-    });
+    const { scheduleCommit, dispose } = createCommitQueue(commit);
+    bindKeyboard(lf, historyRef, () => setSelected(null));
     const selectAddedNode = ({ data }: { data: LogicFlow.NodeData }): void => {
       lf.selectElementById(data.id);
       setSelected(data);
@@ -165,8 +162,7 @@ export const useFlowCanvas = (target: EventTarget | null) => {
     const observer = new ResizeObserver(() => lf.resize());
     observer.observe(container.current);
     return () => {
-      if (scheduled) commit();
-      active = false;
+      dispose();
       observer.disconnect();
       lfRef.current = null;
       lf.destroy();

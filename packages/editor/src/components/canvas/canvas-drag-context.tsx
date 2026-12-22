@@ -1,13 +1,12 @@
-import { createEditorElementId } from '../../schema/create-editor-element-id';
-import { nanoid } from 'nanoid';
-import { instantiateBlock } from '@origamix/shared';
+import { applyDrop } from './apply-drop';
+import { locateDrop } from './drop-target';
 import type { ReactNode } from 'react';
 import type { createToastManager } from '@origamix/ui';
-import type { Material } from '../../interfaces/material';
+
 import type { DragElement } from '../../session/editor-store';
 import { useEditorStoreApi } from '../../session/editor-context';
 import { SchemaUtils } from '../../schema/schema-utils';
-import { getGridCell, getInsertionAxis } from './layout-axis';
+import { getGridCell } from './layout-axis';
 import {
   DndContext,
   PointerSensor,
@@ -17,8 +16,6 @@ import {
   getClientRect,
   pointerWithin,
   rectIntersection,
-  type DragOverEvent,
-  type DragEndEvent,
   type CollisionDetection,
 } from '@dnd-kit/core';
 
@@ -52,81 +49,20 @@ export const CanvasDragContext = ({
     const pointer = pointerWithin(args);
     const hits = pointer.length ? pointer : rectIntersection(args);
     const placeholder = hits.find((hit) => String(hit.id).endsWith('-placeholder'));
-    // Prefer the deepest Schema node, including when children overflow their parent.
-    return placeholder
-      ? [placeholder]
-      : [...hits]
-          .sort((left, right) => {
-            const schema = store.getState().schema;
-            return (
-              SchemaUtils.getParents(schema, String(right.id)).length -
-              SchemaUtils.getParents(schema, String(left.id)).length
-            );
-          })
-          .slice(0, 1);
-  };
 
-  const locate = (event: DragOverEvent | DragEndEvent) => {
-    const { over } = event;
-    const state = store.getState();
-    const target = over?.data.current as { id: string; material: Material } | undefined;
-    if (!over || !target || !state.schema.elements[target.id]) return null;
-    const drag = state.dragElement;
-    const draggedMaterial = drag && ('material' in drag ? drag.material : drag);
-    if (draggedMaterial?.editorConfig?.presentation === 'overlay') {
-      const rootId = state.schema.layout.root;
-      const material = state.materials.find(
-        (item) => item.type === state.schema.elements[rootId]?.type,
-      );
-      return material ? { target: { id: rootId, material }, position: undefined } : null;
-    }
-    const translated = event.active.rect.current.translated;
-    const activation = event.activatorEvent;
-    const point =
-      'clientX' in activation && 'clientY' in activation
-        ? {
-            x: Number(activation.clientX) + event.delta.x,
-            y: Number(activation.clientY) + event.delta.y,
-          }
-        : {
-            x: (translated?.left ?? over.rect.left) + (translated?.width ?? 0) / 2,
-            y: (translated?.top ?? over.rect.top) + (translated?.height ?? 0) / 2,
-          };
-    const dragged = drag
-      ? 'material' in drag
-        ? { material: drag.material, props: state.schema.elements[drag.id]?.props ?? {} }
-        : { material: drag, props: drag.defaultProps ?? {} }
-      : undefined;
-    const vertical =
-      getInsertionAxis(state.schema, state.materials, target.id, state.canvasRoot, dragged) ===
-      'vertical';
-    if (target.material.acceptsChildren) {
-      const edge = Math.min(12, (vertical ? over.rect.height : over.rect.width) / 4);
-      const coordinate = vertical ? point.y : point.x;
-      const start = vertical ? over.rect.top : over.rect.left;
-      const end = vertical ? over.rect.bottom : over.rect.right;
-      if (target.id !== state.schema.layout.root) {
-        if (coordinate < start + edge)
-          return { target, position: vertical ? 'up' : 'before' } as const;
-        if (coordinate > end - edge)
-          return { target, position: vertical ? 'down' : 'after' } as const;
+    if (placeholder) return [placeholder];
+    const { schema } = store.getState();
+    let best,
+      depth = -1;
+    for (const hit of hits) {
+      const level = SchemaUtils.getDepth(schema, String(hit.id));
+      if (level > depth) {
+        best = hit;
+        depth = level;
       }
-      return { target, position: undefined };
     }
-    const coordinate = vertical ? point.y : point.x;
-    const middle = vertical
-      ? over.rect.top + over.rect.height / 2
-      : over.rect.left + over.rect.width / 2;
-    const position = vertical
-      ? coordinate < middle
-        ? 'up'
-        : 'down'
-      : coordinate < middle
-        ? 'before'
-        : 'after';
-    return { target, position } as const;
+    return best ? [best] : [];
   };
-
   return (
     <DndContext
       sensors={sensors}
@@ -136,7 +72,7 @@ export const CanvasDragContext = ({
         store.getState().setDragElement(event.active.data.current as DragElement);
       }}
       onDragMove={(event) => {
-        const hit = locate(event);
+        const hit = locateDrop(store.getState(), event);
         store
           .getState()
           .setInsertPosition(hit?.position ? { id: hit.target.id, position: hit.position } : null);
@@ -144,119 +80,9 @@ export const CanvasDragContext = ({
       onDragCancel={cancel}
       onDragEnd={(event) => {
         try {
-          const hit = locate(event),
-            state = store.getState(),
-            drag = state.dragElement;
-          if (!hit || !drag) return;
-          const moving = 'material' in drag;
-          if (moving) {
-            const parentId = SchemaUtils.getParents(state.schema, drag.id)[0];
-            const parent = parentId && state.schema.elements[parentId];
-            const current = state.schema.elements[drag.id];
-            if (
-              parent &&
-              parent.props.layoutMode === 'absolute' &&
-              current?.props.layoutPosition === 'absolute'
-            ) {
-              const frame = state.canvasRoot?.querySelector<HTMLElement>(
-                `[data-element-id="${drag.id}"][data-origamix-layout]`,
-              );
-              const scale =
-                frame && frame.offsetWidth
-                  ? frame.getBoundingClientRect().width / frame.offsetWidth
-                  : 1;
-              state.setSchema(
-                SchemaUtils.setElementProps(state.schema, drag.id, {
-                  ...current.props,
-                  layoutX: Number(current.props.layoutX ?? 0) + event.delta.x / scale,
-                  layoutY: Number(current.props.layoutY ?? 0) + event.delta.y / scale,
-                }).schema,
-                { source: 'drag' },
-              );
-              return;
-            }
-          }
-          if (moving && drag.id === hit.target.id) return;
-          const material = moving ? drag.material : drag;
-          const parentId = hit.position
-            ? SchemaUtils.getParents(state.schema, hit.target.id)[0]
-            : hit.target.id;
-          const parent = parentId ? state.schema.elements[parentId] : undefined;
-          const parentMaterial = state.materials.find((item) => item.type === parent?.type);
-          if (
-            !parent ||
-            !parentMaterial?.acceptsChildren ||
-            (material.dropTypes && !material.dropTypes.includes(parent.type))
-          )
-            throw new Error('该物料不允许放入目标容器');
-          if (!moving && material.block) {
-            const siblings = state.schema.layout.structure[parentId!] ?? [];
-            const index = hit.position
-              ? siblings.indexOf(hit.target.id) +
-                (hit.position === 'after' || hit.position === 'down' ? 1 : 0)
-              : siblings.length;
-            const result = instantiateBlock({
-              block: material.block.definition,
-              parameters: material.block.parameters,
-              schema: state.schema,
-              parentId: parentId!,
-              index,
-              createId: () => `element-${nanoid()}`,
-              createElementId: createEditorElementId,
-            });
-            if (parent.props.layoutMode === 'absolute') {
-              const id = result.rootId;
-              result.schema.elements[id]!.props = {
-                ...result.schema.elements[id]!.props,
-                layoutPosition: 'absolute',
-                layoutX: 16,
-                layoutY: 16,
-              };
-            }
-            state.setSchema(result.schema, { source: 'drag' });
-            state.setActiveElement(
-              { id: result.rootId, ...result.schema.elements[result.rootId]!, material },
-              'drag',
-            );
-            return;
-          }
-          const result = moving
-            ? SchemaUtils.moveElement(state.schema, drag.id, hit.target.id, {
-                mode: hit.position ? 'same-level' : 'cross-level',
-                position: hit.position,
-              })
-            : (() => {
-                const element = {
-                  id: createEditorElementId(material.type, (id) =>
-                    Object.hasOwn(state.schema.elements, id),
-                  ),
-                  type: material.type,
-                  props: structuredClone(material.defaultProps ?? {}),
-                };
-                return hit.position
-                  ? SchemaUtils.insertAdjacentElement(
-                      state.schema,
-                      hit.target.id,
-                      element,
-                      hit.position,
-                    )
-                  : SchemaUtils.insertElement(state.schema, hit.target.id, element);
-              })();
-          if (parent.props.layoutMode === 'absolute') {
-            const id = result.operation.elementId;
-            result.schema.elements[id]!.props = {
-              ...result.schema.elements[id]!.props,
-              layoutPosition: 'absolute',
-              layoutX: 16,
-              layoutY: 16,
-            };
-          }
-          state.setSchema(result.schema, {
-            source: 'drag',
-            ...(moving ? { movedElementId: drag.id } : {}),
-          });
-          const id = result.operation.elementId;
-          state.setActiveElement({ id, ...result.schema.elements[id]!, material }, 'drag');
+          const state = store.getState();
+          const hit = locateDrop(state, event);
+          if (hit) applyDrop(state, hit, event.delta);
         } catch (reason) {
           notifications.add({
             id: 'editor-drag-error',

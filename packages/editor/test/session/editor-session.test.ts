@@ -114,6 +114,137 @@ describe('public editor operations', () => {
     { type: 'container', title: 'Container', Component: () => null, acceptsChildren: true },
     { type: 'button', title: 'Button', Component: () => null, defaultProps: { text: 'default' } },
   ];
+
+  it('notifies the host once per accepted draft and prevents nested writes', () => {
+    const store = createEditorStore(document(), materials);
+    const { editor, connect } = createEditorCommands(store);
+    const detach = connect();
+    const values: unknown[] = [];
+    const nested = vi.fn(() => editor.updateElementProps('button', { text: 'nested' }));
+    const stop = store.getState().onCommit(() => {
+      values.push(editor.getElement('button')?.props.text);
+      try {
+        nested();
+      } catch {
+        return;
+      }
+    });
+    editor.selectElement('button');
+    editor.updateElementProps('button', { text: 'after' });
+    editor.updateElementProps('button', { text: 'after' });
+    expect(() =>
+      editor.insertElement({ materialType: 'missing', position: { parentId: 'root' } }),
+    ).toThrow();
+    editor.undo();
+    editor.redo();
+    stop();
+    editor.undo();
+    expect(values).toEqual(['after', 'before', 'after']);
+    expect(nested.mock.results.map((result) => result.type)).toEqual(['throw', 'throw', 'throw']);
+    detach();
+  });
+  it('isolates retained validation inputs from accepted edits and replay', () => {
+    let captured = document();
+    const store = createEditorStore(document(), materials, 100, {
+      validateSchema: (schema) => {
+        captured = schema;
+      },
+    });
+    const { editor, connect } = createEditorCommands(store);
+    const detach = connect();
+    editor.updateElementProps('button', { text: 'edited' });
+    captured.elements.button!.props.text = 'outside';
+    expect(editor.getElement('button')?.props.text).toBe('edited');
+    store.getState().undo();
+    captured.elements.button!.props.text = 'outside';
+    expect(editor.getElement('button')?.props.text).toBe('before');
+    detach();
+  });
+  it('refreshes the selected material after replacement', () => {
+    const store = createEditorStore(document(), [
+      ...materials,
+      { type: 'label', title: 'Label', Component: () => null },
+    ]);
+    const { editor, connect } = createEditorCommands(store);
+    const detach = connect();
+    editor.selectElement('button');
+    const next = document();
+    next.elements.button!.type = 'label';
+    editor.setSchema(next);
+    expect(store.getState().activeElement?.material.type).toBe('label');
+    detach();
+  });
+  it('tracks overlay ancestry through moves and replay while respecting manual close', () => {
+    const store = createEditorStore(document(), [
+      ...materials,
+      {
+        type: 'dialog',
+        title: 'Dialog',
+        Component: () => null,
+        acceptsChildren: true,
+        editorConfig: { presentation: 'overlay' },
+      },
+    ]);
+    const { editor, connect } = createEditorCommands(store);
+    const detach = connect();
+    const id = editor.insertElement({ materialType: 'dialog', position: { parentId: 'root' } });
+    editor.selectElement('button');
+    editor.moveElement({ elementId: 'button', position: { parentId: id } });
+    expect(store.getState().openOverlayIds).toEqual([id]);
+    store.getState().undo();
+    expect(store.getState().openOverlayIds).toEqual([]);
+    store.getState().redo();
+    expect(store.getState().openOverlayIds).toEqual([id]);
+    store.getState().closeOverlay(id);
+    editor.updateElementProps('button', { text: 'changed' });
+    expect(store.getState().openOverlayIds).toEqual([]);
+    detach();
+  });
+  it('honors the latest mode request even when the requested mode is already active', async () => {
+    const store = createEditorStore(document(), materials);
+    let finish!: () => void;
+    const { editor, connect } = createEditorCommands(store, {
+      beforeViewChange: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const detach = connect();
+    const pending = editor.setMode('logic');
+    await editor.setMode('view');
+    finish();
+    await pending;
+    expect(store.getState().mode).toBe('view');
+    detach();
+  });
+  it('ignores repeated disposal of a previous connection', () => {
+    const { editor, connect } = createEditorCommands(createEditorStore(document(), materials));
+    const first = connect();
+    first();
+    const second = connect();
+    first();
+    expect(() => editor.getSchema()).not.toThrow();
+    second();
+  });
+  it('keeps separated edits distinct after a wall clock rollback', () => {
+    vi.useFakeTimers();
+    try {
+      const core = createEditorCore(document(), []);
+      const change = (text: string) => {
+        const next = document();
+        next.elements.button!.props.text = text;
+        core.getState().setSchema(next, { historyGroup: 'text' });
+      };
+      change('first');
+      vi.advanceTimersByTime(1000);
+      vi.setSystemTime(Date.now() - 60000);
+      change('second');
+      core.getState().undo();
+      expect(core.getState().schema.elements.button!.props.text).toBe('first');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('uses the shared draft/history path and reports actual positions without shifted-sibling moves', () => {
     const changes: EditorEvents['change'][] = [];
     const inserts: EditorEvents['elementInsert'][] = [];

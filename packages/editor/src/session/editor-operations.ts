@@ -1,3 +1,4 @@
+import { requireDropParent } from './drop-parent';
 import { createEditorElementId } from '../schema/create-editor-element-id';
 import type { EditorStoreState } from './editor-store';
 import type {
@@ -67,14 +68,7 @@ export const createEditorOperations = (
             ).length,
           }
         : resolve(state, input, movingId);
-    const parent = state.schema.elements[position.parentId];
-    const parentMaterial = state.materials.find((item) => item.type === parent?.type);
-    if (
-      !parent ||
-      !parentMaterial?.acceptsChildren ||
-      (material.dropTypes && !material.dropTypes.includes(parent.type))
-    )
-      throw new Error('该物料不允许放入目标容器');
+    requireDropParent(state, material, position.parentId);
     if (
       movingId &&
       (movingId === state.schema.layout.root ||

@@ -71,7 +71,7 @@ const createEditorDocumentState = (initial: CreateEditorOptions) => {
     updateOptions,
     connect: () => {
       const disconnect = commands.connect();
-      const unsubscribe = store.getState().on('change', () => {
+      const unsubscribe = store.getState().onCommit(() => {
         const { schema, mode } = store.getState();
         return options.onChange?.(structuredClone(schema), { mode });
       });

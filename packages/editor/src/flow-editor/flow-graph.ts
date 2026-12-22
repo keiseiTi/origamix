@@ -1,5 +1,8 @@
+import { nanoid } from 'nanoid';
+import { SchemaUtils } from '../schema/schema-utils';
 import type LogicFlow from '@logicflow/core';
 import {
+  equalJson,
   validateFlowSemantics,
   type PageFlow as Flow,
   type OrigamixPageSchema as Schema,
@@ -60,19 +63,20 @@ export const readGraph = (schema: Schema, target: EventTarget): EventGraph => {
     flow
   ) {
     try {
-      if (JSON.stringify(toFlow(retained)) === JSON.stringify(flow)) return retained;
+      if (equalJson(toFlow(retained), flow)) return retained;
     } catch {
       /* Reconstruct from the executable flow below. */
     }
   }
   if (flow) {
     const positions = flowPositions(flow);
+    const coordinates = new Map(retained?.nodes?.map((node) => [node.id, node]));
     return {
       nodes: Object.values(flow.nodes).map((node) => ({
         id: node.id,
         type: node.type,
-        x: retained?.nodes?.find((item) => item.id === node.id)?.x ?? positions.get(node.id)!.x,
-        y: retained?.nodes?.find((item) => item.id === node.id)?.y ?? positions.get(node.id)!.y,
+        x: coordinates.get(node.id)?.x ?? positions.get(node.id)!.x,
+        y: coordinates.get(node.id)?.y ?? positions.get(node.id)!.y,
         properties: node.props,
       })),
       edges: Object.values(flow.nodes).flatMap((node) =>
@@ -169,4 +173,23 @@ export const toFlow = (graph: EventGraph): Flow => {
     throw new Error(messages[issue.code]);
   }
   return flow;
+};
+
+export const withFlowGraph = (
+  schema: Schema,
+  target: EventTarget,
+  graph: LogicFlow.GraphData,
+): Schema => {
+  const flow = toFlow(graph);
+  const binding = schema.bindElements?.find(
+    (item) => item.id === target.elementId && item.event === target.event,
+  );
+  const next = SchemaUtils.setEventFlow(
+    schema,
+    target.elementId,
+    target.event,
+    binding?.flowId ?? `flow-${nanoid()}`,
+    flow,
+  );
+  return SchemaUtils.setFlowGraph(next, `${target.elementId}::${target.event}`, graph);
 };

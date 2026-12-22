@@ -13,7 +13,7 @@ export const createEditorCommands = (
   store: StoreApi<EditorStoreState>,
   initialCallbacks: EditorViewCallbacks = {},
 ) => {
-  type Connection = { unsubscribe: Set<() => void>; ready: boolean };
+  type Connection = { unsubscribe: Set<() => void>; modeRequest: number; ready: boolean };
   let active: Connection | undefined;
   let callbacks = initialCallbacks;
   const createFacade = (scope?: Connection): EditorInstance => {
@@ -54,9 +54,11 @@ export const createEditorCommands = (
       setSchema: (schema) => write().setSchema(schema, { source: scope ? 'plugin' : 'external' }),
       setMode: async (mode) => {
         const session = assertReady();
+        const request = ++session.modeRequest;
         if (store.getState().mode === mode) return;
         await callbacks.beforeViewChange?.(mode);
         if (active !== session) throw new Error('编辑会话已切换，请重试');
+        if (request !== session.modeRequest) return;
         if (store.getState().mode === mode) return;
         store.setState({ mode });
         callbacks.onViewChange?.(mode);
@@ -71,7 +73,7 @@ export const createEditorCommands = (
     },
     connect: () => {
       if (active) throw new Error('同一个编辑器实例只能连接一个画布');
-      const session: Connection = { unsubscribe: new Set(), ready: false };
+      const session: Connection = { unsubscribe: new Set(), modeRequest: 0, ready: false };
       active = session;
       const plugins = store.getState().plugins ?? [];
       const dispose = startEditorPlugins(plugins, createFacade(session), () => {

@@ -9,7 +9,7 @@ import {
   Switch,
   Textarea,
 } from '@origamix/ui';
-import { useEditorStore } from '../../session/editor-context';
+import { useEditorStore, useEditorStoreApi } from '../../session/editor-context';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import { useEditorSelector } from '../../hooks/use-editor-selector';
 import type { GlobalVariable } from '@origamix/shared';
@@ -17,27 +17,10 @@ import { Plus, Trash2 } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { useState } from 'react';
 
-interface VariableRow {
-  id: string;
-  variable: GlobalVariable;
-  temporary: boolean;
-}
-
-const emptyRow = (): VariableRow => ({
-  id: nanoid(),
-  temporary: true,
-  variable: { name: '', description: '', type: 'string', defaultValue: '' },
-});
-
-const isEmptyTemporaryRow = ({ temporary, variable }: VariableRow): boolean =>
-  temporary &&
-  !variable.name.trim() &&
-  !variable.description?.trim() &&
-  variable.type === 'string' &&
-  variable.defaultValue === '';
-
+import { emptyRow, readVariables, type VariableRow } from './variable-rows';
 export const GlobalVariablesEditor = ({ onDone }: { onDone: () => void }): React.JSX.Element => {
   const schema = useEditorStore((state) => state.schema);
+  const store = useEditorStoreApi();
   const editor = useEditorContext();
   const readOnly = useEditorSelector((state) => state.readOnly);
   const [rows, setRows] = useState<VariableRow[]>(() =>
@@ -77,12 +60,9 @@ export const GlobalVariablesEditor = ({ onDone }: { onDone: () => void }): React
   };
 
   const save = (): void => {
-    const variables = rows.filter((row) => !isEmptyTemporaryRow(row)).map((row) => row.variable);
-    if (variables.some((variable) => !variable.name.trim())) {
-      setError('请填写变量名称；未使用的行可通过删除按钮移除');
-      return;
-    }
     try {
+      const variables = readVariables(rows);
+      const schema = store.getState().schema;
       editor.setSchema({ ...schema, context: { ...schema.context, globalVariables: variables } });
       setError(null);
       onDone();
