@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, lt, or, sql, isNotNull, type SQL } from 'drizzle-orm';
-import type { projectAgentRuns, conversations } from '../../database/schema';
-import type { webProjectAgentRuns, webConversations } from '../../database/mysql-schema';
+import type { projectAgentRuns, conversations } from '../../../database/schema';
+import type { webProjectAgentRuns, webConversations } from '../../../database/mysql-schema';
 import type { ProjectAgentRepository, ConversationPage } from './project-agent-repository';
 import type { ProjectAgentRun } from '@origamix/shared';
 

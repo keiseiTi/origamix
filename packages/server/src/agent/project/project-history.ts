@@ -1,10 +1,10 @@
 import { notFound } from '../../errors';
 import type { ProjectAgentDependencies, ProjectExecution } from './project-execution';
-import type { RunPage, ConversationPage } from './project-agent-repository';
+import type { RunPage, ConversationPage } from './persistence/project-agent-repository';
 
 import type { AgentRun } from '@origamix/shared';
 import type { AgentRunRecord } from '../persistence/contracts';
-import { projectStepKey } from './project-receipts';
+import { projectStepKey, parsePageRequestId } from './steps/step-identity';
 
 export const createProjectHistory = (
   { repository, authorize, tools }: ProjectAgentDependencies,
@@ -21,42 +21,49 @@ export const createProjectHistory = (
   return {
     getRun,
     findPageTask: async (child: AgentRunRecord): Promise<AgentRun['projectTask']> => {
-      const match = /^project_([a-f0-9]{32})_(\d+)$/.exec(child.clientRequestId);
+      const match = parsePageRequestId(child.clientRequestId);
       if (!match || !['failed', 'cancelled', 'interrupted'].includes(child.status)) return;
       await authorize(child.projectId);
       // Older attempts may belong to a different conversation. Match the stable
       // step identity, never a title, timestamp or just the most recent page.
-      for (const run of await repository.forPage(child.projectId, child.pageId)) {
-        const step = run.steps.find(
-          (item) =>
-            item.kind === 'run_page_agent' &&
-            item.receipt?.pageId === child.pageId &&
-            projectStepKey(run, item) === match[1],
-        );
-        const receipt = step?.receipt;
-        if (
-          !step ||
-          !receipt?.pageRunId ||
-          !receipt.pageConversationId ||
-          Number(match[2]) > (step.attempt ?? 0)
-        )
-          continue;
-        return {
-          runId: run.runId,
-          pageRunId: receipt.pageRunId,
-          conversationId: receipt.pageConversationId,
-          status:
-            step.status === 'completed'
-              ? 'completed'
-              : run.status === 'running'
-                ? 'running'
-                : ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
-                    tools?.canRetry(step) &&
-                    run.steps.find((item) => item.status !== 'completed') === step
-                  ? 'retryable'
-                  : 'blocked',
-        };
-      }
+      const candidates = await repository.listPageStepIds(child.projectId, child.pageId);
+      const source = candidates.find(
+        ({ runId, stepId }) =>
+          projectStepKey({ projectId: child.projectId, runId }, { stepId }) === match.key,
+      );
+      if (!source) return;
+      // Recheck membership and the latest receipt on the full Run. The projection may be stale.
+      const run = await repository.get(child.projectId, source.runId);
+      if (!run) return;
+      const step = run.steps.find(
+        (item) =>
+          item.kind === 'run_page_agent' &&
+          item.receipt?.pageId === child.pageId &&
+          item.stepId === source.stepId,
+      );
+      const receipt = step?.receipt;
+      if (
+        !step ||
+        !receipt?.pageRunId ||
+        !receipt.pageConversationId ||
+        match.attempt > (step.attempt ?? 0)
+      )
+        return;
+      return {
+        runId: run.runId,
+        pageRunId: receipt.pageRunId,
+        conversationId: receipt.pageConversationId,
+        status:
+          step.status === 'completed'
+            ? 'completed'
+            : run.status === 'running'
+              ? 'running'
+              : ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
+                  tools?.canRetry(step) &&
+                  run.steps.find((item) => item.status !== 'completed') === step
+                ? 'retryable'
+                : 'blocked',
+      };
     },
     getConversation: async (
       projectId: string,

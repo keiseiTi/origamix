@@ -34,6 +34,28 @@ React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状�
 
 基础控件通过 `@origamix/ui` 引用，`main.css` 显式引入公共样式；`index.html` 的 `origamix-ui` 类启用主题。App 保留主题偏好、状态色和布局，组件生成规则见 [UI README](../ui/README.md)。
 
+### 跟踪一次项目对话
+
+从 [useProjectAgent](src/features/project-agent/use-project-agent.ts) 进入。工作台只持有界面状态和服务端记录的投影。排查问题时，先区分“请求是否受理”“任务是否完成”和“页面是否保存”。
+
+| 要查的问题                 | 先读哪里                                                                                                                    | 关键判断                                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 发送后断线，能否重新发送   | [提交与重试](src/features/project-agent/session/use-project-submission.ts)                                                  | 保留原请求身份，先查询已受理的 Run。未确认前保留原消息。                                             |
+| 切回对话后为什么不能发送   | [历史恢复](src/features/project-agent/session/use-project-history.ts)                                                       | 先确认当前项目的历史与活动任务，恢复失败时允许重新读取。                                             |
+| 旧响应能否覆盖新状态       | [运行同步](src/features/project-agent/session/use-project-run-sync.ts)                                                      | 轮询要求更新的时间戳。操作结果允许相同时间戳。返回标签页时只刷新已加载的相关回执，跳过运行中的记录。 |
+| 在页面侧重试项目步骤       | [retryDelegatedPageRun](src/hooks/project-run-action.ts)                                                                    | 重新读取父任务，核对首个未完成步骤的页面 Run，再提交继续请求。                                       |
+| 项目重试成功后页面如何更新 | [页面同步](src/features/project-agent/session/use-project-pages.ts) → [页面对话](src/features/page-agent/use-agent-chat.ts) | 步骤状态或子 Run 变化会通知对应页面重新读取。通知本身不能证明草稿已写入。                            |
+
+[设置面板](src/features/project-settings/settings-panel.tsx) 持有模式、选中页、配置建议和冲突处理状态。[设置编辑器](src/features/project-settings/settings-editor.tsx) 展示布局和字段，修改同一份配置草稿。切换对话和配置时保留编辑器。
+
+[编辑器草稿](src/features/editor/use-working-draft.ts) 中的 `confirmedWorkingSchema` 是服务端已确认的 Working。写入结果未知时，只有下一版本与候选内容都匹配才能认定成功。普通编辑只更新 Working，用户显式保存版本时才为这些修改创建 Revision。
+
+### 页面会话与写入
+
+[页面会话](src/features/page-agent/use-agent-session.ts) 负责选中对话、恢复消息和校验异步请求是否仍然有效。[页面活动](src/features/page-agent/use-page-agent-activity.ts) 单独确认当前页能否编辑。项目委派的重试需要回到父步骤，不能直接重发页面消息。
+
+[提交队列](src/features/editor/working-draft-sync.ts) 串行处理一次页面会话的写入。等待中的调用在上一次请求结束后重新检查最新草稿。结果不确定时先核对版本和内容，再决定是否继续。[版本操作](src/features/workspace/hooks/page-revision-actions.ts) 处理保存、历史恢复和撤销 Agent 修改。[交付状态](src/features/workspace/hooks/use-page-apply-state.ts) 负责 Apply、外部重新加载和状态刷新。
+
 ## 开发与验证
 
 在仓库根目录：

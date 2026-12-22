@@ -1,3 +1,4 @@
+import { isAgentCommitRetryBlocked } from '@origamix/shared';
 import type {
   AgentEvent,
   AgentMessage,
@@ -316,4 +317,27 @@ export const messageText = (message: AgentMessage): string => {
     .filter((block): block is Extract<typeof block, { type: 'text' }> => block.type === 'text')
     .map((block) => block.text)
     .join('\n');
+};
+
+export const resolveChatRetry = (state: AgentChatState) => {
+  const task = state.run?.projectTask;
+  const failedRun = state.run;
+  const retryMessage =
+    failedRun &&
+    !failedRun.resultWorkingVersion &&
+    !isAgentCommitRetryBlocked(failedRun.errorCode) &&
+    ['failed', 'cancelled', 'interrupted'].includes(failedRun.status)
+      ? state.messages.find(
+          (message) => message.role === 'user' && message.runId === failedRun.runId,
+        )
+      : undefined;
+  const retryText = retryMessage?.content.blocks.every((block) => block.type === 'text')
+    ? messageText(retryMessage).trim()
+    : '';
+  // Clarification and preview repair need fresh evidence from their original UI.
+  const retryRunId =
+    retryText && !retryText.startsWith('选择澄清项：') ? failedRun?.runId : undefined;
+
+  const delegated = Boolean(task || /^project_[a-f0-9]{32}_\d+$/.test(failedRun?.requestId ?? ''));
+  return { retryText, retryRunId, delegated };
 };

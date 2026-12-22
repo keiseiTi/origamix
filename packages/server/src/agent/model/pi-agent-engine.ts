@@ -5,7 +5,7 @@ import type { Model, StreamFunction } from '@earendil-works/pi-ai';
 import type { SimpleStreamOptions } from '@earendil-works/pi-ai';
 import { normalizeContext } from '@earendil-works/pi-ai';
 import { measureInputContext } from '../context/input-token-estimate';
-import { createHash } from 'node:crypto';
+import { subscribeModelEvents } from './pi-agent-events';
 import {
   AgentEngineError,
   getAgentModel,
@@ -24,6 +24,42 @@ export interface PiAgentEngineOptions {
   stream: PiStream;
   getCredential: (provider: string) => Promise<string | undefined>;
 }
+
+const prepareTurnContext = (
+  request: AgentEngineRequest,
+  context: Parameters<PiStream>[1],
+  contextWindow: number,
+) => {
+  const remainingCalls = request.budget?.remainingModelCalls?.();
+  const unavailable = new Set(
+    request.tools?.filter((tool) => tool.available && !tool.available()).map((tool) => tool.name),
+  );
+  const hint = request.budget?.remainingHint?.() ?? '';
+  const page = !request.tools?.some((tool) => tool.name === 'submit_project_plan');
+  const projectHint = '请在预算内完成项目规划，禁止重复查询。';
+  const pageHint = unavailable.has('validate_page_operations')
+    ? '预检已结束，不得再次调用。若已获得 validationId，立即用它提交，否则修正后直接提交。'
+    : '';
+  const usageRatio = measureInputContext(context).estimatedInputTokens / contextWindow;
+  const windowHint =
+    usageRatio >= 0.7 ? '上下文即将达到输入上限，请停止可选读取，优先提交或澄清。' : '';
+  return remainingCalls === undefined
+    ? context
+    : normalizeContext({
+        ...context,
+        messages: [
+          ...compactToolHistory(context.messages, usageRatio),
+          {
+            role: 'system',
+            ...(unavailable.size
+              ? { toolsRemoved: [...unavailable].map((name) => ({ name })) }
+              : {}),
+            content: `本 Run 剩余模型请求 ${remainingCalls} 次（包含当前响应），不是工具调用次数。${hint}${windowHint}${page ? pageHint + (remainingCalls <= 3 ? '已进入提交与修复预留轮次：优先提交，避免重复预检。' : '合并独立只读调用，复用已读信息，至少预留 3 次模型请求用于提交和修复。') + '缺少必要信息时使用终态工具澄清，不得猜测或跳过校验。' : projectHint}`,
+            timestamp: Date.now(),
+          },
+        ],
+      });
+};
 
 const normalizeError = (error: unknown, timedOut: boolean, aborted: boolean): AgentEngineError => {
   if (timedOut) return new AgentEngineError('TIMEOUT', '模型请求超时', true);
@@ -121,16 +157,15 @@ export class PiAgentEngine implements AgentEngine {
     const lifetime = createRequestLifetime();
     const { signal } = lifetime;
     const emit = async (event: AgentEngineEvent) => request.onEvent?.(event);
-    let text = '';
-    const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
     let terminalDecisionCompleted = false;
     let fatalRunError: AgentEngineError | undefined;
-    let outputCap = 16_000;
-    let inputReservation = 0;
-    let streamedBytes = 0;
-    let inputMetrics: ReturnType<typeof measureInputContext> | undefined;
-    let requestStartedAt = 0;
-    const seenToolCalls = new Set<string>();
+    const turn = {
+      outputCap: 16000,
+      inputReservation: 0,
+      streamedBytes: 0,
+      inputMetrics: undefined as ReturnType<typeof measureInputContext> | undefined,
+      requestStartedAt: 0,
+    };
     const onFatal = (error: AgentEngineError) => {
       fatalRunError ??= error;
       lifetime.abort(error);
@@ -154,55 +189,23 @@ export class PiAgentEngine implements AgentEngine {
         try {
           if (fatalRunError) throw fatalRunError;
           if (signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
-          const remainingCalls = request.budget?.remainingModelCalls?.();
-          const unavailable = new Set(
-            request.tools
-              ?.filter((tool) => tool.available && !tool.available())
-              .map((tool) => tool.name),
-          );
-          const hint = request.budget?.remainingHint?.() ?? '';
-          const page = !request.tools?.some((tool) => tool.name === 'submit_project_plan');
-          const projectHint = '请在预算内完成项目规划，禁止重复查询。';
-          const pageHint = unavailable.has('validate_page_operations')
-            ? '预检已结束，不得再次调用。若已获得 validationId，立即用它提交，否则修正后直接提交。'
-            : '';
-          const usageRatio =
-            measureInputContext(context).estimatedInputTokens / currentModel.contextWindow;
-          const windowHint =
-            usageRatio >= 0.7 ? '上下文即将达到输入上限，请停止可选读取，优先提交或澄清。' : '';
-          const requestContext =
-            remainingCalls === undefined
-              ? context
-              : normalizeContext({
-                  ...context,
-                  messages: [
-                    ...compactToolHistory(context.messages, usageRatio),
-                    {
-                      role: 'system',
-                      ...(unavailable.size
-                        ? { toolsRemoved: [...unavailable].map((name) => ({ name })) }
-                        : {}),
-                      content: `本 Run 剩余模型请求 ${remainingCalls} 次（包含当前响应），不是工具调用次数。${hint}${windowHint}${page ? pageHint + (remainingCalls <= 3 ? '已进入提交与修复预留轮次：优先提交，避免重复预检。' : '合并独立只读调用，复用已读信息，至少预留 3 次模型请求用于提交和修复。') + '缺少必要信息时使用终态工具澄清，不得猜测或跳过校验。' : projectHint}`,
-                      timestamp: Date.now(),
-                    },
-                  ],
-                });
-          inputMetrics = measureInputContext(requestContext);
-          inputReservation = inputMetrics.estimatedInputTokens;
-          outputCap =
+          const requestContext = prepareTurnContext(request, context, currentModel.contextWindow);
+          turn.inputMetrics = measureInputContext(requestContext);
+          turn.inputReservation = turn.inputMetrics.estimatedInputTokens;
+          turn.outputCap =
             request.budget?.beforeRequest(
-              inputReservation,
+              turn.inputReservation,
               currentModel.contextWindow,
               currentModel.maxTokens,
             ) ?? Math.min(16_000, currentModel.maxTokens);
-          streamedBytes = 0;
-          requestStartedAt = Date.now();
+          turn.streamedBytes = 0;
+          turn.requestStartedAt = Date.now();
           lifetime.watchStream();
           return this.options.stream(currentModel, requestContext, {
             ...options,
             signal,
             maxRetries: 0,
-            maxTokens: Math.min(options?.maxTokens ?? outputCap, outputCap),
+            maxTokens: Math.min(options?.maxTokens ?? turn.outputCap, turn.outputCap),
           });
         } catch (error) {
           if (error instanceof AgentEngineError && error.code === 'BUDGET_EXCEEDED') onFatal(error);
@@ -231,108 +234,12 @@ export class PiAgentEngine implements AgentEngine {
         return terminalDecisionCompleted ? { action: 'end' } : undefined;
       },
     });
-    let eventProcessingError: unknown;
-    let eventQueue = Promise.resolve();
-    const unsubscribe = agent.subscribe((event) => {
-      if (event.type === 'message_update') lifetime.refreshStream();
-      if (event.type === 'message_end' && event.message.role === 'assistant')
-        lifetime.stopWatching();
-      eventQueue = eventQueue.then(async () => {
-        try {
-          if (signal.aborted) agent.abort();
-          if (event.type === 'message_update') {
-            const delta = event.assistantMessageEvent;
-            if ('delta' in delta && typeof delta.delta === 'string')
-              streamedBytes += Buffer.byteLength(delta.delta, 'utf8');
-            if (streamedBytes > outputCap * 4 + 4096)
-              throw new AgentEngineError('BUDGET_EXCEEDED', '模型流式输出体积超过安全预算');
-          }
-          if (
-            event.type === 'message_update' &&
-            event.assistantMessageEvent.type === 'text_delta'
-          ) {
-            text += event.assistantMessageEvent.delta;
-            await emit({ type: 'text_delta', delta: event.assistantMessageEvent.delta });
-          } else if (event.type === 'tool_execution_start') {
-            await emit({
-              type: 'tool_start',
-              toolCallId: event.toolCallId,
-              toolName: event.toolName,
-              input: event.args,
-            });
-          } else if (event.type === 'tool_execution_end') {
-            await emit({
-              type: 'tool_end',
-              toolCallId: event.toolCallId,
-              toolName: event.toolName,
-              result: event.isError ? event.result : (event.result?.details ?? event.result),
-              isError: event.isError,
-            });
-          } else if (event.type === 'message_end' && event.message.role === 'assistant') {
-            const piUsage = event.message.usage;
-            const turnUsage = {
-              inputTokens:
-                piUsage.input + piUsage.cacheRead + piUsage.cacheWrite || inputReservation,
-              outputTokens:
-                piUsage.output || Buffer.byteLength(JSON.stringify(event.message.content), 'utf8'),
-              totalTokens: 0,
-            };
-            turnUsage.totalTokens = turnUsage.inputTokens + turnUsage.outputTokens;
-            usage.inputTokens += turnUsage.inputTokens;
-            usage.outputTokens += turnUsage.outputTokens;
-            usage.totalTokens += turnUsage.totalTokens;
-            const calls = event.message.content.filter((entry) => entry.type === 'toolCall');
-            let repeatedToolCalls = 0;
-            for (const call of calls) {
-              const key = createHash('sha256')
-                .update(JSON.stringify([call.name, call.arguments]))
-                .digest('hex');
-              if (seenToolCalls.has(key)) repeatedToolCalls += 1;
-              seenToolCalls.add(key);
-            }
-            if (inputMetrics)
-              await emit({
-                type: 'model_usage',
-                metrics: {
-                  ...inputMetrics,
-                  inputTokens: turnUsage.inputTokens,
-                  outputTokens: turnUsage.outputTokens,
-                  cacheReadTokens: piUsage.cacheRead,
-                  cacheWriteTokens: piUsage.cacheWrite,
-                  inputUsageEstimated: !(piUsage.input + piUsage.cacheRead + piUsage.cacheWrite),
-                  outputUsageEstimated: !piUsage.output,
-                  durationMs: Date.now() - requestStartedAt,
-                  toolCalls: calls.length,
-                  repeatedToolCalls,
-                },
-              });
-            request.budget?.recordUsage(turnUsage);
-            if (
-              Buffer.byteLength(JSON.stringify(event.message.content), 'utf8') >
-              outputCap * 4 + 4096
-            )
-              throw new AgentEngineError('BUDGET_EXCEEDED', '模型输出体积超过安全预算');
-
-            if (event.message.stopReason === 'error') throw new Error(event.message.errorMessage);
-          }
-        } catch (error) {
-          if (error instanceof AgentEngineError && error.code === 'BUDGET_EXCEEDED') onFatal(error);
-          eventProcessingError ??= error;
-        }
-      });
-      return eventQueue;
-    });
-
+    const events = subscribeModelEvents(agent, request, lifetime, turn, onFatal);
     const stop = lifetime.start(request, () => agent.abort());
     try {
       signal.throwIfAborted();
       await agent.prompt(request.prompt);
-      let drainedQueue: Promise<void>;
-      do {
-        drainedQueue = eventQueue;
-        await drainedQueue;
-      } while (drainedQueue !== eventQueue);
-      if (eventProcessingError) throw eventProcessingError;
+      const { text, usage } = await events.drain();
       if (signal.aborted) throw signal.reason;
       const result = { text, usage, budgetTracked: Boolean(request.budget) };
       await emit({ type: 'completed', ...result });
@@ -350,9 +257,7 @@ export class PiAgentEngine implements AgentEngine {
       throw normalized;
     } finally {
       stop();
-      unsubscribe();
-      // Drain already queued callbacks before the owner can close persistence.
-      await eventQueue;
+      await events.close();
     }
   }
 }

@@ -1,7 +1,7 @@
-import { createProjectAgentTools } from './agent/project/project-agent-tools';
-import { sqliteProjectAgentRepository } from './agent/project/sqlite-project-agent-repository';
+import { createProjectAgentTools } from './agent/project/steps/project-agent-tools';
+import { sqliteProjectAgentRepository } from './agent/project/persistence/sqlite-project-agent-repository';
 import { createProjectAgentService } from './agent/project/project-agent-service';
-import { createProjectAgent } from './agent/project/project-agent';
+import { createProjectAgent } from './agent/project/planning/project-agent';
 import { createLogger } from './logging/logger';
 import type { DestinationStream } from 'pino';
 import { createPageAgentEngine, createPageAgentRuntime } from './agent/page/page-agent-runtime';

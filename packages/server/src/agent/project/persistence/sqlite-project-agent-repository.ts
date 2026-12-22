@@ -1,6 +1,6 @@
 import { alias } from 'drizzle-orm/sqlite-core';
 import { conversationCursor, projectHistoryQueries } from './project-history-queries';
-import { and, eq, max, desc, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, max, desc, isNotNull, type SQL } from 'drizzle-orm';
 import type { ProjectAgentRun as Run } from '@origamix/shared';
 import type { ProjectAgentRepository } from './project-agent-repository';
 import {
@@ -11,16 +11,16 @@ import {
   runRow,
   stepChanges,
 } from './project-run-codec';
-import type { ApplicationDatabase } from '../../database/database';
-import { projectKey } from '../../database/identity';
-import { messageStatus } from '../../database/status-codecs';
+import type { ApplicationDatabase } from '../../../database/database';
+import { projectKey } from '../../../database/identity';
+import { messageStatus } from '../../../database/status-codecs';
 import {
   projects,
   projectAgentRuns,
   projectAgentSteps,
   conversations,
   messages,
-} from '../../database/schema';
+} from '../../../database/schema';
 
 export const sqliteProjectAgentRepository = (
   database: ApplicationDatabase,
@@ -187,19 +187,11 @@ export const sqliteProjectAgentRepository = (
     insert: async (run) => {
       await write(run);
     },
-    forPage: (projectId, pageId) =>
-      read(
-        and(
-          eq(runs.projectId, projectId),
-          inArray(
-            runs.runId,
-            db
-              .select({ id: steps.runId })
-              .from(steps)
-              .where(and(eq(steps.projectId, projectId), eq(steps.pageId, pageId))),
-          ),
-        )!,
-      ),
+    listPageStepIds: async (projectId, pageId) =>
+      db
+        .select({ runId: steps.runId, stepId: steps.stepId })
+        .from(steps)
+        .where(and(eq(steps.projectId, projectId), eq(steps.pageId, pageId))),
     listConversations: async (projectId, { after, limit = 2147483647 } = {}) => {
       const rows = await db
         .select({ id: c.publicId, title: c.title, updatedAt: c.updatedAt })

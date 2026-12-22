@@ -4,6 +4,8 @@ Read the [root guide](../../AGENTS.md) first. See [README](README.md) for usage 
 
 ## Service boundaries
 
+- Keep command admission, step execution and settlement distinguishable. Centralize request identity and retry decisions. Keep locked rechecks next to the protected operation and preserve their order.
+
 - `src/server.ts` exports only startServer. Web and utility process bootstraps live in `src/hosts/`. Keep tooling and evaluation out of runtime bundles. Use relative production imports or declared package exports. Preserve `scripts/eslint-boundaries.ts` and its architecture tests.
 - HTTP owns authenticated adapters, scoped TypeBox validation and redacted errors. Keep loopback binding, bearer or browser session, Origin and service-instance checks. JSON operations use named POST routes with IDs in bodies. Health and SSE use GET. Preserve response envelopes and request IDs. Keep permissions narrow in `http/types.ts` and tools.
 - Services own business rules. Repositories and filesystem services own persistence. Validate project/page/Run/conversation ownership before access. UI navigation is client state. Only consume Materials' pure Manifest and React-free validation exports. Generic validation and material-family semantics stay separate.

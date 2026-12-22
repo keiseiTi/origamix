@@ -8,9 +8,9 @@ import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/desktop/project-repository';
 import { ProjectService } from '@/projects/desktop/project-service';
 import { createHttpServer } from '@/http/server';
-import { createProjectAgent } from '@/agent/project/project-agent';
+import { createProjectAgent } from '@/agent/project/planning/project-agent';
 import { createProjectAgentService } from '@/agent/project/project-agent-service';
-import { sqliteProjectAgentRepository } from '@/agent/project/sqlite-project-agent-repository';
+import { sqliteProjectAgentRepository } from '@/agent/project/persistence/sqlite-project-agent-repository';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));

@@ -11,6 +11,7 @@ import type { AgentConversations, StartConversationRunInput } from '../agent/per
 import type { ConversationRecord, StoredMessage } from './conversation-repository';
 import {
   assertMatchingRunRequest,
+  assertRetryParent,
   createQueuedRun,
   conversationTitle,
 } from './conversation-service';
@@ -91,13 +92,7 @@ export class WebConversationService implements AgentConversations {
       }
       if (input.retryOfRunId) {
         const parent = await runs.get(input.retryOfRunId);
-        if (
-          !parent ||
-          parent.conversationId !== conversation.id ||
-          parent.projectId !== input.projectId ||
-          parent.pageId !== pageId
-        )
-          throw notFound('重试来源 Run 不存在或归属不一致');
+        assertRetryParent(parent, conversation);
       }
       const runId = `run_${nanoid()}`;
       const message: StoredMessage = {

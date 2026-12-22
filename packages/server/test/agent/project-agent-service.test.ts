@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { expect, it, vi } from 'vitest';
 import { deferred } from '../helpers/deferred';
 import { ApplicationDatabase } from '@/database/database';
-import { sqliteProjectAgentRepository } from '@/agent/project/sqlite-project-agent-repository';
+import { sqliteProjectAgentRepository } from '@/agent/project/persistence/sqlite-project-agent-repository';
 import { createProjectAgentService } from '@/agent/project/project-agent-service';
 
 import { fileURLToPath } from 'node:url';
@@ -32,8 +32,8 @@ import {
   getWorkingSchemaState,
   saveWorkingRevision,
 } from '@/schema/schema-service';
-import { createProjectAgent } from '@/agent/project/project-agent';
-import { createProjectAgentTools } from '@/agent/project/project-agent-tools';
+import { createProjectAgent } from '@/agent/project/planning/project-agent';
+import { createProjectAgentTools } from '@/agent/project/steps/project-agent-tools';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
 const seedProject = (db: ApplicationDatabase) => {

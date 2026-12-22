@@ -13,7 +13,7 @@ import type {
 } from '@origamix/shared';
 import type { AgentEngine } from '../../src/agent/model/agent-engine';
 import { createProjectAgentService } from '../../src/agent/project/project-agent-service';
-import { mysqlProjectAgentRepository } from '../../src/agent/project/mysql-project-agent-repository';
+import { mysqlProjectAgentRepository } from '../../src/agent/project/persistence/mysql-project-agent-repository';
 import { WebAgentRunRepository } from '../../src/agent/persistence/web-agent-repository';
 import { DEFAULT_AGENT_RUN_BUDGET } from '../../src/agent/model/run-budget';
 import { AgentRunService } from '../../src/agent/page/run-service';

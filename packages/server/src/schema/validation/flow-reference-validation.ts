@@ -202,120 +202,143 @@ export const validateFlowReferences = (
         reference(nodeId, value, at),
       );
 
-      if (node.type === 'setElementProps' && isFlowNodeProps('setElementProps', node.props)) {
-        for (const [index, setter] of node.props.setters.entries()) {
-          const at = `${path}/props/setters/${index}`;
-          if (
-            setter.follow &&
-            !(setter.value.type === 'contextValue' && setter.value.value.startsWith('app.'))
-          )
-            report(at, '跟随更新需要引用应用变量');
-          const manifest = target(setter.elementId, `${at}/elementId`);
-          if (
-            manifest &&
-            (setter.propName || complete) &&
-            (!safeKey(setter.propName) ||
-              !(manifest.context.writable ?? []).some((entry) => entry.name === setter.propName))
-          )
-            report(
-              `${at}/propName`,
-              'Property is not writable in target material context.writable',
-            );
-          if (complete && !setter.propName)
-            report(
-              `${at}/propName`,
-              'Generated property target cannot be empty',
-              'INCOMPLETE_FLOW',
-            );
-        }
-        if (complete && !node.props.setters.length)
-          report(
-            `${path}/props/setters`,
-            'Generated setter list cannot be empty',
-            'INCOMPLETE_FLOW',
-          );
-      }
-      if (node.type === 'emitElementAction' && isFlowNodeProps('emitElementAction', node.props)) {
-        for (const [index, setter] of node.props.setters.entries()) {
-          const at = `${path}/props/setters/${index}`;
-          const manifest = target(setter.elementId, `${at}/elementId`);
-          if (
-            manifest &&
-            (setter.methodName || complete) &&
-            !manifest.context.actions.some((entry) => entry.name === setter.methodName)
-          )
-            report(
-              `${at}/methodName`,
-              'Method must be declared as a callable context value, not an event',
-            );
-        }
-        if (complete && !node.props.setters.length)
-          report(
-            `${path}/props/setters`,
-            'Generated method list cannot be empty',
-            'INCOMPLETE_FLOW',
-          );
-      }
-      if (node.type === 'visibleElement' && isFlowNodeProps('visibleElement', node.props)) {
-        node.props.elementIds.forEach((id, index) =>
-          target(id, `${path}/props/elementIds/${index}`),
-        );
-        if (complete && !node.props.elementIds.length)
-          report(
-            `${path}/props/elementIds`,
-            'Generated visibility targets cannot be empty',
-            'INCOMPLETE_FLOW',
-          );
-      }
-      if (
-        (node.type === 'openModalDrawer' || node.type === 'closeModalDrawer') &&
-        isFlowNodeProps('openModalDrawer', node.props)
-      ) {
-        const id = node.props.elementId;
-        const manifest = target(id, `${path}/props/elementId`);
-        if (manifest && manifest.role !== 'overlay')
-          report(`${path}/props/elementId`, 'Target must be a modal or drawer');
-      }
-      if (node.type === 'setGlobalVariable' && isFlowNodeProps('setGlobalVariable', node.props)) {
-        for (const [index, setter] of node.props.setters.entries())
-          if (
-            (setter.name || complete) &&
-            (!safeKey(setter.name) ||
-              !(setter.scope === 'app' ? appVariables : globals).has(setter.name))
-          )
-            report(
-              `${path}/props/setters/${index}/name`,
-              setter.scope === 'app'
-                ? '应用变量未声明：' + setter.name
-                : 'Global variable must be declared in this page',
-            );
-        if (complete && !node.props.setters.length)
-          report(
-            `${path}/props/setters`,
-            'Generated variable list cannot be empty',
-            'INCOMPLETE_FLOW',
-          );
-      }
-      if (
-        complete &&
-        node.type === 'interfaceRequest' &&
-        isFlowNodeProps('interfaceRequest', node.props) &&
-        node.props.url.type === 'string'
-      ) {
-        try {
-          const address = node.props.url.value;
-          if (!address.trim() || /^(?:\/\/)|\\/.test(address)) throw new Error('Invalid URL');
-          const url = new URL(address, 'https://project.invalid/');
-          if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-            throw new Error('Invalid URL');
-        } catch {
-          report(
-            `${path}/props/url`,
-            'Literal request URL must be an HTTP(S) URL without embedded credentials',
-          );
-        }
+      const context = { path, complete, report, target };
+      switch (node.type) {
+        case 'setElementProps':
+          validatePropertySetters(node, context);
+          break;
+        case 'emitElementAction':
+        case 'visibleElement':
+        case 'openModalDrawer':
+        case 'closeModalDrawer':
+          validateElementTargets(node, context);
+          break;
+        case 'setGlobalVariable':
+          validateVariableSetters(node, context, globals, appVariables);
+          break;
+        case 'interfaceRequest':
+          validateRequestAddress(node, context);
+          break;
       }
     }
   }
   return errors;
+};
+
+type FlowNode = PageFlow['nodes'][string];
+interface NodeContext {
+  path: string;
+  complete: boolean;
+  report: Report;
+  target: ReturnType<typeof flowReferences>['target'];
+}
+const validatePropertySetters = (
+  node: FlowNode,
+  { path, complete, report, target }: NodeContext,
+) => {
+  if (isFlowNodeProps('setElementProps', node.props)) {
+    for (const [index, setter] of node.props.setters.entries()) {
+      const at = `${path}/props/setters/${index}`;
+      if (
+        setter.follow &&
+        !(setter.value.type === 'contextValue' && setter.value.value.startsWith('app.'))
+      )
+        report(at, '跟随更新需要引用应用变量');
+      const manifest = target(setter.elementId, `${at}/elementId`);
+      if (
+        manifest &&
+        (setter.propName || complete) &&
+        (!safeKey(setter.propName) ||
+          !(manifest.context.writable ?? []).some((entry) => entry.name === setter.propName))
+      )
+        report(`${at}/propName`, 'Property is not writable in target material context.writable');
+      if (complete && !setter.propName)
+        report(`${at}/propName`, 'Generated property target cannot be empty', 'INCOMPLETE_FLOW');
+    }
+    if (complete && !node.props.setters.length)
+      report(`${path}/props/setters`, 'Generated setter list cannot be empty', 'INCOMPLETE_FLOW');
+  }
+};
+const validateElementTargets = (
+  node: FlowNode,
+  { path, complete, report, target }: NodeContext,
+) => {
+  if (node.type === 'emitElementAction' && isFlowNodeProps('emitElementAction', node.props)) {
+    for (const [index, setter] of node.props.setters.entries()) {
+      const at = `${path}/props/setters/${index}`;
+      const manifest = target(setter.elementId, `${at}/elementId`);
+      if (
+        manifest &&
+        (setter.methodName || complete) &&
+        !manifest.context.actions.some((entry) => entry.name === setter.methodName)
+      )
+        report(
+          `${at}/methodName`,
+          'Method must be declared as a callable context value, not an event',
+        );
+    }
+    if (complete && !node.props.setters.length)
+      report(`${path}/props/setters`, 'Generated method list cannot be empty', 'INCOMPLETE_FLOW');
+  }
+  if (node.type === 'visibleElement' && isFlowNodeProps('visibleElement', node.props)) {
+    node.props.elementIds.forEach((id, index) => target(id, `${path}/props/elementIds/${index}`));
+    if (complete && !node.props.elementIds.length)
+      report(
+        `${path}/props/elementIds`,
+        'Generated visibility targets cannot be empty',
+        'INCOMPLETE_FLOW',
+      );
+  }
+  if (
+    (node.type === 'openModalDrawer' || node.type === 'closeModalDrawer') &&
+    isFlowNodeProps('openModalDrawer', node.props)
+  ) {
+    const id = node.props.elementId;
+    const manifest = target(id, `${path}/props/elementId`);
+    if (manifest && manifest.role !== 'overlay')
+      report(`${path}/props/elementId`, 'Target must be a modal or drawer');
+  }
+};
+const validateVariableSetters = (
+  node: FlowNode,
+  { path, complete, report }: NodeContext,
+  globals: ReadonlySet<string>,
+  appVariables: ReadonlySet<string>,
+) => {
+  if (isFlowNodeProps('setGlobalVariable', node.props)) {
+    for (const [index, setter] of node.props.setters.entries())
+      if (
+        (setter.name || complete) &&
+        (!safeKey(setter.name) ||
+          !(setter.scope === 'app' ? appVariables : globals).has(setter.name))
+      )
+        report(
+          `${path}/props/setters/${index}/name`,
+          setter.scope === 'app'
+            ? '应用变量未声明：' + setter.name
+            : 'Global variable must be declared in this page',
+        );
+    if (complete && !node.props.setters.length)
+      report(`${path}/props/setters`, 'Generated variable list cannot be empty', 'INCOMPLETE_FLOW');
+  }
+};
+const validateRequestAddress = (node: FlowNode, { path, complete, report }: NodeContext) => {
+  if (
+    complete &&
+    isFlowNodeProps('interfaceRequest', node.props) &&
+    node.props.url.type === 'string'
+  ) {
+    try {
+      const address = node.props.url.value;
+      if (!address.trim() || /^(?:\/\/)|\\/.test(address)) throw new Error('Invalid URL');
+      const url = new URL(address, 'https://project.invalid/');
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
+        throw new Error('Invalid URL');
+    } catch {
+      report(
+        `${path}/props/url`,
+        'Literal request URL must be an HTTP(S) URL without embedded credentials',
+      );
+    }
+  }
 };

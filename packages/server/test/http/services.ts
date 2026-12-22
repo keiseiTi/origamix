@@ -1,5 +1,5 @@
 import { AgentEventBroker } from '@/agent/events/event-broker';
-import { sqliteProjectAgentRepository } from '@/agent/project/sqlite-project-agent-repository';
+import { sqliteProjectAgentRepository } from '@/agent/project/persistence/sqlite-project-agent-repository';
 import { createProjectAgentService } from '@/agent/project/project-agent-service';
 import type { ApplicationDatabase } from '@/database/database';
 import type { HttpServerInput } from '@/http/types';

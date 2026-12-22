@@ -15,6 +15,20 @@ import { ProjectRepository } from '../projects/desktop/project-repository';
 const now = (): string => new Date().toISOString();
 const id = (prefix: string): string => `${prefix}_${nanoid()}`;
 
+export const assertRetryParent = (
+  parent: AgentRunRecord | undefined,
+  conversation: ConversationRecord,
+): void => {
+  if (
+    !parent ||
+    parent.conversationId !== conversation.id ||
+    parent.projectId !== conversation.projectId ||
+    parent.pageId !== conversation.pageId
+  ) {
+    throw notFound('重试来源 Run 不存在或归属不一致');
+  }
+};
+
 export const conversationTitle = (content: MessageContent): string => {
   const text = content.blocks.find((block) => block.type === 'text')?.text ?? '';
   const characters = Array.from(text.trim().replace(/\s+/g, ' '));
@@ -291,14 +305,7 @@ export class ConversationService {
 
   private requireRetryParent(id: string, conversation: ConversationRecord, runs = this.runs): void {
     const parent = runs.get(id);
-    if (
-      !parent ||
-      parent.conversationId !== conversation.id ||
-      parent.projectId !== conversation.projectId ||
-      parent.pageId !== conversation.pageId
-    ) {
-      throw notFound('重试来源 Run 不存在或归属不一致');
-    }
+    assertRetryParent(parent, conversation);
   }
 
   private requireRun(id: string): AgentRunRecord {

@@ -30,25 +30,19 @@ const formatTime = (value: string): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
 
-const RevisionHistoryContent = ({
+const useRevisionHistory = ({
   projectId,
   pageId,
   canRestore,
   onClose,
   onRestore,
-}: RevisionHistoryProps): React.JSX.Element => {
-  const theme = usePreferencesStore((state) => state.theme);
-  const [restoreCandidate, setRestoreCandidate] = useState<string | null>(null);
+}: RevisionHistoryProps) => {
   const [revisions, setRevisions] = useState<RevisionHistoryItem[]>([]);
   const [selected, setSelected] = useState<RevisionHistoryItem | null>(null);
   const [draft, setDraft] = useState<Awaited<ReturnType<typeof schemaService.workingState>> | null>(
     null,
   );
   const [schema, setSchema] = useState<OrigamixPageSchema | null>(null);
-  const [baseline, setBaseline] = useState<{
-    revision: RevisionHistoryItem;
-    schema: OrigamixPageSchema;
-  } | null>(null);
   const [offset, setOffset] = useState(0);
   const [nextOffset, setNextOffset] = useState<number>();
   const [loading, setLoading] = useState(true);
@@ -143,6 +137,60 @@ const RevisionHistoryContent = ({
     }
   };
 
+  useErrorToast(loading ? undefined : listError);
+  useErrorToast(restoreError);
+  useErrorToast(viewing ? undefined : viewError);
+
+  return {
+    view,
+    restore,
+    revisions,
+    selected,
+    draft,
+    schema,
+    loading,
+    viewing,
+    restoring,
+    listError,
+    viewError,
+    nextOffset,
+    retryList: () => {
+      setListError(null);
+      setLoading(true);
+      setListAttempt((attempt) => attempt + 1);
+    },
+    loadMore: () => {
+      if (nextOffset === undefined) return;
+      setLoading(true);
+      setOffset(nextOffset);
+    },
+  };
+};
+const RevisionHistoryContent = (props: RevisionHistoryProps): React.JSX.Element => {
+  const { canRestore } = props;
+  const theme = usePreferencesStore((state) => state.theme);
+  const [restoreCandidate, setRestoreCandidate] = useState<string | null>(null);
+  const [baseline, setBaseline] = useState<{
+    revision: RevisionHistoryItem;
+    schema: OrigamixPageSchema;
+  } | null>(null);
+
+  const {
+    view,
+    restore,
+    revisions,
+    selected,
+    draft,
+    schema,
+    loading,
+    viewing,
+    restoring,
+    listError,
+    viewError,
+    nextOffset,
+    retryList,
+    loadMore,
+  } = useRevisionHistory(props);
   const comparison = baseline?.schema ?? draft?.schema;
   const summary =
     schema && selected && comparison ? (
@@ -165,10 +213,6 @@ const RevisionHistoryContent = ({
         </div>
       )
     );
-
-  useErrorToast(loading ? undefined : listError);
-  useErrorToast(restoreError);
-  useErrorToast(viewing ? undefined : viewError);
 
   return (
     <>
@@ -242,15 +286,7 @@ const RevisionHistoryContent = ({
               </div>
             ) : listError ? (
               <div className='flex h-full min-h-28 flex-col items-center justify-center gap-3 p-4'>
-                <Button
-                  size='sm'
-                  variant='outline'
-                  onClick={() => {
-                    setListError(null);
-                    setLoading(true);
-                    setListAttempt((attempt) => attempt + 1);
-                  }}
-                >
+                <Button size='sm' variant='outline' onClick={retryList}>
                   重新加载
                 </Button>
               </div>
@@ -330,14 +366,7 @@ const RevisionHistoryContent = ({
             )}
           </div>
           {nextOffset !== undefined && !listError && (
-            <Button
-              variant='ghost'
-              disabled={loading}
-              onClick={() => {
-                setLoading(true);
-                setOffset(nextOffset);
-              }}
-            >
+            <Button variant='ghost' disabled={loading} onClick={loadMore}>
               加载更多版本
             </Button>
           )}

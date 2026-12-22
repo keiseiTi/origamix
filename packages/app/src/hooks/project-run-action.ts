@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid';
 import { projectAgentService } from '@/services/project-agent';
 import { isMutationRejected } from '@/services/request';
 import { usePendingOperations, type ProjectRunAction } from '@/store/pending-operations';
@@ -60,4 +61,36 @@ export const sendProjectRunAction = async (
     operations.finishProjectRunAction(inFlight, attempted && isMutationRejected(error));
     throw error;
   }
+};
+
+// A delegated failure belongs to its parent step, even when retried from the page tab.
+export const retryDelegatedPageRun = async (
+  projectId: string,
+  runId: string,
+  retryRunId: string,
+  current: () => boolean,
+) => {
+  if (usePendingOperations.getState().projectRunActions[projectId])
+    throw new Error('请先在项目对话中确认上一项操作的结果');
+  const run = await projectAgentService.getRun(projectId, runId);
+  if (!current()) return;
+  if (
+    !['failed', 'interrupted', 'cancelled'].includes(run.status) ||
+    run.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId !== retryRunId
+  )
+    throw new Error('页面任务已更新，请查看最新状态');
+  await sendProjectRunAction(
+    {
+      kind: 'resume',
+      before: run.updatedAt,
+      inFlight: false,
+      input: {
+        projectId,
+        runId,
+        expectedPageRunId: retryRunId,
+        submissionId: nanoid(),
+      },
+    },
+    false,
+  );
 };

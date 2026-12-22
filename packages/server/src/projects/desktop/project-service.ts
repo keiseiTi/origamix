@@ -15,7 +15,7 @@ import {
 import { Check } from '@sinclair/typebox/value';
 import { withExclusiveProjectActivity, withProjectActivity } from '../project-activity';
 import { ensurePageDirectory, resolvePageDirectory } from './page-directory';
-import { readPageDeletion, writePageDeletion } from './page-deletion-store';
+import { type PageDeletion, readPageDeletion, writePageDeletion } from './page-deletion-store';
 import {
   createInitialPageSchema,
   validatePageInput,
@@ -462,22 +462,7 @@ export class ProjectService {
             pageId,
           );
           if (mode === 'check') return;
-          await writePageDeletion(project.path, deletion);
-          // Keep the durable intent across every destructive stage. Only an explicit retry resumes it.
-          await this.source.removePageDirectory(
-            project.path,
-            deletion.pageDirectory,
-            deletion.slug,
-            pageId,
-          );
-          await discardInitializedPageSchema({
-            projectPath: project.path,
-            pageId,
-            slug: deletion.slug,
-            relativePath: join('src', deletion.pageDirectory, deletion.slug),
-          });
-          deletion = { ...deletion, state: 'files_removed' };
-          await writePageDeletion(project.path, deletion);
+          deletion = await this.archivePageForDeletion(project.path, deletion);
         }
         if (mode === 'check') return;
         if (declared) await this.manifest.removePage(project.path, pageId);
@@ -488,6 +473,29 @@ export class ProjectService {
     });
   }
 
+  private async archivePageForDeletion(
+    projectPath: string,
+    deletion: PageDeletion,
+  ): Promise<PageDeletion> {
+    const { pageId } = deletion;
+    await writePageDeletion(projectPath, deletion);
+    // Keep the durable intent across every destructive stage. Only an explicit retry resumes it.
+    await this.source.removePageDirectory(
+      projectPath,
+      deletion.pageDirectory,
+      deletion.slug,
+      pageId,
+    );
+    await discardInitializedPageSchema({
+      projectPath: projectPath,
+      pageId,
+      slug: deletion.slug,
+      relativePath: join('src', deletion.pageDirectory, deletion.slug),
+    });
+    deletion = { ...deletion, state: 'files_removed' };
+    await writePageDeletion(projectPath, deletion);
+    return deletion;
+  }
   async deleteProject(projectId: string): Promise<void> {
     return withProjectQueue(projectId, async () => {
       const project = this.projects.getProject(projectId);

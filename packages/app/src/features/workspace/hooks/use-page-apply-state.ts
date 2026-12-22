@@ -1,10 +1,11 @@
+import { createRevisionActions } from './page-revision-actions';
 import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { schemaService } from '@/services/schema';
 import type { ReloadFromProjectRequest } from '@origamix/shared';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
-import { ApiRequestError, isMutationRejected, subscribeBackendReady } from '@/services/request';
+import { isMutationRejected, subscribeBackendReady } from '@/services/request';
 import type { useWorkingDraft } from '@/features/editor/use-working-draft';
 
 export type PageApplyStatus =
@@ -192,35 +193,6 @@ export const usePageApplyState = ({
     }
   };
 
-  const saveVersion = async (): Promise<void> => {
-    const requestPageKey = pageOperationKey(projectId, pageId);
-    await working.flush();
-    if (pageKeyRef.current !== requestPageKey) return;
-    const current = working.getConfirmedWorking();
-    if (!current || current.scope.projectId !== projectId || current.scope.pageId !== pageId)
-      throw new Error('页面尚未加载，请稍后再保存');
-    const saved = await schemaService
-      .saveRevision(projectId, pageId, current.workingVersion)
-      .catch((error: unknown) => {
-        if (
-          error instanceof ApiRequestError &&
-          error.status === 409 &&
-          pageKeyRef.current === requestPageKey
-        )
-          onSchemaCommitted(Symbol('save conflict'));
-        throw error;
-      });
-    if (pageKeyRef.current !== requestPageKey) return;
-    working.acknowledgeWorking({
-      scope: { projectId, pageId },
-      schema: saved.schema,
-      workingVersion: saved.workingVersion,
-    });
-    toast.add({ title: '已保存', type: 'success' });
-    // Saving a checkpoint advances Working metadata without resetting canvas/history.
-    await refreshApplyState();
-  };
-
   const reloadFromProject = async (): Promise<void> => {
     const requestPageKey = pageOperationKey(projectId, pageId);
     if (
@@ -239,51 +211,19 @@ export const usePageApplyState = ({
     onSchemaCommitted(result.workingVersion);
   };
 
-  const undoAgentChange = async (conversationId: string, runId: string, version: number) => {
-    const key = pageOperationKey(projectId, pageId);
-    await working.flush();
-    if (pageKeyRef.current !== key) throw new Error('页面已切换');
-    try {
-      const result = await schemaService.undoAgentChange(
-        { projectId, pageId, conversationId, runId },
-        version,
-      );
-      if (pageKeyRef.current === key) onSchemaCommitted(result.workingVersion);
-    } catch (error) {
-      if (pageKeyRef.current === key && !isMutationRejected(error)) {
-        const latest = await schemaService.workingState(projectId, pageId);
-        if (pageKeyRef.current === key && latest.workingVersion !== version)
-          onSchemaCommitted(latest.workingVersion);
-      }
-      throw error;
-    }
-  };
-
-  const restoreRevision = async (revisionId: string, expectedVersion: number): Promise<void> => {
-    const requestPageKey = pageOperationKey(projectId, pageId);
-    await working.flush();
-    if (pageKeyRef.current !== requestPageKey) return;
-    const current = await schemaService.workingState(projectId, pageId);
-    if (pageKeyRef.current !== requestPageKey) return;
-    if (current.workingVersion !== expectedVersion)
-      throw new Error('草稿已更新，请重新查看差异后再恢复。');
-    const restored = await schemaService.restoreRevision(
-      projectId,
-      pageId,
-      revisionId,
-      current.workingVersion,
-    );
-    if (pageKeyRef.current !== requestPageKey) return;
-    onSchemaCommitted(restored.workingVersion);
-  };
-
   return {
     applyStatus,
     refreshApplyState,
-    saveVersion,
+    // eslint-disable-next-line react-hooks/refs
+    ...createRevisionActions({
+      projectId,
+      pageId,
+      working,
+      isCurrent: () => pageKeyRef.current === pageKey,
+      onSchemaCommitted,
+      refreshApplyState,
+    }),
     applyPage,
     reloadFromProject,
-    undoAgentChange,
-    restoreRevision,
   };
 };

@@ -21,6 +21,24 @@ export interface PreviewChannelOptions {
   theme: AppTheme;
 }
 
+type ObservationLog = { records: RuntimeObservation[]; dropped: number };
+const appendObservation = (
+  current: ObservationLog,
+  record: RuntimeObservation,
+  gap: number,
+): ObservationLog => {
+  // The validated field lengths bound each entry by a fixed worst-case JSON size.
+  const records = [...current.records, record];
+  const excess = Math.max(0, records.length - 100);
+  if (excess) {
+    // Preserve the latest render status while keeping intervening records for trace checks.
+    const preserveFirst =
+      records[0]?.kind === 'render' &&
+      !records.some((entry, index) => index > 0 && entry.kind === 'render');
+    records.splice(preserveFirst ? 1 : 0, excess);
+  }
+  return { records, dropped: current.dropped + gap + excess };
+};
 export const usePreviewChannel = ({
   active,
   projectId,
@@ -31,10 +49,7 @@ export const usePreviewChannel = ({
   const [frameKey, setFrameKey] = useState<string | null>(active ? '' : null);
   if (active && frameKey === null) setFrameKey('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [observation, setObservation] = useState<{
-    records: RuntimeObservation[];
-    dropped: number;
-  }>({ records: [], dropped: 0 });
+  const [observation, setObservation] = useState<ObservationLog>({ records: [], dropped: 0 });
   const [renderDiagnostics, setRenderDiagnostics] = useState<PagePreviewReport['diagnostics']>([]);
   const [displayedSnapshot, setDisplayedSnapshot] = useState<PagePreviewSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,19 +241,7 @@ export const usePreviewChannel = ({
           runtimeSessionId = record.runtimeSessionId;
           const gap = record.sequence - lastSequence - 1;
           lastSequence = record.sequence;
-          setObservation((current) => {
-            // The validated field lengths bound each entry by a fixed worst-case JSON size.
-            const records = [...current.records, record];
-            const excess = Math.max(0, records.length - 100);
-            if (excess) {
-              // Preserve the latest render status while keeping intervening records for trace checks.
-              const preserveFirst =
-                records[0]?.kind === 'render' &&
-                !records.some((entry, index) => index > 0 && entry.kind === 'render');
-              records.splice(preserveFirst ? 1 : 0, excess);
-            }
-            return { records, dropped: current.dropped + gap + excess };
-          });
+          setObservation((current) => appendObservation(current, record, gap));
         };
         const retained = currentSnapshot.current;
         if (retained) publishSnapshot(retained);

@@ -1,7 +1,7 @@
-import { jsonText, jsonValue } from '../../database/mysql-json';
+import { jsonText, jsonValue } from '../../../database/mysql-json';
 import { alias } from 'drizzle-orm/mysql-core';
 import { conversationCursor, projectHistoryQueries } from './project-history-queries';
-import { and, eq, max, desc, inArray, isNotNull, type SQL } from 'drizzle-orm';
+import { and, eq, max, desc, isNotNull, type SQL } from 'drizzle-orm';
 import type { ProjectAgentRun as Run } from '@origamix/shared';
 import type { ProjectAgentRepository } from './project-agent-repository';
 import {
@@ -18,8 +18,8 @@ import {
   webProjectAgentSteps,
   webConversations,
   webMessages,
-} from '../../database/mysql-schema';
-import type { webQueries } from '../../database/mysql-web';
+} from '../../../database/mysql-schema';
+import type { webQueries } from '../../../database/mysql-web';
 
 export const mysqlProjectAgentRepository = (
   db: Pick<ReturnType<typeof webQueries>, 'transaction' | 'select'>,
@@ -182,19 +182,11 @@ export const mysqlProjectAgentRepository = (
     insert: async (run) => {
       await write(run);
     },
-    forPage: (projectId, pageId) =>
-      read(
-        and(
-          eq(runs.projectId, projectId),
-          inArray(
-            runs.runId,
-            db
-              .select({ id: steps.runId })
-              .from(steps)
-              .where(and(eq(steps.projectId, projectId), eq(steps.pageId, pageId))),
-          ),
-        )!,
-      ),
+    listPageStepIds: async (projectId, pageId) =>
+      db
+        .select({ runId: steps.runId, stepId: steps.stepId })
+        .from(steps)
+        .where(and(eq(steps.projectId, projectId), eq(steps.pageId, pageId))),
     listConversations: async (projectId, { after, limit = 2147483647 } = {}) => {
       const rows = await db
         .select({ id: c.publicId, title: jsonText(c.document, 'title'), updatedAt: c.updatedAt })

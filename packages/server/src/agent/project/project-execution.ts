@@ -3,9 +3,9 @@ import { equalJson } from '@origamix/shared';
 import type { ProjectAgentRun } from '@origamix/shared';
 import { ApiError, conflict, invalid } from '../../errors';
 import type { DiagnosticLogger } from '../../logging/logger';
-import type { createProjectAgent } from './project-agent';
-import type { createProjectAgentTools } from './project-agent-tools';
-import type { ProjectAgentRepository } from './project-agent-repository';
+import type { createProjectAgent } from './planning/project-agent';
+import type { createProjectAgentTools } from './steps/project-agent-tools';
+import type { ProjectAgentRepository } from './persistence/project-agent-repository';
 
 export interface ProjectAgentDependencies {
   repository: ProjectAgentRepository;
@@ -17,6 +17,13 @@ export interface ProjectAgentDependencies {
 export const nextUpdatedAt = (run: ProjectAgentRun): string =>
   new Date(Math.max(Date.now(), Date.parse(run.updatedAt) + 1)).toISOString();
 
+const resolveRunStatus = ({ steps, result }: ProjectAgentRun): ProjectAgentRun['status'] => {
+  if (steps.some((step) => step.status === 'awaiting_confirmation')) return 'awaiting_confirmation';
+  if (result?.clarification || steps.some((step) => step.status === 'awaiting_clarification'))
+    return 'awaiting_clarification';
+  if (steps.some((step) => step.status === 'failed')) return 'failed';
+  return 'completed';
+};
 export const createProjectExecution = ({
   repository,
   answer,
@@ -44,6 +51,34 @@ export const createProjectExecution = ({
     if (!written) throw conflict('项目运行已变化，请刷新后重试');
   };
 
+  const preparePlan = async (
+    session: ReturnType<typeof createRunSession>,
+    history: Parameters<typeof answer>[0]['history'],
+    signal: AbortSignal,
+    onUsage: (usage: { inputTokens: number; outputTokens: number }) => void,
+  ) => {
+    const run = session.current;
+    const { plan, ...result } = await answer(
+      {
+        projectId: run.projectId,
+        message: run.clarificationResponse?.message
+          ? `原请求：${run.message}
+用户补充：${run.clarificationResponse.message}`
+          : run.message,
+        selectedPageId: run.clarificationResponse?.pageId,
+        history,
+        onUsage,
+      },
+      signal,
+    );
+    signal.throwIfAborted();
+    if (plan && !tools) throw invalid('项目执行工具不可用');
+    const steps =
+      plan && tools
+        ? await tools.prepare(run.projectId, plan, run.clarificationResponse?.pageId)
+        : [];
+    await session.save({ result, steps });
+  };
   const execute = async (
     run: ProjectAgentRun,
     history: Parameters<typeof answer>[0]['history'],
@@ -66,81 +101,18 @@ export const createProjectExecution = ({
       inputTokens += usage.inputTokens;
       outputTokens += usage.outputTokens;
     };
-    let working = run;
-    const save = async (patch: Partial<ProjectAgentRun>) => {
-      const next = { ...working, ...patch, updatedAt: nextUpdatedAt(working) };
-      await checkpoint(next, working);
-      working = next;
-    };
-    const saveStep = (step: ProjectAgentRun['steps'][number]) =>
-      save({ steps: working.steps.map((item) => (item.stepId === step.stepId ? step : item)) });
+
+    const session = createRunSession(run, checkpoint);
+    const signal = task.controller.signal;
     let outcome: Pick<ProjectAgentRun, 'status' | 'error'>;
     try {
-      if (!working.steps.length) {
-        const { plan, ...result } = await answer(
-          {
-            projectId: run.projectId,
-            message: run.clarificationResponse?.message
-              ? `原请求：${run.message}
-用户补充：${run.clarificationResponse.message}`
-              : run.message,
-            selectedPageId: run.clarificationResponse?.pageId,
-            history,
-            onUsage,
-          },
-          task.controller.signal,
-        );
-        task.controller.signal.throwIfAborted();
-        if (plan && !tools) throw invalid('项目执行工具不可用');
-        const steps =
-          plan && tools
-            ? await tools.prepare(run.projectId, plan, run.clarificationResponse?.pageId)
-            : [];
-        await save({ result, steps });
+      if (!run.steps.length) {
+        await preparePlan(session, history, signal, onUsage);
       }
-      for (const step of working.steps) {
-        if (step.status === 'completed') continue;
-        if (!tools) throw invalid('项目执行工具不可用');
-        task.controller.signal.throwIfAborted();
-        const executing = { ...step, status: 'running' as const };
-        await saveStep(executing);
-        try {
-          const settled = await tools.execute(
-            working,
-            executing,
-            saveStep,
-            task.controller.signal,
-            onUsage,
-          );
-          await saveStep(settled);
-          if (settled.status !== 'completed') break;
-        } catch (error) {
-          const latest = working.steps.find(({ stepId }) => stepId === step.stepId) ?? step;
-          if (task.controller.signal.aborted) throw error;
-          await saveStep({
-            ...latest,
-            status: 'failed',
-            ...(latest.kind === 'delete_page' &&
-            error instanceof ApiError &&
-            error.statusCode === 409
-              ? { errorCode: 'DELETE_CONFIRMATION_RECHECK' }
-              : {}),
-            message: error instanceof ApiError ? error.message : '项目步骤执行失败，请重试',
-          });
-          break;
-        }
-      }
-      task.controller.signal.throwIfAborted();
-      outcome = {
-        status: working.steps.some((step) => step.status === 'awaiting_confirmation')
-          ? 'awaiting_confirmation'
-          : working.result?.clarification ||
-              working.steps.some((step) => step.status === 'awaiting_clarification')
-            ? 'awaiting_clarification'
-            : working.steps.some((step) => step.status === 'failed')
-              ? 'failed'
-              : 'completed',
-      };
+
+      await executePendingSteps(session, tools, signal, onUsage);
+      signal.throwIfAborted();
+      outcome = { status: resolveRunStatus(session.current) };
     } catch (error) {
       outcome =
         task.controller.signal.reason === deadline
@@ -153,12 +125,13 @@ export const createProjectExecution = ({
               };
     }
     clearTimeout(timer);
-    const previous = working;
+    let currentRun = session.current;
+    const previous = currentRun;
     if (task.controller.signal.reason === deadline) {
       // Keep any child receipt for reconciliation on explicit resume.
-      working = {
-        ...working,
-        steps: working.steps.map((step) =>
+      currentRun = {
+        ...currentRun,
+        steps: currentRun.steps.map((step) =>
           step.status === 'running'
             ? { ...step, status: 'failed', errorCode: 'TIMEOUT', message: deadline.message }
             : step,
@@ -166,7 +139,7 @@ export const createProjectExecution = ({
       };
     }
     task.settlement = {
-      outcome: { ...working, ...outcome, updatedAt: nextUpdatedAt(working) },
+      outcome: { ...currentRun, ...outcome, updatedAt: nextUpdatedAt(currentRun) },
       previous,
     };
     try {
@@ -247,3 +220,56 @@ export const createProjectExecution = ({
   };
 };
 export type ProjectExecution = ReturnType<typeof createProjectExecution>;
+
+type Checkpoint = (next: ProjectAgentRun, previous: ProjectAgentRun) => Promise<void>;
+const createRunSession = (run: ProjectAgentRun, checkpoint: Checkpoint) => {
+  let current = run;
+  const save = async (patch: Partial<ProjectAgentRun>) => {
+    const next = { ...current, ...patch, updatedAt: nextUpdatedAt(current) };
+    await checkpoint(next, current);
+    current = next;
+  };
+  const saveStep = (step: ProjectAgentRun['steps'][number]) =>
+    save({ steps: current.steps.map((item) => (item.stepId === step.stepId ? step : item)) });
+
+  return {
+    get current() {
+      return current;
+    },
+    save,
+    saveStep,
+  };
+};
+
+const executePendingSteps = async (
+  session: ReturnType<typeof createRunSession>,
+  tools: ProjectAgentDependencies['tools'],
+  signal: AbortSignal,
+  onUsage: (usage: { inputTokens: number; outputTokens: number }) => void,
+) => {
+  const { saveStep } = session;
+  for (const step of session.current.steps) {
+    if (step.status === 'completed') continue;
+    if (!tools) throw invalid('项目执行工具不可用');
+    signal.throwIfAborted();
+    const executing = { ...step, status: 'running' as const };
+    await saveStep(executing);
+    try {
+      const settled = await tools.execute(session.current, executing, saveStep, signal, onUsage);
+      await saveStep(settled);
+      if (settled.status !== 'completed') break;
+    } catch (error) {
+      const latest = session.current.steps.find(({ stepId }) => stepId === step.stepId) ?? step;
+      if (signal.aborted) throw error;
+      await saveStep({
+        ...latest,
+        status: 'failed',
+        ...(latest.kind === 'delete_page' && error instanceof ApiError && error.statusCode === 409
+          ? { errorCode: 'DELETE_CONFIRMATION_RECHECK' }
+          : {}),
+        message: error instanceof ApiError ? error.message : '项目步骤执行失败，请重试',
+      });
+      break;
+    }
+  }
+};

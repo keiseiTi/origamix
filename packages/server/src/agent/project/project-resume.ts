@@ -60,82 +60,7 @@ export const createProjectResume = (
       }
       if (!previous || previous.updatedAt !== run.updatedAt || previous.status !== run.status)
         throw conflict('项目运行已变化，请刷新后重试');
-      const message = body.message?.trim();
-      let steps = run.steps;
-      let clarificationResponse = run.clarificationResponse;
-      const pending = steps.find((step) => step.status !== 'completed');
-      if (run.status === 'awaiting_clarification' && !pending && run.result?.clarification) {
-        const candidates = run.result.clarification.candidatePageIds;
-        if (!pageId && !message) throw invalid('请选择页面或提供补充说明');
-        if (pageId && candidates?.length && !candidates.includes(pageId))
-          throw invalid('页面不在候选范围内');
-        clarificationResponse = { submissionId, pageId, message };
-      } else if (pending) {
-        if (!tools || !tools.canRetry(pending)) throw conflict('页面草稿提交结果尚未确认');
-        let next: ProjectAgentRun['steps'][number] = {
-          ...pending,
-          status: 'pending',
-          message: undefined,
-        };
-        if (run.status === 'awaiting_clarification' && pending.clarification) {
-          if (newPage && !pageId && pending.action?.kind === 'create_page' && newPage.name.trim()) {
-            next = {
-              ...next,
-              action: { ...pending.action, page: newPage },
-              clarification: undefined,
-              message: undefined,
-            };
-          } else {
-            if (!pageId || newPage || !pending.clarification.candidatePageIds?.includes(pageId))
-              throw invalid('请选择已有页面或填写新页面信息');
-            next = {
-              ...pending,
-              status: 'completed',
-              receipt: { pageId },
-              clarification: undefined,
-              message: '使用已有页面',
-            };
-          }
-        } else if (run.status === 'awaiting_clarification' && pending.receipt?.pageClarification) {
-          const { pageClarification, pageRunId } = pending.receipt;
-          if (
-            !pageRunId ||
-            (optionId &&
-              !pageClarification.candidates?.some((item) => item.elementId === optionId)) ||
-            (!optionId && !message)
-          )
-            throw invalid('请选择候选元素或提供补充说明');
-          next = {
-            ...next,
-            attempt: (pending.attempt ?? 0) + 1,
-            response: { submissionId, runId: pageRunId, optionId, message },
-          };
-        } else if (pending.errorCode === 'DELETE_CONFIRMATION_RECHECK') {
-          next = { ...next, confirmation: undefined, errorCode: undefined };
-        } else if (await tools.needsNewAttempt(run, pending)) {
-          next = { ...next, retryFresh: undefined, attempt: (pending.attempt ?? 0) + 1 };
-        }
-        steps = steps.map((step) => (step.stepId === pending.stepId ? next : step));
-      }
-      if (newPage && !(run.status === 'awaiting_clarification' && pending?.clarification))
-        throw invalid('当前步骤不接受新页面信息');
-      if (
-        pageId &&
-        (!tools ||
-          !(await tools.getSettings(projectId)).pages.some((page) => page.pageId === pageId))
-      )
-        throw invalid('页面不存在或不属于项目');
-      const next: ProjectAgentRun = {
-        ...run,
-        status: 'running',
-        steps,
-        resumeRequests: [...(run.resumeRequests ?? []), { id: submissionId, hash }],
-        updatedAt: nextUpdatedAt(run),
-      };
-      // Keep absent fields consistent with the persisted Run returned on a duplicate submission.
-      delete next.error;
-      if (!steps.length) delete next.result;
-      if (clarificationResponse) next.clarificationResponse = clarificationResponse;
+      const next = await prepareResumedRun(run, body, hash, tools);
       const history = projectContext(
         await repository.list(projectId, run.conversationId, {
           completedOnly: true,
@@ -152,4 +77,89 @@ export const createProjectResume = (
     }
   };
   return resume;
+};
+
+// Decide what may run again only after reservation and a fresh version check.
+const prepareResumedRun = async (
+  run: ProjectAgentRun,
+  body: ProjectAgentResume,
+  hash: string,
+  tools: ProjectAgentDependencies['tools'],
+): Promise<ProjectAgentRun> => {
+  const { projectId, submissionId, pageId, optionId, newPage } = body;
+  const message = body.message?.trim();
+  let steps = run.steps;
+  let clarificationResponse = run.clarificationResponse;
+  const pending = steps.find((step) => step.status !== 'completed');
+  if (run.status === 'awaiting_clarification' && !pending && run.result?.clarification) {
+    const candidates = run.result.clarification.candidatePageIds;
+    if (!pageId && !message) throw invalid('请选择页面或提供补充说明');
+    if (pageId && candidates?.length && !candidates.includes(pageId))
+      throw invalid('页面不在候选范围内');
+    clarificationResponse = { submissionId, pageId, message };
+  } else if (pending) {
+    if (!tools || !tools.canRetry(pending)) throw conflict('页面草稿提交结果尚未确认');
+    let next: ProjectAgentRun['steps'][number] = {
+      ...pending,
+      status: 'pending',
+      message: undefined,
+    };
+    if (run.status === 'awaiting_clarification' && pending.clarification) {
+      if (newPage && !pageId && pending.action?.kind === 'create_page' && newPage.name.trim()) {
+        next = {
+          ...next,
+          action: { ...pending.action, page: newPage },
+          clarification: undefined,
+          message: undefined,
+        };
+      } else {
+        if (!pageId || newPage || !pending.clarification.candidatePageIds?.includes(pageId))
+          throw invalid('请选择已有页面或填写新页面信息');
+        next = {
+          ...pending,
+          status: 'completed',
+          receipt: { pageId },
+          clarification: undefined,
+          message: '使用已有页面',
+        };
+      }
+    } else if (run.status === 'awaiting_clarification' && pending.receipt?.pageClarification) {
+      const { pageClarification, pageRunId } = pending.receipt;
+      if (
+        !pageRunId ||
+        (optionId && !pageClarification.candidates?.some((item) => item.elementId === optionId)) ||
+        (!optionId && !message)
+      )
+        throw invalid('请选择候选元素或提供补充说明');
+      next = {
+        ...next,
+        attempt: (pending.attempt ?? 0) + 1,
+        response: { submissionId, runId: pageRunId, optionId, message },
+      };
+    } else if (pending.errorCode === 'DELETE_CONFIRMATION_RECHECK') {
+      next = { ...next, confirmation: undefined, errorCode: undefined };
+    } else if (await tools.needsNewAttempt(run, pending)) {
+      next = { ...next, retryFresh: undefined, attempt: (pending.attempt ?? 0) + 1 };
+    }
+    steps = steps.map((step) => (step.stepId === pending.stepId ? next : step));
+  }
+  if (newPage && !(run.status === 'awaiting_clarification' && pending?.clarification))
+    throw invalid('当前步骤不接受新页面信息');
+  if (
+    pageId &&
+    (!tools || !(await tools.getSettings(projectId)).pages.some((page) => page.pageId === pageId))
+  )
+    throw invalid('页面不存在或不属于项目');
+  const next: ProjectAgentRun = {
+    ...run,
+    status: 'running',
+    steps,
+    resumeRequests: [...(run.resumeRequests ?? []), { id: submissionId, hash }],
+    updatedAt: nextUpdatedAt(run),
+  };
+  // Keep absent fields consistent with the persisted Run returned on a duplicate submission.
+  delete next.error;
+  if (!steps.length) delete next.result;
+  if (clarificationResponse) next.clarificationResponse = clarificationResponse;
+  return next;
 };

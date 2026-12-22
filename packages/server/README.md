@@ -90,6 +90,27 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 从目标项目重载是独立的显式操作；不能将外部改动在普通编辑时自动导入。
 
+### 跟踪一次项目助手任务
+
+先读 [服务入口](src/agent/project/project-agent-service.ts)，再读 [执行流程](src/agent/project/project-execution.ts) 中的 `execute` 和 `executePendingSteps`。以“创建页面并生成内容”为例，创建完成后即使生成失败，已创建的页面也会保留。排查时按项目 Run、步骤、页面 Run 的顺序核对记录。
+
+1. [启动](src/agent/project/project-start.ts) 验证项目和请求身份，保留执行权后再次检查，插入 Run 后才开始后台工作。
+2. [模型规划](src/agent/project/planning/project-agent.ts) 使用[规划工具](src/agent/project/planning/planning-tools.ts) 收集回答、计划或应用配置建议。已有步骤的任务继续时跳过规划。配置建议仍需用户审阅和保存。
+3. [步骤执行器](src/agent/project/steps/project-agent-tools.ts) 检查前序引用，分发创建、删除或页面委派。每步执行前后写入检查点。遇到确认、澄清或失败即停止后续步骤。
+4. [页面委派](src/agent/project/steps/page-delegation.ts) 按[稳定请求标识](src/agent/project/steps/step-identity.ts) 查找已有子任务。先记录子任务回执，再等待终态。只有 [complete_page_run](src/agent/tools/complete-page-run.ts) 能提交页面 Agent 的修改。
+5. [继续执行](src/agent/project/project-resume.ts) 跳过完成步骤，处理用户补充并通过[回执检查](src/agent/project/steps/project-receipts.ts) 决定是否增加尝试次数。父任务超时并不能证明子任务失败。已写入或仍运行的子任务要核对原尝试，提交结果未知时阻止重复写入。
+6. [历史查询](src/agent/project/project-history.ts) 将失败的页面任务关联回项目步骤。判断保存状态要读取 Revision 证据，不能只看项目执行成功。
+
+需要验证上述流程时，先看[混合计划、重复请求、恢复与删除确认用例](test/agent/project-agent-service.test.ts)。两种宿主共用相同的运行规则，各自的 Repository 负责条件写入。
+
+### 页面助手的执行与恢复
+
+[模型适配](src/agent/model/pi-agent-engine.ts) 准备每轮上下文和预算。[事件队列](src/agent/model/pi-agent-events.ts) 按顺序处理流式文本、工具事件和用量，完成前等待队列排空。[异常结算](src/agent/page/run-settlement.ts) 先读取已持久化的结果和 Working 提交证据，再决定恢复成功、保留未确认状态或报告失败。
+
+页面对话需要定位委派来源时，[历史查询](src/agent/project/project-history.ts) 先按项目和页面读取候选运行与步骤 ID，用稳定标识匹配，再读取目标 Run 并重新核对回执。历史重试可能来自更早的尝试，不能只取最新记录。
+
+[物料校验](src/schema/validation/material-validation.ts) 依次检查版本、元素属性、结构、语义、绑定和流程参数。[流程引用校验](src/schema/validation/flow-reference-validation.ts) 先检查可达性与上下文，再按节点类型校验目标。生成可执行流程时还要检查缺失配置，编辑中的草稿允许保留部分未填项。
+
 ### Agent Run
 
 `POST /api/v1/agent/pages/activity` 按项目与页面读取活动 Run 身份和最新已记录的 Agent Working 版本。会话和消息继续按页面及会话归属读取。`POST /api/v1/agent/messages/list` 默认返回最近一页，可用 `beforeSequence` 向前翻页，或用 `afterSequence` 增量对账。每页最多 50 条，按消息序号升序返回，并附 `hasMore`。
@@ -98,7 +119,7 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 [只读工具入口](src/agent/tools/read-only-tools.ts) 按 Run 组装页面、物料、区块和逻辑工具。它们通过 [读取上下文](src/agent/tools/read-context.ts) 校验项目、页面和 Working 版本，缓存仅在当前 Run 内复用。
 
-项目助手的[历史查询](src/agent/project/project-agent-repository.ts)和[记录编解码](src/agent/project/project-run-codec.ts)由两个宿主共享。[SQLite](src/agent/project/sqlite-project-agent-repository.ts) 和 [MySQL](src/agent/project/mysql-project-agent-repository.ts) 分别负责事务写入。[子任务回执](src/agent/project/project-receipts.ts)负责核对页面保存状态及重试条件。
+项目助手的[历史查询](src/agent/project/persistence/project-agent-repository.ts)和[记录编解码](src/agent/project/persistence/project-run-codec.ts)由两个宿主共享。[SQLite](src/agent/project/persistence/sqlite-project-agent-repository.ts) 和 [MySQL](src/agent/project/persistence/mysql-project-agent-repository.ts) 分别负责事务写入。[子任务回执](src/agent/project/steps/project-receipts.ts)负责核对页面保存状态及重试条件。
 
 Agent 仅通过终态工具 `src/agent/tools/complete-page-run.ts` 提交完整的版本化 Operation Batch，并原子更新 Working Schema，不自动创建 Revision。`src/agent/events/event-broker.ts` 为事件订阅提供通道。启动时通过 `src/agent/page/run-recovery.ts` 恢复未完成 Run 的持久化状态，不恢复模型请求。
 

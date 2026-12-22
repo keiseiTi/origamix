@@ -1,29 +1,10 @@
 import { equalJson } from '@origamix/shared';
-import { isMutationRejected, subscribeBackendReady } from '@/services/request';
+import { subscribeBackendReady } from '@/services/request';
 import type { OrigamixPageSchema } from '@origamix/shared';
-import type { WorkingTransaction, WorkingSnapshot } from './working-transaction';
-import { createWorkingTransaction } from './create-working-transaction';
+import type { WorkingSnapshot } from './working-transaction';
+import { flushWorkingDraft, type Session, type WorkingState } from './working-draft-sync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { schemaService } from '@/services/schema';
-
-type WorkingState = Awaited<ReturnType<typeof schemaService.workingState>>;
-
-type Session = {
-  scope: {
-    projectId: string;
-    pageId: string;
-  };
-  active: boolean;
-  ready: boolean;
-  generation: number;
-  draft: OrigamixPageSchema | null;
-  savedSchema: OrigamixPageSchema | null;
-  workingVersion: number;
-  pending: Promise<void> | null;
-  timer: number | null;
-  failed: boolean;
-  uncertainSchema: OrigamixPageSchema | null;
-};
 
 export const useWorkingDraft = (
   projectId: string,
@@ -44,7 +25,7 @@ export const useWorkingDraft = (
         ready: false,
         generation: 0,
         draft: null,
-        savedSchema: null,
+        confirmedWorkingSchema: null,
         workingVersion: 0,
         pending: null,
         timer: null,
@@ -96,7 +77,7 @@ export const useWorkingDraft = (
         !session.active ||
         (!session.pending &&
           !session.uncertainSchema &&
-          (!session.draft || equalJson(session.draft, session.savedSchema)))
+          (!session.draft || equalJson(session.draft, session.confirmedWorkingSchema)))
       )
         return;
       event.preventDefault();
@@ -131,7 +112,8 @@ export const useWorkingDraft = (
         }
         if (
           !explicit &&
-          (ownedSession.failed || !equalJson(ownedSession.draft, ownedSession.savedSchema))
+          (ownedSession.failed ||
+            !equalJson(ownedSession.draft, ownedSession.confirmedWorkingSchema))
         )
           throw new Error('Working 已更新，本地草稿已保留；请先重试保存草稿，再重试加载');
         const draftBeforeRead = ownedSession.draft;
@@ -149,7 +131,7 @@ export const useWorkingDraft = (
           explicit &&
           ownedSession.draft &&
           !equalJson(ownedSession.draft, result.schema) &&
-          !equalJson(ownedSession.draft, ownedSession.savedSchema) &&
+          !equalJson(ownedSession.draft, ownedSession.confirmedWorkingSchema) &&
           !window.confirm('加载服务器版本会放弃本地未提交的修改，是否继续？')
         )
           return;
@@ -159,7 +141,7 @@ export const useWorkingDraft = (
         ownedSession.generation += 1;
         setDirtySession(null);
         ownedSession.draft = result.schema;
-        ownedSession.savedSchema = result.schema;
+        ownedSession.confirmedWorkingSchema = result.schema;
         ownedSession.workingVersion = result.workingVersion;
         setLoaded({ sessionRef, initial: result, refreshKey: externalWorkingChange, error: null });
       } catch (reason) {
@@ -201,82 +183,13 @@ export const useWorkingDraft = (
       sessionRef.current.timer = null;
     }
     try {
-      while (sessionRef.current.active) {
-        if (sessionRef.current.pending) {
-          await sessionRef.current.pending;
-          continue;
-        }
-        const session = sessionRef.current;
-        if (session.uncertainSchema) {
-          const candidate = session.uncertainSchema;
-          const recovery = schemaService
-            .workingState(projectId, pageId)
-            .then((working) => {
-              if (!session.active) throw new Error('编辑会话已关闭');
-              if (
-                working.workingVersion === session.workingVersion + 1 &&
-                equalJson(working.schema, candidate)
-              ) {
-                session.workingVersion = working.workingVersion;
-                session.savedSchema = working.schema;
-                if (equalJson(session.draft, working.schema)) setDirtySession(null);
-                onWorkingCommittedRef.current?.(session.workingVersion, working);
-              } else if (
-                working.workingVersion !== session.workingVersion ||
-                !equalJson(working.schema, session.savedSchema)
-              ) {
-                throw new Error('服务器页面已变化，本地草稿已保留。请核对修改后重试加载');
-              }
-              session.uncertainSchema = null;
-              session.failed = false;
-              setFailure(null);
-            })
-            .finally(() => {
-              session.pending = null;
-            });
-          session.pending = recovery;
-          await recovery;
-          continue;
-        }
-        const draft = session.draft;
-        if (!draft || equalJson(draft, sessionRef.current.savedSchema)) return;
-        if (readOnly) throw new Error('当前页面暂时只读，请稍后再试');
-        const candidate = structuredClone(draft);
-        const transaction: WorkingTransaction = createWorkingTransaction(
-          {
-            scope: sessionRef.current.scope,
-            workingVersion: sessionRef.current.workingVersion,
-            schema: sessionRef.current.savedSchema!,
-          },
-          candidate,
-        );
-        const request = schemaService.applyWorkingOperations(
-          transaction.scope.projectId,
-          transaction.scope.pageId,
-          transaction.baseWorkingVersion,
-          transaction.operations,
-        );
-        const operation = request
-          .then((result) => {
-            if (!sessionRef.current.active) throw new Error('编辑会话已切换，旧请求结果已忽略');
-            sessionRef.current.workingVersion = result.workingVersion;
-            sessionRef.current.savedSchema = result.schema;
-            setDirtySession(equalJson(session.draft, result.schema) ? null : sessionRef);
-            sessionRef.current.failed = false;
-            setFailure(null);
-            onWorkingCommittedRef.current?.(session.workingVersion, result);
-          })
-          .catch((error: unknown) => {
-            if (!isMutationRejected(error)) session.uncertainSchema = candidate;
-            throw error;
-          })
-          .finally(() => {
-            if (sessionRef.current.pending === operation) sessionRef.current.pending = null;
-          });
-        sessionRef.current.pending = operation;
-        await operation;
-      }
-      throw new Error('编辑会话已关闭');
+      await flushWorkingDraft(sessionRef.current, readOnly, {
+        onConfirmed: (working) => {
+          setDirtySession(equalJson(sessionRef.current.draft, working.schema) ? null : sessionRef);
+          onWorkingCommittedRef.current?.(working.workingVersion, working);
+        },
+        onRecovered: () => setFailure(null),
+      });
     } catch (reason) {
       if (sessionRef.current.timer !== null) window.clearTimeout(sessionRef.current.timer);
       if (sessionRef.current.active) {
@@ -288,7 +201,7 @@ export const useWorkingDraft = (
       }
       throw reason;
     }
-  }, [readOnly, sessionRef, projectId, pageId]);
+  }, [readOnly, sessionRef]);
 
   const generation = sessionRef.current.generation;
   const onChange = (
@@ -305,7 +218,7 @@ export const useWorkingDraft = (
     )
       return;
     sessionRef.current.draft = schema;
-    const dirty = !equalJson(schema, sessionRef.current.savedSchema);
+    const dirty = !equalJson(schema, sessionRef.current.confirmedWorkingSchema);
     setDirtySession(dirty ? sessionRef : null);
     if (!dirty) return;
     if (sessionRef.current.timer !== null) window.clearTimeout(sessionRef.current.timer);
@@ -321,9 +234,9 @@ export const useWorkingDraft = (
     const current = sessionRef.current;
     if (
       !current.active ||
-      !current.savedSchema ||
+      !current.confirmedWorkingSchema ||
       current.failed ||
-      !equalJson(current.savedSchema, current.draft)
+      !equalJson(current.confirmedWorkingSchema, current.draft)
     )
       return null;
     return {
@@ -342,7 +255,7 @@ export const useWorkingDraft = (
         working.workingVersion <= current.workingVersion
       )
         return;
-      if (!equalJson(working.schema, current.savedSchema))
+      if (!equalJson(working.schema, current.confirmedWorkingSchema))
         throw new Error('页面内容已变化，本地草稿已保留，请重新加载');
       current.workingVersion = working.workingVersion;
     },

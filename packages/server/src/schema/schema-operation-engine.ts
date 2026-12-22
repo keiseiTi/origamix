@@ -133,6 +133,56 @@ const assertConnectedSubtree = (
     fail('INVALID_SUBTREE', '子树包含无法从根元素到达的节点', operationIndex);
 };
 
+const insertSubtree = (
+  schema: OrigamixPageSchema,
+  operation: Extract<WorkingSchemaOperation, { operation: 'insertSubtree' }>,
+  operationIndex: number,
+): string => {
+  if (!operation.elements[operation.rootElementId])
+    fail('INVALID_SUBTREE', '子树根元素不在 elements 中', operationIndex);
+  const subtreeIds = new Set(Object.keys(operation.elements));
+  if (subtreeIds.size === 0) fail('INVALID_SUBTREE', '子树不能为空', operationIndex);
+  for (const elementId of subtreeIds) {
+    if (schema.elements[elementId])
+      fail('ELEMENT_ALREADY_EXISTS', `元素已经存在：${elementId}`, operationIndex);
+  }
+  assertConnectedSubtree(operation.rootElementId, subtreeIds, operation.structure, operationIndex);
+  for (const elementId of subtreeIds) {
+    schema.elements[elementId] = structuredClone(operation.elements[elementId]!);
+    const children = operation.structure[elementId];
+    if (children?.length) schema.layout.structure[elementId] = [...children];
+  }
+  insertChild(schema, operation.parentId, operation.rootElementId, operation.index, operationIndex);
+  return `插入组件树 ${operation.rootElementId}`;
+};
+const removeElement = (
+  schema: OrigamixPageSchema,
+  operation: Extract<WorkingSchemaOperation, { operation: 'removeElement' }>,
+  operationIndex: number,
+): string => {
+  assertElement(schema, operation.elementId, operationIndex);
+  if (operation.elementId === schema.layout.root)
+    fail('ROOT_OPERATION_DENIED', '不能删除页面根元素', operationIndex);
+  const children = schema.layout.structure[operation.elementId] ?? [];
+  if (children.length > 0 && operation.removeDescendants !== true) {
+    fail(
+      'CHILDREN_REQUIRE_EXPLICIT_REMOVAL',
+      '目标元素包含子元素，必须明确允许删除整个子树',
+      operationIndex,
+    );
+  }
+  const removed = operation.removeDescendants
+    ? collectDescendants(schema, operation.elementId)
+    : new Set([operation.elementId]);
+  removeFromParents(schema, removed);
+  for (const elementId of removed) {
+    delete schema.elements[elementId];
+    delete schema.layout.structure[elementId];
+  }
+  schema.bindElements = schema.bindElements.filter((binding) => !removed.has(binding.id));
+  return `删除元素 ${operation.elementId}`;
+};
+
 const editTree = (
   schema: OrigamixPageSchema,
   operation: Extract<
@@ -153,59 +203,11 @@ const editTree = (
       return `新增元素 ${operation.elementId}`;
     }
 
-    case 'insertSubtree': {
-      if (!operation.elements[operation.rootElementId])
-        fail('INVALID_SUBTREE', '子树根元素不在 elements 中', operationIndex);
-      const subtreeIds = new Set(Object.keys(operation.elements));
-      if (subtreeIds.size === 0) fail('INVALID_SUBTREE', '子树不能为空', operationIndex);
-      for (const elementId of subtreeIds) {
-        if (schema.elements[elementId])
-          fail('ELEMENT_ALREADY_EXISTS', `元素已经存在：${elementId}`, operationIndex);
-      }
-      assertConnectedSubtree(
-        operation.rootElementId,
-        subtreeIds,
-        operation.structure,
-        operationIndex,
-      );
-      for (const elementId of subtreeIds) {
-        schema.elements[elementId] = structuredClone(operation.elements[elementId]!);
-        const children = operation.structure[elementId];
-        if (children?.length) schema.layout.structure[elementId] = [...children];
-      }
-      insertChild(
-        schema,
-        operation.parentId,
-        operation.rootElementId,
-        operation.index,
-        operationIndex,
-      );
-      return `插入组件树 ${operation.rootElementId}`;
-    }
+    case 'insertSubtree':
+      return insertSubtree(schema, operation, operationIndex);
 
-    case 'removeElement': {
-      assertElement(schema, operation.elementId, operationIndex);
-      if (operation.elementId === schema.layout.root)
-        fail('ROOT_OPERATION_DENIED', '不能删除页面根元素', operationIndex);
-      const children = schema.layout.structure[operation.elementId] ?? [];
-      if (children.length > 0 && operation.removeDescendants !== true) {
-        fail(
-          'CHILDREN_REQUIRE_EXPLICIT_REMOVAL',
-          '目标元素包含子元素，必须明确允许删除整个子树',
-          operationIndex,
-        );
-      }
-      const removed = operation.removeDescendants
-        ? collectDescendants(schema, operation.elementId)
-        : new Set([operation.elementId]);
-      removeFromParents(schema, removed);
-      for (const elementId of removed) {
-        delete schema.elements[elementId];
-        delete schema.layout.structure[elementId];
-      }
-      schema.bindElements = schema.bindElements.filter((binding) => !removed.has(binding.id));
-      return `删除元素 ${operation.elementId}`;
-    }
+    case 'removeElement':
+      return removeElement(schema, operation, operationIndex);
 
     case 'moveElement': {
       assertElement(schema, operation.elementId, operationIndex);

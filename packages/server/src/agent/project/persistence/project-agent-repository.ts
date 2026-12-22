@@ -20,7 +20,7 @@ export interface ProjectAgentRepository {
     conversationId: string,
     options?: RunPage & { completedOnly?: boolean },
   ): Promise<ProjectAgentRun[]>;
-  forPage(projectId: string, pageId: string): Promise<ProjectAgentRun[]>;
+  listPageStepIds(projectId: string, pageId: string): Promise<{ runId: string; stepId: string }[]>;
   listConversations(projectId: string, options?: ConversationPage): Promise<ConversationSummary[]>;
   get(projectId: string, runId: string): Promise<ProjectAgentRun | undefined>;
   insert(run: ProjectAgentRun): Promise<void>;

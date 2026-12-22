@@ -1,17 +1,11 @@
-import { createHash } from 'node:crypto';
+import { pageRequestId } from './step-identity';
 import { isAgentCommitRetryBlocked, type ProjectAgentRun } from '@origamix/shared';
-import { conflict } from '../../errors';
-import type { SchemaPageRef } from '../../schema/schema-contracts';
-import { getRevisionSaveStates } from '../../schema/schema-service';
-import { isTerminalRunStatus, type AgentRunStore } from '../persistence/contracts';
+import { conflict } from '../../../errors';
+import type { SchemaPageRef } from '../../../schema/schema-contracts';
+import { getRevisionSaveStates } from '../../../schema/schema-service';
+import { isTerminalRunStatus, type AgentRunStore } from '../../persistence/contracts';
 
 type Step = ProjectAgentRun['steps'][number];
-export const projectStepKey = (run: ProjectAgentRun, step: Step) =>
-  createHash('sha256')
-    .update(JSON.stringify([run.projectId, run.runId, step.stepId]))
-    .digest('hex')
-    .slice(0, 32);
-
 export const createProjectReceipts = (
   resolvePage: (projectId: string, pageId: string) => SchemaPageRef,
   pageRuns: Pick<AgentRunStore, 'get'>,
@@ -74,7 +68,7 @@ export const createProjectReceipts = (
         throw conflict('无法核对页面任务，请刷新后重试');
       if (isAgentCommitRetryBlocked(child.errorCode)) throw conflict('页面草稿提交结果尚未确认');
       return (
-        child.clientRequestId === `project_${projectStepKey(run, step)}_${step.attempt ?? 0}` &&
+        child.clientRequestId === pageRequestId(run, step) &&
         isTerminalRunStatus(child.status) &&
         !child.resultWorkingVersion &&
         (child.status !== 'completed' || child.outcome === 'refused')

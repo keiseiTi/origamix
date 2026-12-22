@@ -1,4 +1,4 @@
-import { projectTaskUpdates } from '@/hooks/project-page-task';
+import { useProjectRunSync, projectHistoryPageSize as pageSize } from './use-project-run-sync';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectAgentRun } from '@origamix/shared';
 import { usePendingOperations } from '@/store/pending-operations';
@@ -7,7 +7,6 @@ import { projectAgentService } from '@/services/project-agent';
 
 type ConversationList = Awaited<ReturnType<typeof projectAgentService.listConversations>>;
 
-const pageSize = 20;
 const readPage = (
   projectId: string,
   conversationId: string,
@@ -69,7 +68,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
   const historyReady = confirmedScope === projectId;
   const [failure, setFailure] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const [pollAttempt, setPollAttempt] = useState(0);
+
   const requestInFlightRef = useRef<AbortController | null>(null);
   const restoreRef = useRef<AbortController | null>(null);
   const unresolved = usePendingOperations((state) => state.projectAgents[projectId]?.input);
@@ -158,56 +157,15 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
 
   useEffect(() => () => requestInFlightRef.current?.abort(), [projectId]);
 
-  useEffect(
-    () =>
-      projectTaskUpdates.subscribe(({ run }) => {
-        if (run?.projectId !== projectId || run.conversationId !== conversationId) return;
-        setRuns((current) =>
-          current.map((item) =>
-            item.runId === run.runId && item.updatedAt <= run.updatedAt ? run : item,
-          ),
-        );
-      }),
-    [projectId, conversationId],
-  );
-
-  const activeRunId = activeRun?.runId;
-
-  useEffect(() => {
-    if (!activeRunId) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    const poll = async () => {
-      try {
-        const run = await projectAgentService.getRun(projectId, activeRunId, controller.signal);
-        if (controller.signal.aborted) return;
-        setFailure(undefined);
-        setRuns((current) =>
-          current.map((item) =>
-            item.runId === run.runId && item.updatedAt < run.updatedAt ? run : item,
-          ),
-        );
-        if (run.status !== 'running') {
-          setConversations((current) =>
-            current.map((item) =>
-              item.id === run.conversationId ? { ...item, updatedAt: run.updatedAt } : item,
-            ),
-          );
-          return;
-        }
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        setFailure(error instanceof Error ? error.message : '无法读取项目运行状态');
-      }
-      timer = setTimeout(() => void poll(), 1500);
-    };
-    void poll();
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [projectId, activeRunId, pollAttempt]);
-
+  const retryStatus = useProjectRunSync({
+    projectId,
+    conversationId,
+    active,
+    runs,
+    setRuns,
+    setConversations,
+    setFailure,
+  });
   const selectConversation = async (id: string | null) => {
     if (requestInFlightRef.current || activeRun || loading || !historyReady || unresolved) return;
     setFailure(undefined);
@@ -285,54 +243,6 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     }
   };
 
-  // Refresh only loaded receipts on tab return. A poll or resume may have superseded the response.
-  const latestRuns = useRef(runs);
-
-  useEffect(() => {
-    latestRuns.current = runs;
-  }, [runs]);
-
-  const wasActive = useRef(active);
-
-  useEffect(() => {
-    const returning = active && !wasActive.current;
-    wasActive.current = active;
-    if (!returning || !conversationId) return;
-    const controller = new AbortController();
-    const refresh = async () => {
-      const ids = latestRuns.current
-        .filter(
-          (run) =>
-            run.status !== 'running' &&
-            run.steps.some(
-              ({ receipt }) =>
-                receipt?.pageRunId &&
-                (run.status !== 'completed' ||
-                  (receipt.workingHash && receipt.saveState !== 'saved')),
-            ),
-        )
-        .map((run) => run.runId);
-      for (let i = 0; i < ids.length; i += pageSize) {
-        const items = await projectAgentService.getConversation(
-          projectId,
-          conversationId,
-          { runIds: ids.slice(i, i + pageSize) },
-          controller.signal,
-        );
-        if (controller.signal.aborted) return;
-        const byId = new Map(items.map((item) => [item.runId, item]));
-        setRuns((current) =>
-          current.map((run) => {
-            const item = byId.get(run.runId);
-            return run.status !== 'running' && item && item.updatedAt >= run.updatedAt ? item : run;
-          }),
-        );
-      }
-    };
-    void refresh().catch(() => undefined);
-    return () => controller.abort();
-  }, [active, projectId, conversationId]);
-
   const acceptStart = (run: ProjectAgentRun, message: string) => {
     setConversationId(run.conversationId);
     if (run.conversationId === conversationId) {
@@ -364,9 +274,8 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       setAttempt((value) => value + 1);
     },
 
-    retryStatus: () => setPollAttempt((value) => value + 1),
+    retryStatus,
     runs,
-    setRuns,
     conversationId,
     conversations,
     loading,

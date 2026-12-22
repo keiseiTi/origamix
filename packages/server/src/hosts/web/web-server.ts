@@ -1,7 +1,7 @@
-import { createProjectAgentTools } from '../../agent/project/project-agent-tools';
-import { mysqlProjectAgentRepository } from '../../agent/project/mysql-project-agent-repository';
+import { createProjectAgentTools } from '../../agent/project/steps/project-agent-tools';
+import { mysqlProjectAgentRepository } from '../../agent/project/persistence/mysql-project-agent-repository';
 import { createProjectAgentService } from '../../agent/project/project-agent-service';
-import { createProjectAgent } from '../../agent/project/project-agent';
+import { createProjectAgent } from '../../agent/project/planning/project-agent';
 import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/model/agent-engine';
 import { openWebModelSettings, webModelEncryptionKey } from './web-model-settings';
 import { createWebModelSettingsRepository } from './web-model-settings-repository';

@@ -22,6 +22,24 @@ export const validatePageAgainstMaterials = (
   executableFlowIds?: ReadonlySet<string>,
 ): MaterialValidationResult => {
   const errors: MaterialValidationError[] = [];
+  validateMaterialVersions(projectMaterialSets, runtime, errors);
+  validateElementProps(schema, runtime, errors);
+  validateMaterialStructure(schema, runtime, errors);
+  errors.push(...(runtime.validateSemantics?.(schema) ?? []));
+
+  validateEventBindings(schema, runtime, errors);
+  validateFlowParameters(schema, errors);
+  errors.push(
+    ...validateFlowReferences(schema, runtime.registry, executableFlowIds, runtime.navigation),
+  );
+  return { valid: errors.length === 0, errors };
+};
+
+const validateMaterialVersions = (
+  projectMaterialSets: readonly { id: string; version: string }[],
+  runtime: MaterialValidationRuntime,
+  errors: MaterialValidationError[],
+): void => {
   if (
     !projectMaterialSets.some(
       (set) => set.id === runtime.materialSet.id && set.version === runtime.materialSet.version,
@@ -48,7 +66,13 @@ export const validatePageAgainstMaterials = (
       );
     }
   }
+};
 
+const validateElementProps = (
+  schema: OrigamixPageSchema,
+  runtime: MaterialValidationRuntime,
+  errors: MaterialValidationError[],
+): void => {
   for (const [elementId, element] of Object.entries(schema.elements)) {
     if (element.type === 'basicPage') {
       if (elementId !== schema.layout.root)
@@ -97,10 +121,13 @@ export const validatePageAgainstMaterials = (
       errors,
     );
   }
+};
 
-  validateMaterialStructure(schema, runtime, errors);
-  errors.push(...(runtime.validateSemantics?.(schema) ?? []));
-
+const validateEventBindings = (
+  schema: OrigamixPageSchema,
+  runtime: MaterialValidationRuntime,
+  errors: MaterialValidationError[],
+): void => {
   for (const [index, rawBinding] of schema.bindElements.entries()) {
     const path = `/bindElements/${index}`;
     if (!rawBinding || typeof rawBinding !== 'object') {
@@ -142,6 +169,12 @@ export const validatePageAgainstMaterials = (
       );
     }
   }
+};
+
+const validateFlowParameters = (
+  schema: OrigamixPageSchema,
+  errors: MaterialValidationError[],
+): void => {
   for (const [flowId, flow] of Object.entries(schema.flows ?? {})) {
     const flowPath = `/flows/${flowId.replaceAll('~', '~0').replaceAll('/', '~1')}`;
     if (!isRecord(flow) || !isRecord(flow.nodes)) {
@@ -174,10 +207,6 @@ export const validatePageAgainstMaterials = (
       );
     }
   }
-  errors.push(
-    ...validateFlowReferences(schema, runtime.registry, executableFlowIds, runtime.navigation),
-  );
-  return { valid: errors.length === 0, errors };
 };
 
 export const validateProjectPageAgainstMaterials = async (

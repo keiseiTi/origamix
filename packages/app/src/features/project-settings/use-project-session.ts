@@ -32,9 +32,9 @@ export const useProjectSettingsSession = (projectId: string) => {
     stale: boolean;
     latest?: ProjectSettings;
   }>();
-  const current = useRef(form);
+  const formRef = useRef(form);
   const publish = useCallback((next: typeof form) => {
-    current.current = next;
+    formRef.current = next;
     renderForm(next);
   }, []);
   const activeForm = form?.draft.projectId === projectId ? form : undefined;
@@ -45,7 +45,7 @@ export const useProjectSettingsSession = (projectId: string) => {
   const saving = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const setDraft = (update: SetStateAction<ProjectSettings | undefined>) => {
-    const form = current.current;
+    const form = formRef.current;
     if (!form || form.draft.projectId !== projectId || saving.current) return;
     const next = typeof update === 'function' ? update(form.draft) : update;
     if (!next || next.projectId !== projectId) return;
@@ -54,7 +54,7 @@ export const useProjectSettingsSession = (projectId: string) => {
 
   useEffect(() => {
     generation.current += 1;
-    current.current = undefined;
+    formRef.current = undefined;
     saving.current = false;
     const controller = new AbortController();
     void projectsService
@@ -90,7 +90,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     void projectsService
       .settings(projectId)
       .then((next) => {
-        const form = current.current;
+        const form = formRef.current;
         if (disposed || saving.current || form?.draft.projectId !== projectId) return;
         if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
         observedPageChanges.current = pageChanges;
@@ -116,10 +116,24 @@ export const useProjectSettingsSession = (projectId: string) => {
   }, [busy, hasDraft, pageChanges, projectId, publish]);
 
   const readDraft = () => {
-    const form = current.current;
+    const form = formRef.current;
     return form?.draft.projectId === projectId && !form.stale && !saving.current ? form : undefined;
   };
 
+  // The ref locks synchronously. A previous project must never unlock its successor.
+  const beginOperation = (snapshot: NonNullable<typeof form>) => {
+    const started = generation.current;
+    saving.current = true;
+    setBusy(true);
+    return {
+      isCurrent: () => generation.current === started && formRef.current === snapshot,
+      finish: () => {
+        if (generation.current !== started) return;
+        saving.current = false;
+        setBusy(false);
+      },
+    };
+  };
   const save = async () => {
     const form = readDraft();
     if (!form || !hasChanges(form)) return;
@@ -132,9 +146,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       setError(issue);
       return;
     }
-    const saveGeneration = generation.current;
-    saving.current = true;
-    setBusy(true);
+    const operation = beginOperation(form);
     setError(undefined);
     try {
       const next = await projectsService.updateSettings({
@@ -145,7 +157,7 @@ export const useProjectSettingsSession = (projectId: string) => {
         layout: snapshot.layout,
         routing: snapshot.routing,
       });
-      if (generation.current !== saveGeneration || current.current !== form) return;
+      if (!operation.isCurrent()) return;
       if (next.projectId !== projectId) throw new Error('保存结果与当前项目不一致');
       publish({ draft: next, baseline: next, stale: false });
       notifyProjectPagesChanged(projectId);
@@ -165,7 +177,7 @@ export const useProjectSettingsSession = (projectId: string) => {
         ),
       );
     } catch (reason) {
-      if (generation.current === saveGeneration && current.current === form) {
+      if (operation.isCurrent()) {
         if (
           reason instanceof ApiRequestError &&
           reason.status === 409 &&
@@ -175,10 +187,7 @@ export const useProjectSettingsSession = (projectId: string) => {
         setError(reason instanceof Error ? reason.message : '保存失败，输入已保留');
       }
     } finally {
-      if (generation.current === saveGeneration) {
-        saving.current = false;
-        setBusy(false);
-      }
+      operation.finish();
     }
   };
 
@@ -188,7 +197,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       : undefined;
 
   const applyLatest = (next: ProjectSettings, merged: ProjectSettings) => {
-    const form = current.current;
+    const form = formRef.current;
     if (!form || form.draft.projectId !== projectId) return;
     publish({ draft: merged, baseline: next, stale: false });
     setError(projectShellIssue(merged.shell, merged.pages) ?? undefined);
@@ -197,49 +206,39 @@ export const useProjectSettingsSession = (projectId: string) => {
   const adoptProposal = async (proposal: ApplicationProposal) => {
     const form = readDraft();
     if (!form || hasChanges(form)) throw new Error('请先处理当前配置草稿，再重新生成建议。');
-    const readGeneration = generation.current;
-    saving.current = true;
-    setBusy(true);
+    const operation = beginOperation(form);
     try {
       const next = await projectsService.settings(projectId);
-      if (generation.current !== readGeneration || current.current !== form) return false;
+      if (!operation.isCurrent()) return false;
       if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
       applyLatest(next, previewApplicationProposal(next, proposal));
       return true;
     } finally {
-      if (generation.current === readGeneration) {
-        saving.current = false;
-        setBusy(false);
-      }
+      operation.finish();
     }
   };
 
   const reviewLatest = async () => {
-    const form = current.current;
+    const form = formRef.current;
     if (!form || form.draft.projectId !== projectId || saving.current) return;
-    const readGeneration = generation.current;
-    saving.current = true;
-    setBusy(true);
+    const operation = beginOperation(form);
     try {
       const next = await projectsService.settings(projectId);
-      if (generation.current !== readGeneration || current.current !== form) return;
+      if (!operation.isCurrent()) return;
       if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
       const result = reconcileProjectSettings(form.baseline, form.draft, next);
       if (result.conflicts.length) publish({ ...form, latest: next });
       else applyLatest(next, result.draft);
     } catch (reason) {
-      if (generation.current === readGeneration)
+      if (operation.isCurrent())
         setError(reason instanceof Error ? reason.message : '无法读取最新配置，草稿已保留');
     } finally {
-      if (generation.current === readGeneration) {
-        saving.current = false;
-        setBusy(false);
-      }
+      operation.finish();
     }
   };
 
   const resolveReview = (keepDraft: boolean) => {
-    const form = current.current;
+    const form = formRef.current;
     if (!form?.latest || form.draft.projectId !== projectId || saving.current) return;
     const result = reconcileProjectSettings(form.baseline, form.draft, form.latest, keepDraft);
     applyLatest(form.latest, result.draft);
@@ -259,7 +258,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     latest,
     resolveReview,
     dismissReview: () => {
-      const form = current.current;
+      const form = formRef.current;
       if (form?.latest && form.draft.projectId === projectId && !saving.current)
         publish({ ...form, latest: undefined });
     },

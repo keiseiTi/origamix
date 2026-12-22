@@ -1,5 +1,5 @@
 import type { MessageContent, PageAgentOutcome } from '@origamix/shared';
-import type { AgentSchemaPage } from '../persistence/contracts';
+import type { AgentRunRecord, AgentSchemaPage } from '../persistence/contracts';
 import {
   workingCommitOutcome,
   workingCommitRecoveryConflict,
@@ -24,6 +24,42 @@ export const persistedTerminalResponse = (outcomeJson: unknown): string | undefi
   return typeof record.question === 'string' ? record.question : undefined;
 };
 
+const resolveExecutionError = (
+  caught: unknown,
+  unconfirmedCommit: boolean,
+  controller: AbortController,
+) => {
+  if (
+    unconfirmedCommit ||
+    (caught instanceof AgentEngineError && caught.code === 'WORKING_COMMIT_UNCONFIRMED')
+  )
+    return workingCommitUnconfirmed();
+  return controller.signal.reason instanceof AgentEngineError ? controller.signal.reason : caught;
+};
+
+const inspectCommitEvidence = async (
+  current: AgentRunRecord,
+  pageRef: ReturnType<AgentSchemaPage>,
+): Promise<WorkingCommitInspection> => {
+  return current.resultWorkingVersion && current.resultWorkingHash
+    ? {
+        disposition: 'committed',
+        resultWorkingVersion: current.resultWorkingVersion,
+        resultWorkingHash: current.resultWorkingHash,
+      }
+    : inspectWorkingCommit(current, pageRef).catch((): WorkingCommitInspection => ({
+        disposition: 'unconfirmed',
+      }));
+};
+const resolveFailure = (error: unknown, inspection?: WorkingCommitInspection) => {
+  if (inspection?.disposition === 'conflict') return workingCommitRecoveryConflict;
+  if (inspection?.disposition === 'not_committed')
+    return { errorCode: 'TOOL_ERROR', errorMessage: '本次草稿修改未写入，可以重试。' };
+  if (error instanceof AgentEngineError)
+    return { errorCode: error.code, errorMessage: redactAgentMessage(error.message) };
+  return { errorCode: 'INTERNAL_ERROR', errorMessage: 'Agent 运行失败，请重试。' };
+};
+
 export class RunSettlement {
   constructor(
     private readonly dependencies: Pick<
@@ -31,7 +67,8 @@ export class RunSettlement {
       'runs' | 'runService' | 'conversations'
     >,
   ) {}
-  async fail({
+  // A thrown request may already have committed Working. Resolve evidence before marking failure.
+  async settleAfterError({
     caught,
     unconfirmedCommit,
     controller,
@@ -50,13 +87,7 @@ export class RunSettlement {
     resultWorkingVersion: number | undefined;
     pageRef: ReturnType<AgentSchemaPage>;
   }): Promise<RunResult> {
-    const error =
-      (caught instanceof AgentEngineError && caught.code === 'WORKING_COMMIT_UNCONFIRMED') ||
-      unconfirmedCommit
-        ? workingCommitUnconfirmed()
-        : controller.signal.reason instanceof AgentEngineError
-          ? controller.signal.reason
-          : caught;
+    const error = resolveExecutionError(caught, unconfirmedCommit, controller);
     const current = await this.dependencies.runs.get(runId);
     const persistedResponse = persistedTerminalResponse(current?.outcomeJson);
     if (current?.status === 'completed') {
@@ -74,16 +105,7 @@ export class RunSettlement {
       error instanceof AgentEngineError &&
       error.code === 'WORKING_COMMIT_UNCONFIRMED'
     ) {
-      inspection =
-        current.resultWorkingVersion && current.resultWorkingHash
-          ? {
-              disposition: 'committed',
-              resultWorkingVersion: current.resultWorkingVersion,
-              resultWorkingHash: current.resultWorkingHash,
-            }
-          : await inspectWorkingCommit(current, pageRef).catch((): WorkingCommitInspection => ({
-              disposition: 'unconfirmed',
-            }));
+      inspection = await inspectCommitEvidence(current, pageRef);
       if (inspection.disposition === 'committed') {
         const outcome = workingCommitOutcome(current);
         const commit = {
@@ -143,18 +165,7 @@ export class RunSettlement {
         )) ||
       (error instanceof AgentEngineError && error.code === 'CANCELLED');
     const isCancelled = !inspection && cancelled && current?.status === 'cancelling';
-    const failure =
-      inspection?.disposition === 'conflict'
-        ? workingCommitRecoveryConflict
-        : inspection?.disposition === 'not_committed'
-          ? { errorCode: 'TOOL_ERROR', errorMessage: '本次草稿修改未写入，可以重试。' }
-          : {
-              errorCode: error instanceof AgentEngineError ? error.code : 'INTERNAL_ERROR',
-              errorMessage:
-                error instanceof AgentEngineError
-                  ? redactAgentMessage(error.message)
-                  : 'Agent 运行失败，请重试。',
-            };
+    const failure = resolveFailure(error, inspection);
     if (isCancelled) {
       await this.dependencies.runService.transition(runId, 'cancelled');
     } else if (current && !['failed', 'cancelled', 'interrupted'].includes(current.status)) {

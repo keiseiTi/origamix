@@ -39,6 +39,8 @@ This file is a repository map and durable guardrails, not a product specificatio
 
 ## Engineering and interface rules
 
+- Keep the main workflow readable in order. Name domain decisions, distinguish confirmed Working from saved Revision and applied files, and document why a recheck or recovery branch is necessary. Extract by responsibility, without file or function length quotas.
+
 - Use strict TypeScript and pnpm. Read tool/runtime versions from the root manifest; declare dependencies where imported. Do not rely on accidental hoisting or relative imports into another package's source.
 - Define React components and ordinary standalone functions with arrow-function expressions (`const name = (...) => ...`), not `function` declarations or expressions. Class/object methods, constructors, generators, TypeScript overload signatures and callbacks that intentionally require dynamic `this` are semantic exceptions; document any local lint suppression.
 - Keep transport adapters thin, business rules in services, persistence in repositories/filesystem services and shared contracts platform-neutral. Prefer domain-specific modules over speculative frameworks.
