@@ -11,6 +11,10 @@ interface BoundaryNode {
   specifiers?: BoundaryNode[];
   moduleReference?: { expression?: BoundaryNode };
   callee?: BoundaryNode;
+  property?: BoundaryNode;
+  object?: BoundaryNode;
+  parent?: BoundaryNode;
+  quasis?: { value: { raw: string } }[];
   arguments?: BoundaryNode[];
   name?: string;
   declaration?: { declarations?: BoundaryNode[] };
@@ -191,12 +195,37 @@ export const serverBoundaries: Rule.RuleModule = {
         );
       }
     };
+    const storage = /-(?:repository|store|queries)$/.test(file);
+    const checkStatement = (node: BoundaryNode) => {
+      if (!storage) return;
+      const text = node.type === 'TemplateLiteral' ? node.quasis?.[0]?.value.raw : node.value;
+      if (typeof text !== 'string') return;
+      const tagged = node.parent?.type === 'TaggedTemplateExpression';
+      const statement = tagged
+        ? /^\s*\(*\s*(?:select|insert|delete|update|replace|with)\b/i
+        : /^\s*(?:select\s+[^;]+\s+from\b|insert\s+into\b|delete\s+from\b|update\s+\S+\s+set\b|replace\s+into\b|with\s+\w+\s+as\s*\()/i;
+      if (statement.test(text))
+        report(node, 'Build business queries with Drizzle. Reserve SQL fragments for expressions.');
+    };
     const listeners = {
+      TemplateLiteral: checkStatement,
+      Literal: checkStatement,
       ImportDeclaration: (node: BoundaryNode) => check(node.source, node, typeOnly(node)),
       ImportExpression: (node: BoundaryNode) => check(node.source, node),
       TSImportEqualsDeclaration: (node: BoundaryNode) =>
         check(node.moduleReference?.expression, node, node.importKind === 'type'),
       CallExpression: (node: BoundaryNode) => {
+        const method = node.callee?.property?.name ?? node.callee?.property?.value;
+        const receiver = node.callee?.object;
+        const name = receiver?.name ?? receiver?.property?.name ?? '';
+        if (
+          storage &&
+          typeof method === 'string' &&
+          (method === 'query' ||
+            (['prepare', 'execute', 'exec'].includes(method) &&
+              /^(?:db|tx|orm|client|sql|pool|conn|connection|database)$/i.test(name)))
+        )
+          report(node, 'Repositories must use the Drizzle query builder on the owning connection.');
         if (node.callee?.type === 'Identifier' && node.callee.name === 'require')
           check(node.arguments?.[0], node);
       },

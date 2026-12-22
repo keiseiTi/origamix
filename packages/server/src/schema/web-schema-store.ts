@@ -1,4 +1,5 @@
-import { and, or, desc, eq, inArray, sql } from 'drizzle-orm';
+import { jsonText } from '../database/mysql-json';
+import { and, or, max, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PoolConnection } from 'mysql2/promise';
 import { webSchemaRecords } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
@@ -140,7 +141,7 @@ export class WebSchemaStore implements SchemaStorage {
       .from(webSchemaRecords)
       .where(and(this.pageScope(page.pageId), eq(webSchemaRecords.kind, 'revision')))
       .orderBy(
-        desc(sql`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.createdAt'))`),
+        desc(jsonText(webSchemaRecords.document, 'createdAt')),
         desc(webSchemaRecords.recordId),
       )
       .limit(limit)
@@ -152,11 +153,11 @@ export class WebSchemaStore implements SchemaStorage {
   }
 
   async latestRevisionTimes(page: WorkingSchemaPageRef, hashes: string[]) {
-    const hash = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.schemaHash'))`;
+    const hash = jsonText(webSchemaRecords.document, 'schemaHash');
     const rows = await this.db
       .select({
         hash,
-        latest: sql<string>`max(JSON_UNQUOTE(JSON_EXTRACT(${webSchemaRecords.document}, '$.createdAt')))`,
+        latest: max(jsonText(webSchemaRecords.document, 'createdAt')),
       })
       .from(webSchemaRecords)
       .where(
@@ -167,7 +168,7 @@ export class WebSchemaStore implements SchemaStorage {
         ),
       )
       .groupBy(hash);
-    return new Map(rows.map((row) => [row.hash, row.latest]));
+    return new Map(rows.map((row) => [row.hash, row.latest!]));
   }
   writeRevision = (page: WorkingSchemaPageRef, snapshot: RevisionSnapshot) =>
     this.write(page.pageId, 'revision', snapshot, snapshot.revisionId);

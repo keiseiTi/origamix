@@ -1,3 +1,11 @@
+import { eq, and, sql } from 'drizzle-orm';
+import {
+  projects as projectTable,
+  conversations as threads,
+  messages as posts,
+  projectAgentSteps as steps,
+  projectAgentRuns,
+} from '@/database/schema';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -29,10 +37,15 @@ import { createProjectAgentTools } from '@/agent/project/project-agent-tools';
 import { DEFAULT_AGENT_RUN_BUDGET } from '@/agent/model/run-budget';
 
 const seedProject = (db: ApplicationDatabase) => {
-  db.connection
-    .prepare(
-      "INSERT INTO projects(project_id,path,name,created_at,last_opened_at) VALUES ('project_test','/test','Test','2026-01-01','2026-01-01')",
-    )
+  db.orm
+    .insert(projectTable)
+    .values({
+      projectId: 'project_test',
+      path: '/test',
+      name: 'Test',
+      createdAt: '2026-01-01',
+      lastOpenedAt: '2026-01-01',
+    })
     .run();
 };
 
@@ -165,11 +178,13 @@ it('deduplicates a retained request, isolates project conversations, and recover
   ).resolves.toMatchObject([{ runId: 'z_run' }]);
 
   // A malformed persisted text block must not be treated as a valid project answer.
-  database.connection
-    .prepare(
-      "UPDATE agent_messages SET content_json = ? WHERE project_run_id = ? AND role = 'assistant'",
-    )
-    .run(JSON.stringify({ version: '1', blocks: [{ type: 'image', text: 'invalid' }] }), 'z_run');
+  database.orm
+    .update(posts)
+    .set({
+      contentJson: JSON.stringify({ version: '1', blocks: [{ type: 'image', text: 'invalid' }] }),
+    })
+    .where(and(eq(posts.projectRunId, 'z_run'), eq(posts.role, 'assistant')))
+    .run();
   await expect(restarted.getRun(projectId, 'z_run')).rejects.toThrow('项目对话消息格式无效');
   await expect(restarted.getRun(projectId, first.runId)).resolves.toMatchObject({
     status: 'completed',
@@ -425,14 +440,19 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   expect(startPage).toHaveBeenCalledTimes(3);
   const completed = await read();
   expect(completed.steps[1]?.receipt).toMatchObject({ pageId, saveState: 'draft' });
-  const rows = database.connection
-    .prepare(
-      `
-    SELECT c.scope,c.page_id,m.role,m.sequence,json_extract(m.content_json,'$.blocks[0].text') AS body
-    FROM agent_conversations c JOIN agent_messages m ON c.id=m.conversation_id
-    WHERE c.public_id=? ORDER BY m.sequence`,
-    )
-    .all(completed.conversationId);
+  const rows = database.orm
+    .select({
+      scope: threads.scope,
+      page_id: threads.pageId,
+      role: posts.role,
+      sequence: posts.sequence,
+      body: sql<string>`json_extract(${posts.contentJson},'$.blocks[0].text')`,
+    })
+    .from(threads)
+    .innerJoin(posts, eq(threads.id, posts.conversationId))
+    .where(eq(threads.publicId, completed.conversationId))
+    .orderBy(posts.sequence)
+    .all();
   expect(rows).toEqual([
     { scope: 'project', page_id: null, role: 'user', sequence: 1, body: completed.message },
     {
@@ -445,21 +465,25 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   ]);
   expect(conversations.listOrphanConversationIds()).toEqual([]);
   expect(
-    database.connection
-      .prepare(
-        'SELECT page_run_id,page_conversation_id FROM project_agent_steps WHERE run_id=? AND step_id=?',
-      )
-      .get(runId, 'edit'),
+    database.orm
+      .select({ page_run_id: steps.pageRunId, page_conversation_id: steps.pageConversationId })
+      .from(steps)
+      .where(and(eq(steps.runId, runId), eq(steps.stepId, 'edit')))
+      .get(),
   ).toMatchObject({
     page_run_id: receipt.pageRunId,
     page_conversation_id: receipt.pageConversationId,
   });
   expect(
-    database.connection
-      .prepare(
-        "SELECT json_type(document,'$.steps') AS steps,json_type(document,'$.message') AS prompt,json_type(document,'$.result.text') AS answer FROM project_agent_runs WHERE run_id=?",
-      )
-      .get(runId),
+    database.orm
+      .select({
+        steps: sql`json_type(${projectAgentRuns.document},'$.steps')`,
+        prompt: sql`json_type(${projectAgentRuns.document},'$.message')`,
+        answer: sql`json_type(${projectAgentRuns.document},'$.result.text')`,
+      })
+      .from(projectAgentRuns)
+      .where(eq(projectAgentRuns.runId, runId))
+      .get(),
   ).toEqual({ steps: null, prompt: null, answer: null });
   expect(
     await repository.finish(

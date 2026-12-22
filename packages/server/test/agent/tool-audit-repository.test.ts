@@ -1,3 +1,4 @@
+import { agentRuns } from '@/database/schema';
 import { describe, expect, it } from 'vitest';
 import { ApplicationDatabase } from '@/database/database';
 import { AgentToolAuditRepository } from '@/agent/persistence/tool-audit-repository';
@@ -6,22 +7,28 @@ describe('Agent tool audit persistence', () => {
   it('retains ordered safe evidence without tool arguments or Schema content', () => {
     const database = new ApplicationDatabase(':memory:');
     try {
-      database.connection
-        .prepare(
-          `INSERT INTO page_agent_runs (
-        run_id, project_id, page_id, conversation_id, user_message_id, client_request_id,
-        base_working_version, model_ref, status, budget_json, prompt_version, policy_version,
-        toolset_version, material_manifest_version, created_at, updated_at
-      ) VALUES (?, 1, 1, 1, 1, ?, 1, ?, 0, ?, '1', '1', '1', '1', ?, ?)`,
-        )
-        .run(
-          'run_one',
-          'request_one',
-          'fake/model',
-          '{}',
-          '2026-09-22T00:00:00.000Z',
-          '2026-09-22T00:00:00.000Z',
-        );
+      const timestamp = '2026-09-22T00:00:00.000Z';
+      database.orm
+        .insert(agentRuns)
+        .values({
+          runId: 'run_one',
+          projectId: 1,
+          pageId: 1,
+          conversationId: 1,
+          userMessageId: 1,
+          clientRequestId: 'request_one',
+          baseWorkingVersion: 1,
+          modelRef: 'fake/model',
+          status: 0,
+          budgetJson: '{}',
+          promptVersion: '1',
+          policyVersion: '1',
+          toolsetVersion: '1',
+          materialManifestVersion: '1',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        })
+        .run();
       const audits = new AgentToolAuditRepository(database);
       audits.append({
         runId: 'run_one',

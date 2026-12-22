@@ -1,3 +1,5 @@
+import { eq } from 'drizzle-orm';
+import { webVersion } from './mysql-schema';
 import { drizzle } from 'drizzle-orm/mysql2';
 import { createPool, type Pool, type PoolConnection, type RowDataPacket } from 'mysql2/promise';
 
@@ -138,22 +140,22 @@ const initializeWebDatabase = async (connection: PoolConnection): Promise<void> 
   if (!names.length) {
     await connection.query(versionDdl);
     for (const sql of tables) await connection.query(sql);
-    await connection.execute(
-      'INSERT INTO `version` (id, version, schema_digest) VALUES (1, ?, ?)',
-      [version, await schemaDigest(connection)],
-    );
+    await webQueries(connection)
+      .insert(webVersion)
+      .values({ id: 1, version, schemaDigest: await schemaDigest(connection) });
     return;
   }
 
   if (!names.includes(versionTable)) throw new Error('Web MySQL 数据库缺少版本信息');
-  const [[marker]] = await connection.query<
-    (RowDataPacket & { version: number; schema_digest: string })[]
-  >('SELECT version, schema_digest FROM `version` WHERE id = 1');
+  const [marker] = await webQueries(connection)
+    .select()
+    .from(webVersion)
+    .where(eq(webVersion.id, 1));
   if (!marker) throw new Error('Web MySQL 数据库缺少版本信息');
   if (marker.version !== version) throw new Error('Web MySQL 数据库版本不受当前应用支持');
   if (
     JSON.stringify(names) !== JSON.stringify(tableNames) ||
-    marker.schema_digest !== (await schemaDigest(connection))
+    marker.schemaDigest !== (await schemaDigest(connection))
   )
     throw new Error('Web MySQL 数据库结构与当前版本不一致');
 };

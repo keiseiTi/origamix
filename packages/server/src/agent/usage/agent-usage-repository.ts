@@ -1,4 +1,5 @@
-import { and, eq, gte, sql, type SQLWrapper } from 'drizzle-orm';
+import { jsonText, mergeJson } from '../../database/mysql-json';
+import { and, eq, gte, gt, or, sum, sql, type SQLWrapper } from 'drizzle-orm';
 import type { Pool } from 'mysql2/promise';
 import type { AgentUsageScope, AgentTokenUsage } from '@origamix/shared';
 import type { ApplicationDatabase } from '../../database/database';
@@ -25,12 +26,12 @@ export interface AgentUsageRepository {
   list(scope?: AgentUsageScope, earliest?: string): Promise<UsageRun[]> | UsageRun[];
 }
 
+const totalOf = (expression: SQLWrapper) =>
+  sql<number>`coalesce(${sum(expression)},0)`.mapWith(Number);
 const usageTotals = (input: SQLWrapper, output: SQLWrapper, incomplete: SQLWrapper) => ({
-  inputTokens: sql<number>`coalesce(sum(${input}), 0)`.mapWith(Number),
-  outputTokens: sql<number>`coalesce(sum(${output}), 0)`.mapWith(Number),
-  incompleteRuns: sql<number>`coalesce(sum(case when ${incomplete} then 1 else 0 end), 0)`.mapWith(
-    Number,
-  ),
+  inputTokens: totalOf(input),
+  outputTokens: totalOf(output),
+  incompleteRuns: totalOf(sql`case when ${incomplete} then 1 else 0 end`),
 });
 
 export const desktopAgentUsage = (database: ApplicationDatabase): AgentUsageRepository => ({
@@ -47,7 +48,10 @@ export const desktopAgentUsage = (database: ApplicationDatabase): AgentUsageRepo
         usageTotals(
           agentRuns.reportedInputTokens,
           agentRuns.reportedOutputTokens,
-          sql`${agentRuns.status} = ${agentRunStatus.encode('interrupted')} OR ${agentRuns.modelCalls} > ${agentRuns.fullyReportedCalls}`,
+          or(
+            eq(agentRuns.status, agentRunStatus.encode('interrupted')),
+            gt(agentRuns.modelCalls, agentRuns.fullyReportedCalls),
+          )!,
         ),
       )
       .from(agentRuns)
@@ -84,16 +88,13 @@ export const desktopAgentUsage = (database: ApplicationDatabase): AgentUsageRepo
       })),
 });
 
-interface MysqlUsageDocument extends Partial<ReportedUsage> {
-  createdAt: string;
-  modelCalls: number;
-}
-
 export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
   const db = webQueries(pool);
-  const createdAt = sql<string>`JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.createdAt'))`;
-  const numberField = (key: string) =>
-    sql`coalesce(cast(json_unquote(json_extract(${webAgentRuns.document}, ${`$.${key}`})) as unsigned), 0)`;
+  const createdAt = jsonText(webAgentRuns.document, 'createdAt');
+  const numberField = (key: keyof ReportedUsage | 'modelCalls') =>
+    sql<number>`coalesce(cast(${jsonText(webAgentRuns.document, key)} as unsigned),0)`.mapWith(
+      Number,
+    );
   return {
     total: async (scope) => {
       const [row] = await db
@@ -101,7 +102,10 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
           usageTotals(
             numberField('reportedInputTokens'),
             numberField('reportedOutputTokens'),
-            sql`${webAgentRuns.status} = 'interrupted' OR ${numberField('modelCalls')} > ${numberField('fullyReportedCalls')}`,
+            or(
+              eq(webAgentRuns.status, 'interrupted'),
+              gt(numberField('modelCalls'), numberField('fullyReportedCalls')),
+            )!,
           ),
         )
         .from(webAgentRuns)
@@ -111,10 +115,9 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
       return row!;
     },
     record: async (runId, usage, modelCalls) => {
-      const document = JSON.stringify({ ...usage, modelCalls });
       await db
         .update(webAgentRuns)
-        .set({ document: sql`JSON_MERGE_PATCH(${webAgentRuns.document}, ${document})` })
+        .set({ document: mergeJson(webAgentRuns.document, { ...usage, modelCalls }) })
         .where(eq(webAgentRuns.id, runId));
     },
     list: async (scope, earliest) => {
@@ -123,13 +126,11 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
           projectId: webAgentRuns.projectId,
           pageId: webAgentRuns.pageId,
           status: webAgentRuns.status,
-          usageDocument: sql<string>`CAST(JSON_OBJECT(
-          'createdAt', JSON_EXTRACT(${webAgentRuns.document}, '$.createdAt'),
-          'modelCalls', JSON_EXTRACT(${webAgentRuns.document}, '$.modelCalls'),
-          'reportedInputTokens', JSON_EXTRACT(${webAgentRuns.document}, '$.reportedInputTokens'),
-          'reportedOutputTokens', JSON_EXTRACT(${webAgentRuns.document}, '$.reportedOutputTokens'),
-          'fullyReportedCalls', JSON_EXTRACT(${webAgentRuns.document}, '$.fullyReportedCalls')
-        ) AS CHAR)`,
+          createdAt,
+          modelCalls: numberField('modelCalls'),
+          reportedInputTokens: numberField('reportedInputTokens'),
+          reportedOutputTokens: numberField('reportedOutputTokens'),
+          fullyReportedCalls: numberField('fullyReportedCalls'),
         })
         .from(webAgentRuns)
         .where(
@@ -139,19 +140,7 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
             earliest ? gte(createdAt, earliest) : undefined,
           ),
         );
-      return rows.map(({ projectId, pageId, status, usageDocument }) => {
-        const document = JSON.parse(usageDocument) as MysqlUsageDocument;
-        return {
-          projectId,
-          pageId,
-          interrupted: status === 'interrupted',
-          createdAt: document.createdAt,
-          modelCalls: document.modelCalls,
-          reportedInputTokens: document.reportedInputTokens ?? 0,
-          reportedOutputTokens: document.reportedOutputTokens ?? 0,
-          fullyReportedCalls: document.fullyReportedCalls ?? 0,
-        };
-      });
+      return rows.map(({ status, ...row }) => ({ ...row, interrupted: status === 'interrupted' }));
     },
   };
 };

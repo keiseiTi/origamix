@@ -103,6 +103,7 @@ export const SettingsPanel = ({
   const locked = busy;
   const [proposal, setProposal] = useState<ApplicationProposal>();
   const [proposalError, setProposalError] = useState('');
+
   const acceptProposal = async () => {
     if (!proposal || !draft || busy) return;
     try {
@@ -115,6 +116,7 @@ export const SettingsPanel = ({
       setProposalError(reason instanceof Error ? reason.message : '配置建议无效');
     }
   };
+
   const [editingInit, setEditingInit] = useState(false);
   const application = draft?.application ?? defaultApplicationConfig();
   const [previewPageId, setSelectedPage] = useState('');

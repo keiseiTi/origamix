@@ -1,12 +1,7 @@
 import { equalJson, isProjectAgentRun, type ProjectAgentRun as Run } from '@origamix/shared';
 
-export type RecordRow = {
-  project_id: string;
-  run_id: string;
-  conversation_id: string;
+type RecordRow = Pick<Run, 'projectId' | 'runId' | 'conversationId' | 'createdAt' | 'updatedAt'> & {
   status: string;
-  created_at: string;
-  updated_at: string;
   document: unknown;
   prompt: unknown;
   answer: unknown;
@@ -82,9 +77,9 @@ const record = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
-const messageText = (data: unknown, web: boolean): string => {
+const messageText = (data: unknown): string => {
   const value = record(decode(data));
-  const { blocks } = web ? record(value.content) : value;
+  const { blocks } = value;
   if (!Array.isArray(blocks)) throw new Error('项目对话消息格式无效');
   const first = record(blocks[0]);
   if (first.type !== 'text' || typeof first.text !== 'string')
@@ -92,24 +87,24 @@ const messageText = (data: unknown, web: boolean): string => {
   return first.text;
 };
 
-export const decodeRuns = (rows: RecordRow[], web: boolean): Run[] => {
+export const decodeRuns = (rows: RecordRow[]): Run[] => {
   const runs = new Map<string, { steps: unknown[] }>();
   for (const item of rows) {
-    const key = JSON.stringify([item.project_id, item.run_id]);
+    const key = JSON.stringify([item.projectId, item.runId]);
     let run = runs.get(key);
     if (!run) {
       if (item.prompt === null || item.answer === null) throw new Error('项目对话消息缺失');
       const metadata = record(decode(item.document));
-      const answer = messageText(item.answer, web);
+      const answer = messageText(item.answer);
       const value = {
         ...metadata,
-        projectId: item.project_id,
-        runId: item.run_id,
-        conversationId: item.conversation_id,
+        projectId: item.projectId,
+        runId: item.runId,
+        conversationId: item.conversationId,
         status: item.status,
-        createdAt: item.created_at,
-        updatedAt: item.updated_at,
-        message: messageText(item.prompt, web),
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        message: messageText(item.prompt),
         steps: [],
         ...(metadata.result ? { result: { ...record(metadata.result), text: answer } } : {}),
       };

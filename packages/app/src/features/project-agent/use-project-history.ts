@@ -57,13 +57,16 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailure, setMoreFailure] = useState<string>();
   const moreRequest = useRef<AbortController | null>(null);
+
   useEffect(() => () => moreRequest.current?.abort(), [projectId]);
+
   const acceptPage = (items: ProjectAgentRun[]) => {
     const { recent, before } = pageWindow(items);
     setBefore(before);
     const running = items.slice(0, -pageSize).filter((item) => item.status === 'running');
     setRuns([...running, ...recent]);
   };
+
   const acceptSummaries = (items: ConversationList, append: boolean) => {
     const page = items.slice(0, pageSize);
     const last = page.at(-1);
@@ -76,6 +79,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       return [...current, ...page.filter((item) => !ids.has(item.id))];
     });
   };
+
   const selectionKey = `origamix:project-chat:${projectId}`;
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationList>([]);
@@ -87,6 +91,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
   const requestInFlightRef = useRef<AbortController | null>(null);
   const unresolved = usePendingOperations((state) => state.projectAgents[projectId]?.input);
   const activeRun = runs.find((run) => run.status === 'running');
+
   useEffect(() => {
     const controller = new AbortController();
     const restore = async () => {
@@ -163,6 +168,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
   );
 
   const activeRunId = activeRun?.runId;
+
   useEffect(() => {
     if (!activeRunId) return;
     const controller = new AbortController();
@@ -254,6 +260,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       if (!controller.signal.aborted) setLoadingMore(false);
     }
   };
+
   const loadEarlier = async () => {
     if (!before || !conversationId || requestInFlightRef.current || loading) return;
     const controller = new AbortController();
@@ -284,10 +291,13 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
 
   // Refresh only loaded receipts on tab return. A poll or resume may have superseded the response.
   const latestRuns = useRef(runs);
+
   useEffect(() => {
     latestRuns.current = runs;
   }, [runs]);
+
   const wasActive = useRef(active);
+
   useEffect(() => {
     const returning = active && !wasActive.current;
     wasActive.current = active;
@@ -326,6 +336,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     void refresh().catch(() => undefined);
     return () => controller.abort();
   }, [active, projectId, conversationId]);
+
   const acceptStart = (run: ProjectAgentRun, message: string) => {
     setConversationId(run.conversationId);
     if (run.conversationId === conversationId) {
@@ -346,6 +357,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       ...current.filter(({ id }) => id !== run.conversationId),
     ]);
   };
+
   return {
     acceptStart,
     retryLoad: () => {

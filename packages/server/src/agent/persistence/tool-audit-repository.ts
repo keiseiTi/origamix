@@ -1,4 +1,4 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, max } from 'drizzle-orm';
 import type { ApplicationDatabase, DatabaseClient } from '../../database/database';
 import { agentToolAudits } from '../../database/schema';
 import { runKey, runPublicId } from '../../database/identity';
@@ -17,17 +17,17 @@ export class AgentToolAuditRepository {
   }
 
   append(event: ToolAuditEvent): AgentToolAuditRecord {
-    const sequence = Number(
-      this.client
-        .select({ value: sql<number>`coalesce(max(${agentToolAudits.sequence}), -1) + 1` })
-        .from(agentToolAudits)
-        .where(eq(agentToolAudits.runId, runKey(this.client, event.runId)))
-        .get()?.value ?? 0,
-    );
+    const runId = runKey(this.client, event.runId);
+    const previous = this.client
+      .select({ value: max(agentToolAudits.sequence) })
+      .from(agentToolAudits)
+      .where(eq(agentToolAudits.runId, runId))
+      .get();
+    const sequence = (previous?.value ?? -1) + 1;
     const result = this.client
       .insert(agentToolAudits)
       .values({
-        runId: runKey(this.client, event.runId),
+        runId,
         sequence,
         toolName: event.toolName,
         phase: event.phase,

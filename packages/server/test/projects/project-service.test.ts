@@ -1,3 +1,5 @@
+import { count } from 'drizzle-orm';
+import { conversations as threads, messages, agentRuns, agentToolAudits } from '@/database/schema';
 import { defaultApplicationConfig, initializationDocument } from '@origamix/shared';
 import { retainWorkingFixture } from '../helpers/retain-working-fixture';
 import { ProjectManifestStore } from '@/projects/desktop/project-manifest-store';
@@ -184,15 +186,8 @@ describe('Project page persistence and recovery', () => {
       });
       await service.deletePage(project.id, page.id);
       expect(projects.getPage(project.id, page.id)).toBeUndefined();
-      for (const table of [
-        'agent_conversations',
-        'agent_messages',
-        'page_agent_runs',
-        'agent_tool_audits',
-      ]) {
-        expect(database.connection.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()).toEqual(
-          { count: 0 },
-        );
+      for (const table of [threads, messages, agentRuns, agentToolAudits]) {
+        expect(database.orm.select({ count: count() }).from(table).get()).toEqual({ count: 0 });
       }
       await expect(
         access(join(project.path, page.relativePath, 'schema.json')),

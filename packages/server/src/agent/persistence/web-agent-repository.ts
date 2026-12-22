@@ -1,3 +1,4 @@
+import { jsonText, mergeJson } from '../../database/mysql-json';
 import { and, eq, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { webAgentRuns, webToolAudits } from '../../database/mysql-schema';
@@ -46,7 +47,7 @@ export class WebAgentRunRepository implements AgentRunStore {
         activeStatus,
         and(
           eq(webAgentRuns.status, 'failed'),
-          sql`JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.errorCode')) = 'WORKING_COMMIT_UNCONFIRMED'`,
+          eq(jsonText(webAgentRuns.document, 'errorCode'), 'WORKING_COMMIT_UNCONFIRMED'),
         ),
       ),
     );
@@ -57,10 +58,10 @@ export class WebAgentRunRepository implements AgentRunStore {
         runId: sql<string | null>`MAX(CASE WHEN ${activeStatus} THEN ${webAgentRuns.id} END)`,
         conversationId: sql<
           string | null
-        >`MAX(CASE WHEN ${activeStatus} THEN JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.conversationId')) END)`,
+        >`MAX(CASE WHEN ${activeStatus} THEN ${jsonText(webAgentRuns.document, 'conversationId')} END)`,
         workingVersion: sql<
           string | number | null
-        >`MAX(CAST(JSON_UNQUOTE(JSON_EXTRACT(${webAgentRuns.document}, '$.resultWorkingVersion')) AS UNSIGNED))`,
+        >`MAX(CAST(${jsonText(webAgentRuns.document, 'resultWorkingVersion')} AS UNSIGNED))`,
       })
       .from(webAgentRuns)
       .where(and(eq(webAgentRuns.projectId, projectId), eq(webAgentRuns.pageId, pageId)));
@@ -86,22 +87,22 @@ export class WebAgentRunRepository implements AgentRunStore {
 
   async updateStatus(...[id, expected, patch]: Parameters<AgentRunStore['updateStatus']>) {
     if (!expected.length) return false;
-    const document = JSON.stringify({ errorCode: null, errorMessage: null, ...patch });
+    const document = { errorCode: null, errorMessage: null, ...patch };
     const [result] = await this.db
       .update(webAgentRuns)
       .set({
         status: patch.status,
-        document: sql`JSON_MERGE_PATCH(${webAgentRuns.document}, ${document})`,
+        document: mergeJson(webAgentRuns.document, document),
       })
       .where(and(eq(webAgentRuns.id, id), inArray(webAgentRuns.status, expected)));
     return result.affectedRows > 0;
   }
 
   async updateMetrics(...[id, metrics]: Parameters<AgentRunStore['updateMetrics']>) {
-    const document = JSON.stringify({ ...metrics, updatedAt: new Date().toISOString() });
+    const document = { ...metrics, updatedAt: new Date().toISOString() };
     const [result] = await this.db
       .update(webAgentRuns)
-      .set({ document: sql`JSON_MERGE_PATCH(${webAgentRuns.document}, ${document})` })
+      .set({ document: mergeJson(webAgentRuns.document, document) })
       .where(eq(webAgentRuns.id, id));
     return result.affectedRows > 0;
   }

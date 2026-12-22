@@ -1,3 +1,4 @@
+import { seedProject } from '../helpers/seed-project';
 import { SCHEMA_VERSION } from '@origamix/shared';
 import { deferred } from '../helpers/deferred';
 import { FakeAgentEngine } from '../fixtures/fake-agent-engine';
@@ -31,17 +32,9 @@ const setup = (
   }>,
 ) => {
   const database = new ApplicationDatabase(':memory:');
-  const timestamp = new Date().toISOString();
-  database.connection
-    .prepare(
-      'INSERT INTO projects (project_id, path, name, status, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-    .run('project_test', '/tmp/project-test', 'Test', 0, timestamp, timestamp);
-  database.connection
-    .prepare(
-      'INSERT INTO pages (page_id, project_id, slug, name, relative_path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    )
-    .run('page_test', 1, 'home', 'Home', 'pages/home', 0, timestamp, timestamp);
+  seedProject(database, { projectId: 'project_test', path: '/tmp/project-test', name: 'Test' }, [
+    { pageId: 'page_test', slug: 'home', name: 'Home' },
+  ]);
   const projects = new ProjectRepository(database);
   const runs = new AgentRunRepository(database);
   const conversations = new ConversationService(

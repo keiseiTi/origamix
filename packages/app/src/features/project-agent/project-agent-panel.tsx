@@ -43,6 +43,7 @@ export const ProjectAgentPanel = ({
   const messages = useRef<HTMLDivElement>(null);
   const scrollAnchor = useRef<{ id: string; height: number; top: number } | null>(null);
   const last = runs.at(-1);
+
   useLayoutEffect(() => {
     const element = messages.current;
     if (!element) return;
@@ -57,6 +58,7 @@ export const ProjectAgentPanel = ({
     }
     element.scrollTop = element.scrollHeight;
   }, [last?.runId, last?.updatedAt, sending, loading]);
+
   const openPage = async (
     pageId: string,
     mode: 'preview' | 'edit' | 'chat',

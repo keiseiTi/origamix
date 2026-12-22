@@ -1,3 +1,5 @@
+import { eq } from 'drizzle-orm';
+import { webProjects, webModelSettings } from '../../src/database/mysql-schema';
 import assert from 'node:assert/strict';
 import { deferred } from '../helpers/deferred';
 import type {
@@ -211,7 +213,11 @@ try {
   const agentActivity = await (async () => {
     try {
       await projectLock.beginTransaction();
-      await projectLock.execute('SELECT id FROM projects WHERE id = ? FOR UPDATE', [projectId]);
+      await webQueries(projectLock)
+        .select({ id: webProjects.id })
+        .from(webProjects)
+        .where(eq(webProjects.id, projectId))
+        .for('update');
       return await post('/agent/pages/activity', scope);
     } finally {
       await projectLock.rollback();
@@ -416,7 +422,10 @@ try {
     try {
       await host?.close();
       if (wroteModelSettings)
-        await seedPool?.execute('DELETE FROM model_settings WHERE scope = ?', ['development']);
+        if (seedPool)
+          await webQueries(seedPool)
+            .delete(webModelSettings)
+            .where(eq(webModelSettings.scope, 'development'));
     } finally {
       await seedPool?.end();
     }

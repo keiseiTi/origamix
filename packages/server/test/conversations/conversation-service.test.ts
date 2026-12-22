@@ -1,3 +1,6 @@
+import { count, eq } from 'drizzle-orm';
+import { messages, conversations as threads } from '@/database/schema';
+import { seedProject } from '../helpers/seed-project';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,22 +30,10 @@ const budget: RunBudget = {
 
 const setup = (path?: string) => {
   const database = new ApplicationDatabase(path ?? ':memory:');
-  const timestamp = new Date().toISOString();
-  database.connection
-    .prepare(
-      'INSERT INTO projects (project_id, path, name, status, created_at, last_opened_at) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-    .run('project_a', '/tmp/project-a', 'A', 0, timestamp, timestamp);
-  database.connection
-    .prepare(
-      'INSERT INTO pages (page_id, project_id, slug, name, relative_path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    )
-    .run('page_a', 1, 'a', 'A', 'pages/a', 0, timestamp, timestamp);
-  database.connection
-    .prepare(
-      'INSERT INTO pages (page_id, project_id, slug, name, relative_path, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    )
-    .run('page_b', 1, 'b', 'B', 'pages/b', 0, timestamp, timestamp);
+  seedProject(database, { projectId: 'project_a', path: '/tmp/project-a', name: 'A' }, [
+    { pageId: 'page_a', slug: 'a', name: 'A' },
+    { pageId: 'page_b', slug: 'b', name: 'B' },
+  ]);
   const conversations = new ConversationRepository(database);
   const runs = new AgentRunRepository(database);
   return {
@@ -133,14 +124,12 @@ describe('Conversation persistence', () => {
       new FailingRunRepository(fixture.database),
     );
     expect(() => service.startRun(input())).toThrow('injected run failure');
-    expect(
-      fixture.database.connection
-        .prepare('SELECT COUNT(*) AS count FROM agent_conversations')
-        .get(),
-    ).toMatchObject({ count: 0 });
-    expect(
-      fixture.database.connection.prepare('SELECT COUNT(*) AS count FROM agent_messages').get(),
-    ).toMatchObject({ count: 0 });
+    expect(fixture.database.orm.select({ count: count() }).from(threads).get()).toMatchObject({
+      count: 0,
+    });
+    expect(fixture.database.orm.select({ count: count() }).from(messages).get()).toMatchObject({
+      count: 0,
+    });
     fixture.database.close();
   });
 
@@ -159,19 +148,32 @@ describe('Conversation persistence', () => {
     expect(conversations.softDelete(started.conversation.id, new Date().toISOString())).toBe(true);
     expect(conversations.get(started.conversation.id)).toBeUndefined();
     expect(() => service.history('project_a', 'page_a', started.conversation.id)).toThrow('不存在');
-    const orphanMessage = database.connection
-      .prepare(
-        'INSERT INTO agent_messages (conversation_id, role, content_json, status, sequence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(9999, 'user', JSON.stringify(content('x')), 2, 0, first.createdAt, first.createdAt);
+    const orphanMessage = database.orm
+      .insert(messages)
+      .values({
+        conversationId: 9999,
+        role: 'user',
+        contentJson: JSON.stringify(content('x')),
+        status: 2,
+        sequence: 0,
+        createdAt: first.createdAt,
+        updatedAt: first.createdAt,
+      })
+      .run();
     expect(conversations.listOrphanMessageIds()).toContain(
       `message_${orphanMessage.lastInsertRowid}`,
     );
-    const orphanConversation = database.connection
-      .prepare(
-        'INSERT INTO agent_conversations (project_id, page_id, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      )
-      .run(1, 9999, 'orphan', 0, first.createdAt, first.createdAt);
+    const orphanConversation = database.orm
+      .insert(threads)
+      .values({
+        projectId: 1,
+        pageId: 9999,
+        title: 'orphan',
+        status: 0,
+        createdAt: first.createdAt,
+        updatedAt: first.createdAt,
+      })
+      .run();
     expect(conversations.listOrphanConversationIds()).toContain(
       `conversation_${orphanConversation.lastInsertRowid}`,
     );
@@ -181,23 +183,23 @@ describe('Conversation persistence', () => {
   it('rejects invalid JSON and preserves failed assistant checkpoints without secret details', () => {
     const { database, service, conversations } = setup();
     const started = service.startRun(input());
-    const badMessage = database.connection
-      .prepare(
-        'INSERT INTO agent_messages (conversation_id, role, content_json, status, sequence, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      )
-      .run(
-        Number(started.conversation.id.slice('conversation_'.length)),
-        'assistant',
-        '{',
-        3,
-        1,
-        started.message.createdAt,
-        started.message.createdAt,
-      );
+    const badMessage = database.orm
+      .insert(messages)
+      .values({
+        conversationId: Number(started.conversation.id.slice('conversation_'.length)),
+        role: 'assistant',
+        contentJson: '{',
+        status: 3,
+        sequence: 1,
+        createdAt: started.message.createdAt,
+        updatedAt: started.message.createdAt,
+      })
+      .run();
     expect(() => conversations.listMessages(started.conversation.id)).toThrow('不是合法 JSON');
-    database.connection
-      .prepare('DELETE FROM agent_messages WHERE id = ?')
-      .run(badMessage.lastInsertRowid);
+    database.orm
+      .delete(messages)
+      .where(eq(messages.id, Number(badMessage.lastInsertRowid)))
+      .run();
     const failed = service.failAssistant(
       started.run.id,
       content('模型暂时不可用，请重试。'),

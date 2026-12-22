@@ -11,6 +11,8 @@ Read the [root guide](../../AGENTS.md) first. See [README](README.md) for usage 
 
 ## Persistence and recovery
 
+- Use Drizzle query builders for business reads, writes, joins and pagination in both databases. Keep SQL fragments limited to expressions such as JSON operations and conditional aggregates. Reserve driver SQL for bootstrap, physical schema checks, connection-level management, migrations and tests of those boundaries. Bind queries to the connection that owns the transaction and locks.
+
 - Serialize manifest read-modify-write and index reconciliation under the project queue. Coordinate exclusive project mutations, Run admission and page leases in `projects/project-activity.ts`. Only the current exclusive owner may nest Schema work. Never hold a project lock across a model request.
 - Validate every existing path component, including metadata leaves, before reads, writes and cleanup. Reject traversal, symlinks, unauthorized directories, placeholder projects and conflicts. Never infer paths, silently replace missing user files or import external changes during reconciliation. Reload requires confirmation and matching Working version and target hash.
 - `schema/schema-service.ts` owns the single page queue, validation and write order. Keep operation preparation and draft calculation free of writes. Both editing paths validate the complete candidate at the expected version. Preserve unrelated drafts. Only `revision-commit.ts` coordinates checkpoint recovery. Only ProjectApplyService writes target Schema during initialization and explicit Apply. Retain idempotent request receipts and external-change checks.

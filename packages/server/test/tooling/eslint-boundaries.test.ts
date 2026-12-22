@@ -21,6 +21,10 @@ const lint = (file: string, code: string) =>
   );
 
 for (const [file, code] of [
+  ['agent/project/new-repository.ts', 'db.execute(statement)'],
+  ['projects/web/new-repository.ts', 'connection.query(statement)'],
+  ['agent/project/new-repository.ts', 'db.all(sql`SELECT * FROM projects`)'],
+  ['schema/new-store.ts', "connection.prepare('DELETE FROM pages')"],
   ['http/new-route.ts', "import { writeFile } from 'node:fs/promises';"],
   ['http/new-route.ts', "const fs = import('node:fs');"],
   ['http/new-route.ts', "import { createPool } from 'mysql2/promise';"],
@@ -103,6 +107,13 @@ for (const [file, code] of [
     'projects/desktop/project-source.ts',
     "import { writeFileAtomically } from '../../infrastructure/atomic-file';",
   ],
+  [
+    'agent/project/new-repository.ts',
+    'db.select({total:sql`coalesce(sum(amount),0)`}).from(items)',
+  ],
+  ['agent/project/new-repository.ts', "const label = 'Update failed'; /id/.exec(label);"],
+  ['agent/project/new-repository.ts', 'db.select().from(items).prepare().execute()'],
+  ['database/initialize.ts', "connection.prepare('SELECT name FROM sqlite_master')"],
   ['server.ts', 'export const startServer = async () => {};'],
   ['tooling.ts', "export * from './evaluation/evaluation-harness';"],
   ['http/agent-flow.test.ts', "import { writeFile } from 'node:fs/promises';"],

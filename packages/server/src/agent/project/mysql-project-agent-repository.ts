@@ -1,10 +1,11 @@
-import { and, eq, max } from 'drizzle-orm';
+import { jsonText, jsonValue } from '../../database/mysql-json';
+import { alias } from 'drizzle-orm/mysql-core';
+import { conversationCursor, projectHistoryQueries } from './project-history-queries';
+import { and, eq, max, desc, inArray, isNotNull, type SQL } from 'drizzle-orm';
 import type { ProjectAgentRun as Run } from '@origamix/shared';
+import type { ProjectAgentRepository } from './project-agent-repository';
 import {
-  createProjectAgentRepository,
-  type ProjectAgentRepository,
-} from './project-agent-repository';
-import {
+  decodeRuns,
   messageContent,
   responseContent,
   responseState,
@@ -21,7 +22,7 @@ import {
 import type { webQueries } from '../../database/mysql-web';
 
 export const mysqlProjectAgentRepository = (
-  db: Pick<ReturnType<typeof webQueries>, 'transaction' | 'execute'>,
+  db: Pick<ReturnType<typeof webQueries>, 'transaction' | 'select'>,
 ): ProjectAgentRepository => {
   const runs = webProjectAgentRuns,
     steps = webProjectAgentSteps,
@@ -126,14 +127,89 @@ export const mysqlProjectAgentRepository = (
         await tx.delete(steps).where(and(filter, eq(steps.stepId, stepId)));
       return true;
     });
-  return createProjectAgentRepository(
-    'mysql',
-    async (statement) => (await db.execute(statement))[0] as unknown[],
-    {
-      insert: async (run) => {
-        await write(run);
-      },
-      finish: write,
+
+  const prompt = alias(m, 'prompt'),
+    answer = alias(m, 'answer');
+  // Limit runs before expanding their steps, in a single snapshot.
+  const read = async (where: SQL, limit = 2147483647) => {
+    const r = db
+      .select()
+      .from(runs)
+      .where(where)
+      .orderBy(desc(runs.createdAt), desc(runs.runId))
+      .limit(limit)
+      .as('r');
+    const rows = await db
+      .select({
+        projectId: r.projectId,
+        runId: r.runId,
+        conversationId: r.conversationId,
+        status: r.status,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+        document: r.document,
+        prompt: jsonValue(prompt.document, 'content'),
+        answer: jsonValue(answer.document, 'content'),
+        step: steps.document,
+      })
+      .from(r)
+      .innerJoin(
+        c,
+        and(eq(c.projectId, r.projectId), eq(c.publicId, r.conversationId), eq(c.scope, 'project')),
+      )
+      .leftJoin(
+        prompt,
+        and(
+          eq(prompt.conversationId, c.id),
+          eq(prompt.projectRunId, r.runId),
+          eq(prompt.role, 'user'),
+        ),
+      )
+      .leftJoin(
+        answer,
+        and(
+          eq(answer.conversationId, c.id),
+          eq(answer.projectRunId, r.runId),
+          eq(answer.role, 'assistant'),
+        ),
+      )
+      .leftJoin(steps, and(eq(steps.projectId, r.projectId), eq(steps.runId, r.runId)))
+      .orderBy(r.createdAt, r.runId, steps.position);
+    return decodeRuns(rows);
+  };
+  return {
+    ...projectHistoryQueries(runs, read, write),
+    insert: async (run) => {
+      await write(run);
     },
-  );
+    forPage: (projectId, pageId) =>
+      read(
+        and(
+          eq(runs.projectId, projectId),
+          inArray(
+            runs.runId,
+            db
+              .select({ id: steps.runId })
+              .from(steps)
+              .where(and(eq(steps.projectId, projectId), eq(steps.pageId, pageId))),
+          ),
+        )!,
+      ),
+    listConversations: async (projectId, { after, limit = 2147483647 } = {}) => {
+      const rows = await db
+        .select({ id: c.publicId, title: jsonText(c.document, 'title'), updatedAt: c.updatedAt })
+        .from(c)
+        .where(
+          and(
+            eq(c.projectId, projectId),
+            eq(c.scope, 'project'),
+            isNotNull(c.publicId),
+            conversationCursor(c, after),
+          ),
+        )
+        .orderBy(desc(c.updatedAt), c.publicId)
+        .limit(limit);
+      return rows.map((row) => ({ ...row, id: row.id! }));
+    },
+  };
 };
