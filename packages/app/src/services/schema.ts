@@ -11,7 +11,7 @@ import {
   type RevisionHistory,
 } from '@origamix/shared';
 
-import { request } from './request';
+import { readRequest, request } from './request';
 
 interface SchemaResult {
   schema: OrigamixPageSchema;
@@ -39,7 +39,7 @@ interface ChangeResult {
 }
 export const schemaService = {
   delivery: (projectId: string, pageId: string) =>
-    request<{ issues: string[] }>(
+    readRequest<{ issues: string[] }>(
       '/pages/delivery/check',
       { projectId, pageId },
       (v): v is { issues: string[] } =>
@@ -50,7 +50,7 @@ export const schemaService = {
         v.issues.every((x) => typeof x === 'string'),
     ),
   agentChange: (scope: ChangeTarget) =>
-    request<ChangeResult>(
+    readRequest<ChangeResult>(
       '/agent/changes/get',
       { ...scope },
       (v): v is ChangeResult =>
@@ -78,11 +78,11 @@ export const schemaService = {
         isPageSchema(v.schema),
     ),
   workingState: (projectId: string, pageId: string): Promise<WorkingSchemaResult> =>
-    request<WorkingSchemaResult>('/pages/working-state/get', { projectId, pageId }),
+    readRequest<WorkingSchemaResult>('/pages/working-state/get', { projectId, pageId }),
   listRevisions: (projectId: string, pageId: string, offset = 0): Promise<RevisionHistory> =>
-    request<RevisionHistory>('/pages/revisions/list', { projectId, pageId, offset }),
+    readRequest<RevisionHistory>('/pages/revisions/list', { projectId, pageId, offset }),
   getRevision: (projectId: string, pageId: string, revisionId: string): Promise<SchemaResult> =>
-    request<SchemaResult>('/pages/revisions/schema/get', { projectId, pageId, revisionId }),
+    readRequest<SchemaResult>('/pages/revisions/schema/get', { projectId, pageId, revisionId }),
   applyWorkingOperations: (
     projectId: string,
     pageId: string,
@@ -118,7 +118,7 @@ export const schemaService = {
       expectedWorkingVersion,
     }),
   applyState: (projectId: string, pageId: string): Promise<PageApplyState> =>
-    request<PageApplyState>('/pages/apply-state/get', { projectId, pageId }, isPageApplyState),
+    readRequest<PageApplyState>('/pages/apply-state/get', { projectId, pageId }, isPageApplyState),
   reloadFromProject: (
     projectId: string,
     pageId: string,

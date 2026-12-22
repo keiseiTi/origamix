@@ -1,3 +1,4 @@
+import { notifyProjectPagesChanged } from '@/services/project-page-events';
 import { pageTaskUpdates } from '@/hooks/project-page-task';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from '@/lib/workbench-toast';
@@ -34,6 +35,16 @@ export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
           : project,
       ),
     );
+    if (
+      pages.length !== current.pages.length ||
+      pages.some(
+        (page, index) =>
+          page.id !== current.pages[index]?.id ||
+          page.name !== current.pages[index]?.name ||
+          page.slug !== current.pages[index]?.fileName,
+      )
+    )
+      notifyProjectPagesChanged(projectId);
     return true;
   }, [projectId]);
 

@@ -35,8 +35,8 @@ describe('renderer transport', () => {
       });
     vi.stubGlobal('fetch', fetch);
 
-    const { request } = await import('@/services/request');
-    await expect(request('/agent/runs/get')).resolves.toEqual({
+    const { readRequest } = await import('@/services/request');
+    await expect(readRequest('/agent/runs/get')).resolves.toEqual({
       recovered: true,
     });
     expect(getConnection).toHaveBeenCalledTimes(2);
@@ -52,6 +52,21 @@ describe('renderer transport', () => {
         }),
       }),
     );
+  });
+
+  it('does not send an Apply to the replacement service after a 401', async () => {
+    const old = { baseUrl: '/old', token: 'old', serviceInstanceId: 'old' };
+    const next = { baseUrl: '/new', token: 'new', serviceInstanceId: 'new' };
+    const getConnection = vi.fn().mockResolvedValueOnce(old).mockResolvedValue(next);
+    vi.stubGlobal('window', { api: { backend: { getConnection } } });
+    const fetch = vi.fn().mockResolvedValue({ status: 401 });
+    vi.stubGlobal('fetch', fetch);
+    const { request, BackendConnectionChangedError } = await import('@/services/request');
+
+    await expect(request('/pages/apply', { clientRequestId: 'retained' })).rejects.toBeInstanceOf(
+      BackendConnectionChangedError,
+    );
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/old/pages/apply', expect.anything());
   });
 
   it('does not replay an ambiguous mutation after a network failure but refreshes its next retry', async () => {

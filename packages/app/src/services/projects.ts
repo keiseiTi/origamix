@@ -11,7 +11,7 @@ import {
   type ProjectStack,
 } from '@origamix/shared';
 
-import { request } from './request';
+import { readRequest, request } from './request';
 
 type WorkbenchProject = Omit<ProjectRecord, 'path'> & { path?: string };
 type WorkbenchProjectWithPages = WorkbenchProject &
@@ -22,15 +22,15 @@ type WorkbenchProjectWithPages = WorkbenchProject &
 
 export const projectsService = {
   settings: (projectId: string): Promise<ProjectSettings> =>
-    request('/projects/settings/get', { projectId }),
+    readRequest('/projects/settings/get', { projectId }),
   updateSettings: (input: ProjectSettingsUpdate): Promise<ProjectSettings> =>
     request('/projects/settings/update', input),
   navigation: (projectId: string): Promise<ProjectNavigationInfo> =>
-    request('/projects/navigation/get', { projectId }),
+    readRequest('/projects/navigation/get', { projectId }),
   stack: async (projectId: string): Promise<ProjectStack> =>
-    validateResolvedProjectStack(await request<unknown>('/projects/stack/get', { projectId })),
+    validateResolvedProjectStack(await readRequest<unknown>('/projects/stack/get', { projectId })),
   list: (): Promise<WorkbenchProjectWithPages[]> =>
-    request<WorkbenchProjectWithPages[]>('/projects/list'),
+    readRequest<WorkbenchProjectWithPages[]>('/projects/list'),
   create: (input: {
     layoutEnabled: boolean;
     name: string;
@@ -50,7 +50,7 @@ export const projectsService = {
   delete: (projectId: string): Promise<{ deleted: true }> =>
     request<{ deleted: true }>('/projects/delete', { projectId }),
   pages: (projectId: string): Promise<PageRecord[]> =>
-    request<PageRecord[]>('/pages/list', { projectId }),
+    readRequest<PageRecord[]>('/pages/list', { projectId }),
   createPage: async (
     projectId: string,
     input: { name: string; slug: string },
@@ -72,7 +72,7 @@ export const projectsService = {
     return page;
   },
   checkPageDeletion: (projectId: string, pageId: string) =>
-    request<{ allowed: true }>('/pages/delete/check', { projectId, pageId }),
+    readRequest<{ allowed: true }>('/pages/delete/check', { projectId, pageId }),
   deletePage: async (projectId: string, pageId: string): Promise<{ deleted: true }> => {
     try {
       return await request<{ deleted: true }>('/pages/delete', {

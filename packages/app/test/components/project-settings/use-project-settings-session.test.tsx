@@ -5,6 +5,7 @@ import { PROJECT_SETTINGS_AGENT_ACTIVE, type ProjectSettings } from '@origamix/s
 const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }));
 vi.mock('@/services/projects', () => ({ projectsService: mocks }));
 import { ApiRequestError } from '@/services/request';
+import { notifyProjectPagesChanged } from '@/services/project-page-events';
 import { useProjectSettingsSession } from '@/features/project-settings/use-project-session';
 
 afterEach(() => {
@@ -100,4 +101,26 @@ it('reviews Agent changes against fresh settings and preserves a competing manua
   expect(mocks.updateSettings).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ expectedHash: latest.manifestHash }),
   );
+});
+
+it('refreshes page choices while preserving the unsaved layout settings', async () => {
+  mocks.settings.mockResolvedValue(settings);
+  const hook = renderHook(() => useProjectSettingsSession(settings.projectId));
+  await act(async () => undefined);
+  act(() => {
+    hook.result.current.setDraft({ ...settings, shell: { ...settings.shell, title: '本地标题' } });
+  });
+  const latest = {
+    ...settings,
+    manifestHash: 'b'.repeat(64),
+    pages: [{ pageId: 'page_new', name: 'New', slug: 'new' }],
+  };
+  mocks.settings.mockResolvedValue(latest);
+  await act(async () => notifyProjectPagesChanged(settings.projectId));
+
+  expect(hook.result.current.baseline?.manifestHash).toBe(latest.manifestHash);
+  expect(hook.result.current.draft?.pages).toEqual(latest.pages);
+  expect(hook.result.current.draft?.shell.title).toBe('本地标题');
+  expect(hook.result.current.dirty).toBe(true);
+  expect(mocks.updateSettings).not.toHaveBeenCalled();
 });

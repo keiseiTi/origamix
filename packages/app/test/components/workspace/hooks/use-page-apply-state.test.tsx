@@ -14,6 +14,7 @@ const schemaMocks = vi.hoisted(() => ({
 
 vi.mock('@/services/schema', () => ({ schemaService: schemaMocks }));
 
+import { ApiRequestError } from '@/services/request';
 import { usePendingOperations } from '@/store/pending-operations';
 import { usePageApplyState } from '@/features/workspace/hooks/use-page-apply-state';
 
@@ -192,9 +193,56 @@ describe('usePageApplyState', () => {
     );
     expect(onSchemaCommitted).not.toHaveBeenCalled();
   });
+  it('sends only the displayed Revision and refreshes on a stale Apply', async () => {
+    schemaMocks.applyState
+      .mockResolvedValueOnce({
+        status: 'saved_pending_apply',
+        savedRevisionId: 'revision_1',
+        workingVersion: 1,
+      })
+      .mockResolvedValue({
+        status: 'saved_pending_apply',
+        savedRevisionId: 'revision_2',
+        workingVersion: 2,
+      });
+    schemaMocks.workingState.mockResolvedValue({ revisionId: 'revision_2', workingVersion: 2 });
+    schemaMocks.apply.mockRejectedValueOnce(new ApiRequestError('Working 已变化', 409, 409));
+    const { result } = renderHook(() =>
+      usePageApplyState({
+        projectId: 'project_1',
+        pageId: 'page_a',
+        externalWorkingChange: 1,
+        working,
+        onSchemaCommitted: vi.fn(),
+      }),
+    );
+    await act(async () => vi.advanceTimersByTime(0));
+    const flush = deferred<void>();
+    working.flush.mockReturnValueOnce(flush.promise);
+    await act(async () => {
+      const outcome = expect(result.current.applyPage()).rejects.toThrow('Working 已变化');
+      await expect(result.current.applyPage()).rejects.toThrow('仍在处理中');
+      flush.resolve();
+      await outcome;
+    });
+    expect(schemaMocks.apply).toHaveBeenCalledExactlyOnceWith(
+      'project_1',
+      'page_a',
+      'revision_1',
+      1,
+      expect.any(String),
+    );
+    expect(schemaMocks.workingState).not.toHaveBeenCalled();
+    expect(schemaMocks.applyState).toHaveBeenCalledTimes(2);
+    expect(usePendingOperations.getState().applies).toEqual({});
+  });
+
   it('keeps an ambiguous Apply across unmount, then clears it on explicit retry', async () => {
-    schemaMocks.applyState.mockResolvedValue({ status: 'saved_pending_apply' });
-    schemaMocks.workingState.mockResolvedValue({ revisionId: 'revision_1', workingVersion: 1 });
+    schemaMocks.applyState.mockResolvedValue({
+      status: 'saved_pending_apply',
+      savedRevisionId: 'revision_1',
+      workingVersion: 1,
+    });
     schemaMocks.apply.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValueOnce({});
     const usePage = () =>
       usePageApplyState({
@@ -205,6 +253,7 @@ describe('usePageApplyState', () => {
         onSchemaCommitted: vi.fn(),
       });
     const first = renderHook(usePage);
+    await act(async () => vi.advanceTimersByTime(0));
     await act(async () => {
       await expect(first.result.current.applyPage()).rejects.toThrow();
     });

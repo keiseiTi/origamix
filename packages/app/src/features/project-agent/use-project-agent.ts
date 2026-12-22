@@ -1,15 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
-import {
-  isProjectAgentRun,
-  type ProjectAgentResume,
-  type ProjectAgentDecision,
-} from '@origamix/shared';
+import { type ProjectAgentResume, type ProjectAgentDecision } from '@origamix/shared';
 import { usePreferencesStore } from '@/store/preferences';
-import { usePendingOperations } from '@/store/pending-operations';
-import { ApiRequestError, request } from '@/services/request';
-import { useProjectHistory, readPendingRun, endpoint } from './use-project-history';
+import { usePendingOperations, type ProjectRunAction } from '@/store/pending-operations';
+import { ApiRequestError, isMutationRejected } from '@/services/request';
+import { projectAgentService } from '@/services/project-agent';
+import { observeProjectRunAction, sendProjectRunAction } from '@/hooks/project-run-action';
+import { useProjectHistory } from './use-project-history';
 import { useProjectPages } from './use-project-pages';
 
 export const useProjectAgent = (projectId: string, active: boolean) => {
@@ -24,6 +22,7 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     conversationId,
     conversations,
     loading,
+    historyReady,
     activeRun,
     selectConversation: selectHistory,
     loadEarlier,
@@ -35,6 +34,7 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     setFailure,
     unresolved,
   } = useProjectHistory(projectId, active);
+  const pendingAction = usePendingOperations((state) => state.projectRunActions[projectId]);
   const refreshPages = useProjectPages(projectId, runs);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sending, setSending] = useState(false);
@@ -52,6 +52,8 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
       message.length > 4000 ||
       requestInFlightRef.current ||
       pending?.inFlight ||
+      operations.projectRunActions[projectId] ||
+      !historyReady ||
       configurationRequired ||
       loading ||
       activeRun
@@ -82,82 +84,89 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     setFailure(undefined);
     let startAttempted = false;
     try {
-      let run = previous ? await readPendingRun(body, controller.signal) : undefined;
+      let run = previous
+        ? await projectAgentService.findStartedRun(body, controller.signal)
+        : undefined;
       controller.signal.throwIfAborted();
       if (!run) {
         startAttempted = true;
-        run = await request(`${endpoint}/runs/start`, body, isProjectAgentRun, controller.signal);
+        run = await projectAgentService.start(body, controller.signal);
       }
       controller.signal.throwIfAborted();
       finish(true);
-      setInput('');
-      acceptStart(run, message);
+      const sourceKey = body.conversationId ?? 'new';
+      setDrafts((current) =>
+        current[sourceKey]?.trim() === body.message ? { ...current, [sourceKey]: '' } : current,
+      );
+      acceptStart(run, body.message);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (
+      finish(
         startAttempted &&
-        error instanceof ApiRequestError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        error.status !== 408 &&
-        error.status !== 409
-      )
-        finish(true);
-      else finish(false);
+          isMutationRejected(error) &&
+          !(error instanceof ApiRequestError && error.status === 409),
+      );
       setFailure(error instanceof Error ? error.message : '项目助手请求失败，请重试');
     } finally {
       if (requestInFlightRef.current === controller) {
         requestInFlightRef.current = null;
-        if (!controller.signal.aborted) setSending(false);
+        setSending(false);
       }
     }
   };
 
-  const resumeIdentity = useRef<ProjectAgentResume | null>(null);
-  const resume = async (
-    runId: string,
-    selection: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
-  ) => {
-    if (requestInFlightRef.current || activeRun || loading) return;
-    const previous = runs.find((item) => item.runId === runId);
-    const expectedPageRunId =
-      previous?.status === 'awaiting_clarification'
-        ? undefined
-        : previous?.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId;
-    const old = resumeIdentity.current;
-    const body =
-      old &&
-      old.runId === runId &&
-      old.expectedPageRunId === expectedPageRunId &&
-      old.pageId === selection.pageId &&
-      old.optionId === selection.optionId &&
-      old.message === selection.message &&
-      old.newPage?.name === selection.newPage?.name &&
-      old.newPage?.slug === selection.newPage?.slug
-        ? old
-        : { projectId, runId, submissionId: nanoid(), expectedPageRunId, ...selection };
-    resumeIdentity.current = body;
+  useEffect(() => {
+    if (!active || !historyReady || !pendingAction || pendingAction.inFlight) return;
+    const controller = new AbortController();
+    void observeProjectRunAction(pendingAction, controller.signal)
+      .then((run) => {
+        if (run && !controller.signal.aborted) setFailure(undefined);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [active, historyReady, pendingAction, setFailure]);
+
+  const runAction = async (action: ProjectRunAction, retry = false) => {
+    if (requestInFlightRef.current || activeRun || loading || !historyReady || unresolved) return;
     const controller = new AbortController();
     requestInFlightRef.current = controller;
     setSending(true);
     setFailure(undefined);
     try {
-      const revised = await request(
-        `${endpoint}/runs/resume`,
-        body,
-        isProjectAgentRun,
-        controller.signal,
-      );
+      const revised = await sendProjectRunAction(action, retry, controller.signal);
       controller.signal.throwIfAborted();
-      setRuns((current) => current.map((item) => (item.runId === runId ? revised : item)));
-      resumeIdentity.current = null;
+      setRuns((current) =>
+        current.map((item) =>
+          item.runId === revised.runId && item.updatedAt <= revised.updatedAt ? revised : item,
+        ),
+      );
     } catch (error) {
       if (!controller.signal.aborted)
-        setFailure(error instanceof Error ? error.message : '无法继续项目任务');
+        setFailure(error instanceof Error ? error.message : '无法提交项目操作');
     } finally {
-      if (requestInFlightRef.current === controller) requestInFlightRef.current = null;
-      if (!controller.signal.aborted) setSending(false);
+      if (requestInFlightRef.current === controller) {
+        requestInFlightRef.current = null;
+        setSending(false);
+      }
     }
+  };
+
+  const resume = async (
+    runId: string,
+    selection: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
+  ) => {
+    const previous = runs.find((item) => item.runId === runId);
+    if (!previous || pendingAction) return;
+    const expectedPageRunId =
+      previous.status === 'awaiting_clarification'
+        ? undefined
+        : previous.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId;
+    await runAction({
+      kind: 'resume',
+      before: previous.updatedAt,
+      inFlight: false,
+      input: { projectId, runId, submissionId: nanoid(), expectedPageRunId, ...selection },
+    });
   };
 
   const decide = async (
@@ -165,27 +174,14 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     operationId: string,
     decision: ProjectAgentDecision['decision'],
   ) => {
-    if (requestInFlightRef.current || activeRun || loading) return;
-    const controller = new AbortController();
-    requestInFlightRef.current = controller;
-    setSending(true);
-    setFailure(undefined);
-    try {
-      const revised = await request(
-        `${endpoint}/runs/decide`,
-        { projectId, runId, operationId, decision },
-        isProjectAgentRun,
-        controller.signal,
-      );
-      controller.signal.throwIfAborted();
-      setRuns((current) => current.map((item) => (item.runId === runId ? revised : item)));
-    } catch (error) {
-      if (!controller.signal.aborted)
-        setFailure(error instanceof Error ? error.message : '无法提交删除确认');
-    } finally {
-      if (requestInFlightRef.current === controller) requestInFlightRef.current = null;
-      if (!controller.signal.aborted) setSending(false);
-    }
+    const previous = runs.find((item) => item.runId === runId);
+    if (!previous || pendingAction) return;
+    await runAction({
+      kind: 'decide',
+      before: previous.updatedAt,
+      inFlight: false,
+      input: { projectId, runId, operationId, decision },
+    });
   };
 
   return {
@@ -197,6 +193,7 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     runs,
     activeRun,
     loading,
+    historyReady,
     sending,
     failure,
     configurationRequired,
@@ -208,22 +205,21 @@ export const useProjectAgent = (projectId: string, active: boolean) => {
     loadingMore,
     moreFailure,
     selectConversation: (id: string | null) => {
-      if (id === null && !requestInFlightRef.current && !activeRun && !loading && !unresolved)
-        setDrafts((current) => ({ ...current, new: '' }));
+      if (pendingAction) return;
       return selectHistory(id);
     },
-    conversationActionsDisabled: loading || sending || Boolean(activeRun || unresolved),
+    conversationActionsDisabled:
+      !historyReady || loading || sending || Boolean(activeRun || unresolved || pendingAction),
+    pendingAction: Boolean(pendingAction),
+    retryAction:
+      pendingAction && !pendingAction.inFlight ? () => runAction(pendingAction, true) : undefined,
     retryLoad,
     retrySubmit: unresolved ? () => submit(unresolved.message, true) : undefined,
     retryStatus,
     cancel: async () => {
       if (!activeRun) return;
       try {
-        await request(
-          `${endpoint}/runs/cancel`,
-          { projectId, runId: activeRun.runId },
-          isProjectAgentRun,
-        );
+        await projectAgentService.cancel(projectId, activeRun.runId);
       } catch (error) {
         toast.add({
           title: error instanceof Error ? error.message : '无法停止项目助手',

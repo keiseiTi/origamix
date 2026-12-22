@@ -131,16 +131,19 @@ const fetchWithConnection = async (
     headers: headersFor(current),
   });
 
-export const request = async <T>(
+const sendRequest = async <T>(
   path: string,
   data: object = {},
   validate?: (value: unknown) => value is T,
   signal?: AbortSignal,
+  reconnectRead = false,
 ): Promise<T> => {
   const body = JSON.stringify(data);
+  let generation = connectionGeneration;
   const current = await getApiConnection();
   signal?.throwIfAborted();
-  let generation = connectionGeneration;
+  if (generation !== connectionGeneration || !backendAvailable)
+    throw new BackendConnectionChangedError();
   let response: Response;
   try {
     response = await fetchWithConnection(current, path, body, signal);
@@ -158,13 +161,18 @@ export const request = async <T>(
   if (generation !== connectionGeneration || !backendAvailable)
     throw new BackendConnectionChangedError();
   if (response.status === 401 && window.api?.backend?.getConnection) {
-    const refreshed = await refreshBackendConnection();
+    const refreshing = refreshBackendConnection();
+    generation = connectionGeneration;
+    const refreshed = await refreshing;
+    signal?.throwIfAborted();
+    if (generation !== connectionGeneration || !backendAvailable)
+      throw new BackendConnectionChangedError();
     if (
       refreshed.serviceInstanceId !== current.serviceInstanceId ||
       refreshed.baseUrl !== current.baseUrl ||
       refreshed.token !== current.token
     ) {
-      generation = connectionGeneration;
+      if (!reconnectRead) throw new BackendConnectionChangedError();
       response = await fetchWithConnection(refreshed, path, body, signal);
     }
   }
@@ -186,3 +194,17 @@ export const request = async <T>(
     throw new ApiRequestError('服务返回数据无效', 500, response.status);
   return result.data as T;
 };
+
+export const request = <T>(
+  path: string,
+  data: object = {},
+  validate?: (value: unknown) => value is T,
+  signal?: AbortSignal,
+): Promise<T> => sendRequest(path, data, validate, signal);
+
+export const readRequest = <T>(
+  path: string,
+  data: object = {},
+  validate?: (value: unknown) => value is T,
+  signal?: AbortSignal,
+): Promise<T> => sendRequest(path, data, validate, signal, true);

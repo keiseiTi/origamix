@@ -386,7 +386,11 @@ describe('workspace recovery controls', () => {
     const saved = { schema: finalSchema, revisionId: 'revision_2', workingVersion: 5 };
     mocks.saveRevision.mockResolvedValue(saved);
     mocks.workingState.mockResolvedValue(saved);
-    mocks.applyState.mockResolvedValue({ status: 'saved_pending_apply' });
+    mocks.applyState.mockResolvedValue({
+      status: 'saved_pending_apply',
+      savedRevisionId: saved.revisionId,
+      workingVersion: saved.workingVersion,
+    });
     fireEvent.click(save());
     await waitFor(() => expect(apply().disabled).toBe(false));
     expect(mocks.apply).not.toHaveBeenCalled();

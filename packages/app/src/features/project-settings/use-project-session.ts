@@ -1,4 +1,7 @@
-import { notifyProjectPagesChanged } from '@/services/project-page-events';
+import {
+  notifyProjectPagesChanged,
+  subscribeProjectPagesChanged,
+} from '@/services/project-page-events';
 import { toast } from '@/lib/workbench-toast';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
@@ -73,6 +76,44 @@ export const useProjectSettingsSession = (projectId: string) => {
       controller.abort();
     };
   }, [projectId, attempt, publish]);
+
+  const hasDraft = Boolean(draft);
+  const [pageChanges, setPageChanges] = useState(0);
+  const observedPageChanges = useRef(0);
+  useEffect(
+    () => subscribeProjectPagesChanged(projectId, () => setPageChanges((value) => value + 1)),
+    [projectId],
+  );
+  useEffect(() => {
+    if (busy || !hasDraft || pageChanges === observedPageChanges.current) return;
+    let disposed = false;
+    void projectsService
+      .settings(projectId)
+      .then((next) => {
+        const form = current.current;
+        if (disposed || saving.current || form?.draft.projectId !== projectId) return;
+        if (next.projectId !== projectId) throw new Error('读取的设置与当前项目不一致');
+        observedPageChanges.current = pageChanges;
+        const merged = reconcileProjectSettings(form.baseline, form.draft, next);
+        if (merged.conflicts.length) {
+          publish({
+            ...form,
+            draft: { ...form.draft, pages: next.pages },
+            stale: true,
+            latest: next,
+          });
+        } else {
+          publish({ draft: merged.draft, baseline: next, stale: false });
+          setError(projectShellIssue(merged.draft.shell, next.pages) ?? undefined);
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!disposed) setError(reason instanceof Error ? reason.message : '无法刷新项目页面列表');
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [busy, hasDraft, pageChanges, projectId, publish]);
 
   const readDraft = () => {
     const form = current.current;

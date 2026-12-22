@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import type { CreateAgentRunRequest, ProjectAgentStart } from '@origamix/shared';
+import type {
+  CreateAgentRunRequest,
+  ProjectAgentDecision,
+  ProjectAgentResume,
+  ProjectAgentStart,
+} from '@origamix/shared';
 
 export const pageOperationKey = (projectId: string, pageId: string): string =>
   JSON.stringify([projectId, pageId]);
@@ -13,11 +18,21 @@ type ApplyRequest = {
 type AgentRequest = { input: CreateAgentRunRequest; inFlight: boolean };
 type ProjectAgentRequest = { input: ProjectAgentStart; inFlight: boolean };
 
+export type ProjectRunAction = {
+  before: string;
+  inFlight: boolean;
+} & (
+  { kind: 'resume'; input: ProjectAgentResume } | { kind: 'decide'; input: ProjectAgentDecision }
+);
+
 interface PendingOperations {
   applies: Record<string, ApplyRequest>;
   agents: Record<string, AgentRequest>;
   agentPreparations: Record<string, string>;
   projectAgents: Record<string, ProjectAgentRequest>;
+  projectRunActions: Record<string, ProjectRunAction>;
+  setProjectRunAction: (action: ProjectRunAction) => void;
+  finishProjectRunAction: (action: ProjectRunAction, confirmed: boolean) => void;
   setProjectAgent: (request: ProjectAgentRequest) => void;
   finishProjectAgent: (projectId: string, requestId: string, confirmed: boolean) => void;
   setApply: (key: string, request: ApplyRequest) => void;
@@ -35,6 +50,20 @@ export const usePendingOperations = create<PendingOperations>((set, get) => ({
   agents: {},
   agentPreparations: {},
   projectAgents: {},
+  projectRunActions: {},
+  setProjectRunAction: (action) =>
+    set((state) => ({
+      projectRunActions: { ...state.projectRunActions, [action.input.projectId]: action },
+    })),
+  finishProjectRunAction: (action, confirmed) =>
+    set((state) => {
+      const projectId = action.input.projectId;
+      if (state.projectRunActions[projectId] !== action) return state;
+      const projectRunActions = { ...state.projectRunActions };
+      if (confirmed) delete projectRunActions[projectId];
+      else projectRunActions[projectId] = { ...action, inFlight: false };
+      return { projectRunActions };
+    }),
   setProjectAgent: (request) =>
     set((state) => ({
       projectAgents: { ...state.projectAgents, [request.input.projectId]: request },

@@ -1,3 +1,4 @@
+import { signOutWebSession } from '@/services/web-session';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { isMacDesktop, workbenchHost } from '@/lib/workbench-host';
 import { ProjectExportDialog } from '../dialogs/project-export-dialog';
@@ -76,8 +77,7 @@ export const Sidebar = ({
     setActionError(null);
     try {
       await flushEditor();
-      const response = await fetch('/auth/logout', { method: 'POST' });
-      if (!response.ok) throw new Error('退出登录失败，请重试');
+      await signOutWebSession();
       clearWorkspaceSession();
       window.location.replace('/auth/login');
     } catch (error) {

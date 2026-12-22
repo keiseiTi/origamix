@@ -1,31 +1,11 @@
 import { projectTaskUpdates } from '@/hooks/project-page-task';
 import { useEffect, useRef, useState } from 'react';
-import {
-  isProjectAgentConversationList,
-  isProjectAgentRun,
-  isProjectAgentRunList,
-  type ProjectAgentRun,
-  type ProjectAgentStart,
-} from '@origamix/shared';
+import type { ProjectAgentRun } from '@origamix/shared';
 import { usePendingOperations } from '@/store/pending-operations';
-import { ApiRequestError, request } from '@/services/request';
+import { ApiRequestError, subscribeBackendStatus } from '@/services/request';
+import { projectAgentService } from '@/services/project-agent';
 
-export const endpoint = '/projects/agent';
-type ConversationList = { id: string; title: string; updatedAt: string }[];
-
-export const readPendingRun = async (input: ProjectAgentStart, signal: AbortSignal) => {
-  try {
-    return await request(
-      `${endpoint}/runs/get`,
-      { projectId: input.projectId, runId: input.clientRequestId },
-      isProjectAgentRun,
-      signal,
-    );
-  } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 404) return undefined;
-    throw error;
-  }
-};
+type ConversationList = Awaited<ReturnType<typeof projectAgentService.listConversations>>;
 
 const pageSize = 20;
 const readPage = (
@@ -34,10 +14,10 @@ const readPage = (
   signal: AbortSignal,
   before?: Pick<ProjectAgentRun, 'createdAt' | 'runId'>,
 ) =>
-  request(
-    endpoint + '/conversations/get',
-    { projectId, conversationId, limit: pageSize + 1, before, includeRunning: !before },
-    isProjectAgentRunList,
+  projectAgentService.getConversation(
+    projectId,
+    conversationId,
+    { limit: pageSize + 1, before, includeRunning: !before },
     signal,
   );
 
@@ -85,22 +65,27 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
   const [conversations, setConversations] = useState<ConversationList>([]);
   const [runs, setRuns] = useState<ProjectAgentRun[]>([]);
   const [loading, setLoading] = useState(true);
+  const [confirmedScope, setConfirmedScope] = useState<string>();
+  const historyReady = confirmedScope === projectId;
   const [failure, setFailure] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [pollAttempt, setPollAttempt] = useState(0);
   const requestInFlightRef = useRef<AbortController | null>(null);
+  const restoreRef = useRef<AbortController | null>(null);
   const unresolved = usePendingOperations((state) => state.projectAgents[projectId]?.input);
   const activeRun = runs.find((run) => run.status === 'running');
 
   useEffect(() => {
     const controller = new AbortController();
+    restoreRef.current = controller;
     const restore = async () => {
       const pending = usePendingOperations.getState().projectAgents[projectId]?.input;
-      const retained = pending ? await readPendingRun(pending, controller.signal) : undefined;
-      const items = await request(
-        `${endpoint}/conversations/list`,
-        { projectId, limit: pageSize + 1 },
-        isProjectAgentConversationList,
+      const retained = pending
+        ? await projectAgentService.findStartedRun(pending, controller.signal)
+        : undefined;
+      const items = await projectAgentService.listConversations(
+        projectId,
+        pageSize + 1,
         controller.signal,
       );
       let selectedId: string | null = null;
@@ -126,6 +111,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       acceptSummaries(items, false);
       setConversationId(selected ?? null);
       acceptPage(restored);
+      setConfirmedScope(projectId);
       if (pending && retained)
         usePendingOperations
           .getState()
@@ -143,16 +129,34 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     return () => controller.abort();
   }, [projectId, selectionKey, attempt]);
 
+  useEffect(
+    () =>
+      subscribeBackendStatus((status) => {
+        requestInFlightRef.current?.abort();
+        restoreRef.current?.abort();
+        setConfirmedScope(undefined);
+        if (status === 'ready') {
+          setLoading(true);
+          setFailure(undefined);
+          setAttempt((value) => value + 1);
+        } else {
+          setLoading(false);
+          setFailure('后端暂不可用，请重新加载确认项目运行状态');
+        }
+      }),
+    [],
+  );
+
   useEffect(() => {
-    if (!conversationId) return;
+    if (!conversationId || !historyReady) return;
     try {
       sessionStorage.setItem(selectionKey, conversationId);
     } catch {
       // Run records and history remain available on the server.
     }
-  }, [conversationId, selectionKey]);
+  }, [conversationId, historyReady, selectionKey]);
 
-  useEffect(() => () => requestInFlightRef.current?.abort(), []);
+  useEffect(() => () => requestInFlightRef.current?.abort(), [projectId]);
 
   useEffect(
     () =>
@@ -175,20 +179,12 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const run = await request(
-          `${endpoint}/runs/get`,
-          { projectId, runId: activeRunId },
-          isProjectAgentRun,
-          controller.signal,
-        );
+        const run = await projectAgentService.getRun(projectId, activeRunId, controller.signal);
         if (controller.signal.aborted) return;
         setFailure(undefined);
         setRuns((current) =>
           current.map((item) =>
-            item.runId === run.runId &&
-            (item.status !== run.status || item.updatedAt !== run.updatedAt)
-              ? run
-              : item,
+            item.runId === run.runId && item.updatedAt < run.updatedAt ? run : item,
           ),
         );
         if (run.status !== 'running') {
@@ -213,7 +209,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
   }, [projectId, activeRunId, pollAttempt]);
 
   const selectConversation = async (id: string | null) => {
-    if (requestInFlightRef.current || activeRun || loading || unresolved) return;
+    if (requestInFlightRef.current || activeRun || loading || !historyReady || unresolved) return;
     setFailure(undefined);
     if (id === null) {
       setConversationId(null);
@@ -245,11 +241,11 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     setLoadingMore(true);
     setMoreFailure(undefined);
     try {
-      const items = await request(
-        endpoint + '/conversations/list',
-        { projectId, limit: pageSize + 1, after: cursor },
-        isProjectAgentConversationList,
+      const items = await projectAgentService.listConversations(
+        projectId,
+        pageSize + 1,
         controller.signal,
+        cursor,
       );
       if (!controller.signal.aborted) acceptSummaries(items, true);
     } catch (error) {
@@ -317,10 +313,10 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
         )
         .map((run) => run.runId);
       for (let i = 0; i < ids.length; i += pageSize) {
-        const items = await request(
-          endpoint + '/conversations/get',
-          { projectId, conversationId, runIds: ids.slice(i, i + pageSize) },
-          isProjectAgentRunList,
+        const items = await projectAgentService.getConversation(
+          projectId,
+          conversationId,
+          { runIds: ids.slice(i, i + pageSize) },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -360,7 +356,9 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
 
   return {
     acceptStart,
+    historyReady,
     retryLoad: () => {
+      setConfirmedScope(undefined);
       setLoading(true);
       setFailure(undefined);
       setAttempt((value) => value + 1);

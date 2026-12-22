@@ -17,12 +17,13 @@ import type {
 import {
   getApiConnection,
   refreshBackendConnection,
+  readRequest,
   request,
   subscribeBackendStatus,
 } from './request';
 
 export const getPageAgentActivity = (projectId: string, pageId: string) =>
-  request<GetPageAgentActivityResponse>(
+  readRequest<GetPageAgentActivityResponse>(
     '/agent/pages/activity',
     { projectId, pageId },
     (value): value is GetPageAgentActivityResponse =>
@@ -30,7 +31,11 @@ export const getPageAgentActivity = (projectId: string, pageId: string) =>
   );
 
 export const listConversations = (projectId: string, pageId: string, offset?: number) =>
-  request<ListConversationsResponse>('/agent/conversations/list', { projectId, pageId, offset });
+  readRequest<ListConversationsResponse>('/agent/conversations/list', {
+    projectId,
+    pageId,
+    offset,
+  });
 
 export const listMessages = (
   projectId: string,
@@ -38,7 +43,7 @@ export const listMessages = (
   conversationId: string,
   cursor?: { afterSequence: number } | { beforeSequence: number },
 ) =>
-  request<ListMessagesResponse>('/agent/messages/list', {
+  readRequest<ListMessagesResponse>('/agent/messages/list', {
     projectId,
     pageId,
     conversationId,
@@ -53,7 +58,7 @@ export const createAgentRun = (input: CreateAgentRunRequest) =>
   );
 
 export const getAgentRun = (projectId: string, runId: string) =>
-  request<GetAgentRunResponse>('/agent/runs/get', { projectId, runId });
+  readRequest<GetAgentRunResponse>('/agent/runs/get', { projectId, runId });
 
 export const cancelAgentRun = (projectId: string, runId: string, requestId: string) =>
   request<CancelAgentRunResponse>('/agent/runs/cancel', {

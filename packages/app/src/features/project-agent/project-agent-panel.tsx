@@ -93,12 +93,30 @@ export const ProjectAgentPanel = ({
           />
           <div role='log' aria-label='项目对话' className='space-y-4'>
             {loading && <p role='status'>正在加载项目对话…</p>}
-            {failure && (
+            {(failure || projectAgent.pendingAction) && (
               <div role='alert' className='space-y-2 text-destructive'>
-                <p>{failure}</p>
-                {activeRun ? (
+                <p>{failure ?? '上一项项目操作的结果尚待确认。'}</p>
+                {!projectAgent.historyReady ? (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={loading}
+                    onClick={projectAgent.retryLoad}
+                  >
+                    重新加载
+                  </Button>
+                ) : activeRun ? (
                   <Button size='sm' variant='outline' onClick={projectAgent.retryStatus}>
                     重新查询
+                  </Button>
+                ) : projectAgent.retryAction ? (
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    disabled={sending || loading}
+                    onClick={() => void projectAgent.retryAction?.()}
+                  >
+                    核对并重试原操作
                   </Button>
                 ) : projectAgent.retrySubmit ? (
                   <Button
@@ -109,14 +127,7 @@ export const ProjectAgentPanel = ({
                   >
                     重试原请求
                   </Button>
-                ) : (
-                  !runs.length &&
-                  !input && (
-                    <Button size='sm' variant='outline' onClick={projectAgent.retryLoad}>
-                      重新加载
-                    </Button>
-                  )
-                )}
+                ) : null}
               </div>
             )}
             {projectAgent.loadEarlier && (
@@ -229,7 +240,14 @@ export const ProjectAgentPanel = ({
           onSubmit={() => void submit()}
           onCancel={() => void projectAgent.cancel()}
           running={Boolean(activeRun)}
-          disabled={Boolean(activeRun) || sending || loading || configurationRequired}
+          disabled={
+            !projectAgent.historyReady ||
+            projectAgent.pendingAction ||
+            Boolean(activeRun) ||
+            sending ||
+            loading ||
+            configurationRequired
+          }
           configurationRequired={configurationRequired}
           onConfigureModel={onConfigureModel}
           placeholder='例如：把患者列表加入侧边导航菜单'

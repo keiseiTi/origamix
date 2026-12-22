@@ -29,3 +29,8 @@ export const checkWebSession = async (signal: AbortSignal) => {
   if (response.ok) updateWebSession(false);
   else observeWebSession(response);
 };
+
+export const signOutWebSession = async () => {
+  const response = await fetch('/auth/logout', { method: 'POST' });
+  if (!response.ok) throw new Error('退出登录失败，请重试');
+};

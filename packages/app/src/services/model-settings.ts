@@ -1,6 +1,6 @@
 import type { ModelProviderOption, ModelSettings } from '@origamix/shared';
 import { workbenchHost } from '@/lib/workbench-host';
-import { request } from './request';
+import { readRequest, request } from './request';
 
 type ModelConfiguration = {
   settings: ModelSettings;
@@ -8,7 +8,7 @@ type ModelConfiguration = {
 };
 
 export const getModelSettings = async (): Promise<ModelConfiguration> => {
-  if (workbenchHost() === 'web') return request('/settings/model/get');
+  if (workbenchHost() === 'web') return readRequest('/settings/model/get');
   const desktop = window.api?.settings;
   if (!desktop) throw new Error('无法读取模型设置');
   const [settings, providers] = await Promise.all([

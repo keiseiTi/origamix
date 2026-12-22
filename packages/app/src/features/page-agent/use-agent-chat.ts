@@ -1,7 +1,6 @@
-import { pageTaskUpdates, projectTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
+import { pageTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
 import { useAgentChanges, type AgentBaseline, type AgentChanges } from './use-agent-changes';
 import {
-  isProjectAgentRun,
   isAgentCommitRetryBlocked,
   type AgentRun,
   type RuntimeRepairEvidence,
@@ -9,7 +8,9 @@ import {
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { cancelAgentRun, getAgentRun, listConversations } from '@/services/agent';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
-import { request as apiRequest, subscribeBackendStatus } from '@/services/request';
+import { subscribeBackendStatus } from '@/services/request';
+import { projectAgentService } from '@/services/project-agent';
+import { observeProjectRunAction, sendProjectRunAction } from '@/hooks/project-run-action';
 import { schemaService } from '@/services/schema';
 import {
   agentChatReducer,
@@ -211,6 +212,29 @@ export const useAgentChat = (
     setUpdatedConversationId(undefined);
 
   const task = state.run?.projectTask;
+  const pendingProjectRetry = usePendingOperations((store) => {
+    const action = store.projectRunActions[projectId];
+    return action?.kind === 'resume' &&
+      task?.runId === action.input.runId &&
+      task?.pageRunId === action.input.expectedPageRunId
+      ? action
+      : undefined;
+  });
+
+  useEffect(() => {
+    if (!active || !pendingProjectRetry || pendingProjectRetry.inFlight) return;
+    const controller = new AbortController();
+    void observeProjectRunAction(pendingProjectRetry, controller.signal)
+      .then((run) => {
+        if (run && !controller.signal.aborted) {
+          setHistoryReady(null);
+          void Promise.all([loadAuthority(), refreshPageActivity(true)]);
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [active, pendingProjectRetry, loadAuthority, refreshPageActivity]);
+
   useEffect(() => {
     if (!active || task?.status !== 'running') return;
     const timer = window.setInterval(() => {
@@ -250,7 +274,7 @@ export const useAgentChat = (
 
   const pageRun = pageActivity.snapshot?.activeRun ?? null;
   const activity =
-    !pageActivity.snapshot || pending || preparing
+    !pageActivity.snapshot || pending || preparing || pendingProjectRetry
       ? 'unknown'
       : pageRun || activeRunId || task?.status === 'running'
         ? 'running'
@@ -331,7 +355,6 @@ export const useAgentChat = (
     retryText && !retryText.startsWith('选择澄清项：') ? failedRun?.runId : undefined;
 
   const delegated = Boolean(task || /^project_[a-f0-9]{32}_\d+$/.test(failedRun?.requestId ?? ''));
-  const projectRetry = useRef<{ childId: string; submissionId: string } | null>(null);
   const retry = useCallback(async (): Promise<void> => {
     const request = usePendingOperations.getState().agents[pageKey];
     if (request) {
@@ -340,6 +363,19 @@ export const useAgentChat = (
         .map((block) => block.text)
         .join('\n');
       await submit({ text }, request.input);
+      return;
+    }
+    if (pendingProjectRetry) {
+      if (sendingRef.current || pendingProjectRetry.inFlight) return;
+      sendingRef.current = true;
+      setHistoryReady(null);
+      const current = captureSession();
+      try {
+        await sendProjectRunAction(pendingProjectRetry, true);
+      } finally {
+        sendingRef.current = false;
+        if (current()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
+      }
       return;
     }
     if (retryRunId) {
@@ -351,21 +387,30 @@ export const useAgentChat = (
         sendingRef.current = true;
         const current = captureSession();
         setHistoryReady(null);
-        if (projectRetry.current?.childId !== retryRunId)
-          projectRetry.current = { childId: retryRunId, submissionId: nanoid() };
         try {
-          const run = await apiRequest(
-            '/projects/agent/runs/resume',
+          if (usePendingOperations.getState().projectRunActions[projectId])
+            throw new Error('请先在项目对话中确认上一项操作的结果');
+          const run = await projectAgentService.getRun(projectId, task.runId);
+          if (!current()) return;
+          if (
+            !['failed', 'interrupted', 'cancelled'].includes(run.status) ||
+            run.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId !== retryRunId
+          )
+            throw new Error('页面任务已更新，请查看最新状态');
+          await sendProjectRunAction(
             {
-              projectId,
-              runId: task.runId,
-              expectedPageRunId: retryRunId,
-              submissionId: projectRetry.current.submissionId,
+              kind: 'resume',
+              before: run.updatedAt,
+              inFlight: false,
+              input: {
+                projectId,
+                runId: task.runId,
+                expectedPageRunId: retryRunId,
+                submissionId: nanoid(),
+              },
             },
-            isProjectAgentRun,
+            false,
           );
-          projectTaskUpdates.setState({ run });
-          projectRetry.current = null;
         } finally {
           sendingRef.current = false;
           if (current()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
@@ -376,6 +421,7 @@ export const useAgentChat = (
     } else await Promise.all([loadAuthority(), refreshPageActivity(true)]);
   }, [
     canSend,
+    pendingProjectRetry,
     pageKey,
     loadAuthority,
     refreshPageActivity,
@@ -423,7 +469,9 @@ export const useAgentChat = (
     loadOlderMessages,
     conversationId,
     selectConversation,
-    pendingSubmission: Boolean(pending && !pending.inFlight),
+    pendingSubmission: Boolean(
+      (pending && !pending.inFlight) || (pendingProjectRetry && !pendingProjectRetry.inFlight),
+    ),
     clarificationExpired: Boolean(
       clarification &&
       (rejectedClarification === clarification.clarificationId ||

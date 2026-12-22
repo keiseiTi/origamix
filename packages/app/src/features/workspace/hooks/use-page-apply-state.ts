@@ -48,6 +48,7 @@ export const usePageApplyState = ({
     pageKey: string;
     value: PageApplyStatus;
     reload?: ReloadFromProjectRequest;
+    savedRevisionId?: string;
   }>({
     pageKey,
     value: 'loading',
@@ -70,8 +71,8 @@ export const usePageApplyState = ({
       : 'loading';
 
   const setApplyStatus = useCallback(
-    (value: PageApplyStatus, reload?: ReloadFromProjectRequest): void =>
-      setApplyState({ pageKey, value, reload }),
+    (value: PageApplyStatus, reload?: ReloadFromProjectRequest, savedRevisionId?: string): void =>
+      setApplyState({ pageKey, value, reload, savedRevisionId }),
     [pageKey],
   );
 
@@ -83,11 +84,12 @@ export const usePageApplyState = ({
       value: PageApplyStatus,
       version?: number,
       reload?: ReloadFromProjectRequest,
+      savedRevisionId?: string,
     ) => {
       if (pageKeyRef.current !== requestPageKey || sequence <= requestState.accepted) return;
       requestState.accepted = sequence;
       if (version !== undefined) onWorkingObserved?.(version);
-      setApplyStatus(value, reload);
+      setApplyStatus(value, reload, savedRevisionId);
     };
     try {
       if (isWeb) {
@@ -99,10 +101,15 @@ export const usePageApplyState = ({
         return;
       }
       const state = await schemaService.applyState(projectId, pageId);
-      publish(state.status, state.workingVersion, {
-        expectedWorkingVersion: state.workingVersion,
-        expectedTargetHash: state.targetSchemaHash,
-      });
+      publish(
+        state.status,
+        state.workingVersion,
+        {
+          expectedWorkingVersion: state.workingVersion,
+          expectedTargetHash: state.targetSchemaHash,
+        },
+        state.savedRevisionId,
+      );
     } catch {
       publish('error');
     }
@@ -139,21 +146,31 @@ export const usePageApplyState = ({
 
   const applyPage = async (): Promise<void> => {
     const requestPageKey = pageOperationKey(projectId, pageId);
-    await working.flush();
-    if (pageKeyRef.current !== requestPageKey) return;
-    const current = await schemaService.workingState(projectId, pageId);
-    if (pageKeyRef.current !== requestPageKey) return;
+    const displayed =
+      applyState.pageKey === requestPageKey &&
+      applyState.value === 'saved_pending_apply' &&
+      applyState.savedRevisionId &&
+      applyState.reload
+        ? {
+            revisionId: applyState.savedRevisionId,
+            workingVersion: applyState.reload.expectedWorkingVersion,
+          }
+        : null;
     const operations = usePendingOperations.getState();
+    if (pageKeyRef.current !== requestPageKey) return;
     const previousRequest = operations.applies[requestPageKey];
     if (previousRequest?.inFlight) throw new Error('应用请求仍在处理中，请稍后重试');
-    if (!previousRequest && !current.revisionId) throw new Error('请先保存版本，再应用到项目');
-    const request = previousRequest ?? {
-      revisionId: current.revisionId!,
-      workingVersion: current.workingVersion,
-      clientRequestId: nanoid(),
-    };
+    const request = previousRequest ?? (displayed && { ...displayed, clientRequestId: nanoid() });
+    if (!request) throw new Error('请刷新应用状态后重新确认');
     operations.setApply(requestPageKey, { ...request, inFlight: true });
+    let attempted = false;
     try {
+      if (!previousRequest) await working.flush();
+      if (pageKeyRef.current !== requestPageKey) {
+        operations.finishApply(requestPageKey, request.clientRequestId, !previousRequest);
+        return;
+      }
+      attempted = true;
       await schemaService.apply(
         projectId,
         pageId,
@@ -166,10 +183,11 @@ export const usePageApplyState = ({
       toast.add({ title: '已应用到项目', type: 'success' });
       await refreshApplyState();
     } catch (error) {
-      const rejected = isMutationRejected(error);
+      const rejected = !attempted || isMutationRejected(error);
       if (pageKeyRef.current === requestPageKey)
         setApplyStatus(rejected ? 'error' : 'result_pending');
       operations.finishApply(requestPageKey, request.clientRequestId, rejected);
+      if (rejected && pageKeyRef.current === requestPageKey) await refreshApplyState();
       throw error;
     }
   };
