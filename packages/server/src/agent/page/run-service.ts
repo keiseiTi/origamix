@@ -1,7 +1,12 @@
 import type { AgentRunStatus, PageAgentOutcome } from '@origamix/shared';
 import { conflict, notFound } from '../../errors';
-import type { AgentRunRecord } from '../persistence/run-repository';
-import type { AgentRunStatusPatch, AgentRunStore } from '../persistence/contracts';
+import {
+  isTerminalRunStatus,
+  type AgentRunRecord,
+  type AgentRunStatusPatch,
+  type AgentRunStore,
+  type AgentRunTransition,
+} from '../persistence/contracts';
 import { redactAgentMessage } from '../events/safe-error';
 import { workingCommitUnconfirmed } from '../model/agent-engine';
 
@@ -23,7 +28,6 @@ export const workingCommitRecoveryConflict = {
   errorMessage: 'Agent 提交回执与当前草稿不一致，请核对页面草稿。',
 } as const;
 
-const terminal = new Set<AgentRunStatus>(['completed', 'failed', 'cancelled', 'interrupted']);
 const transitions: Record<AgentRunStatus, readonly AgentRunStatus[]> = {
   queued: ['preparing', 'cancelling', 'failed', 'interrupted'],
   preparing: ['reasoning', 'cancelling', 'failed', 'interrupted'],
@@ -65,23 +69,10 @@ export class AgentRunService {
   async transition(
     runId: string,
     status: AgentRunStatus,
-    patch: {
-      resultWorkingVersion?: number;
-      resultWorkingHash?: string;
-      errorCode?: string;
-      errorMessage?: string;
-      durationMs?: number;
-      outcome?: PageAgentOutcome;
-      outcomeJson?: unknown;
-      repairAttempts?: number;
-      operationCount?: number;
-      operationDigest?: string;
-      failureStage?: string;
-      recoveredCommit?: boolean;
-    } = {},
+    patch: AgentRunTransition = {},
   ): Promise<AgentRunRecord> {
     const current = await this.require(runId);
-    if (current.status === status && terminal.has(status)) return current;
+    if (current.status === status && isTerminalRunStatus(status)) return current;
     if (!canTransitionAgentRun(current.status, status)) {
       throw conflict(`Agent Run 不能从 ${current.status} 转换到 ${status}`);
     }
@@ -89,14 +80,14 @@ export class AgentRunService {
     const changed = await this.runs.updateStatus(runId, [current.status], {
       status,
       updatedAt: timestamp,
-      ...(terminal.has(status) ? { finishedAt: timestamp } : {}),
+      ...(isTerminalRunStatus(status) ? { finishedAt: timestamp } : {}),
       ...(status === 'failed' || status === 'interrupted' ? { failureStage: current.status } : {}),
       ...patch,
       ...(patch.errorMessage ? { errorMessage: redactSafeMessage(patch.errorMessage) } : {}),
     });
     if (!changed) {
       const raced = await this.require(runId);
-      if (raced.status === status && terminal.has(status)) return raced;
+      if (raced.status === status && isTerminalRunStatus(status)) return raced;
       throw conflict(`Agent Run 状态已从 ${current.status} 变化`);
     }
     const next = await this.require(runId);
@@ -115,7 +106,7 @@ export class AgentRunService {
       current.resultWorkingHash === resultWorkingHash
     )
       return current;
-    if (terminal.has(current.status))
+    if (isTerminalRunStatus(current.status))
       throw conflict('已结束的 Agent Run 不能记录新的 Working 版本');
     const changed = await this.runs.updateStatus(runId, [current.status], {
       status: current.status,
@@ -133,7 +124,7 @@ export class AgentRunService {
     // `committing` means the Working replacement has crossed its durable commit point.
     // Cancellation can no longer truthfully report an unmodified page.
     if (current.status === 'committing') return current;
-    if (terminal.has(current.status)) return current;
+    if (isTerminalRunStatus(current.status)) return current;
     const changed = await this.runs.updateStatus(runId, [current.status], {
       status: 'cancelling',
       updatedAt: new Date().toISOString(),
@@ -144,7 +135,7 @@ export class AgentRunService {
       return next;
     }
     const raced = await this.require(runId);
-    if (terminal.has(raced.status) || raced.status === 'cancelling') return raced;
+    if (isTerminalRunStatus(raced.status) || raced.status === 'cancelling') return raced;
     throw conflict(`Agent Run 状态已从 ${current.status} 变化`);
   }
 

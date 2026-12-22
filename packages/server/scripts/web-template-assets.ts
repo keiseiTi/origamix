@@ -1,3 +1,4 @@
+import { isTemplateVersion } from './template-version.ts';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,11 +8,7 @@ export const loadWebTemplate = async (directory: string) => {
   const { version, file, sha256, size } = JSON.parse(
     await readFile(join(directory, 'manifest.json'), 'utf8'),
   );
-  if (
-    typeof version !== 'string' ||
-    !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(version) ||
-    file !== `origamix-template-${version}.zip`
-  )
+  if (!isTemplateVersion(version) || file !== `origamix-template-${version}.zip`)
     throw new Error('Web 模板清单无效');
   const body = await readFile(join(directory, file));
   if (size !== body.length || sha256 !== createHash('sha256').update(body).digest('hex'))

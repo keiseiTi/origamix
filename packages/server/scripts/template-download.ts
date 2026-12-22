@@ -1,3 +1,4 @@
+import { isTemplateVersion } from './template-version.ts';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,8 +25,7 @@ export const prepareWebTemplate = async () => {
   try {
     await prepareTemplateArtifact({ targetTemplate });
     const { version } = JSON.parse(await readFile(join(targetTemplate, 'package.json'), 'utf8'));
-    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(version))
-      throw new Error('模板版本无效');
+    if (!isTemplateVersion(version)) throw new Error('模板版本无效');
     const body = Buffer.from(zipSync(await collectFiles(targetTemplate), { mtime: archiveTime }));
     return { version, body, sha256: createHash('sha256').update(body).digest('hex') };
   } finally {

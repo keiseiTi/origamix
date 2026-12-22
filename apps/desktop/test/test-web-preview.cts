@@ -61,7 +61,7 @@ app
         .executeJavaScript(`[...document.querySelectorAll('[role="dialog"] button')]
         .find((button) => button.textContent.trim() === '取消').click()`);
     }
-    const fixture: { name: string; pageName: string } = await window.webContents
+    const fixture: { name: string; pageName: string; pageId: string } = await window.webContents
       .executeJavaScript(`(async () => {
     const baseUrl = location.origin + '/api/v1';
     const request = async (path, body = {}) => {
@@ -77,7 +77,7 @@ app
     const pageName = 'Preview ' + project.id;
     const page = await request('/pages/create', { projectId: project.id, name: pageName, slug: 'home' });
     await (${seedPreviewPage.toString()})(request, project.id, baseUrl, page.id);
-    return { name: project.name, pageName };
+    return { name: project.name, pageName, pageId: page.id };
   })()`);
     await window.loadURL(password ? new URL('/workspace/direct/', url).href : url.origin);
     await verifyPreview(window.webContents, fixture.pageName);
@@ -96,7 +96,7 @@ app
       await waitFor(() =>
         window.webContents.executeJavaScript(`(() => {
           const save = [...document.querySelectorAll('button')].find((button) =>
-            button.getClientRects().length && !button.disabled && button.textContent.trim() === '保存版本',
+            button.getClientRects().length && !button.disabled && button.getAttribute('aria-label') === '保存',
           );
           if (!save) return false;
           save.click();
@@ -104,7 +104,16 @@ app
         })()`),
       );
       await waitFor(() =>
-        window.webContents.executeJavaScript(`document.body.innerText.includes('版本已保存')`),
+        window.webContents.executeJavaScript(`(async () => {
+          const response = await fetch('/api/v1/pages/working-state/get', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(${JSON.stringify({ projectId, pageId: fixture.pageId })}),
+          });
+          const result = await response.json();
+          if (!result.success) throw new Error('Unable to verify the saved preview page');
+          const { workingHash, savedSchemaHash, schema } = result.data;
+          return Boolean(workingHash && workingHash === savedSchemaHash && schema.elements.preview_button);
+        })()`),
       );
     }
     if (projectId)

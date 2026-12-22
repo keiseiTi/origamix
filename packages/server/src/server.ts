@@ -1,5 +1,5 @@
 import { createProjectAgentTools } from './agent/project/project-agent-tools';
-import { sqliteProjectAgentRepository } from './agent/project/project-agent-repository';
+import { sqliteProjectAgentRepository } from './agent/project/sqlite-project-agent-repository';
 import { createProjectAgentService } from './agent/project/project-agent-service';
 import { createProjectAgent } from './agent/project/project-agent';
 import { createLogger } from './logging/logger';
@@ -70,6 +70,7 @@ export const startServer = async (input: {
       input.templatePath,
       projectApplyService,
       (projectId, pageId) => runtimeDiagnostics.clear(projectId, pageId),
+      logger,
     );
     const engine = createPageAgentEngine(input.getModelCredential);
     const getModelRef = async () => (await input.getModelReference?.()) ?? DEEPSEEK_FLASH_MODEL_ID;
@@ -113,7 +114,6 @@ export const startServer = async (input: {
       ...input,
       host: 'desktop',
       logger,
-      projects,
       projectService,
       projectApplyService,
       agentUsage: new AgentUsageService(

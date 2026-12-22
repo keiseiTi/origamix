@@ -27,6 +27,129 @@ const reachableFrom = (flow: PageFlow, startId: string, excluded?: string): Set<
   return visited;
 };
 
+type Report = (path: string, message: string, code?: MaterialValidationError['code']) => void;
+
+const flowReachability = (flow: PageFlow) => {
+  const reachable = reachableFrom(flow, flow.startId);
+  const withoutResult = new Map<string, Set<string>>();
+
+  const mustPrecede = (name: string, nodeId: string) => {
+    let bypass = withoutResult.get(name);
+    if (!bypass) {
+      bypass = reachableFrom(flow, flow.startId, name);
+      withoutResult.set(name, bypass);
+    }
+    return reachable.has(name) && !bypass.has(nodeId);
+  };
+  return { reachable, mustPrecede };
+};
+
+const inspectValues = (
+  props: unknown,
+  path: string,
+  complete: boolean,
+  report: Report,
+  reference: (value: string, at: string) => void,
+) => {
+  const inspect = (value: unknown, at: string): void => {
+    if (isHyperValue(value)) {
+      if (value.type === 'contextValue') reference(value.value, `${at}/value`);
+      if (value.type === 'function') {
+        const names = new Set<string>();
+        for (const [index, param] of value.value.params.entries()) {
+          if (
+            (param.name || complete) &&
+            (!/^[A-Za-z_$][\w$]*$/.test(param.name) ||
+              !safeKey(param.name) ||
+              names.has(param.name))
+          )
+            report(
+              `${at}/value/params/${index}/name`,
+              'Function parameters must have valid unique names',
+            );
+          names.add(param.name);
+          reference(param.value, `${at}/value/params/${index}/value`);
+        }
+        if (complete && !value.value.body.trim())
+          report(`${at}/value/body`, 'Generated function body cannot be empty', 'INCOMPLETE_FLOW');
+      }
+      if (complete && value.type === 'expression' && !value.value.trim())
+        report(`${at}/value`, 'Generated expression cannot be empty', 'INCOMPLETE_FLOW');
+      return;
+    }
+    if (Array.isArray(value)) value.forEach((item, index) => inspect(item, `${at}/${index}`));
+    else if (record(value))
+      for (const [key, item] of Object.entries(value)) inspect(item, `${at}/${pointer(key)}`);
+  };
+  inspect(props, path);
+};
+
+const flowReferences = (
+  flow: PageFlow,
+  complete: boolean,
+  schema: OrigamixPageSchema,
+  registry: Readonly<Record<string, ValidationMaterialManifest>>,
+  appVariables: ReadonlySet<string>,
+  globals: ReadonlySet<string>,
+  report: Report,
+) => {
+  const { reachable, mustPrecede } = flowReachability(flow);
+  const target = (id: string, at: string): ValidationMaterialManifest | undefined => {
+    if (!id && !complete) return undefined;
+    if (!safeKey(id) || !Object.hasOwn(schema.elements, id)) {
+      report(at, 'Target must be an existing element in this page');
+      return undefined;
+    }
+    return registry[schema.elements[id]!.type];
+  };
+  const reference = (nodeId: string, value: string, at: string): void => {
+    if (!value && !complete) return;
+    const [kind, name, ...parts] = value.split('.');
+    if (!name || !safeKey(name) || parts.some((part) => !part || !safeKey(part))) {
+      report(at, 'Invalid context reference');
+      return;
+    }
+    if (kind === 'app') {
+      if (!appVariables.has(name)) report(at, '应用变量未声明：' + name);
+    } else if (kind === 'global') {
+      if (!globals.has(name)) report(at, 'Global variable must be declared in this page');
+    } else if (kind === 'state' || kind === 'method') {
+      const manifest = target(name, at);
+      if (!manifest) return;
+      if (kind === 'method') {
+        if (
+          parts.length !== 1 ||
+          !manifest.context.actions.some((entry) => entry.name === parts[0])
+        )
+          report(at, 'Context method must be declared by the target material');
+      } else if (
+        !parts.length ||
+        !manifest.context.variables.some((entry) => {
+          const path = parts.join('.');
+          return path === entry.name || path.startsWith(`${entry.name}.`);
+        })
+      ) {
+        report(at, 'State property is not readable in target material context.variables');
+      }
+    } else if (kind === 'event') {
+      if (name !== 'payload') report(at, 'Only event.payload is available');
+    } else if (kind === 'result') {
+      if (
+        !Object.hasOwn(flow.nodes, name) ||
+        name === nodeId ||
+        flow.nodes[name]?.type === 'start'
+      ) {
+        report(at, 'Result must reference another non-start node in the same flow');
+      } else if (complete) {
+        if (!mustPrecede(name, nodeId))
+          report(at, 'Result node must execute before this node on every path');
+      }
+    } else report(at, 'Unknown context namespace');
+  };
+
+  return { reachable, reference, target };
+};
+
 /** Validates declarative references only; project expressions/functions are never executed. */
 export const validateFlowReferences = (
   schema: OrigamixPageSchema,
@@ -53,70 +176,19 @@ export const validateFlowReferences = (
     // The normal write pipeline checks shape first; standalone material diagnostics may not.
     if (!Check(PageFlowSchema, flow)) continue;
     const complete = executableFlowIds.has(flowId);
-    const reachable = reachableFrom(flow, flow.startId);
-    const withoutResult = new Map<string, Set<string>>();
+    const { reachable, reference, target } = flowReferences(
+      flow,
+      complete,
+      schema,
+      registry,
+      appVariables,
+      globals,
+      report,
+    );
     for (const [nodeId, node] of Object.entries(flow.nodes)) {
       const path = `/flows/${pointer(flowId)}/nodes/${pointer(nodeId)}`;
       if (complete && !reachable.has(nodeId))
         report(path, 'Generated flow contains an unreachable node', 'INCOMPLETE_FLOW');
-      const target = (id: string, at: string): ValidationMaterialManifest | undefined => {
-        if (!id && !complete) return undefined;
-        if (!safeKey(id) || !Object.hasOwn(schema.elements, id)) {
-          report(at, 'Target must be an existing element in this page');
-          return undefined;
-        }
-        return registry[schema.elements[id]!.type];
-      };
-      const reference = (value: string, at: string): void => {
-        if (!value && !complete) return;
-        const [kind, name, ...parts] = value.split('.');
-        if (!name || !safeKey(name) || parts.some((part) => !part || !safeKey(part))) {
-          report(at, 'Invalid context reference');
-          return;
-        }
-        if (kind === 'app') {
-          if (!appVariables.has(name)) report(at, '应用变量未声明：' + name);
-        } else if (kind === 'global') {
-          if (!globals.has(name)) report(at, 'Global variable must be declared in this page');
-        } else if (kind === 'state' || kind === 'method') {
-          const manifest = target(name, at);
-          if (!manifest) return;
-          if (kind === 'method') {
-            if (
-              parts.length !== 1 ||
-              !manifest.context.actions.some((entry) => entry.name === parts[0])
-            )
-              report(at, 'Context method must be declared by the target material');
-          } else if (
-            !parts.length ||
-            !manifest.context.variables.some((entry) => {
-              const path = parts.join('.');
-              return path === entry.name || path.startsWith(`${entry.name}.`);
-            })
-          ) {
-            report(at, 'State property is not readable in target material context.variables');
-          }
-        } else if (kind === 'event') {
-          if (name !== 'payload') report(at, 'Only event.payload is available');
-        } else if (kind === 'result') {
-          if (
-            !Object.hasOwn(flow.nodes, name) ||
-            name === nodeId ||
-            flow.nodes[name]?.type === 'start'
-          ) {
-            report(at, 'Result must reference another non-start node in the same flow');
-          } else if (complete) {
-            let bypass = withoutResult.get(name);
-            if (!bypass) {
-              bypass = reachableFrom(flow, flow.startId, name);
-              withoutResult.set(name, bypass);
-            }
-            if (!reachable.has(name) || bypass.has(nodeId))
-              report(at, 'Result node must execute before this node on every path');
-          }
-        } else report(at, 'Unknown context namespace');
-      };
-
       if (
         node.type === 'navigatePage' &&
         isFlowNodeProps('navigatePage', node.props) &&
@@ -126,41 +198,9 @@ export const validateFlowReferences = (
         report(`${path}/props/pageId`, 'Navigation target must be a page in this project');
       // Only recognized node parameters may contain executable HyperValue envelopes.
       if (!isFlowNodeProps(node.type as FlowNodeType, node.props)) continue;
-      const inspect = (value: unknown, at: string): void => {
-        if (isHyperValue(value)) {
-          if (value.type === 'contextValue') reference(value.value, `${at}/value`);
-          if (value.type === 'function') {
-            const names = new Set<string>();
-            for (const [index, param] of value.value.params.entries()) {
-              if (
-                (param.name || complete) &&
-                (!/^[A-Za-z_$][\w$]*$/.test(param.name) ||
-                  !safeKey(param.name) ||
-                  names.has(param.name))
-              )
-                report(
-                  `${at}/value/params/${index}/name`,
-                  'Function parameters must have valid unique names',
-                );
-              names.add(param.name);
-              reference(param.value, `${at}/value/params/${index}/value`);
-            }
-            if (complete && !value.value.body.trim())
-              report(
-                `${at}/value/body`,
-                'Generated function body cannot be empty',
-                'INCOMPLETE_FLOW',
-              );
-          }
-          if (complete && value.type === 'expression' && !value.value.trim())
-            report(`${at}/value`, 'Generated expression cannot be empty', 'INCOMPLETE_FLOW');
-          return;
-        }
-        if (Array.isArray(value)) value.forEach((item, index) => inspect(item, `${at}/${index}`));
-        else if (record(value))
-          for (const [key, item] of Object.entries(value)) inspect(item, `${at}/${pointer(key)}`);
-      };
-      inspect(node.props, `${path}/props`);
+      inspectValues(node.props, `${path}/props`, complete, report, (value, at) =>
+        reference(nodeId, value, at),
+      );
 
       if (node.type === 'setElementProps' && isFlowNodeProps('setElementProps', node.props)) {
         for (const [index, setter] of node.props.setters.entries()) {

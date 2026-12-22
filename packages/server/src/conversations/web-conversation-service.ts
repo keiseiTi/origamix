@@ -1,3 +1,4 @@
+import { conversationLimit, messageLimit } from './pagination';
 import type { Pool } from 'mysql2/promise';
 import { nanoid } from 'nanoid';
 import type { MessageContent } from '@origamix/shared';
@@ -6,13 +7,12 @@ import type { WebProjectService } from '../projects/web/web-project-service';
 import { WebAgentRunRepository } from '../agent/persistence/web-agent-repository';
 import { getWorkingSchemaState } from '../schema/schema-service';
 import { inWebTransaction } from '../database/mysql-web';
-import type { AgentConversations } from '../agent/persistence/contracts';
+import type { AgentConversations, StartConversationRunInput } from '../agent/persistence/contracts';
 import type { ConversationRecord, StoredMessage } from './conversation-repository';
 import {
   assertMatchingRunRequest,
   createQueuedRun,
   conversationTitle,
-  type StartConversationRunInput,
 } from './conversation-service';
 import { WebConversationRepository } from './web-conversation-repository';
 
@@ -124,7 +124,7 @@ export class WebConversationService implements AgentConversations {
   async list(projectId: string, pageId: string | undefined, limit = 50, offset = 0) {
     if (!pageId || !(await this.projects.agentProjects.getPage(projectId, pageId)))
       throw notFound('页面不存在');
-    return this.repository.list(projectId, pageId, Math.min(Math.max(limit, 1), 100), offset);
+    return this.repository.list(projectId, pageId, conversationLimit(limit), offset);
   }
 
   async history(
@@ -137,7 +137,7 @@ export class WebConversationService implements AgentConversations {
     if (!pageId || !(await this.projects.agentProjects.getPage(projectId, pageId)))
       throw notFound('页面不存在');
     scopedConversation(await this.repository.get(conversationId), projectId, pageId);
-    return this.repository.listMessages(conversationId, after, Math.min(Math.max(limit, 1), 500));
+    return this.repository.listMessages(conversationId, after, messageLimit(limit));
   }
 
   async recentHistory(
@@ -150,11 +150,7 @@ export class WebConversationService implements AgentConversations {
     if (!pageId || !(await this.projects.agentProjects.getPage(projectId, pageId)))
       throw notFound('页面不存在');
     scopedConversation(await this.repository.get(conversationId), projectId, pageId);
-    return this.repository.listRecentMessages(
-      conversationId,
-      Math.min(Math.max(limit, 1), 500),
-      beforeSequence,
-    );
+    return this.repository.listRecentMessages(conversationId, messageLimit(limit), beforeSequence);
   }
 
   listRecentMessages = (id: string, limit: number, beforeSequence: number) =>

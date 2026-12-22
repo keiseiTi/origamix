@@ -1,6 +1,7 @@
 import { writeJsonAtomically } from '../infrastructure/atomic-file';
-import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { mkdir, readdir, lstat, rm } from 'node:fs/promises';
+import { readJson, readJsonIfPresent } from '../infrastructure/json-file';
+import { dirname, join } from 'node:path';
 import { invalid } from '../errors';
 import { metadataPath } from './metadata-path';
 
@@ -19,26 +20,13 @@ const projectPath = (page: WorkingSchemaPageRef): string => {
   return page.projectPath;
 };
 
-const readJson = async <T>(path: string): Promise<T> => {
-  return JSON.parse(await readFile(path, 'utf8')) as T;
-};
-
-const readJsonIfPresent = async <T>(path: string): Promise<T | undefined> => {
-  try {
-    return await readJson<T>(path);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
-    throw error;
-  }
-};
-
 const revisionMetadata = ({
   revisionId,
   parentRevisionId,
   schemaHash,
   createdAt,
   source,
-}: RevisionSnapshot): RevisionMetadata => ({
+}: RevisionMetadata): RevisionMetadata => ({
   revisionId,
   parentRevisionId,
   schemaHash,
@@ -92,40 +80,54 @@ export class WorkingSchemaStore implements SchemaStorage {
     return readJsonIfPresent(await this.revisionFile(page, revisionId));
   }
 
+  // Recheck the file identity on every scan, including after external edits or replacement.
+  private readonly metadataIndex = new Map<string, { stamp: string; value: RevisionMetadata }>();
+
+  private async readMetadata(file: string, revisionId: string) {
+    const stat = await lstat(file, { bigint: true }).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+      throw error;
+    });
+    if (!stat) return undefined;
+    if (stat.isSymbolicLink()) throw invalid('项目内部数据路径不能是符号链接');
+    const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+    const cached = this.metadataIndex.get(file);
+    if (cached?.stamp === stamp) return cached.value;
+    const value = await readJsonIfPresent<RevisionMetadata>(file).catch((error: unknown) => {
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
+    });
+    if (value?.revisionId !== revisionId || typeof value.createdAt !== 'string') return undefined;
+    if (this.metadataIndex.size >= 4096) this.metadataIndex.clear();
+    const metadata = revisionMetadata(value);
+    this.metadataIndex.set(file, { stamp, value: metadata });
+    return metadata;
+  }
+
   private async *revisionMetadataBatches(page: WorkingSchemaPageRef) {
     const directory = await metadataPath(projectPath(page), 'revisions', page.pageId);
-    let entries: string[];
+    let entries;
     try {
-      entries = await readdir(directory);
+      entries = await readdir(directory, { withFileTypes: true });
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
       throw error;
     }
-    const revisionFiles = entries.filter((entry) => /^revision_[A-Za-z0-9_-]+\.json$/.test(entry));
+    const revisionFiles = entries.filter((entry) =>
+      /^revision_[A-Za-z0-9_-]+\.json$/.test(entry.name),
+    );
     for (let index = 0; index < revisionFiles.length; index += 16) {
+      const metadataDirectory = await metadataPath(
+        projectPath(page),
+        'revision-metadata',
+        page.pageId,
+      );
       yield await Promise.all(
         revisionFiles.slice(index, index + 16).map(async (entry) => {
-          const snapshotPath = await metadataPath(
-            projectPath(page),
-            'revisions',
-            page.pageId,
-            entry,
-          );
-          const metadataFile = await metadataPath(
-            projectPath(page),
-            'revision-metadata',
-            page.pageId,
-            entry,
-          );
-          const saved = await readJsonIfPresent<RevisionMetadata>(metadataFile).catch(
-            (error: unknown) => {
-              if (error instanceof SyntaxError) return undefined;
-              throw error;
-            },
-          );
-          if (saved?.revisionId === entry.slice(0, -5) && typeof saved.createdAt === 'string')
-            return saved;
-          return revisionMetadata(await readJson<RevisionSnapshot>(snapshotPath));
+          if (entry.isSymbolicLink()) throw invalid('项目内部数据路径不能是符号链接');
+          const revisionId = entry.name.slice(0, -5);
+          const saved = await this.readMetadata(join(metadataDirectory, entry.name), revisionId);
+          return saved ?? revisionMetadata(await this.readRevision(page, revisionId));
         }),
       );
     }
@@ -151,7 +153,8 @@ export class WorkingSchemaStore implements SchemaStorage {
           right.createdAt.localeCompare(left.createdAt) ||
           right.revisionId.localeCompare(left.revisionId),
       )
-      .slice(offset, offset + limit);
+      .slice(offset, offset + limit)
+      .map((item) => structuredClone(item));
   }
 
   async writeRevision(page: WorkingSchemaPageRef, snapshot: RevisionSnapshot): Promise<void> {

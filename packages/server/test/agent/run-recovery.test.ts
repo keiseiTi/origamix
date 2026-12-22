@@ -1,3 +1,4 @@
+import type { WorkingDraftWriteOptions } from '@/schema/schema-contracts';
 import { retainWorkingFixture } from '../helpers/retain-working-fixture';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -107,6 +108,34 @@ const startApplyingRun = async (
   await service.transition(started.run.id, 'validating');
   return { run: started.run, current, operationDigest };
 };
+
+const commitPadding = (
+  fixture: Awaited<ReturnType<typeof setup>>,
+  started: Awaited<ReturnType<typeof startApplyingRun>>,
+  padding: number,
+  afterWorkingStage?: WorkingDraftWriteOptions['afterWorkingStage'],
+) =>
+  applyWorkingSchemaOperations(
+    fixture.pageRef,
+    {
+      baseWorkingVersion: started.current.workingVersion,
+      operations: [
+        {
+          operation: 'updateElementProps',
+          elementId: started.current.schema.layout.root,
+          set: { padding },
+        },
+      ],
+    },
+    {
+      afterWorkingStage,
+      agentCommit: {
+        runId: started.run.id,
+        projectId: fixture.project.id,
+        operationDigest: started.operationDigest,
+      },
+    },
+  );
 
 describe('Agent Working commit receipt recovery', () => {
   it('rejects an oversized final Schema before preparing a receipt even when the Operation List is small', async () => {
@@ -244,26 +273,7 @@ describe('Agent Working commit receipt recovery', () => {
     const fixture = await setup();
     try {
       const started = await startApplyingRun(fixture, 'committed-before-db');
-      const committed = await applyWorkingSchemaOperations(
-        fixture.pageRef,
-        {
-          baseWorkingVersion: started.current.workingVersion,
-          operations: [
-            {
-              operation: 'updateElementProps',
-              elementId: started.current.schema.layout.root,
-              set: { padding: 24 },
-            },
-          ],
-        },
-        {
-          agentCommit: {
-            runId: started.run.id,
-            projectId: fixture.project.id,
-            operationDigest: started.operationDigest,
-          },
-        },
-      );
+      const committed = await commitPadding(fixture, started, 24);
       const logLines: string[] = [];
       const logger = createLogger('desktop', 'restarted-instance', {
         write: (line) => logLines.push(line),
@@ -314,26 +324,7 @@ describe('Agent Working commit receipt recovery', () => {
     const fixture = await setup();
     try {
       const started = await startApplyingRun(fixture, 'receipt-conflict');
-      const committed = await applyWorkingSchemaOperations(
-        fixture.pageRef,
-        {
-          baseWorkingVersion: started.current.workingVersion,
-          operations: [
-            {
-              operation: 'updateElementProps',
-              elementId: started.current.schema.layout.root,
-              set: { padding: 40 },
-            },
-          ],
-        },
-        {
-          agentCommit: {
-            runId: started.run.id,
-            projectId: fixture.project.id,
-            operationDigest: started.operationDigest,
-          },
-        },
-      );
+      const committed = await commitPadding(fixture, started, 40);
       await retainWorkingFixture(fixture.pageRef, {
         baseWorkingVersion: committed.workingVersion,
         schema: {
@@ -403,29 +394,9 @@ describe('Agent Working commit receipt recovery', () => {
     try {
       const started = await startApplyingRun(fixture, 'prepared-only');
       await expect(
-        applyWorkingSchemaOperations(
-          fixture.pageRef,
-          {
-            baseWorkingVersion: started.current.workingVersion,
-            operations: [
-              {
-                operation: 'updateElementProps',
-                elementId: started.current.schema.layout.root,
-                set: { padding: 32 },
-              },
-            ],
-          },
-          {
-            agentCommit: {
-              runId: started.run.id,
-              projectId: fixture.project.id,
-              operationDigest: started.operationDigest,
-            },
-            afterWorkingStage: (stage) => {
-              if (stage === 'receipt_prepared') throw new Error('simulated interruption');
-            },
-          },
-        ),
+        commitPadding(fixture, started, 32, (stage) => {
+          if (stage === 'receipt_prepared') throw new Error('simulated interruption');
+        }),
       ).rejects.toMatchObject({ cause: new Error('simulated interruption') });
       await recoverAgentRunsOnStartup(fixture.runs, fixture.projects, fixture.conversations);
       expect(fixture.runs.get(started.run.id)).toMatchObject({

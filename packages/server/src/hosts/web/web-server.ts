@@ -1,5 +1,5 @@
 import { createProjectAgentTools } from '../../agent/project/project-agent-tools';
-import { mysqlProjectAgentRepository } from '../../agent/project/project-agent-repository';
+import { mysqlProjectAgentRepository } from '../../agent/project/mysql-project-agent-repository';
 import { createProjectAgentService } from '../../agent/project/project-agent-service';
 import { createProjectAgent } from '../../agent/project/project-agent';
 import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/model/agent-engine';
@@ -142,7 +142,6 @@ export const startWebServer = async (input: {
           }
         : {}),
       allowedOrigins: [],
-      projects,
       projectService: projects,
       createDatabaseProject: projects.createDatabaseProject.bind(projects),
       resolveSchemaPage: projects.resolveSchemaPage,

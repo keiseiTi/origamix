@@ -861,6 +861,24 @@ describe('Schema Service', () => {
       isCurrent: false,
       isApplied: true,
     });
+
+    const metadata = join(
+      page.projectPath,
+      '.origamix',
+      'revision-metadata',
+      page.pageId,
+      `${initialRevisionId}.json`,
+    );
+    await writeFile(metadata, '{');
+    expect(await listRevisionHistory(page)).toEqual(history);
+    await rm(metadata);
+    expect(await listRevisionHistory(page)).toEqual(history);
+    await symlink(
+      join(page.projectPath, '.origamix', 'revisions', page.pageId, `${initialRevisionId}.json`),
+      metadata,
+      'file',
+    );
+    await expect(listRevisionHistory(page)).rejects.toThrow('符号链接');
   });
 
   it.each([
@@ -891,6 +909,24 @@ describe('Schema Service', () => {
         }),
       ).rejects.toThrow(`interrupt:${failedStage}`);
 
+      if (failedStage === 'revision') {
+        const root = join(page.projectPath, '.origamix');
+        const journalPath = join(root, 'transactions', page.pageId + '.json');
+        const journal = await readFile(journalPath, 'utf8');
+        const { targetRevisionId } = JSON.parse(journal);
+        const snapshotPath = join(root, 'revisions', page.pageId, targetRevisionId + '.json');
+        const workingPath = join(root, 'pages', page.pageId, 'working.json');
+        const working = await readFile(workingPath, 'utf8');
+        const snapshot = await readFile(snapshotPath, 'utf8');
+        await writeFile(
+          snapshotPath,
+          JSON.stringify({ ...JSON.parse(snapshot), revisionId: initialRevisionId }),
+        );
+        await expect(getWorkingSchemaState(page)).rejects.toThrow('快照不匹配');
+        expect(await readFile(workingPath, 'utf8')).toBe(working);
+        expect(await readFile(journalPath, 'utf8')).toBe(journal);
+        await writeFile(snapshotPath, snapshot);
+      }
       const recovered = await getWorkingSchemaState(page);
       expect(recovered.schema.elements.element_root.props.padding).toBe(36);
       expect(recovered.workingHash === recovered.savedSchemaHash).toBe(savedAfterRecovery);
@@ -930,7 +966,23 @@ describe('Schema Service', () => {
     const page = await createPageFixture();
     const revisionId = await initializePageSchema(page, schema);
     const workingPath = join(page.projectPath, '.origamix', 'pages', page.pageId, 'working.json');
-    const current = JSON.parse(await readFile(workingPath, 'utf8'));
+    const original = await readFile(workingPath, 'utf8');
+    const snapshotPath = join(
+      page.projectPath,
+      '.origamix',
+      'revisions',
+      page.pageId,
+      revisionId + '.json',
+    );
+    const snapshot = await readFile(snapshotPath, 'utf8');
+    await writeFile(
+      snapshotPath,
+      JSON.stringify({ ...JSON.parse(snapshot), revisionId: 'revision_other' }),
+    );
+    await expect(getWorkingSchemaState(page)).rejects.toThrow('快照不匹配');
+    expect(await readFile(workingPath, 'utf8')).toBe(original);
+    await writeFile(snapshotPath, snapshot);
+    const current = JSON.parse(original);
     const invalidWorking = JSON.stringify({ ...current, version: 0 });
     await writeFile(workingPath, invalidWorking);
     await expect(getWorkingSchemaState(page)).rejects.toThrow('页面工作副本版本无效');

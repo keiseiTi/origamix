@@ -3,11 +3,11 @@ import { type PageRecord, type ProjectRecord } from '@origamix/shared';
 import { notFound } from '../errors';
 
 export const requireFileSchemaPage = (
-  project: ProjectRecord | undefined,
+  project: (Pick<ProjectRecord, 'id' | 'status'> & { path?: string }) | undefined,
   page: PageRecord | undefined,
 ): FileSchemaPageRef => {
   if (
-    !project ||
+    !project?.path ||
     project.status !== 0 ||
     !page ||
     page.status !== 0 ||

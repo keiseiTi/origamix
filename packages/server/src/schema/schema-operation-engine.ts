@@ -133,170 +133,236 @@ const assertConnectedSubtree = (
     fail('INVALID_SUBTREE', '子树包含无法从根元素到达的节点', operationIndex);
 };
 
+const editTree = (
+  schema: OrigamixPageSchema,
+  operation: Extract<
+    WorkingSchemaOperation,
+    {
+      operation:
+        'addElement' | 'insertSubtree' | 'removeElement' | 'moveElement' | 'reconcileElementTree';
+    }
+  >,
+  operationIndex: number,
+): string => {
+  switch (operation.operation) {
+    case 'addElement': {
+      if (schema.elements[operation.elementId])
+        fail('ELEMENT_ALREADY_EXISTS', `元素已经存在：${operation.elementId}`, operationIndex);
+      schema.elements[operation.elementId] = structuredClone(operation.element);
+      insertChild(schema, operation.parentId, operation.elementId, operation.index, operationIndex);
+      return `新增元素 ${operation.elementId}`;
+    }
+
+    case 'insertSubtree': {
+      if (!operation.elements[operation.rootElementId])
+        fail('INVALID_SUBTREE', '子树根元素不在 elements 中', operationIndex);
+      const subtreeIds = new Set(Object.keys(operation.elements));
+      if (subtreeIds.size === 0) fail('INVALID_SUBTREE', '子树不能为空', operationIndex);
+      for (const elementId of subtreeIds) {
+        if (schema.elements[elementId])
+          fail('ELEMENT_ALREADY_EXISTS', `元素已经存在：${elementId}`, operationIndex);
+      }
+      assertConnectedSubtree(
+        operation.rootElementId,
+        subtreeIds,
+        operation.structure,
+        operationIndex,
+      );
+      for (const elementId of subtreeIds) {
+        schema.elements[elementId] = structuredClone(operation.elements[elementId]!);
+        const children = operation.structure[elementId];
+        if (children?.length) schema.layout.structure[elementId] = [...children];
+      }
+      insertChild(
+        schema,
+        operation.parentId,
+        operation.rootElementId,
+        operation.index,
+        operationIndex,
+      );
+      return `插入组件树 ${operation.rootElementId}`;
+    }
+
+    case 'removeElement': {
+      assertElement(schema, operation.elementId, operationIndex);
+      if (operation.elementId === schema.layout.root)
+        fail('ROOT_OPERATION_DENIED', '不能删除页面根元素', operationIndex);
+      const children = schema.layout.structure[operation.elementId] ?? [];
+      if (children.length > 0 && operation.removeDescendants !== true) {
+        fail(
+          'CHILDREN_REQUIRE_EXPLICIT_REMOVAL',
+          '目标元素包含子元素，必须明确允许删除整个子树',
+          operationIndex,
+        );
+      }
+      const removed = operation.removeDescendants
+        ? collectDescendants(schema, operation.elementId)
+        : new Set([operation.elementId]);
+      removeFromParents(schema, removed);
+      for (const elementId of removed) {
+        delete schema.elements[elementId];
+        delete schema.layout.structure[elementId];
+      }
+      schema.bindElements = schema.bindElements.filter((binding) => !removed.has(binding.id));
+      return `删除元素 ${operation.elementId}`;
+    }
+
+    case 'moveElement': {
+      assertElement(schema, operation.elementId, operationIndex);
+      if (operation.elementId === schema.layout.root)
+        fail('ROOT_OPERATION_DENIED', '不能移动页面根元素', operationIndex);
+      assertElement(schema, operation.parentId, operationIndex);
+      if (collectDescendants(schema, operation.elementId).has(operation.parentId))
+        fail('INVALID_PARENT', '不能把元素移动到自身或其后代中', operationIndex);
+      removeFromParents(schema, new Set([operation.elementId]));
+      insertChild(schema, operation.parentId, operation.elementId, operation.index, operationIndex);
+      return `移动元素 ${operation.elementId}`;
+    }
+
+    case 'reconcileElementTree': {
+      for (const id of operation.remove) delete schema.elements[id];
+      schema.elements = { ...schema.elements, ...structuredClone(operation.set) };
+      schema.layout = structuredClone(operation.layout);
+      return '更新页面元素树';
+    }
+  }
+};
+
+const editElement = (
+  schema: OrigamixPageSchema,
+  operation: Extract<
+    WorkingSchemaOperation,
+    { operation: 'updateElementProps' | 'replaceElement' }
+  >,
+  operationIndex: number,
+): string => {
+  switch (operation.operation) {
+    case 'updateElementProps': {
+      assertElement(schema, operation.elementId, operationIndex);
+      if (!operation.set && !operation.unset?.length)
+        fail('INVALID_OPERATION', '属性更新必须包含 set 或 unset', operationIndex);
+      const element = schema.elements[operation.elementId]!;
+      const props = { ...element.props, ...(operation.set ?? {}) };
+      for (const field of operation.unset ?? []) delete props[field];
+      schema.elements[operation.elementId] = { ...element, props };
+      return `更新元素属性 ${operation.elementId}`;
+    }
+
+    case 'replaceElement': {
+      assertElement(schema, operation.elementId, operationIndex);
+      schema.elements[operation.elementId] = structuredClone(operation.element);
+      return `替换元素定义 ${operation.elementId}`;
+    }
+  }
+};
+
+const editFlows = (
+  schema: OrigamixPageSchema,
+  operation: Extract<
+    WorkingSchemaOperation,
+    { operation: 'addFlow' | 'updateFlow' | 'removeFlow' | 'reconcileFlows' | 'setFlowGraph' }
+  >,
+  operationIndex: number,
+): string => {
+  switch (operation.operation) {
+    case 'addFlow': {
+      if (Object.hasOwn(schema.flows, operation.flowId))
+        fail('FLOW_ALREADY_EXISTS', `流程已经存在：${operation.flowId}`, operationIndex);
+      schema.flows[operation.flowId] = structuredClone(operation.flow);
+      return `新增流程 ${operation.flowId}`;
+    }
+
+    case 'updateFlow': {
+      if (!Object.hasOwn(schema.flows, operation.flowId))
+        fail('FLOW_NOT_FOUND', `流程不存在：${operation.flowId}`, operationIndex);
+      schema.flows[operation.flowId] = structuredClone(operation.flow);
+      return `更新流程 ${operation.flowId}`;
+    }
+
+    case 'removeFlow': {
+      if (!Object.hasOwn(schema.flows, operation.flowId))
+        fail('FLOW_NOT_FOUND', `流程不存在：${operation.flowId}`, operationIndex);
+      delete schema.flows[operation.flowId];
+      schema.bindElements = schema.bindElements.filter(
+        (binding) => binding.flowId !== operation.flowId,
+      );
+      return `删除流程 ${operation.flowId}`;
+    }
+
+    case 'reconcileFlows': {
+      for (const id of operation.remove) delete schema.flows[id];
+      schema.flows = { ...schema.flows, ...structuredClone(operation.set) };
+      return '更新页面流程';
+    }
+
+    case 'setFlowGraph': {
+      if (operation.graph === null) delete schema.extensions.flowGraph;
+      else schema.extensions.flowGraph = structuredClone(operation.graph);
+      return '更新流程图布局';
+    }
+  }
+};
+
+const editBindings = (
+  schema: OrigamixPageSchema,
+  operation: Extract<
+    WorkingSchemaOperation,
+    { operation: 'setElementBindings' | 'setElementEventBinding' | 'removeElementEventBinding' }
+  >,
+  operationIndex: number,
+): string => {
+  switch (operation.operation) {
+    case 'setElementBindings': {
+      schema.bindElements = structuredClone(operation.bindings);
+      return '更新元素绑定';
+    }
+
+    case 'setElementEventBinding':
+    case 'removeElementEventBinding': {
+      assertElement(schema, operation.elementId, operationIndex);
+      const matches = (binding: OrigamixPageSchema['bindElements'][number]): boolean =>
+        binding.id === operation.elementId && binding.event === operation.event;
+      if (operation.operation === 'removeElementEventBinding') {
+        schema.bindElements = schema.bindElements.filter((binding) => !matches(binding));
+        return `移除事件绑定 ${operation.elementId}.${operation.event}`;
+      }
+      if (!Object.hasOwn(schema.flows, operation.flowId))
+        fail('FLOW_NOT_FOUND', `流程不存在：${operation.flowId}`, operationIndex);
+      const binding = { id: operation.elementId, event: operation.event, flowId: operation.flowId };
+      const index = schema.bindElements.findIndex(matches);
+      if (index < 0) schema.bindElements.push(binding);
+      else schema.bindElements[index] = binding;
+      return `设置事件绑定 ${operation.elementId}.${operation.event}`;
+    }
+  }
+};
+
 const executeOperation = (
   schema: OrigamixPageSchema,
   operation: WorkingSchemaOperation,
   operationIndex: number,
 ): string => {
-  if (operation.operation === 'addElement') {
-    if (schema.elements[operation.elementId])
-      fail('ELEMENT_ALREADY_EXISTS', `元素已经存在：${operation.elementId}`, operationIndex);
-    schema.elements[operation.elementId] = structuredClone(operation.element);
-    insertChild(schema, operation.parentId, operation.elementId, operation.index, operationIndex);
-    return `新增元素 ${operation.elementId}`;
+  switch (operation.operation) {
+    case 'addElement':
+    case 'insertSubtree':
+    case 'removeElement':
+    case 'moveElement':
+    case 'reconcileElementTree':
+      return editTree(schema, operation, operationIndex);
+    case 'updateElementProps':
+    case 'replaceElement':
+      return editElement(schema, operation, operationIndex);
+    case 'addFlow':
+    case 'updateFlow':
+    case 'removeFlow':
+    case 'reconcileFlows':
+    case 'setFlowGraph':
+      return editFlows(schema, operation, operationIndex);
+    case 'setElementBindings':
+    case 'setElementEventBinding':
+    case 'removeElementEventBinding':
+      return editBindings(schema, operation, operationIndex);
   }
-
-  if (operation.operation === 'insertSubtree') {
-    if (!operation.elements[operation.rootElementId])
-      fail('INVALID_SUBTREE', '子树根元素不在 elements 中', operationIndex);
-    const subtreeIds = new Set(Object.keys(operation.elements));
-    if (subtreeIds.size === 0) fail('INVALID_SUBTREE', '子树不能为空', operationIndex);
-    for (const elementId of subtreeIds) {
-      if (schema.elements[elementId])
-        fail('ELEMENT_ALREADY_EXISTS', `元素已经存在：${elementId}`, operationIndex);
-    }
-    assertConnectedSubtree(
-      operation.rootElementId,
-      subtreeIds,
-      operation.structure,
-      operationIndex,
-    );
-    for (const elementId of subtreeIds) {
-      schema.elements[elementId] = structuredClone(operation.elements[elementId]!);
-      const children = operation.structure[elementId];
-      if (children?.length) schema.layout.structure[elementId] = [...children];
-    }
-    insertChild(
-      schema,
-      operation.parentId,
-      operation.rootElementId,
-      operation.index,
-      operationIndex,
-    );
-    return `插入组件树 ${operation.rootElementId}`;
-  }
-
-  if (operation.operation === 'removeElement') {
-    assertElement(schema, operation.elementId, operationIndex);
-    if (operation.elementId === schema.layout.root)
-      fail('ROOT_OPERATION_DENIED', '不能删除页面根元素', operationIndex);
-    const children = schema.layout.structure[operation.elementId] ?? [];
-    if (children.length > 0 && operation.removeDescendants !== true) {
-      fail(
-        'CHILDREN_REQUIRE_EXPLICIT_REMOVAL',
-        '目标元素包含子元素，必须明确允许删除整个子树',
-        operationIndex,
-      );
-    }
-    const removed = operation.removeDescendants
-      ? collectDescendants(schema, operation.elementId)
-      : new Set([operation.elementId]);
-    removeFromParents(schema, removed);
-    for (const elementId of removed) {
-      delete schema.elements[elementId];
-      delete schema.layout.structure[elementId];
-    }
-    schema.bindElements = schema.bindElements.filter((binding) => !removed.has(binding.id));
-    return `删除元素 ${operation.elementId}`;
-  }
-
-  if (operation.operation === 'moveElement') {
-    assertElement(schema, operation.elementId, operationIndex);
-    if (operation.elementId === schema.layout.root)
-      fail('ROOT_OPERATION_DENIED', '不能移动页面根元素', operationIndex);
-    assertElement(schema, operation.parentId, operationIndex);
-    if (collectDescendants(schema, operation.elementId).has(operation.parentId))
-      fail('INVALID_PARENT', '不能把元素移动到自身或其后代中', operationIndex);
-    removeFromParents(schema, new Set([operation.elementId]));
-    insertChild(schema, operation.parentId, operation.elementId, operation.index, operationIndex);
-    return `移动元素 ${operation.elementId}`;
-  }
-
-  if (operation.operation === 'updateElementProps') {
-    assertElement(schema, operation.elementId, operationIndex);
-    if (!operation.set && !operation.unset?.length)
-      fail('INVALID_OPERATION', '属性更新必须包含 set 或 unset', operationIndex);
-    const element = schema.elements[operation.elementId]!;
-    const props = { ...element.props, ...(operation.set ?? {}) };
-    for (const field of operation.unset ?? []) delete props[field];
-    schema.elements[operation.elementId] = { ...element, props };
-    return `更新元素属性 ${operation.elementId}`;
-  }
-
-  if (operation.operation === 'replaceElement') {
-    assertElement(schema, operation.elementId, operationIndex);
-    schema.elements[operation.elementId] = structuredClone(operation.element);
-    return `替换元素定义 ${operation.elementId}`;
-  }
-
-  if (operation.operation === 'addFlow') {
-    if (Object.hasOwn(schema.flows, operation.flowId))
-      fail('FLOW_ALREADY_EXISTS', `流程已经存在：${operation.flowId}`, operationIndex);
-    schema.flows[operation.flowId] = structuredClone(operation.flow);
-    return `新增流程 ${operation.flowId}`;
-  }
-
-  if (operation.operation === 'updateFlow') {
-    if (!Object.hasOwn(schema.flows, operation.flowId))
-      fail('FLOW_NOT_FOUND', `流程不存在：${operation.flowId}`, operationIndex);
-    schema.flows[operation.flowId] = structuredClone(operation.flow);
-    return `更新流程 ${operation.flowId}`;
-  }
-
-  if (operation.operation === 'removeFlow') {
-    if (!Object.hasOwn(schema.flows, operation.flowId))
-      fail('FLOW_NOT_FOUND', `流程不存在：${operation.flowId}`, operationIndex);
-    delete schema.flows[operation.flowId];
-    schema.bindElements = schema.bindElements.filter(
-      (binding) => binding.flowId !== operation.flowId,
-    );
-    return `删除流程 ${operation.flowId}`;
-  }
-
-  if (operation.operation === 'setElementBindings') {
-    schema.bindElements = structuredClone(operation.bindings);
-    return '更新元素绑定';
-  }
-
-  if (
-    operation.operation === 'setElementEventBinding' ||
-    operation.operation === 'removeElementEventBinding'
-  ) {
-    assertElement(schema, operation.elementId, operationIndex);
-    const matches = (binding: OrigamixPageSchema['bindElements'][number]): boolean =>
-      binding.id === operation.elementId && binding.event === operation.event;
-    if (operation.operation === 'removeElementEventBinding') {
-      schema.bindElements = schema.bindElements.filter((binding) => !matches(binding));
-      return `移除事件绑定 ${operation.elementId}.${operation.event}`;
-    }
-    if (!Object.hasOwn(schema.flows, operation.flowId))
-      fail('FLOW_NOT_FOUND', `流程不存在：${operation.flowId}`, operationIndex);
-    const binding = { id: operation.elementId, event: operation.event, flowId: operation.flowId };
-    const index = schema.bindElements.findIndex(matches);
-    if (index < 0) schema.bindElements.push(binding);
-    else schema.bindElements[index] = binding;
-    return `设置事件绑定 ${operation.elementId}.${operation.event}`;
-  }
-
-  if (operation.operation === 'reconcileElementTree') {
-    for (const id of operation.remove) delete schema.elements[id];
-    schema.elements = { ...schema.elements, ...structuredClone(operation.set) };
-    schema.layout = structuredClone(operation.layout);
-    return '更新页面元素树';
-  }
-
-  if (operation.operation === 'reconcileFlows') {
-    for (const id of operation.remove) delete schema.flows[id];
-    schema.flows = { ...schema.flows, ...structuredClone(operation.set) };
-    return '更新页面流程';
-  }
-
-  if (operation.operation === 'setFlowGraph') {
-    if (operation.graph === null) delete schema.extensions.flowGraph;
-    else schema.extensions.flowGraph = structuredClone(operation.graph);
-    return '更新流程图布局';
-  }
-
   schema.context.globalVariables = structuredClone(operation.globalVariables);
   return '更新页面上下文';
 };

@@ -1,3 +1,5 @@
+import type { HttpServerInput } from '@/http/types';
+import { desktopServices } from './services';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentEventBroker } from '@/agent/events/event-broker';
@@ -8,7 +10,6 @@ import { ProjectRepository } from '@/projects/desktop/project-repository';
 import { AgentRunService } from '@/agent/page/run-service';
 import { ConversationService } from '@/conversations/conversation-service';
 import { ProjectService } from '@/projects/desktop/project-service';
-import type { AgentService } from '@/agent/page/agent-service';
 import { createHttpServer } from '@/http/server';
 import type { CreateAgentRunRequest } from '@origamix/shared';
 
@@ -94,15 +95,14 @@ const setup = () => {
         userMessageId: started.message.messageId,
       };
     }),
-    pageActivity: (projectId: string, pageId: string) => runs.pageActivity(projectId, pageId),
-    get: (runId: string) => runService.get(runId),
+    pageActivity: async (projectId: string, pageId: string) => runs.pageActivity(projectId, pageId),
     cancel: (runId: string) => runService.cancel(runId),
-  } as unknown as AgentService;
+  } satisfies HttpServerInput['agent']['service'];
   const server = createHttpServer({
     host: 'desktop',
     desktopToken: 'desktop-token',
     serviceInstanceId: 'service-instance',
-    projects,
+    ...desktopServices(database, projects),
     projectService: new ProjectService(projects, templatePath),
     agent: { conversations: conversationService, runs: runService, events, service },
   });

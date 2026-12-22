@@ -14,8 +14,7 @@ export const createProjectAgentService = (dependencies: ProjectAgentDependencies
     ...history,
     cancel: async (projectId: string, runId: string) => {
       const run = await history.getRun(projectId, runId);
-      const task = execution.active.get(projectId);
-      if (task?.runId === runId) task.controller.abort();
+      execution.cancelIfActive(projectId, runId);
       return run;
     },
     recover: () => dependencies.repository.recover(new Date().toISOString()),
@@ -23,3 +22,5 @@ export const createProjectAgentService = (dependencies: ProjectAgentDependencies
     deleteProject: execution.deleteProject,
   };
 };
+
+export type ProjectAgentService = ReturnType<typeof createProjectAgentService>;

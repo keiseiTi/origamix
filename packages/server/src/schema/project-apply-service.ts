@@ -3,7 +3,8 @@ import { ProjectManifestStore } from '../projects/desktop/project-manifest-store
 import { writeJsonAtomically } from '../infrastructure/atomic-file';
 import { hashSchema } from './schema-hash';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { readJsonIfPresent } from '../infrastructure/json-file';
+import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { metadataPath } from './metadata-path';
 import {
@@ -33,19 +34,6 @@ export interface ProjectApplyOptions {
   /** Test/host hook used to simulate interruption after a durable apply stage. */
   afterStage?: (stage: 'prepared' | 'target' | 'receipt') => void | Promise<void>;
 }
-
-const readJson = async <T>(path: string): Promise<T> => {
-  return JSON.parse(await readFile(path, 'utf8')) as T;
-};
-
-const readJsonIfPresent = async <T>(path: string): Promise<T | undefined> => {
-  try {
-    return await readJson<T>(path);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
-    throw error;
-  }
-};
 
 export class ProjectApplyService {
   private readonly resolve: ReturnType<typeof fileSchemaPageResolver>;

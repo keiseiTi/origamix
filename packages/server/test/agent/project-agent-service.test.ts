@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { expect, it, vi } from 'vitest';
 import { deferred } from '../helpers/deferred';
 import { ApplicationDatabase } from '@/database/database';
-import { sqliteProjectAgentRepository } from '@/agent/project/project-agent-repository';
+import { sqliteProjectAgentRepository } from '@/agent/project/sqlite-project-agent-repository';
 import { createProjectAgentService } from '@/agent/project/project-agent-service';
 
 import { fileURLToPath } from 'node:url';
@@ -163,6 +163,17 @@ it('deduplicates a retained request, isolates project conversations, and recover
   await expect(
     restarted.getConversation(projectId, first.conversationId, { runIds: ['z_run', 'other_run'] }),
   ).resolves.toMatchObject([{ runId: 'z_run' }]);
+
+  // A malformed persisted text block must not be treated as a valid project answer.
+  database.connection
+    .prepare(
+      "UPDATE agent_messages SET content_json = ? WHERE project_run_id = ? AND role = 'assistant'",
+    )
+    .run(JSON.stringify({ version: '1', blocks: [{ type: 'image', text: 'invalid' }] }), 'z_run');
+  await expect(restarted.getRun(projectId, 'z_run')).rejects.toThrow('项目对话消息格式无效');
+  await expect(restarted.getRun(projectId, first.runId)).resolves.toMatchObject({
+    status: 'completed',
+  });
 });
 
 it('shares a pending Run result write and fences it after the Run resumes', async ({

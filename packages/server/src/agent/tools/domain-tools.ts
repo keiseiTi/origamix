@@ -2,7 +2,7 @@ import { Type, type TSchema } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 
 import { invalid, notFound } from '../../errors';
-import type { AgentProjects } from '../persistence/contracts';
+import type { ProjectRecord, PageRecord } from '@origamix/shared';
 import type { ProductDocsProvider } from '../context/product-docs-provider';
 import type { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
 import type { AgentEngineTool } from '../model/agent-engine';
@@ -21,8 +21,14 @@ export interface DomainToolScope {
   pageId?: string;
 }
 
+type Lookup<T extends { id: string }> =
+  Pick<T, 'id'> | undefined | Promise<Pick<T, 'id'> | undefined>;
+
 export interface DomainToolDependencies {
-  projects: AgentProjects;
+  projects: {
+    getProject(projectId: string): Lookup<ProjectRecord>;
+    getPage(projectId: string, pageId: string): Lookup<PageRecord>;
+  };
   docs: Pick<ProductDocsProvider, 'search'>;
   diagnostics: Pick<RuntimeDiagnosticService, 'getState'>;
   maxResultBytes?: number;

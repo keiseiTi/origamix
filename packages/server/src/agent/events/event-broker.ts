@@ -1,4 +1,5 @@
 import type { AgentEvent } from '@origamix/shared';
+import { isTerminalRunStatus, terminalStatuses } from '../persistence/contracts';
 import { ApiError } from '../../errors';
 
 type EventInput = Omit<AgentEvent, 'version' | 'eventId' | 'sequence' | 'occurredAt'> & {
@@ -18,7 +19,7 @@ interface RunChannel {
   lastTouchedAt: number;
 }
 
-const terminalTypes = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted']);
+const terminalTypes = new Set(terminalStatuses.map((status) => `run.${status}`));
 
 /** Process-local event fan-out. Durable Run/messages remain the reconnect authority. */
 export class AgentEventBroker {
@@ -28,6 +29,12 @@ export class AgentEventBroker {
     private readonly replayLimit = 200,
     private readonly channelLimit = 500,
   ) {}
+
+  readonly isTerminalStatus = isTerminalRunStatus;
+
+  isTerminalEvent(type: AgentEvent['type']): boolean {
+    return terminalTypes.has(type);
+  }
 
   publish(input: EventInput): AgentEvent {
     const channel = this.channel(input.runId);
@@ -48,7 +55,7 @@ export class AgentEventBroker {
     channel.nextEventId += 1;
     channel.events.push(event);
     if (channel.events.length > this.replayLimit) channel.events.shift();
-    if (terminalTypes.has(event.type)) channel.terminal = true;
+    if (this.isTerminalEvent(event.type)) channel.terminal = true;
     for (const subscriber of channel.subscribers) {
       try {
         subscriber(event);

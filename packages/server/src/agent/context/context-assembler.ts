@@ -181,6 +181,61 @@ const totalSize = (context: Omit<AssembledAgentContext, 'sizeChars'>): number =>
   return JSON.stringify(context).length;
 };
 
+// Discard optional references before reducing the authoritative Schema fragment.
+const fitContext = (
+  context: Omit<AssembledAgentContext, 'sizeChars'>,
+  maxChars: number,
+): AssembledAgentContext => {
+  let sizeChars = totalSize(context);
+  if (sizeChars > maxChars && context.productDocs.length) {
+    context.productDocs = [];
+    context.truncated = { ...context.truncated, docs: true };
+    sizeChars = totalSize(context);
+  }
+  if (sizeChars > maxChars && context.materialCatalog && context.materialCatalog.length > 1_000) {
+    context.materialCatalog = cap(context.materialCatalog, 1_000).value;
+    sizeChars = totalSize(context);
+  }
+  if (sizeChars > maxChars && context.history.length) {
+    context.history = [];
+    context.truncated = { ...context.truncated, history: true };
+    sizeChars = totalSize(context);
+  }
+  if (sizeChars > maxChars && context.summarySlot) {
+    delete context.summarySlot;
+    context.truncated = { ...context.truncated, summary: true };
+    sizeChars = totalSize(context);
+  }
+  if (sizeChars > maxChars) {
+    context.flowNodeCatalog = '{"truncated":true}';
+    context.logicSummary = '{"truncated":true}';
+    context.flowGuide =
+      '先读取 get_page_logic_context、get_flow_node_manifest 和完整 get_event_flow；使用局部绑定，保留无关逻辑。';
+    sizeChars = totalSize(context);
+  }
+  const trim = (key: 'schemaFragment' | 'materialCatalog') => {
+    let value = context[key];
+    while (sizeChars > maxChars && value) {
+      value = value.slice(0, Math.max(0, value.length - (sizeChars - maxChars) - 1));
+      context[key] = value;
+      sizeChars = totalSize(context);
+    }
+  };
+  if (sizeChars > maxChars) {
+    trim('schemaFragment');
+    if (context.schemaFragment) context.schemaFragment = context.schemaFragment.slice(0, -1) + '…';
+    context.truncated = { ...context.truncated, schema: true };
+    sizeChars = totalSize(context);
+  }
+  trim('materialCatalog');
+  if (sizeChars > maxChars)
+    throw new AgentEngineError(
+      'BUDGET_EXCEEDED',
+      '当前请求与页面上下文超过预算，请缩短请求或拆分修改',
+    );
+  return { ...context, sizeChars };
+};
+
 export class ContextAssembler {
   private readonly budget: ContextBudget;
   constructor(
@@ -226,8 +281,8 @@ export class ContextAssembler {
 
     const { materials } = input.snapshot;
     const loginPageId = manifest.shell.loginPageId;
-    let materialCatalog = JSON.stringify(materials.agentCatalog);
-    let context: Omit<AssembledAgentContext, 'sizeChars'> = {
+    const materialCatalog = JSON.stringify(materials.agentCatalog);
+    const context: Omit<AssembledAgentContext, 'sizeChars'> = {
       version: '1',
       savedRevisionId: current.revisionId,
       currentWorkingVersion: current.workingVersion,
@@ -266,65 +321,6 @@ export class ContextAssembler {
       },
     };
 
-    // Stable final ceiling. Remove optional/reference context before reducing authoritative Schema.
-    if (totalSize(context) > this.budget.maxChars && context.productDocs.length) {
-      context = { ...context, productDocs: [], truncated: { ...context.truncated, docs: true } };
-    }
-    if (totalSize(context) > this.budget.maxChars) {
-      materialCatalog = cap(materialCatalog, 1_000).value;
-      context = { ...context, materialCatalog };
-    }
-    if (totalSize(context) > this.budget.maxChars && context.history.length) {
-      context = { ...context, history: [], truncated: { ...context.truncated, history: true } };
-    }
-    if (totalSize(context) > this.budget.maxChars && context.summarySlot) {
-      context = {
-        ...context,
-        summarySlot: undefined,
-        truncated: { ...context.truncated, summary: true },
-      };
-    }
-    if (totalSize(context) > this.budget.maxChars) {
-      context = {
-        ...context,
-        flowNodeCatalog: '{"truncated":true}',
-        logicSummary: '{"truncated":true}',
-        flowGuide:
-          '先读取 get_page_logic_context、get_flow_node_manifest 和完整 get_event_flow；使用局部绑定，保留无关逻辑。',
-      };
-    }
-    if (totalSize(context) > this.budget.maxChars) {
-      let fragment = context.schemaFragment;
-      while (
-        totalSize({ ...context, schemaFragment: fragment }) > this.budget.maxChars &&
-        fragment.length > 0
-      ) {
-        const excess = totalSize({ ...context, schemaFragment: fragment }) - this.budget.maxChars;
-        fragment = fragment.slice(0, Math.max(0, fragment.length - excess - 1));
-      }
-      context = {
-        ...context,
-        schemaFragment: fragment ? `${fragment.slice(0, -1)}…` : '',
-        truncated: { ...context.truncated, schema: true },
-      };
-    }
-    if (totalSize(context) > this.budget.maxChars && context.materialCatalog !== undefined) {
-      let catalog = context.materialCatalog;
-      while (
-        totalSize({ ...context, materialCatalog: catalog }) > this.budget.maxChars &&
-        catalog.length > 0
-      ) {
-        const excess = totalSize({ ...context, materialCatalog: catalog }) - this.budget.maxChars;
-        catalog = catalog.slice(0, Math.max(0, catalog.length - excess - 1));
-      }
-      context = { ...context, materialCatalog: catalog };
-    }
-    const sizeChars = totalSize(context);
-    if (sizeChars > this.budget.maxChars)
-      throw new AgentEngineError(
-        'BUDGET_EXCEEDED',
-        '当前请求与页面上下文超过预算，请缩短请求或拆分修改',
-      );
-    return { ...context, sizeChars };
+    return fitContext(context, this.budget.maxChars);
   }
 }

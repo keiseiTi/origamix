@@ -14,6 +14,7 @@ import { ProjectService } from '@/projects/desktop/project-service';
 
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
 const directories: string[] = [];
+const databases: ApplicationDatabase[] = [];
 
 const savePaddingRevision = async (
   page: { projectPath: string; pageId: string; slug: string },
@@ -38,6 +39,7 @@ const savePaddingRevision = async (
 };
 
 afterEach(async () => {
+  for (const database of databases.splice(0)) database.close();
   await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true })));
 });
 
@@ -45,6 +47,7 @@ const setup = async () => {
   const parent = await mkdtemp(join(tmpdir(), 'origamix-apply-'));
   directories.push(parent);
   const database = new ApplicationDatabase(join(parent, 'app.db'));
+  databases.push(database);
   const projects = new ProjectRepository(database);
   const projectService = new ProjectService(projects, templatePath);
   projectService.registerGrant('grant', parent);
@@ -58,9 +61,10 @@ const setup = async () => {
     slug: 'customers',
   });
   return {
-    database,
     projects,
-    projectService,
+    ref: { projectPath: project.path, pageId: page.id, slug: page.slug },
+    target: join(project.path, page.relativePath, 'schema.json'),
+    workingPath: join(project.path, '.origamix', 'pages', page.id, 'working.json'),
     project,
     page,
     apply: new ProjectApplyService(projects),
@@ -69,113 +73,72 @@ const setup = async () => {
 
 describe('ProjectApplyService', () => {
   it('rejects an external receipt directory before writing the target', async () => {
-    const { database, project, page, apply } = await setup();
-    try {
-      const ref = { projectPath: project.path, pageId: page.id, slug: page.slug };
-      await savePaddingRevision(ref, 24);
-      const current = await getWorkingSchemaState(ref);
-      const target = join(project.path, page.relativePath, 'schema.json');
-      const before = await readFile(target, 'utf8');
-      const outside = await mkdtemp(join(tmpdir(), 'origamix-receipts-outside-'));
-      directories.push(outside);
-      await symlink(
-        outside,
-        join(project.path, '.origamix', 'apply-receipts'),
-        process.platform === 'win32' ? 'junction' : 'dir',
-      );
-      await expect(
-        apply.apply(project.id, page.id, {
-          expectedRevisionId: current.revisionId,
-          expectedWorkingVersion: current.workingVersion,
-          clientRequestId: 'review_receipt',
-        }),
-      ).rejects.toThrow('符号链接');
-      expect(await readFile(target, 'utf8')).toBe(before);
-      expect(await readdir(outside)).toEqual([]);
-      expect(await getWorkingSchemaState(ref)).toEqual(current);
-    } finally {
-      database.close();
-    }
+    const { project, page, apply, ref, target } = await setup();
+    await savePaddingRevision(ref, 24);
+    const current = await getWorkingSchemaState(ref);
+    const before = await readFile(target, 'utf8');
+    const outside = await mkdtemp(join(tmpdir(), 'origamix-receipts-outside-'));
+    directories.push(outside);
+    await symlink(
+      outside,
+      join(project.path, '.origamix', 'apply-receipts'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    await expect(
+      apply.apply(project.id, page.id, {
+        expectedRevisionId: current.revisionId,
+        expectedWorkingVersion: current.workingVersion,
+        clientRequestId: 'review_receipt',
+      }),
+    ).rejects.toThrow('符号链接');
+    expect(await readFile(target, 'utf8')).toBe(before);
+    expect(await readdir(outside)).toEqual([]);
+    expect(await getWorkingSchemaState(ref)).toEqual(current);
   });
 
   it('rejects request IDs that could escape the receipt directory', async () => {
     const fixture = await setup();
-    const current = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
-    const working = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
+    const current = await getWorkingSchemaState(fixture.ref);
     await expect(
       fixture.apply.apply(fixture.project.id, fixture.page.id, {
         expectedRevisionId: current.revisionId,
-        expectedWorkingVersion: working.workingVersion,
+        expectedWorkingVersion: current.workingVersion,
         clientRequestId: '../../../outside',
       }),
     ).rejects.toThrow('应用请求 ID 无效');
-    fixture.database.close();
   });
 
   it('uses the apply target writer when initializing a page target', async () => {
     const fixture = await setup();
-    const target = join(fixture.project.path, fixture.page.relativePath, 'schema.json');
-    const current = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
+    const { target } = fixture;
+    const current = await getWorkingSchemaState(fixture.ref);
     await writeFile(
       target,
       JSON.stringify({ ...current.schema, flows: { stale: { nodes: [], edges: [] } } }),
     );
 
-    await fixture.apply.initializeTarget(
-      {
-        projectPath: fixture.project.path,
-        pageId: fixture.page.id,
-        slug: fixture.page.slug,
-      },
-      current.schema,
-    );
+    await fixture.apply.initializeTarget(fixture.ref, current.schema);
 
     expect(JSON.parse(await readFile(target, 'utf8'))).toEqual(current.schema);
-    fixture.database.close();
   });
 
   it('keeps target schema unchanged until an explicit idempotent apply', async () => {
     const fixture = await setup();
-    const target = join(fixture.project.path, fixture.page.relativePath, 'schema.json');
+    const { target } = fixture;
     const before = await readFile(target, 'utf8');
-    const changed = await savePaddingRevision(
-      { projectPath: fixture.project.path, pageId: fixture.page.id, slug: fixture.page.slug },
-      24,
-    );
+    const changed = await savePaddingRevision(fixture.ref, 24);
     expect(await readFile(target, 'utf8')).toBe(before);
     expect((await fixture.apply.getState(fixture.project.id, fixture.page.id)).status).toBe(
       'saved_pending_apply',
     );
-    const workingState = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
+    const workingState = await getWorkingSchemaState(fixture.ref);
     const input = {
       expectedRevisionId: changed.revisionId,
       expectedWorkingVersion: workingState.workingVersion,
       clientRequestId: 'request_apply',
     };
     const first = await fixture.apply.apply(fixture.project.id, fixture.page.id, input);
-    const workingPath = join(
-      fixture.project.path,
-      '.origamix',
-      'pages',
-      fixture.page.id,
-      'working.json',
-    );
+    const { workingPath } = fixture;
     const working = JSON.parse(await readFile(workingPath, 'utf8')) as Record<string, unknown>;
     await writeFile(workingPath, JSON.stringify({ ...working, baselineHash: 'stale-baseline' }));
     const second = await fixture.apply.apply(fixture.project.id, fixture.page.id, input);
@@ -186,47 +149,35 @@ describe('ProjectApplyService', () => {
     expect((await fixture.apply.getState(fixture.project.id, fixture.page.id)).status).toBe(
       'in_sync',
     );
-    fixture.database.close();
   });
 
   it('preserves a target edit made between Apply validation and replacement', async () => {
     const fixture = await setup();
-    try {
-      const { project, page } = fixture;
-      const saved = await savePaddingRevision(
-        { projectPath: project.path, pageId: page.id, slug: page.slug },
-        24,
-      );
-      const schemaPath = join(project.path, page.relativePath, 'schema.json');
-      const external = structuredClone(saved.schema);
-      external.elements[external.layout.root]!.props.padding = 48;
-      const targets = new TargetSchemaStore();
-      const write = targets.write.bind(targets);
-      vi.spyOn(targets, 'write').mockImplementationOnce(async (ref, schema, beforeRename) => {
-        await writeFile(schemaPath, JSON.stringify(external));
-        await write(ref, schema, beforeRename);
-      });
-      const apply = new ProjectApplyService(fixture.projects, targets);
-      await expect(
-        apply.apply(project.id, page.id, {
-          expectedRevisionId: saved.revisionId,
-          expectedWorkingVersion: saved.workingVersion,
-          clientRequestId: 'request_external_edit_during_apply',
-        }),
-      ).rejects.toThrow('项目文件已变化');
-      expect(JSON.parse(await readFile(schemaPath, 'utf8'))).toEqual(external);
-    } finally {
-      fixture.database.close();
-    }
+    const { project, page } = fixture;
+    const saved = await savePaddingRevision(fixture.ref, 24);
+    const { target: schemaPath } = fixture;
+    const external = structuredClone(saved.schema);
+    external.elements[external.layout.root]!.props.padding = 48;
+    const targets = new TargetSchemaStore();
+    const write = targets.write.bind(targets);
+    vi.spyOn(targets, 'write').mockImplementationOnce(async (ref, schema, beforeRename) => {
+      await writeFile(schemaPath, JSON.stringify(external));
+      await write(ref, schema, beforeRename);
+    });
+    const apply = new ProjectApplyService(fixture.projects, targets);
+    await expect(
+      apply.apply(project.id, page.id, {
+        expectedRevisionId: saved.revisionId,
+        expectedWorkingVersion: saved.workingVersion,
+        clientRequestId: 'request_external_edit_during_apply',
+      }),
+    ).rejects.toThrow('项目文件已变化');
+    expect(JSON.parse(await readFile(schemaPath, 'utf8'))).toEqual(external);
   });
 
   it('serializes concurrent requests with the same ID into one stable result', async () => {
     const fixture = await setup();
-    const ref = {
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    };
+    const { ref } = fixture;
     const changed = await savePaddingRevision(ref, 30);
     const input = {
       expectedRevisionId: changed.revisionId,
@@ -238,18 +189,13 @@ describe('ProjectApplyService', () => {
       fixture.apply.apply(fixture.project.id, fixture.page.id, input),
     ]);
     expect(second).toEqual(first);
-    fixture.database.close();
   });
 
   it.each(['target', 'receipt'] as const)(
     'repairs Apply interrupted after writing the %s',
     async (stageToInterrupt) => {
       const fixture = await setup();
-      const ref = {
-        projectPath: fixture.project.path,
-        pageId: fixture.page.id,
-        slug: fixture.page.slug,
-      };
+      const { ref } = fixture;
       const changed = await savePaddingRevision(ref, 44);
       const targets = new TargetSchemaStore();
       const targetWrites = vi.spyOn(targets, 'write');
@@ -266,13 +212,7 @@ describe('ProjectApplyService', () => {
       await expect(interrupted.apply(fixture.project.id, fixture.page.id, input)).rejects.toThrow(
         'simulated process interruption',
       );
-      const workingPath = join(
-        fixture.project.path,
-        '.origamix',
-        'pages',
-        fixture.page.id,
-        'working.json',
-      );
+      const { workingPath } = fixture;
       expect(JSON.parse(await readFile(workingPath, 'utf8')).baselineHash).not.toBe(
         hashSchema(changed.schema),
       );
@@ -289,20 +229,15 @@ describe('ProjectApplyService', () => {
       expect(JSON.parse(await readFile(workingPath, 'utf8')).baselineHash).toBe(
         hashSchema(changed.schema),
       );
-      fixture.database.close();
     },
   );
 
   it('refuses to overwrite an externally changed target when a draft exists', async () => {
     const fixture = await setup();
-    const ref = {
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    };
+    const { ref } = fixture;
     const current = await getWorkingSchemaState(ref);
     const changed = await savePaddingRevision(ref, 24);
-    const target = join(fixture.project.path, fixture.page.relativePath, 'schema.json');
+    const { target } = fixture;
     const external = structuredClone(current.schema);
     external.elements[external.layout.root]!.props = { padding: 12 };
     await writeFile(target, JSON.stringify(external));
@@ -316,26 +251,17 @@ describe('ProjectApplyService', () => {
     expect(JSON.parse(await readFile(target, 'utf8'))).toMatchObject({
       elements: { [external.layout.root]: { props: { padding: 12 } } },
     });
-    fixture.database.close();
   });
 
   it('reloads a valid external target only after an explicit request', async () => {
     const fixture = await setup();
-    const target = join(fixture.project.path, fixture.page.relativePath, 'schema.json');
-    const current = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
+    const { target } = fixture;
+    const current = await getWorkingSchemaState(fixture.ref);
     const external = structuredClone(current.schema);
     external.elements[external.layout.root]!.props = { padding: 36 };
     await writeFile(target, JSON.stringify(external));
 
-    const scope = {
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    };
+    const scope = fixture.ref;
     const observed = await fixture.apply.getState(fixture.project.id, fixture.page.id);
     expect(observed.status).toBe('external_change');
     const expected = {
@@ -367,42 +293,27 @@ describe('ProjectApplyService', () => {
     expect((await fixture.apply.getState(fixture.project.id, fixture.page.id)).status).toBe(
       'in_sync',
     );
-    fixture.database.close();
   });
 
   it('reports a moved or missing target schema instead of recreating it', async () => {
     const fixture = await setup();
-    const target = join(fixture.project.path, fixture.page.relativePath, 'schema.json');
+    const { target } = fixture;
     await rm(target);
-    const current = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
-    const working = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
+    const current = await getWorkingSchemaState(fixture.ref);
 
     await expect(
       fixture.apply.apply(fixture.project.id, fixture.page.id, {
         expectedRevisionId: current.revisionId,
-        expectedWorkingVersion: working.workingVersion,
+        expectedWorkingVersion: current.workingVersion,
         clientRequestId: 'request_missing_target',
       }),
     ).rejects.toThrow('页面目标 Schema 路径已变化或文件不存在');
     await expect(readFile(target, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
-    fixture.database.close();
   });
 
   it('requires a dirty Working Schema to be saved before Apply', async () => {
     const fixture = await setup();
-    const ref = {
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    };
+    const { ref } = fixture;
     const initial = await getWorkingSchemaState(ref);
     const draftSchema = structuredClone(initial.schema);
     draftSchema.elements[draftSchema.layout.root]!.props = { padding: 52 };
@@ -433,18 +344,13 @@ describe('ProjectApplyService', () => {
         clientRequestId: 'request_saved_draft',
       }),
     ).resolves.toMatchObject({ revisionId: saved.revisionId, status: 'applied' });
-    fixture.database.close();
   });
 
   it('rejects a page directory symlink that leaves the project', async () => {
     const fixture = await setup();
     const pageDirectory = join(fixture.project.path, fixture.page.relativePath);
     const outside = join(dirname(fixture.project.path), 'outside-page');
-    const current = await getWorkingSchemaState({
-      projectPath: fixture.project.path,
-      pageId: fixture.page.id,
-      slug: fixture.page.slug,
-    });
+    const current = await getWorkingSchemaState(fixture.ref);
     await rm(pageDirectory, { recursive: true });
     await mkdir(outside);
     await writeFile(join(outside, 'schema.json'), JSON.stringify(current.schema));
@@ -453,6 +359,5 @@ describe('ProjectApplyService', () => {
     await expect(fixture.apply.getState(fixture.project.id, fixture.page.id)).rejects.toThrow(
       '页面目标路径不属于当前项目',
     );
-    fixture.database.close();
   });
 });

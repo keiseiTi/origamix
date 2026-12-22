@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, or, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PoolConnection } from 'mysql2/promise';
 import { webSchemaRecords } from '../database/mysql-schema';
 import { webQueries } from '../database/mysql-web';
@@ -25,11 +25,63 @@ export class WebSchemaStore implements SchemaStorage {
     this.db = webQueries(connection);
   }
 
+  // Scoped to one export batch on this locked connection. Journal recovery always reads live records.
+  private readonly exportReads = new Map<string, Map<string, unknown>>();
+
+  async preloadExportPages(pageIds: string[]) {
+    this.exportReads.clear();
+    const records = webSchemaRecords;
+    const rows = await this.db
+      .select()
+      .from(records)
+      .where(
+        and(
+          eq(records.projectId, this.projectId),
+          inArray(records.pageId, pageIds),
+          inArray(records.kind, ['working', 'journal']),
+          eq(records.recordId, ''),
+        ),
+      );
+    const recovering = new Set(
+      rows.filter((row) => row.kind === 'journal').map((row) => row.pageId),
+    );
+    const revisions = [];
+    for (const { pageId, kind, document } of rows) {
+      if (kind !== 'working' || recovering.has(pageId)) continue;
+      const id = (document as WorkingSchemaFile)?.lastSavedRevisionId;
+      if (typeof id !== 'string' || !id) continue;
+      this.exportReads.set(
+        pageId,
+        new Map<string, unknown>([
+          ['working', document],
+          ['journal', undefined],
+        ]),
+      );
+      revisions.push(and(eq(records.pageId, pageId), eq(records.recordId, id)));
+    }
+    if (!revisions.length) return;
+    const saved = await this.db
+      .select()
+      .from(records)
+      .where(
+        and(eq(records.projectId, this.projectId), eq(records.kind, 'revision'), or(...revisions)),
+      );
+    for (const row of saved)
+      this.exportReads.get(row.pageId)?.set('revision:' + row.recordId, row.document);
+  }
+
   private pageScope(pageId: string) {
     return and(eq(webSchemaRecords.projectId, this.projectId), eq(webSchemaRecords.pageId, pageId));
   }
 
   private async read<T>(pageId: string, kind: RecordKind, id = ''): Promise<T | undefined> {
+    const batch = this.exportReads.get(pageId);
+    const key = id ? kind + ':' + id : kind;
+    if (batch?.has(key)) {
+      const document = batch.get(key);
+      batch.delete(key);
+      return document as T | undefined;
+    }
     const [row] = await this.db
       .select({ document: webSchemaRecords.document })
       .from(webSchemaRecords)
@@ -44,6 +96,7 @@ export class WebSchemaStore implements SchemaStorage {
   }
 
   private async write(pageId: string, kind: RecordKind, document: object, id = ''): Promise<void> {
+    this.exportReads.delete(pageId);
     const insert = this.db.insert(webSchemaRecords).values({
       projectId: this.projectId,
       pageId,

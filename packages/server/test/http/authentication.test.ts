@@ -1,3 +1,4 @@
+import { desktopServices, httpServices } from './services';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,7 +41,7 @@ describe('HTTP authentication and responses', () => {
       host: 'web',
       desktopToken: 'web-token',
       serviceInstanceId: 'web-instance',
-      projects,
+      ...httpServices(database),
       projectService: new ProjectService(projects, templatePath),
       createDatabaseProject: vi.fn(),
       modelSettings,
@@ -100,7 +101,7 @@ describe('HTTP authentication and responses', () => {
       host: 'desktop',
       desktopToken: 'desktop-token',
       serviceInstanceId: 'service-instance',
-      projects,
+      ...desktopServices(database, projects),
       projectService: new ProjectService(projects, templatePath),
     });
     try {
@@ -213,7 +214,7 @@ describe('HTTP authentication and responses', () => {
       host: 'desktop',
       desktopToken: 'desktop-token',
       serviceInstanceId: 'service-instance',
-      projects,
+      ...desktopServices(database, projects),
       projectService: new ProjectService(projects, templatePath),
     });
 
@@ -252,7 +253,7 @@ describe('HTTP authentication and responses', () => {
       host: 'desktop',
       desktopToken: 'desktop-token',
       serviceInstanceId: 'service-instance',
-      projects,
+      ...desktopServices(database, projects),
       projectService: new ProjectService(projects, templatePath),
     });
     const headers = {

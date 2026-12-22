@@ -7,24 +7,24 @@ interface Activity {
   drained?: () => void;
 }
 const activities = new Map<string, Activity>();
-const owner = new AsyncLocalStorage<{ path: string; active: boolean }>();
-const activityFor = (path: string): Activity => {
-  let state = activities.get(path);
+const owner = new AsyncLocalStorage<{ activityKey: string; active: boolean }>();
+const activityFor = (activityKey: string): Activity => {
+  let state = activities.get(activityKey);
   if (!state) {
     state = { readers: 0, exclusive: false };
-    activities.set(path, state);
+    activities.set(activityKey, state);
   }
   return state;
 };
 
 /** Admission/Schema leases finish before destructive project lifecycle work starts. */
 export const withProjectActivity = async <T>(
-  path: string,
+  activityKey: string,
   action: () => Promise<T>,
 ): Promise<T> => {
   const current = owner.getStore();
-  if (current?.path === path && current.active) return action();
-  const state = activityFor(path);
+  if (current?.activityKey === activityKey && current.active) return action();
+  const state = activityFor(activityKey);
   if (state.exclusive) throw conflict('项目正在更新，请稍后重试');
   state.readers += 1;
   try {
@@ -33,20 +33,20 @@ export const withProjectActivity = async <T>(
     state.readers -= 1;
     if (!state.readers) {
       state.drained?.();
-      if (!state.exclusive) activities.delete(path);
+      if (!state.exclusive) activities.delete(activityKey);
     }
   }
 };
 
 /** Caller holds ProjectService's project queue. Nested project operations share ownership. */
 export const withExclusiveProjectActivity = async <T>(
-  path: string,
+  activityKey: string,
   action: () => Promise<T>,
 ): Promise<T> => {
-  const state = activityFor(path);
+  const state = activityFor(activityKey);
   if (state.exclusive) throw conflict('项目生命周期操作正在执行');
   state.exclusive = true;
-  const token = { path, active: true };
+  const token = { activityKey, active: true };
   try {
     if (state.readers)
       await new Promise<void>((resolve) => {
@@ -57,6 +57,6 @@ export const withExclusiveProjectActivity = async <T>(
     token.active = false;
     state.exclusive = false;
     state.drained = undefined;
-    if (!state.readers) activities.delete(path);
+    if (!state.readers) activities.delete(activityKey);
   }
 };

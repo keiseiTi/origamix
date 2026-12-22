@@ -55,7 +55,9 @@ const setup = (
   const context = {
     assemble: async (input: { currentRequest: string }) => ({
       version: '1',
-      currentRevisionId: 'revision_base',
+      savedRevisionId: 'revision_base',
+      currentWorkingVersion: 1,
+      logicSummary: '{}',
       systemPolicy: 'policy',
       currentRequest: input.currentRequest,
       history: [],
@@ -66,7 +68,7 @@ const setup = (
       sizeChars: 10,
       truncated: { history: false, schema: false, docs: false, summary: false },
     }),
-  } as unknown as ContextAssembler;
+  } satisfies Pick<ContextAssembler, 'assemble'>;
   const currentState = () => ({
     workingVersion: 1,
     schema: {

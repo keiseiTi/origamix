@@ -18,12 +18,12 @@ const file = (path: string, text: string): ProjectExportFile => ({
 
 export const captureProjectExport = async (
   manifest: ProjectManifest,
-  readPage: (pageId: string) => Promise<WorkingSchemaReadResult>,
+  readPage: (pageId: string, index: number) => Promise<WorkingSchemaReadResult>,
 ) => {
   const pages: { slug: string; schema: OrigamixPageSchema }[] = [];
   const unsaved: { pageId: string; name: string }[] = [];
-  for (const page of manifest.pages) {
-    const working = await readPage(page.pageId);
+  for (const [index, page] of manifest.pages.entries()) {
+    const working = await readPage(page.pageId, index);
     if (working.workingHash !== working.savedSchemaHash)
       unsaved.push({ pageId: page.pageId, name: page.name });
     else pages.push({ slug: page.slug, schema: working.schema });

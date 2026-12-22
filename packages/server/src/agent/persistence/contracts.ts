@@ -1,4 +1,5 @@
 import type {
+  ProjectRecord,
   AgentRunKind,
   AgentRunStatus,
   GetPageAgentActivityResponse,
@@ -60,16 +61,18 @@ export interface AgentRunRecord {
 
 export type PageAgentActivity = Omit<GetPageAgentActivityResponse, 'version'>;
 
-export const terminalStatuses: AgentRunStatus[] = [
+export const terminalStatuses = [
   'completed',
   'failed',
   'cancelled',
   'interrupted',
-];
-export type AgentRunStatusPatch = {
-  status: AgentRunStatus;
-  updatedAt: string;
-  finishedAt?: string;
+] as const satisfies readonly AgentRunStatus[];
+export type TerminalRunStatus = (typeof terminalStatuses)[number];
+const terminalSet = new Set<AgentRunStatus>(terminalStatuses);
+export const isTerminalRunStatus = (status: AgentRunStatus): status is TerminalRunStatus =>
+  terminalSet.has(status);
+
+export type AgentRunTransition = {
   resultWorkingVersion?: number;
   resultWorkingHash?: string;
   errorCode?: string;
@@ -82,6 +85,11 @@ export type AgentRunStatusPatch = {
   operationDigest?: string;
   failureStage?: string;
   recoveredCommit?: boolean;
+};
+export type AgentRunStatusPatch = AgentRunTransition & {
+  status: AgentRunStatus;
+  updatedAt: string;
+  finishedAt?: string;
 };
 export type AgentRunMetrics = {
   inputTokens: number;
@@ -163,7 +171,10 @@ export interface AgentConversations {
   ): Awaitable<StoredMessage>;
 }
 
-export type AgentProjects = AwaitableMethods<Pick<ProjectRepository, 'getProject' | 'getPage'>> & {
+export type AgentProjects = AwaitableMethods<Pick<ProjectRepository, 'getPage'>> & {
+  getProject(
+    projectId: string,
+  ): Awaitable<ProjectRecord | (Omit<ProjectRecord, 'path'> & { activityKey: string }) | undefined>;
   hasPage?: (projectId: string, pageId: string) => boolean | Promise<boolean>;
 };
 

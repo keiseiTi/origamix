@@ -1,3 +1,4 @@
+import { terminalStatuses } from '../../agent/persistence/contracts';
 import {
   and,
   or,
@@ -43,9 +44,7 @@ const pageRecord = (row: typeof pages.$inferSelect, client: DatabaseClient): Pag
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
-const terminal = ['completed', 'failed', 'cancelled', 'interrupted'].map((status) =>
-  agentRunStatus.encode(status as Parameters<typeof agentRunStatus.encode>[0]),
-);
+const terminal = terminalStatuses.map((status) => agentRunStatus.encode(status));
 
 export class ProjectRepository {
   private readonly client: DatabaseClient;

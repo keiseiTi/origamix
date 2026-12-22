@@ -23,7 +23,6 @@ export const registerAgentUsageRoutes = ({
   route,
 }: RouteRegistrationContext): void => {
   const usage = input.agentUsage;
-  if (!usage) return;
   server.post(
     '/api/v1/agent/usage/page',
     { schema: { body: PageUsageBody } },

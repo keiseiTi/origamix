@@ -120,12 +120,13 @@ const pageRef = (
   connection: PoolConnection,
   project: WebProject,
   page: PageRow,
+  store = new WebSchemaStore(connection, project.row.id),
 ): SchemaPageRef => ({
   projectId: project.row.id,
   pageId: page.id,
   persistence: {
     manifest: project.manifest,
-    store: new WebSchemaStore(connection, project.row.id),
+    store,
   },
 });
 
@@ -182,7 +183,7 @@ export class WebProjectService {
     getProject: async (projectId: string) =>
       await this.readOptionalProject(projectId, ({ row, manifest }) => ({
         ...toProject(row, manifest),
-        path: projectId,
+        activityKey: projectId,
       })),
     getPage: async (projectId: string, pageId: string) =>
       await this.readOptionalProject(projectId, (project) => {
@@ -204,11 +205,20 @@ export class WebProjectService {
     this.withProject(projectId, (_repository, project) => project.manifest);
 
   exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
-    const snapshot = await this.withProject(projectId, (_repository, project, connection) =>
-      captureProjectExport(project.manifest, (pageId) =>
-        readExportPage(pageRef(connection, project, findPage(project, pageId))),
-      ),
-    );
+    const snapshot = await this.withProject(projectId, (_repository, project, connection) => {
+      const store = new WebSchemaStore(connection, projectId);
+      const pages = new Map(project.pages.map((page) => [page.id, page]));
+      const batchSize = 32;
+      return captureProjectExport(project.manifest, async (pageId, index) => {
+        const page = pages.get(pageId);
+        if (!page) throw notFound('页面不存在');
+        if (index % batchSize === 0)
+          await store.preloadExportPages(
+            project.manifest.pages.slice(index, index + batchSize).map((item) => item.pageId),
+          );
+        return readExportPage(pageRef(connection, project, page, store));
+      });
+    });
     return buildProjectSnapshot(snapshot, template);
   };
 

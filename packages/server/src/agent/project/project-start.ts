@@ -10,23 +10,22 @@ export const createProjectStart = (
   const start = async (body: ProjectAgentStart) => {
     const { projectId, clientRequestId: runId, message } = body;
     const conversationId = body.conversationId ?? runId;
+    const matchingRun = (existing: ProjectAgentRun) => {
+      if (existing.message !== message || existing.conversationId !== conversationId)
+        throw conflict('请求标识已用于其他消息');
+      return existing;
+    };
     if (!message.trim()) throw invalid('请输入项目问题');
     await authorize(projectId);
     const previous = await repository.get(projectId, runId);
-    if (previous) {
-      if (previous.message !== message || previous.conversationId !== conversationId)
-        throw conflict('请求标识已用于其他消息');
-      return previous;
-    }
+    if (previous) return matchingRun(previous);
     const { task, complete, release } = reserve(projectId, runId);
     try {
       await authorize(projectId);
       const retained = await repository.get(projectId, runId);
       if (retained) {
         release();
-        if (retained.message !== message || retained.conversationId !== conversationId)
-          throw conflict('请求标识已用于其他消息');
-        return retained;
+        return matchingRun(retained);
       }
       const runs = body.conversationId
         ? await repository.list(projectId, conversationId, {

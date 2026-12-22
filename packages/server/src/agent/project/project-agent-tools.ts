@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createProjectReceipts, projectStepKey } from './project-receipts';
 import { setTimeout } from 'node:timers/promises';
 import { nanoid } from 'nanoid';
 import { Check } from '@sinclair/typebox/value';
@@ -13,18 +13,12 @@ import {
 import { ClarificationResultSchema } from '@origamix/shared';
 import { ApiError, conflict, invalid, notFound } from '../../errors';
 import type { AgentService } from '../page/agent-service';
-import { terminalStatuses, type AgentRunStore } from '../persistence/contracts';
-import { getRevisionSaveStates, getWorkingSchemaState } from '../../schema/schema-service';
+import { isTerminalRunStatus, type AgentRunStore } from '../persistence/contracts';
+import { getWorkingSchemaState } from '../../schema/schema-service';
 import type { SchemaPageRef } from '../../schema/schema-contracts';
 
 type Step = ProjectAgentRun['steps'][number];
 type Action = ProjectAgentPlan[number];
-export const projectStepKey = (run: ProjectAgentRun, step: Step) =>
-  createHash('sha256')
-    .update(JSON.stringify([run.projectId, run.runId, step.stepId]))
-    .digest('hex')
-    .slice(0, 32);
-
 export const prepareProjectPlan = (
   plan: ProjectAgentPlan,
   settings: ProjectSettings,
@@ -71,6 +65,7 @@ export const createProjectAgentTools = ({
   pageAgent: Pick<AgentService, 'start' | 'cancel'>;
   pageRuns: Pick<AgentRunStore, 'findByClientRequest' | 'get'>;
 }) => {
+  const receipts = createProjectReceipts(resolvePage, pageRuns);
   const execute = async (
     run: ProjectAgentRun,
     step: Step,
@@ -151,7 +146,7 @@ export const createProjectAgentTools = ({
       if (!page) throw notFound('待删除页面不存在');
       if (!checkPageDeletion) throw invalid('页面删除检查不可用');
       await checkPageDeletion(projectId, pageId);
-      const observed = await projectReceipts(run);
+      const observed = await receipts.projectReceipts(run);
       if (
         observed.steps.some(
           (item) => item.receipt?.workingHash && item.receipt.saveState !== 'saved',
@@ -200,7 +195,7 @@ export const createProjectAgentTools = ({
           prior.conversationId !== step.receipt?.pageConversationId ||
           prior.clientRequestId !==
             `project_${projectStepKey(run, step)}_${(step.attempt ?? 0) - 1}` ||
-          !terminalStatuses.includes(prior.status) ||
+          !isTerminalRunStatus(prior.status) ||
           isAgentCommitRetryBlocked(prior.errorCode) ||
           prior.resultWorkingVersion)
       )
@@ -274,7 +269,7 @@ export const createProjectAgentTools = ({
         receipt: { pageId, pageRunId: childId, pageConversationId: child.conversationId },
       };
       await checkpoint(step);
-      while (!terminalStatuses.includes(child.status)) {
+      while (!isTerminalRunStatus(child.status)) {
         await setTimeout(350, undefined, { signal });
         const retained = await pageRuns.get(childId);
         if (!retained) throw notFound('页面运行记录不存在');
@@ -326,74 +321,11 @@ export const createProjectAgentTools = ({
     }
   };
 
-  const projectRunReceipts = async (runs: ProjectAgentRun[]) => {
-    const groups = new Map<
-      string,
-      {
-        projectId: string;
-        pageId: string;
-        checks: { schemaHash: string; since: string; step: Step }[];
-      }
-    >();
-    const result = runs.map((run) => ({ ...run, steps: run.steps.map((step) => ({ ...step })) }));
-    for (const run of result) {
-      for (const step of run.steps) {
-        const receipt = step.receipt;
-        if (!receipt?.workingHash || receipt.saveState === 'saved') continue;
-        const key = JSON.stringify([run.projectId, receipt.pageId]);
-        let group = groups.get(key);
-        if (!group) {
-          group = { projectId: run.projectId, pageId: receipt.pageId, checks: [] };
-          groups.set(key, group);
-        }
-        group.checks.push({ schemaHash: receipt.workingHash, since: run.createdAt, step });
-      }
-    }
-    await Promise.all(
-      [...groups.values()].map(async ({ projectId, pageId, checks }) => {
-        let states: Awaited<ReturnType<typeof getRevisionSaveStates>>;
-        try {
-          states = await getRevisionSaveStates(resolvePage(projectId, pageId), checks);
-        } catch {
-          states = [];
-        }
-        checks.forEach(({ step }, index) => {
-          if (step.receipt)
-            step.receipt = { ...step.receipt, saveState: states[index] ?? 'review' };
-        });
-      }),
-    );
-    return result;
-  };
-  const projectReceipts = async (run: ProjectAgentRun) => (await projectRunReceipts([run]))[0]!;
-
   return {
     prepare: async (projectId: string, plan: ProjectAgentPlan, selectedPageId?: string) =>
       prepareProjectPlan(plan, await getSettings(projectId), selectedPageId),
     execute,
-    projectReceipts,
-    projectRunReceipts,
+    ...receipts,
     getSettings,
-    // The parent deadline may have fired before it observed child settlement.
-    // An active or successful child must be reconciled through the existing admission.
-    needsNewAttempt: async (run: ProjectAgentRun, step: Step) => {
-      if (step.kind !== 'run_page_agent' || !step.receipt?.pageRunId) return false;
-      const child = await pageRuns.get(step.receipt.pageRunId);
-      if (
-        !child ||
-        child.projectId !== run.projectId ||
-        child.pageId !== step.receipt.pageId ||
-        child.conversationId !== step.receipt.pageConversationId
-      )
-        throw conflict('无法核对页面任务，请刷新后重试');
-      if (isAgentCommitRetryBlocked(child.errorCode)) throw conflict('页面草稿提交结果尚未确认');
-      return (
-        child.clientRequestId === `project_${projectStepKey(run, step)}_${step.attempt ?? 0}` &&
-        terminalStatuses.includes(child.status) &&
-        !child.resultWorkingVersion &&
-        (child.status !== 'completed' || child.outcome === 'refused')
-      );
-    },
-    canRetry: (step: Step) => !isAgentCommitRetryBlocked(step.errorCode),
   };
 };

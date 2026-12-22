@@ -1,3 +1,4 @@
+import { createRequestLifetime } from './request-lifetime';
 import { compactToolHistory } from '../context/compact-tool-history';
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
 import type { Model, StreamFunction } from '@earendil-works/pi-ai';
@@ -117,29 +118,8 @@ export class PiAgentEngine implements AgentEngine {
         : new AgentEngineError('CANCELLED', '模型请求已取消');
     if (!credential) throw new AgentEngineError('PROVIDER_ERROR', '请先在设置中配置模型 API Key');
 
-    const controller = new AbortController();
-    let timedOut = false;
-    const forwardAbort = () => controller.abort(request.signal?.reason);
-    if (request.signal?.aborted) forwardAbort();
-    else request.signal?.addEventListener('abort', forwardAbort, { once: true });
-    const timer = request.timeoutMs
-      ? setTimeout(() => {
-          timedOut = true;
-          controller.abort();
-        }, request.timeoutMs)
-      : undefined;
-    let idleTimer: ReturnType<typeof setTimeout> | undefined;
-    const watchStream = () => {
-      if (idleTimer) idleTimer.refresh();
-      else
-        idleTimer = setTimeout(() => {
-          controller.abort(new AgentEngineError('TIMEOUT', '模型连续 3 分钟未返回数据', true));
-        }, 180_000);
-    };
-    const stopWatching = () => {
-      clearTimeout(idleTimer);
-      idleTimer = undefined;
-    };
+    const lifetime = createRequestLifetime();
+    const { signal } = lifetime;
     const emit = async (event: AgentEngineEvent) => request.onEvent?.(event);
     let text = '';
     const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
@@ -153,7 +133,7 @@ export class PiAgentEngine implements AgentEngine {
     const seenToolCalls = new Set<string>();
     const onFatal = (error: AgentEngineError) => {
       fatalRunError ??= error;
-      controller.abort(error);
+      lifetime.abort(error);
     };
 
     const agent = new Agent({
@@ -173,7 +153,7 @@ export class PiAgentEngine implements AgentEngine {
       streamFn: (currentModel, context, options) => {
         try {
           if (fatalRunError) throw fatalRunError;
-          if (controller.signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
+          if (signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
           const remainingCalls = request.budget?.remainingModelCalls?.();
           const unavailable = new Set(
             request.tools
@@ -217,10 +197,10 @@ export class PiAgentEngine implements AgentEngine {
             ) ?? Math.min(16_000, currentModel.maxTokens);
           streamedBytes = 0;
           requestStartedAt = Date.now();
-          watchStream();
+          lifetime.watchStream();
           return this.options.stream(currentModel, requestContext, {
             ...options,
-            signal: controller.signal,
+            signal,
             maxRetries: 0,
             maxTokens: Math.min(options?.maxTokens ?? outputCap, outputCap),
           });
@@ -234,7 +214,7 @@ export class PiAgentEngine implements AgentEngine {
       toolExecution: 'sequential',
       beforeToolCall: async ({ assistantMessage }) => {
         if (fatalRunError) throw fatalRunError;
-        if (controller.signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
+        if (signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
         const writeCalls = assistantMessage.content.filter(
           (entry) => entry.type === 'toolCall' && entry.name === 'complete_page_run',
         );
@@ -254,11 +234,12 @@ export class PiAgentEngine implements AgentEngine {
     let eventProcessingError: unknown;
     let eventQueue = Promise.resolve();
     const unsubscribe = agent.subscribe((event) => {
-      if (event.type === 'message_update' && idleTimer) watchStream();
-      if (event.type === 'message_end' && event.message.role === 'assistant') stopWatching();
+      if (event.type === 'message_update') lifetime.refreshStream();
+      if (event.type === 'message_end' && event.message.role === 'assistant')
+        lifetime.stopWatching();
       eventQueue = eventQueue.then(async () => {
         try {
-          if (controller.signal.aborted) agent.abort();
+          if (signal.aborted) agent.abort();
           if (event.type === 'message_update') {
             const delta = event.assistantMessageEvent;
             if ('delta' in delta && typeof delta.delta === 'string')
@@ -342,9 +323,9 @@ export class PiAgentEngine implements AgentEngine {
       return eventQueue;
     });
 
-    const abortListener = () => agent.abort();
-    controller.signal.addEventListener('abort', abortListener, { once: true });
+    const stop = lifetime.start(request, () => agent.abort());
     try {
+      signal.throwIfAborted();
       await agent.prompt(request.prompt);
       let drainedQueue: Promise<void>;
       do {
@@ -352,15 +333,15 @@ export class PiAgentEngine implements AgentEngine {
         await drainedQueue;
       } while (drainedQueue !== eventQueue);
       if (eventProcessingError) throw eventProcessingError;
-      if (controller.signal.aborted) throw controller.signal.reason;
+      if (signal.aborted) throw signal.reason;
       const result = { text, usage, budgetTracked: Boolean(request.budget) };
       await emit({ type: 'completed', ...result });
       return result;
     } catch (error) {
-      const reason =
-        controller.signal.reason instanceof AgentEngineError ? controller.signal.reason : error;
+      const reason = signal.reason instanceof AgentEngineError ? signal.reason : error;
       const normalized =
-        fatalRunError ?? normalizeError(reason, timedOut, controller.signal.aborted && !timedOut);
+        fatalRunError ??
+        normalizeError(reason, lifetime.timedOut, signal.aborted && !lifetime.timedOut);
       try {
         await emit({ type: 'failed', error: normalized });
       } catch {
@@ -368,10 +349,7 @@ export class PiAgentEngine implements AgentEngine {
       }
       throw normalized;
     } finally {
-      stopWatching();
-      if (timer) clearTimeout(timer);
-      request.signal?.removeEventListener('abort', forwardAbort);
-      controller.signal.removeEventListener('abort', abortListener);
+      stop();
       unsubscribe();
       // Drain already queued callbacks before the owner can close persistence.
       await eventQueue;

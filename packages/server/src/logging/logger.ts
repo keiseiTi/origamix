@@ -46,6 +46,7 @@ const eventFields: Readonly<Record<string, readonly string[]>> = {
     'result',
     'errorCode',
   ],
+  'project.navigation.failed': ['projectId'],
   'server.started': [],
   'server.start.failed': ['stage'],
   'server.shutdown.failed': [],

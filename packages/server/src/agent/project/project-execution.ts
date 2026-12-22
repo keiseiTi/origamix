@@ -219,10 +219,17 @@ export const createProjectExecution = ({
 
   return {
     reserve,
-    active,
     checkpoint,
     execute,
-    persistOutcome,
+    activeRunId: (projectId: string) => active.get(projectId)?.runId,
+    cancelIfActive: (projectId: string, runId: string) => {
+      const task = active.get(projectId);
+      if (task?.runId === runId) task.controller.abort();
+    },
+    persistIfActive: (projectId: string, runId: string) => {
+      const task = active.get(projectId);
+      if (task?.runId === runId) return persistOutcome(task);
+    },
     shutdown: async () => {
       closing = true;
       for (const task of active.values()) task.controller.abort();

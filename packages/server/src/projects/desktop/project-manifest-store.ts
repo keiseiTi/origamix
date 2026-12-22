@@ -1,8 +1,9 @@
 import { createProjectManifest, type ProjectManifestInput } from '../shared/project-manifest';
-import { writeFileAtomically } from '../../infrastructure/atomic-file';
+import { createFileAtomically, writeFileAtomically } from '../../infrastructure/atomic-file';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  TEMPLATE_PROJECT_ID,
   isProjectManifest,
   type ProjectManifest,
   type ProjectPageManifest,
@@ -13,26 +14,40 @@ import {
 import { conflict, invalid, notFound, ProjectManifestMissingError } from '../../errors';
 
 export class ProjectManifestStore {
+  private serialize(manifest: ProjectManifest): string {
+    const source = JSON.stringify(manifest, null, 2) + '\n';
+    this.parseManifest(source);
+    return source;
+  }
+
   async writeManifest(
     projectPath: string,
     manifest: ProjectManifest,
-    expectedSource?: string,
+    expectedSource: string,
   ): Promise<void> {
-    try {
-      const source = await readFile(join(projectPath, 'origamix.project.json'), 'utf8');
-      this.parseManifest(source);
-      if (expectedSource !== undefined && source !== expectedSource)
+    const path = join(projectPath, 'origamix.project.json');
+    await writeFileAtomically(path, this.serialize(manifest), async () => {
+      if ((await this.readSource(projectPath)) !== expectedSource)
         throw conflict('项目文件已被修改，请重新读取后保存');
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
-    }
-    const nextSource = `${JSON.stringify(manifest, null, 2)}\n`;
-    this.parseManifest(nextSource);
-    await writeFileAtomically(join(projectPath, 'origamix.project.json'), nextSource);
+    });
   }
 
   async initializeManifest(projectPath: string, input: ProjectManifestInput): Promise<void> {
-    await this.writeManifest(projectPath, createProjectManifest(input));
+    const source = this.serialize(createProjectManifest(input));
+    try {
+      await createFileAtomically(join(projectPath, 'origamix.project.json'), source);
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
+        throw conflict('项目已经初始化，请重新打开');
+      throw error;
+    }
+  }
+
+  async replaceTemplateManifest(projectPath: string, input: ProjectManifestInput): Promise<void> {
+    const source = await this.readSource(projectPath);
+    if (this.parseManifest(source).projectId !== TEMPLATE_PROJECT_ID)
+      throw invalid('基础模板项目标识无效');
+    await this.writeManifest(projectPath, createProjectManifest(input), source);
   }
 
   async readSource(projectPath: string): Promise<string> {
@@ -105,28 +120,35 @@ export class ProjectManifestStore {
     if (expectedSource !== undefined && source !== expectedSource)
       throw conflict('项目配置已变化，请重新读取后确认');
     const manifest = this.parseManifest(source);
-    await this.writeManifest(projectPath, {
-      ...manifest,
-      pages: [...manifest.pages, page],
-    });
+    await this.writeManifest(
+      projectPath,
+      {
+        ...manifest,
+        pages: [...manifest.pages, page],
+      },
+      source,
+    );
   }
 
   async renameProject(projectPath: string, name: string): Promise<void> {
-    const manifest = await this.readManifest(projectPath);
-    await this.writeManifest(projectPath, { ...manifest, name });
+    const source = await this.readSource(projectPath);
+    const manifest = this.parseManifest(source);
+    await this.writeManifest(projectPath, { ...manifest, name }, source);
   }
 
   async renamePage(projectPath: string, pageId: string, name: string): Promise<void> {
-    const manifest = await this.readManifest(projectPath);
+    const source = await this.readSource(projectPath);
+    const manifest = this.parseManifest(source);
     const pages = manifest.pages.map((item) => (item.pageId === pageId ? { ...item, name } : item));
     if (!pages.some((item) => item.pageId === pageId)) throw notFound('页面注册信息不存在');
-    await this.writeManifest(projectPath, { ...manifest, pages });
+    await this.writeManifest(projectPath, { ...manifest, pages }, source);
   }
 
   async removePage(projectPath: string, pageId: string): Promise<void> {
-    const manifest = await this.readManifest(projectPath);
+    const source = await this.readSource(projectPath);
+    const manifest = this.parseManifest(source);
     const pages = manifest.pages.filter((item) => item.pageId !== pageId);
     if (pages.length === manifest.pages.length) throw notFound('页面注册信息不存在');
-    await this.writeManifest(projectPath, { ...manifest, pages });
+    await this.writeManifest(projectPath, { ...manifest, pages }, source);
   }
 }

@@ -9,8 +9,8 @@ import { Value } from '@sinclair/typebox/value';
 import { Type, type Static } from '@sinclair/typebox';
 
 import { PageScopeSchema, ProjectIdSchema } from './body-schemas';
-import type { AgentRunRecord } from '../agent/persistence/run-repository';
-import { fileSchemaPageResolver, getAgentChange, undoAgentChange } from '../schema/schema-service';
+import type { AgentRunRecord } from '../agent/persistence/contracts';
+import { getAgentChange, undoAgentChange } from '../schema/schema-service';
 import { conflict, notFound } from '../errors';
 import { registerAgentEventRoutes } from './agent-event-routes';
 import type { RouteRegistrationContext } from './types';
@@ -48,7 +48,6 @@ const publicRun = (run: AgentRunRecord): AgentRun => ({
 });
 
 export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
-  if (!input.agent) return;
   const agent = input.agent;
   const requireOwnedRun = async (projectId: string, runId: string): Promise<AgentRunRecord> => {
     const run = await agent.runs.get(runId);
@@ -88,7 +87,7 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
     { ...ChangeScope.properties, expectedWorkingVersion: Type.Integer({ minimum: 1 }) },
     { additionalProperties: false },
   );
-  const resolvePage = input.resolveSchemaPage ?? fileSchemaPageResolver(input.projects);
+  const resolvePage = input.resolveSchemaPage;
   const changeTarget = async (body: Static<typeof ChangeScope>) => {
     const run = await requireOwnedRun(body.projectId, body.runId);
     if (run.pageId !== body.pageId || run.conversationId !== body.conversationId)
@@ -210,7 +209,7 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
     { schema: { body: RunScopeSchema } },
     route<Static<typeof RunScopeSchema>>(async (request) => {
       const child = await requireOwnedRun(request.body.projectId, request.body.runId);
-      const projectTask = await input.projectAgent?.findPageTask(child);
+      const projectTask = await input.projectAgent.findPageTask(child);
       return {
         version: '1',
         run: { ...publicRun(child), ...(projectTask ? { projectTask } : {}) },
@@ -226,11 +225,10 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
       return {
         version: '1',
         runId: run.id,
-        status: ['cancelled', 'committing', 'completed', 'failed', 'interrupted'].includes(
-          cancelled.status,
-        )
-          ? cancelled.status
-          : ('cancelling' as const),
+        status:
+          cancelled.status === 'committing' || agent.events.isTerminalStatus(cancelled.status)
+            ? cancelled.status
+            : ('cancelling' as const),
       };
     }),
   );

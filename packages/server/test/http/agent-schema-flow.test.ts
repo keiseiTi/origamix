@@ -1,3 +1,4 @@
+import { desktopServices } from './services';
 import { createPageSubmissionTools } from '@/agent/tools/page-preflight';
 import { createValidatePageOperationsTool } from '@/agent/tools/validate-page-operations';
 import { AgentUsageService } from '@/agent/usage/agent-usage-service';
@@ -190,7 +191,7 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       host: 'desktop',
       desktopToken: 'fake-desktop-token',
       serviceInstanceId: 'test-instance',
-      projects,
+      ...desktopServices(database, projects),
       projectService,
       projectApplyService,
       agentUsage: new AgentUsageService(usageRepository, () => projects.listProjects()),

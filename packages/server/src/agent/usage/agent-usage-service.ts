@@ -107,6 +107,7 @@ export class AgentUsageService {
       projects.flatMap((project) => project.pages.map((page) => [page.id, { project, page }])),
     );
     const details = new Map<string, AgentUsageProject>();
+    const pageDetails = new Map<string, AgentUsageProject['pages'][number]>();
     // A one-day UTC buffer includes local midnight even in positive-offset zones.
     const earliest = `${dateOffset(days[0].date, -1)}T00:00:00.000Z`;
     for (const run of await this.repository.list(input.scope, earliest)) {
@@ -125,7 +126,7 @@ export class AgentUsageService {
         project = { projectId: run.projectId, name: item.project.name, ...emptyUsage(), pages: [] };
         details.set(run.projectId, project);
       }
-      let page = project.pages.find(({ pageId }) => pageId === run.pageId);
+      let page = pageDetails.get(run.pageId);
       if (!page) {
         page = {
           projectId: run.projectId,
@@ -133,6 +134,7 @@ export class AgentUsageService {
           name: item.page.name,
           ...emptyUsage(),
         };
+        pageDetails.set(run.pageId, page);
         project.pages.push(page);
       }
       addUsage(project, usage);

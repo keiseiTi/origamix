@@ -1,10 +1,10 @@
-import type { StartConversationRunInput } from '../agent/persistence/contracts';
-export type { StartConversationRunInput } from '../agent/persistence/contracts';
+import { conversationLimit, messageLimit } from './pagination';
 import { nanoid } from 'nanoid';
 import { equalJson, type MessageContent } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
 import { conflict, notFound } from '../errors';
-import { AgentRunRepository, type AgentRunRecord } from '../agent/persistence/run-repository';
+import type { AgentRunRecord, StartConversationRunInput } from '../agent/persistence/contracts';
+import { AgentRunRepository } from '../agent/persistence/run-repository';
 import {
   ConversationRepository,
   type ConversationRecord,
@@ -87,7 +87,7 @@ export class ConversationService {
     offset = 0,
   ): ConversationRecord[] {
     this.requirePage(projectId, pageId);
-    return this.conversations.list(projectId, pageId, Math.min(Math.max(limit, 1), 100), offset);
+    return this.conversations.list(projectId, pageId, conversationLimit(limit), offset);
   }
 
   startRun(input: StartConversationRunInput): {
@@ -232,7 +232,7 @@ export class ConversationService {
   ): StoredMessage[] {
     this.requirePage(projectId, pageId);
     this.requireConversation(conversationId, projectId, pageId);
-    return this.conversations.listMessages(conversationId, afterSequence, limit);
+    return this.conversations.listMessages(conversationId, afterSequence, messageLimit(limit));
   }
 
   recentHistory(
@@ -246,7 +246,7 @@ export class ConversationService {
     this.requireConversation(conversationId, projectId, pageId);
     return this.conversations.listRecentMessages(
       conversationId,
-      Math.min(Math.max(limit, 1), 500),
+      messageLimit(limit),
       beforeSequence,
     );
   }

@@ -124,6 +124,21 @@ try {
     () => output.match(/Local API: (http:\/\/127\.0\.0\.1:\d+\/api\/v1)/)?.[1],
   );
   const toolRegistry = join(serverRoot, 'src/agent/tools/registry.ts');
+  // Keep a failed build in flight past the debounce interval while the user saves a fix.
+  const buildScript = join(serverRoot, 'scripts/build.ts');
+  const originalBuild = await readFile(buildScript, 'utf8');
+  await writeFile(
+    buildScript,
+    `console.info('smoke-build-started');
+     await new Promise((resolve) => setTimeout(resolve, 1500));
+     throw new Error('simulated compilation failure');`,
+  );
+  await writeFile(
+    toolRegistry,
+    (await readFile(toolRegistry, 'utf8')) + '\n// trigger failed build\n',
+  );
+  await waitFor(() => output.includes('smoke-build-started'));
+  await writeFile(buildScript, originalBuild);
   await writeFile(
     toolRegistry,
     `${await readFile(toolRegistry, 'utf8')}\nconsole.info('standalone-recompiled');\n`,
@@ -132,6 +147,7 @@ try {
     () =>
       output.includes('standalone-recompiled') && (output.match(/Local API:/g)?.length ?? 0) >= 2,
   );
+  assert.ok(output.includes('simulated compilation failure'));
   const urls = [...output.matchAll(/Local API: (http:\/\/127\.0\.0\.1:\d+\/api\/v1)/g)].map(
     (match) => match[1],
   );

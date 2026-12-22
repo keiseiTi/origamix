@@ -1,16 +1,7 @@
-import { createProjectStackFixture } from '../../fixtures/project-stack-fixture';
-import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ProductDocsProvider } from '@/agent/context/product-docs-provider';
 import type { RuntimeDiagnosticService } from '@/diagnostics/diagnostic-service';
 import { createDomainAgentTools } from '@/agent/tools/domain-tools';
-
-let projectFixture: Awaited<ReturnType<typeof createProjectStackFixture>>;
-beforeAll(async () => {
-  projectFixture = await createProjectStackFixture();
-});
-afterAll(async () => {
-  await projectFixture.close();
-});
 
 const tools = (maxResultBytes?: number) => {
   const diagnostics = {
@@ -21,17 +12,14 @@ const tools = (maxResultBytes?: number) => {
       currentRevisionId: 'revision_test',
       diagnostics: [],
     }),
-  } as unknown as RuntimeDiagnosticService;
+  } satisfies Pick<RuntimeDiagnosticService, 'getState'>;
   return createDomainAgentTools(
     { projectId: 'project_test', pageId: 'page_test' },
     {
       projects: {
-        getProject: (id) =>
-          id === 'project_test' ? ({ id, path: projectFixture.path } as never) : undefined,
+        getProject: (id) => (id === 'project_test' ? { id } : undefined),
         getPage: (projectId, pageId) =>
-          projectId === 'project_test' && pageId === 'page_test'
-            ? ({ id: pageId } as never)
-            : undefined,
+          projectId === 'project_test' && pageId === 'page_test' ? { id: pageId } : undefined,
       },
       docs: new ProductDocsProvider(),
       diagnostics,

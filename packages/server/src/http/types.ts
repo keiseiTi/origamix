@@ -1,8 +1,18 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DiagnosticLogger } from '../logging/logger';
-import type { ModelProviderOption, ModelSettings } from '@origamix/shared';
+import type {
+  ModelProviderOption,
+  ModelSettings,
+  PageRecord,
+  ProjectWithPages,
+  ProjectRecord,
+  ProjectNavigationInfo,
+} from '@origamix/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { ProjectRepository } from '../projects/desktop/project-repository';
+import type { ProjectAgentService } from '../agent/project/project-agent-service';
+import type { AgentUsageService } from '../agent/usage/agent-usage-service';
+import type { SchemaPageRef } from '../schema/schema-contracts';
+import type { WebProjectService } from '../projects/web/web-project-service';
 import type { ProjectService } from '../projects/desktop/project-service';
 import type { ProjectApplyService } from '../schema/project-apply-service';
 import type { RuntimeDiagnosticService } from '../diagnostics/diagnostic-service';
@@ -25,18 +35,12 @@ export interface TemplateDownload {
   sha256: string;
 }
 
-type Awaitable<T> = T | Promise<T>;
-type ProjectQueries = Pick<ProjectRepository, 'getProject' | 'getPage'>;
-type TreeQueries = {
-  [K in 'listProjects' | 'listPages']: (...args: Parameters<ProjectRepository[K]>) => Awaitable<
-    K extends 'listProjects'
-      ? (Omit<ReturnType<ProjectRepository[K]>[number], 'path'> & {
-          path?: string;
-          navigation?: import('@origamix/shared').ProjectNavigationInfo;
-        })[]
-      : ReturnType<ProjectRepository[K]>
-  >;
+type ProjectSummary = Omit<ProjectWithPages, 'path'> & {
+  path?: string;
+  navigation?: ProjectNavigationInfo;
+  manifestMissing?: boolean;
 };
+
 type ProjectCommands = Pick<
   ProjectService,
   | 'getSettings'
@@ -50,10 +54,9 @@ type ProjectCommands = Pick<
   | 'checkPageDeletion'
   | 'deletePage'
 > & {
-  renameProject: (
-    projectId: string,
-    name: string,
-  ) => Promise<Omit<import('@origamix/shared').ProjectRecord, 'path'>>;
+  listProjects: () => Promise<ProjectSummary[]>;
+  listPages: (projectId: string) => PageRecord[] | Promise<PageRecord[]>;
+  renameProject: (projectId: string, name: string) => Promise<Omit<ProjectRecord, 'path'>>;
 };
 
 interface HttpServerServices {
@@ -67,34 +70,44 @@ interface HttpServerServices {
     };
     save: (input: unknown) => Promise<{ hasApiKey: boolean }>;
   };
-  projects: TreeQueries & Partial<ProjectQueries>;
-  projectService: ProjectCommands & Partial<Pick<ProjectService, 'createProject' | 'openProject'>>;
-  resolveSchemaPage?: (
-    projectId: string,
-    pageId: string,
-  ) => import('../schema/schema-contracts').SchemaPageRef;
+  resolveSchemaPage: (projectId: string, pageId: string) => SchemaPageRef;
   allowedOrigins?: readonly string[];
   templateDownload?: TemplateDownload;
-  projectAgent?: ReturnType<
-    typeof import('../agent/project/project-agent-service').createProjectAgentService
+  projectAgent: Pick<
+    ProjectAgentService,
+    | 'start'
+    | 'decide'
+    | 'resume'
+    | 'getRun'
+    | 'cancel'
+    | 'listConversations'
+    | 'getConversation'
+    | 'findPageTask'
+    | 'deleteProject'
+    | 'shutdown'
   >;
-  agent?: {
+  agent: {
     conversations: Pick<AgentConversations, 'list' | 'history' | 'recentHistory'>;
     runs: Pick<AgentRunService, 'get'>;
     events: AgentEventBroker;
     service: Pick<AgentService, 'start' | 'cancel' | 'pageActivity'>;
   };
-  agentUsage?: import('../agent/usage/agent-usage-service').AgentUsageService;
-  runtimeDiagnostics?: RuntimeDiagnosticService;
+  agentUsage: Pick<AgentUsageService, 'daily' | 'page'>;
+  runtimeDiagnostics: Pick<RuntimeDiagnosticService, 'report' | 'getState'>;
 }
 
 export type HttpServerInput = HttpServerServices &
   (
-    | { host: 'desktop'; projectApplyService?: ProjectApplyService }
+    | {
+        host: 'desktop';
+        projectService: ProjectCommands & Pick<ProjectService, 'createProject' | 'openProject'>;
+        projectApplyService: Pick<ProjectApplyService, 'apply' | 'getState' | 'reloadFromProject'>;
+      }
     | {
         host: 'web';
+        projectService: ProjectCommands;
         productionWeb?: ProductionWebBoundary;
-        createDatabaseProject: import('../projects/web/web-project-service').WebProjectService['createDatabaseProject'];
+        createDatabaseProject: WebProjectService['createDatabaseProject'];
         exportProject?: (projectId: string) => Promise<{ code: string; body: Buffer }>;
       }
   );

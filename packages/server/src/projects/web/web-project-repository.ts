@@ -13,7 +13,7 @@ import {
   webVersion,
 } from '../../database/mysql-schema';
 import { webQueries } from '../../database/mysql-web';
-import { terminalStatuses } from '../../agent/persistence/run-repository';
+import { terminalStatuses } from '../../agent/persistence/contracts';
 
 export type ProjectRow = typeof webProjects.$inferSelect;
 export type PageRow = typeof webPages.$inferSelect;
@@ -40,7 +40,7 @@ export class WebProjectRepository {
         and(
           eq(webAgentRuns.projectId, projectId),
           pageId ? eq(webAgentRuns.pageId, pageId) : undefined,
-          notInArray(webAgentRuns.status, terminalStatuses),
+          notInArray(webAgentRuns.status, [...terminalStatuses]),
         ),
       )
       .limit(1)

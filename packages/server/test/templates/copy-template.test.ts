@@ -21,6 +21,9 @@ it('copies only portable source files and excludes workspace dependencies and sy
     await writeFile(join(source, 'package.json'), '{}');
     await writeFile(join(source, 'src', 'main.tsx'), 'export {};');
     await writeFile(join(source, '.env'), 'PRIVATE=not-for-export');
+    for (const name of ['.env', '.env.local', 'backup.zip', 'private.tgz']) {
+      await writeFile(join(source, 'src', name), 'must not copy');
+    }
     const outside = join(root, 'outside');
     if (process.platform === 'win32') {
       await mkdir(outside);

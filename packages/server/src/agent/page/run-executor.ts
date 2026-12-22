@@ -3,11 +3,13 @@ import type { PageAgentOutcome, RuntimeRepairEvidence } from '@origamix/shared';
 import { getPageAgentSnapshot, requireFileSchemaPage } from '../../schema/schema-service';
 import type { AgentUsageRepository, ReportedUsage } from '../usage/agent-usage-repository';
 import type { AgentModelUsageMetrics } from '../model/agent-engine';
-import type {
-  AgentConversations,
-  AgentProjects,
-  AgentRunStore,
-  AgentSchemaPage,
+import {
+  isTerminalRunStatus,
+  type TerminalRunStatus,
+  type AgentConversations,
+  type AgentProjects,
+  type AgentRunStore,
+  type AgentSchemaPage,
 } from '../persistence/contracts';
 import { type AgentRunService } from './run-service';
 import type { ConversationService } from '../../conversations/conversation-service';
@@ -25,7 +27,7 @@ import { RunSubmission, terminalToolName } from './run-submission';
 
 export interface RunResult {
   runId: string;
-  status: 'completed' | 'failed' | 'cancelled' | 'interrupted';
+  status: TerminalRunStatus;
   text: string;
   outcome?: PageAgentOutcome;
   resultWorkingVersion?: number;
@@ -37,7 +39,7 @@ export interface RunExecutorDependencies {
   runs: AgentRunStore;
   conversations: AgentConversations;
   runService: AgentRunService;
-  context: ContextAssembler;
+  context: Pick<ContextAssembler, 'assemble'>;
   loadSnapshot?: typeof getPageAgentSnapshot;
   engine: AgentEngine;
   createTools: (
@@ -104,10 +106,10 @@ export class RunExecutor {
       );
       return { runId, status: 'cancelled', text: '' };
     }
-    if (['completed', 'failed', 'cancelled', 'interrupted'].includes(started.run.status)) {
+    if (isTerminalRunStatus(started.run.status)) {
       return {
         runId,
-        status: started.run.status as RunResult['status'],
+        status: started.run.status,
         text: '',
         ...(started.run.resultWorkingVersion
           ? { resultWorkingVersion: started.run.resultWorkingVersion }

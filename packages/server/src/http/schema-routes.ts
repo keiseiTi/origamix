@@ -14,7 +14,6 @@ import {
   listRevisionHistory,
   restoreRevisionToWorking,
   saveWorkingRevision,
-  fileSchemaPageResolver,
 } from '../schema/schema-service';
 import { invalid } from '../errors';
 import { PageScopeSchema, withPageScope } from './body-schemas';
@@ -40,7 +39,7 @@ const RestoreRevisionBodySchema = Type.Object(
 );
 
 export const registerSchemaRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
-  const resolvePage = input.resolveSchemaPage ?? fileSchemaPageResolver(input.projects);
+  const resolvePage = input.resolveSchemaPage;
 
   server.post(
     '/api/v1/pages/delivery/check',

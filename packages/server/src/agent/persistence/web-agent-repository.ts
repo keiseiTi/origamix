@@ -10,7 +10,7 @@ import {
 } from './contracts';
 import type { ToolAuditEvent } from '../tools/registry';
 
-const activeStatus = notInArray(webAgentRuns.status, terminalStatuses);
+const activeStatus = notInArray(webAgentRuns.status, [...terminalStatuses]);
 
 export class WebAgentRunRepository implements AgentRunStore {
   private readonly db;

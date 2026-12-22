@@ -54,9 +54,11 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 ## 常用调用链
 
+项目管理、项目助手和页面管理的 HTTP 入口分别在 [project-routes.ts](src/http/project-routes.ts)、[project-agent-routes.ts](src/http/project-agent-routes.ts) 和 [page-routes.ts](src/http/page-routes.ts)。项目列表由各宿主的 ProjectService 组装。删除项目时先由项目助手检查活跃任务并阻止并发删除。
+
 ### 创建页面
 
-`src/http/project-routes.ts` → `projects/desktop/project-service.ts#createPage` → 初始化 Target Schema、生成页面入口、初始化 Working Schema → 更新 Manifest → 重建 SQLite 页面索引。
+`src/http/page-routes.ts` → `src/projects/desktop/project-service.ts#createPage` → 初始化 Target Schema、生成页面入口、初始化 Working Schema → 更新 Manifest → 重建 SQLite 页面索引。
 
 从 `createPageWithSchemaUnlocked` 阅读具体步骤和失败清理。Manifest 与 SQLite 不是一个跨文件事务。
 
@@ -93,6 +95,10 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 `POST /api/v1/agent/pages/activity` 按项目与页面读取活动 Run 身份和最新已记录的 Agent Working 版本。会话和消息继续按页面及会话归属读取。`POST /api/v1/agent/messages/list` 默认返回最近一页，可用 `beforeSequence` 向前翻页，或用 `afterSequence` 增量对账。每页最多 50 条，按消息序号升序返回，并附 `hasMore`。
 
 `src/http/agent-routes.ts` → `agent/page/agent-service.ts#start` → 校验页面、基线与并发，由会话服务创建用户消息和 Run → `agent/page/run-executor.ts#execute` → 上下文、模型与工具执行 → 消息和 Run 状态更新。
+
+[只读工具入口](src/agent/tools/read-only-tools.ts) 按 Run 组装页面、物料、区块和逻辑工具。它们通过 [读取上下文](src/agent/tools/read-context.ts) 校验项目、页面和 Working 版本，缓存仅在当前 Run 内复用。
+
+项目助手的[历史查询](src/agent/project/project-agent-repository.ts)和[记录编解码](src/agent/project/project-run-codec.ts)由两个宿主共享。[SQLite](src/agent/project/sqlite-project-agent-repository.ts) 和 [MySQL](src/agent/project/mysql-project-agent-repository.ts) 分别负责事务写入。[子任务回执](src/agent/project/project-receipts.ts)负责核对页面保存状态及重试条件。
 
 Agent 仅通过终态工具 `src/agent/tools/complete-page-run.ts` 提交完整的版本化 Operation Batch，并原子更新 Working Schema，不自动创建 Revision。`src/agent/events/event-broker.ts` 为事件订阅提供通道。启动时通过 `src/agent/page/run-recovery.ts` 恢复未完成 Run 的持久化状态，不恢复模型请求。
 

@@ -128,13 +128,14 @@ export const createProjectResume = (
       const next: ProjectAgentRun = {
         ...run,
         status: 'running',
-        error: undefined,
         steps,
         resumeRequests: [...(run.resumeRequests ?? []), { id: submissionId, hash }],
-        result: steps.length ? run.result : undefined,
-        clarificationResponse,
         updatedAt: nextUpdatedAt(run),
       };
+      // Keep absent fields consistent with the persisted Run returned on a duplicate submission.
+      delete next.error;
+      if (!steps.length) delete next.result;
+      if (clarificationResponse) next.clarificationResponse = clarificationResponse;
       const history = projectContext(
         await repository.list(projectId, run.conversationId, {
           completedOnly: true,

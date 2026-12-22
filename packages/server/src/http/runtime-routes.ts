@@ -4,7 +4,6 @@ import { PageScopeSchema } from './body-schemas';
 import type { RouteRegistrationContext } from './types';
 
 export const registerRuntimeRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
-  if (!input.runtimeDiagnostics) return;
   const diagnostics = input.runtimeDiagnostics;
   server.post(
     '/api/v1/pages/runtime-reports/report',

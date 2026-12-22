@@ -33,7 +33,7 @@ export const runDevelopment = ({ entry, args = [] }: { entry: string; args?: str
     running = true;
     const batch = new Set(dirty);
     dirty.clear();
-    let completed = false;
+    let failed = false;
     try {
       await buildLibraries(batch, root, run);
       await run(fileURLToPath(new URL('./build.ts', import.meta.url)), root);
@@ -56,13 +56,14 @@ export const runDevelopment = ({ entry, args = [] }: { entry: string; args?: str
           if (!stopping && worker === next) void shutdown(code ?? 1);
         });
       }
-      completed = true;
     } catch (error) {
-      for (const name of batch) dirty.add(name);
+      failed = true;
       console.error('Development build failed; save a watched source to retry:', error);
     } finally {
       running = false;
-      if (completed && dirty.size && !stopping) schedule();
+      // Only changes received during the build should trigger an automatic retry.
+      if (dirty.size && !stopping) schedule();
+      if (failed) for (const name of batch) dirty.add(name);
     }
   };
   const schedule = () => {
@@ -81,7 +82,7 @@ export const runDevelopment = ({ entry, args = [] }: { entry: string; args?: str
   watchers.push(
     ...watchSourceGroups(root, sourceGroups, (name) => {
       dirty.add(name);
-      schedule();
+      if (!running) schedule();
     }),
   );
   for (const directory of ['apps/desktop', 'packages/server']) {

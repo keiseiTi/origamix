@@ -45,7 +45,8 @@ import {
   requireFileSchemaPage,
 } from '../../schema/schema-service';
 import type { ProjectRepository } from './project-repository';
-import { conflict, invalid, notFound } from '../../errors';
+import type { DiagnosticLogger } from '../../logging/logger';
+import { ApiError, conflict, invalid, notFound, ProjectManifestMissingError } from '../../errors';
 import { ProjectManifestStore } from './project-manifest-store';
 import { DirectoryGrants } from './directory-grants';
 import { ProjectScaffoldService } from './project-scaffold';
@@ -66,6 +67,7 @@ export class ProjectService {
     templatePath: string,
     private readonly projectApply = new ProjectApplyService(projects),
     private readonly clearDiagnostics?: (projectId: string, pageId?: string) => void,
+    private readonly logger?: DiagnosticLogger,
   ) {
     this.scaffold = new ProjectScaffoldService();
     this.source = new ProjectSourceService(templatePath);
@@ -100,7 +102,7 @@ export class ProjectService {
     const id = `project_${nanoid()}`;
     try {
       await this.source.prepareNewProject(temporaryPath, { name, code });
-      await this.manifest.initializeManifest(temporaryPath, {
+      await this.manifest.replaceTemplateManifest(temporaryPath, {
         projectId: id,
         runtime: 'origamix',
         layout: {
@@ -221,6 +223,25 @@ export class ProjectService {
         return projectSettings(next.manifest, manifestHash(saved));
       });
     });
+
+  async listProjects() {
+    return Promise.all(
+      this.projects.listProjects().map(async (project) => {
+        try {
+          return { ...project, navigation: await this.getNavigation(project.id) };
+        } catch (error) {
+          // Unavailable projects stay visible so users can reopen or remove them.
+          if (!(error instanceof ApiError))
+            this.logger?.warn({ event: 'project.navigation.failed', projectId: project.id });
+          return { ...project, manifestMissing: error instanceof ProjectManifestMissingError };
+        }
+      }),
+    );
+  }
+
+  listPages(projectId: string) {
+    return this.projects.listPages(projectId);
+  }
 
   getNavigation = (projectId: string): Promise<ProjectNavigationInfo> =>
     withProjectQueue(projectId, async () => {

@@ -51,14 +51,14 @@ const verifyMonacoRecovery = async (
     await evaluate(`(() => {
       const input = document.querySelector('textarea[aria-label="Schema JSON"]');
       const schema = JSON.parse(input.value);
-      schema.elements.element_root.props.padding = 37;
+      schema.elements[schema.layout.root].props.padding = 37;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, JSON.stringify(schema));
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await click('[role="dialog"] button', '保存 Schema');
     const retained = await waitFor(async () => {
       const current = await readWorking();
-      return current.schema.elements.element_root.props.padding === 37 && current;
+      return current.schema.elements[current.schema.layout.root].props.padding === 37 && current;
     });
     assert.equal(retained.workingVersion, before.workingVersion + 1);
     assert.equal(retained.revisionId, before.revisionId);

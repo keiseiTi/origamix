@@ -18,7 +18,8 @@ export interface RevisionCommitOptions {
   afterStage?: (stage: SchemaWriteStage) => void | Promise<void>;
 }
 
-export const validateSnapshot = (snapshot: RevisionSnapshot): void => {
+export const validateSnapshot = (snapshot: RevisionSnapshot, expectedId: string): void => {
+  if (snapshot.revisionId !== expectedId) throw invalid('页面 Revision 快照不匹配');
   if (
     !snapshot.revisionId ||
     Number.isNaN(Date.parse(snapshot.createdAt)) ||
@@ -103,6 +104,11 @@ export class RevisionCommit {
   }
 
   async recover(page: WorkingSchemaPageRef): Promise<WorkingSchemaFile | undefined> {
+    return (await this.recoverWithSnapshot(page))?.working;
+  }
+
+  async recoverWithSnapshot(page: WorkingSchemaPageRef) {
+    let snapshot: RevisionSnapshot | undefined;
     let storedWorking = await this.store.readWorkingIfPresent(page);
     const journal = await this.store.readJournal(page);
     if (journal) {
@@ -110,10 +116,11 @@ export class RevisionCommit {
         throw invalid('页面恢复记录无效');
       const target = await this.store.readRevisionIfPresent(page, journal.targetRevisionId);
       if (target) {
-        validateSnapshot(target);
+        validateSnapshot(target, journal.targetRevisionId);
         if (target.parentRevisionId !== journal.previousRevisionId)
           throw invalid('页面恢复记录与 Revision 不匹配');
         const previous = storedWorking ? requireCurrentWorking(page, storedWorking) : undefined;
+        snapshot = target;
         storedWorking = workingAtSnapshot(page, previous, target);
         await this.store.writeWorking(page, storedWorking);
       }
@@ -122,8 +129,10 @@ export class RevisionCommit {
 
     if (!storedWorking) return undefined;
     const working = requireCurrentWorking(page, storedWorking);
-    const snapshot = await this.store.readRevision(page, working.lastSavedRevisionId);
-    validateSnapshot(snapshot);
+    if (!snapshot) {
+      snapshot = await this.store.readRevision(page, working.lastSavedRevisionId);
+      validateSnapshot(snapshot, working.lastSavedRevisionId);
+    }
     if (
       working.pageId !== page.pageId ||
       !Number.isSafeInteger(working.workingVersion) ||
@@ -135,6 +144,6 @@ export class RevisionCommit {
       working.savedSchemaHash !== snapshot.schemaHash
     )
       throw invalid('页面工作副本无效');
-    return working;
+    return { working, snapshot };
   }
 }

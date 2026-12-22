@@ -7,11 +7,9 @@ import { createConnection, type RowDataPacket } from 'mysql2/promise';
 import { isProjectAgentRun, type ProjectAgentRun } from '@origamix/shared';
 import { ApplicationDatabase } from '../src/database/database';
 import { openWebDatabase, webQueries } from '../src/database/mysql-web';
-import {
-  mysqlProjectAgentRepository,
-  sqliteProjectAgentRepository,
-  type ProjectAgentRepository,
-} from '../src/agent/project/project-agent-repository';
+import type { ProjectAgentRepository } from '../src/agent/project/project-agent-repository';
+import { mysqlProjectAgentRepository } from '../src/agent/project/mysql-project-agent-repository';
+import { sqliteProjectAgentRepository } from '../src/agent/project/sqlite-project-agent-repository';
 
 const rename: Record<string, string> = {
   messages: 'agent_messages',

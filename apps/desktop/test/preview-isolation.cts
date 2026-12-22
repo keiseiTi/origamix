@@ -12,7 +12,17 @@ const waitFor = async <T,>(check: () => T | Promise<T>) => {
 
 // Runs in the trusted test workbench. The expression changes only the test button label.
 const seedPreviewPage = async (
-  request: (path: string, body: object) => Promise<{ id: string; workingVersion: number }>,
+  request: {
+    (path: '/pages/create', body: object): Promise<{ id: string }>;
+    (
+      path: '/pages/working-state/get',
+      body: object,
+    ): Promise<{
+      workingVersion: number;
+      schema: { layout: { root: string } };
+    }>;
+    (path: '/pages/working-operations/apply', body: object): Promise<unknown>;
+  },
   projectId: string,
   apiUrl: string,
   existingPageId?: string,
@@ -50,7 +60,7 @@ const seedPreviewPage = async (
       {
         operation: 'addElement',
         elementId: 'preview_button',
-        parentId: 'element_root',
+        parentId: working.schema.layout.root,
         element: { type: 'button', props: { text: 'Run preview check' } },
       },
       {
@@ -101,9 +111,11 @@ const verifyPreview = async (contents: WebContents, pageName = 'Home'): Promise<
     })()`),
   );
   await waitFor(() =>
-    contents.executeJavaScript(`Boolean(document.querySelector('button[aria-label="预览"]'))`),
+    contents.executeJavaScript(`Boolean(document.querySelector('button[aria-label="预览页面"]'))`),
   );
-  await contents.executeJavaScript(`document.querySelector('button[aria-label="预览"]')?.click()`);
+  await contents.executeJavaScript(
+    `document.querySelector('button[aria-label="预览页面"]')?.click()`,
+  );
   const preview = await waitFor(() =>
     contents.mainFrame.frames.find(
       (frame) => frame.url && new URL(frame.url).pathname.endsWith('/preview.html'),

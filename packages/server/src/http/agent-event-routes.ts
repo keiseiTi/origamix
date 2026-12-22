@@ -3,11 +3,40 @@ import { isAgentCommitRetryBlocked, type AgentEvent } from '@origamix/shared';
 import type { ServerResponse } from 'node:http';
 import type { FastifyInstance } from 'fastify';
 import type { AgentEventBroker, AgentEventSubscription } from '../agent/events/event-broker';
-import type { AgentRunRecord } from '../agent/persistence/run-repository';
+import type { AgentRunRecord } from '../agent/persistence/contracts';
 import type { DiagnosticLogger } from '../logging/logger';
 import { ApiError } from '../errors';
 
-const terminalTypes = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted']);
+const terminalPayload = (run: AgentRunRecord): AgentEvent['payload'] => {
+  if (run.status === 'completed')
+    return {
+      status: run.status,
+      outcome: run.outcome ?? 'answered_only',
+      ...(run.resultWorkingVersion ? { resultWorkingVersion: run.resultWorkingVersion } : {}),
+    };
+  if (run.status === 'failed')
+    return {
+      status: run.status,
+      errorCode: run.errorCode ?? 'INTERNAL_ERROR',
+      safeMessage: isAgentCommitRetryBlocked(run.errorCode)
+        ? '草稿提交结果需要核对，请查看当前草稿。'
+        : 'Agent 请求未完成，请读取运行记录后重试',
+    };
+  return { status: run.status };
+};
+
+const terminalEvent = (run: AgentRunRecord, eventId: number): AgentEvent => ({
+  version: '1',
+  eventId,
+  sequence: eventId,
+  type: `run.${run.status}`,
+  runId: run.id,
+  projectId: run.projectId,
+  pageId: run.pageId,
+  requestId: run.clientRequestId,
+  occurredAt: run.updatedAt,
+  payload: terminalPayload(run),
+});
 
 export const registerAgentEventRoutes = (
   server: FastifyInstance,
@@ -31,14 +60,14 @@ export const registerAgentEventRoutes = (
     const cursor = Number(request.headers['last-event-id'] ?? -1);
     const after =
       Number.isSafeInteger(cursor) && cursor < Number.MAX_SAFE_INTEGER ? Math.max(-1, cursor) : -1;
-    const terminal = ['completed', 'failed', 'cancelled', 'interrupted'].includes(durable.status);
+    const terminal = events.isTerminalStatus(durable.status);
     let subscription: AgentEventSubscription | undefined;
     const frame = (event: AgentEvent) =>
       `id: ${event.eventId}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
     const write = (event: AgentEvent): void => {
       if (reply.raw.destroyed || reply.raw.writableEnded) return;
       const accepted = reply.raw.write(frame(event));
-      if (!accepted || terminalTypes.has(event.type)) {
+      if (!accepted || events.isTerminalEvent(event.type)) {
         subscription?.close();
         reply.raw.end();
       }
@@ -79,7 +108,7 @@ export const registerAgentEventRoutes = (
     if (terminal) {
       // Replay retained progress, then send the authoritative outcome from the durable Run.
       const progress = replayCompleted
-        ? events.replay(runId, after).filter((event) => !terminalTypes.has(event.type))
+        ? events.replay(runId, after).filter((event) => !events.isTerminalEvent(event.type))
         : [];
       const replayAbort = new AbortController();
       const abortReplay = () => replayAbort.abort();
@@ -97,35 +126,7 @@ export const registerAgentEventRoutes = (
         reply.raw.off('close', abortReplay);
       }
       const terminalEventId = (progress.at(-1)?.eventId ?? after) + 1;
-      write({
-        version: '1',
-        eventId: terminalEventId,
-        sequence: terminalEventId,
-        type: `run.${durable.status}`,
-        runId,
-        projectId: durable.projectId,
-        pageId: durable.pageId,
-        requestId: durable.clientRequestId,
-        occurredAt: durable.updatedAt,
-        payload:
-          durable.status === 'completed'
-            ? {
-                status: 'completed',
-                outcome: durable.outcome ?? 'answered_only',
-                ...(durable.resultWorkingVersion
-                  ? { resultWorkingVersion: durable.resultWorkingVersion }
-                  : {}),
-              }
-            : durable.status === 'failed'
-              ? {
-                  status: 'failed',
-                  errorCode: durable.errorCode ?? 'INTERNAL_ERROR',
-                  safeMessage: isAgentCommitRetryBlocked(durable.errorCode)
-                    ? '草稿提交结果需要核对，请查看当前草稿。'
-                    : 'Agent 请求未完成，请读取运行记录后重试',
-                }
-              : { status: durable.status },
-      });
+      write(terminalEvent(durable, terminalEventId));
     }
     for (const event of subscription?.replay ?? []) write(event);
     if (events.isTerminal(runId) && !reply.raw.writableEnded) reply.raw.end();

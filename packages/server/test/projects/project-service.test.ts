@@ -677,8 +677,8 @@ it('saves project settings without layout drafts and preserves configuration on 
     const original = ProjectManifestStore.prototype.writeManifest;
     const injected = vi
       .spyOn(ProjectManifestStore.prototype, 'writeManifest')
-      .mockImplementationOnce(async function (this: ProjectManifestStore, path, manifest) {
-        await original.call(this, path, manifest);
+      .mockImplementationOnce(async function (this: ProjectManifestStore, ...args) {
+        await original.apply(this, args);
         throw new Error('interrupted settings write');
       });
     await expect(service.updateSettings(update)).rejects.toThrow('interrupted');

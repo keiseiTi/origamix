@@ -12,6 +12,8 @@ import { ApiError } from '../errors';
 import { registerAgentUsageRoutes } from './agent-usage-routes';
 import { registerAgentRoutes } from './agent-routes';
 import { registerApplyRoutes } from './apply-routes';
+import { registerPageRoutes } from './page-routes';
+import { registerProjectAgentRoutes } from './project-agent-routes';
 import { registerProjectRoutes } from './project-routes';
 import { registerRuntimeRoutes } from './runtime-routes';
 import { registerSchemaRoutes } from './schema-routes';
@@ -200,7 +202,10 @@ export const createHttpServer = (input: HttpServerInput): FastifyInstance => {
       },
     );
   const context = { server, input, route };
+  server.addHook('preClose', input.projectAgent.shutdown);
+  registerProjectAgentRoutes(context);
   registerProjectRoutes(context);
+  registerPageRoutes(context);
   registerProjectExportRoutes(context);
   registerSchemaRoutes(context);
   registerApplyRoutes(context);

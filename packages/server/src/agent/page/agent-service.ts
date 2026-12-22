@@ -11,12 +11,17 @@ import {
 
 import type { AgentEventBroker } from '../events/event-broker';
 import type { RunExecutor, RunResult } from './run-executor';
-import type { AgentRunRecord, PageAgentActivity } from '../persistence/run-repository';
+import {
+  isTerminalRunStatus,
+  type AgentConversations,
+  type AgentProjects,
+  type AgentRunStore,
+  type StartConversationRunInput,
+  type AgentRunRecord,
+  type PageAgentActivity,
+} from '../persistence/contracts';
 import type { AgentRunService } from './run-service';
-import type {
-  ConversationService,
-  StartConversationRunInput,
-} from '../../conversations/conversation-service';
+import type { ConversationService } from '../../conversations/conversation-service';
 import { KeyedQueue } from '../../infrastructure/keyed-queue';
 import {
   getAgentModel,
@@ -27,7 +32,6 @@ import {
 import { ApiError, conflict, notFound } from '../../errors';
 import { progressPayload } from '../events/progress';
 import { redactAgentMessage } from '../events/safe-error';
-import type { AgentConversations, AgentProjects, AgentRunStore } from '../persistence/contracts';
 import { withProjectActivity } from '../../projects/project-activity';
 
 import { DEFAULT_AGENT_RUN_BUDGET } from '../model/run-budget';
@@ -184,7 +188,8 @@ export class AgentService {
         }
         return this.startResult(started, requestId);
       });
-    const pending = withProjectActivity(project.path, admit);
+    const activityKey = 'activityKey' in project ? project.activityKey : project.path;
+    const pending = withProjectActivity(activityKey, admit);
     this.starting.add(pending);
     const remove = () => {
       this.starting.delete(pending);
@@ -287,7 +292,7 @@ export class AgentService {
     } catch {
       // A rejected setup must settle durable state as well as notify subscribers.
       const current = await this.dependencies.runService.get(started.run.id);
-      if (!['completed', 'failed', 'cancelled', 'interrupted'].includes(current.status)) {
+      if (!isTerminalRunStatus(current.status)) {
         const unconfirmed =
           current.operationDigest &&
           ['validating', 'committing', 'cancelling'].includes(current.status)

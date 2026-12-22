@@ -4,16 +4,15 @@ import type { RunPage, ConversationPage } from './project-agent-repository';
 
 import type { AgentRun } from '@origamix/shared';
 import type { AgentRunRecord } from '../persistence/contracts';
-import { projectStepKey } from './project-agent-tools';
+import { projectStepKey } from './project-receipts';
 
 export const createProjectHistory = (
   { repository, authorize, tools }: ProjectAgentDependencies,
-  { active, persistOutcome }: ProjectExecution,
+  { activeRunId, persistIfActive }: ProjectExecution,
 ) => {
   const getRun = async (projectId: string, runId: string) => {
     await authorize(projectId);
-    const task = active.get(projectId);
-    if (task?.runId === runId) await persistOutcome(task);
+    await persistIfActive(projectId, runId);
     const run = await repository.get(projectId, runId);
     if (!run) throw notFound('项目运行记录不存在');
     return tools ? tools.projectReceipts(run) : run;
@@ -74,9 +73,9 @@ export const createProjectHistory = (
         !options.runIds &&
         runs.length === options.limit
       ) {
-        const task = active.get(projectId);
-        if (task && !runs.some((run) => run.runId === task.runId)) {
-          const older = await repository.get(projectId, task.runId);
+        const activeId = activeRunId(projectId);
+        if (activeId && !runs.some((run) => run.runId === activeId)) {
+          const older = await repository.get(projectId, activeId);
           if (older?.conversationId === conversationId && older.status === 'running')
             runs.unshift(older);
         }
