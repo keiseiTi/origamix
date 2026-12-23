@@ -68,7 +68,6 @@ export class AgentService {
         | Promise<{ workingVersion: number; workingHash?: string; schema?: OrigamixPageSchema }>;
       modelRef?: string;
       getRunModel?: () => { modelRef: string; engine: AgentEngine };
-      getModelRef?: () => string | Promise<string>;
       budget?: RunBudget;
       projects: AgentProjects;
       maxConcurrentRuns?: number;
@@ -139,12 +138,9 @@ export class AgentService {
           .trim();
         const runModel = this.dependencies.getRunModel?.();
         const modelRef =
-          runModel?.modelRef ??
-          (await this.dependencies.getModelRef?.()) ??
-          this.dependencies.modelRef ??
-          DEEPSEEK_FLASH_MODEL_ID;
+          runModel?.modelRef ?? this.dependencies.modelRef ?? DEEPSEEK_FLASH_MODEL_ID;
         this.assertOpen();
-        if (runModel || this.dependencies.getModelRef) getAgentModel(modelRef);
+        if (runModel) getAgentModel(modelRef);
         const started = await this.admission.run('active-runs', async () => {
           this.assertOpen();
           const active = await this.dependencies.runs.listActive();

@@ -10,3 +10,4 @@ export type {
   ModelProbeObservation,
   ProbeStream,
 } from './evaluation/model-capability-probe';
+export { copyEvaluationModel } from './evaluation/copy-model';

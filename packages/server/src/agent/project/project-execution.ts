@@ -8,6 +8,7 @@ import type { createProjectAgentTools } from './steps/project-agent-tools';
 import type { ProjectAgentRepository } from './persistence/project-agent-repository';
 
 export interface ProjectAgentDependencies {
+  captureModel?: () => <T>(action: () => T) => T;
   repository: ProjectAgentRepository;
   authorize: (projectId: string) => Promise<unknown>;
   answer: ReturnType<typeof createProjectAgent>;
@@ -25,12 +26,14 @@ const resolveRunStatus = ({ steps, result }: ProjectAgentRun): ProjectAgentRun['
   return 'completed';
 };
 export const createProjectExecution = ({
+  captureModel,
   repository,
   answer,
   tools,
   logger,
 }: ProjectAgentDependencies) => {
   type ActiveRun = {
+    withModel?: <T>(action: () => T) => T;
     runId: string;
     controller: AbortController;
     done: Promise<void>;
@@ -181,7 +184,12 @@ export const createProjectExecution = ({
     const done = new Promise<void>((resolve) => {
       complete = resolve;
     });
-    const task: ActiveRun = { runId, controller: new AbortController(), done };
+    const task: ActiveRun = {
+      withModel: captureModel?.(),
+      runId,
+      controller: new AbortController(),
+      done,
+    };
     active.set(projectId, task);
     const release = () => {
       if (active.get(projectId) === task) active.delete(projectId);
@@ -193,7 +201,14 @@ export const createProjectExecution = ({
   return {
     reserve,
     checkpoint,
-    execute,
+    execute: (
+      run: ProjectAgentRun,
+      history: Parameters<typeof answer>[0]['history'],
+      task: ActiveRun,
+    ) => {
+      const start = () => execute(run, history, task);
+      return task.withModel ? task.withModel(start) : start();
+    },
     activeRunId: (projectId: string) => active.get(projectId)?.runId,
     cancelIfActive: (projectId: string, runId: string) => {
       const task = active.get(projectId);

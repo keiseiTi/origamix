@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { DesktopApi, ModelSettings } from '@origamix/shared';
+import type { DesktopApi } from '@origamix/shared';
 
 // Custom APIs for renderer
 const api: DesktopApi = {
@@ -23,11 +23,6 @@ const api: DesktopApi = {
       ipcRenderer.invoke('dialog:choose-existing-project'),
   },
   settings: {
-    getModel: (): Promise<ModelSettings> => ipcRenderer.invoke('settings:model:get'),
-    getModelProviders: () => ipcRenderer.invoke('settings:model:providers'),
-    saveModel: (
-      input: Omit<ModelSettings, 'hasApiKey'> & { apiKey?: string },
-    ): Promise<{ hasApiKey: boolean }> => ipcRenderer.invoke('settings:model:save', input),
     getProfile: (): Promise<{ name: string; iconBackground: string }> =>
       ipcRenderer.invoke('settings:profile:get'),
     saveProfile: (input: {

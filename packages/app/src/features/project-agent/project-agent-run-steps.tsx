@@ -1,3 +1,4 @@
+import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
 import { MessageMarkdown } from '@/components/chat/message-markdown';
 import {
   CheckCircle2,
@@ -358,9 +359,25 @@ export const ProjectAgentRunSteps = ({
         </div>
       )}
       {retryable && (
-        <Button size='sm' variant='outline' disabled={disabled} onClick={() => onResume()}>
-          {run.steps.length ? '继续未完成步骤' : '重试'}
-        </Button>
+        <div className='flex flex-wrap items-center gap-2'>
+          <Button size='sm' variant='outline' disabled={disabled} onClick={() => onResume()}>
+            {run.steps.length ? '继续未完成步骤' : '重试'}
+          </Button>
+          {visible &&
+            (!run.steps.length ||
+              run.steps.find((step) => step.status !== 'completed')?.kind === 'run_page_agent') && (
+              <SwitchModelRetry
+                key={run.updatedAt}
+                disabled={disabled}
+                progress={
+                  run.steps.length
+                    ? `已完成 ${run.steps.filter((step) => step.status === 'completed').length}/${run.steps.length} 个步骤，将从未完成的步骤继续。`
+                    : undefined
+                }
+                onContinue={() => onResume()}
+              />
+            )}
+        </div>
       )}
     </>
   );

@@ -1,5 +1,5 @@
 import { toast } from '@/lib/workbench-toast';
-import { getModelSettings, saveModelSettings } from '@/services/model-settings';
+import { getModelSettings, saveModelSettings, testModelSettings } from '@/services/model-settings';
 import {
   Badge,
   Button,
@@ -25,7 +25,8 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
   const [providerId, setProviderId] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
   const provider = providers.find(({ id }) => id === providerId);
-  const hasSavedKey = provider?.hasApiKey ?? false;
+  const [testing, setTesting] = useState(false);
+  const hasSavedKey = Boolean(provider?.hasApiKey);
   const [showApiKey, setShowApiKey] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -53,15 +54,22 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
     };
   }, [setHasModelApiKey]);
 
-  const save = async (): Promise<void> => {
+  const submit = async (test: boolean): Promise<void> => {
+    setTesting(test);
     setIsSaving(true);
     setStatus(null);
     try {
-      const result = await saveModelSettings({
+      const input = {
         provider: providerId,
         model: selectedModel,
         apiKey: apiKey || undefined,
-      });
+      };
+      if (test) {
+        await testModelSettings(input);
+        setStatus('连接成功，测试未更改已保存的配置。');
+        return;
+      }
+      const result = await saveModelSettings(input);
       setProviders((current) =>
         current.map((entry) =>
           entry.id === providerId ? { ...entry, hasApiKey: result.hasApiKey } : entry,
@@ -77,6 +85,7 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
     }
   };
 
+  const disabled = isLoading || isSaving || !selectedModel || (!apiKey.trim() && !hasSavedKey);
   return (
     <section hidden={hidden}>
       <div className='mb-4 flex items-start justify-between gap-4'>
@@ -114,7 +123,7 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
           >
             <SelectTrigger id='model-provider' className='w-full'>
               <SelectValue>
-                {provider?.name ?? (isLoading ? '正在加载…' : '无可用供应商')}
+                {provider?.name ?? (isLoading ? '正在加载…' : '请选择供应商')}
               </SelectValue>
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>
@@ -133,7 +142,10 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
           <Select
             value={selectedModel || null}
             disabled={isLoading || isSaving || !provider?.models.length}
-            onValueChange={(value) => setSelectedModel(value ?? '')}
+            onValueChange={(value) => {
+              setStatus(null);
+              setSelectedModel(value ?? '');
+            }}
           >
             <SelectTrigger id='model-choice' className='w-full'>
               <SelectValue>
@@ -165,7 +177,10 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
               id='model-api-key'
               type={showApiKey ? 'text' : 'password'}
               value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
+              onChange={(event) => {
+                setApiKey(event.target.value);
+                setStatus(null);
+              }}
               placeholder={hasSavedKey ? '已保存密钥，输入新值可替换' : '输入所选站点的 API Key'}
               className='w-full pl-9 pr-9'
               disabled={isLoading || isSaving || !provider}
@@ -180,14 +195,16 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
               {showApiKey ? <EyeOff size={14} /> : <Eye size={14} />}
             </Button>
           </div>
-          <Button
-            className='gap-1.5'
-            onClick={save}
-            disabled={isLoading || isSaving || !selectedModel || (!apiKey.trim() && !hasSavedKey)}
-          >
+          <Button className='gap-1.5' onClick={() => submit(false)} disabled={disabled}>
             <Save size={14} />
-            {isSaving ? '保存中…' : '保存'}
+            {isSaving && !testing ? '保存中…' : '保存'}
           </Button>
+        </div>
+        <div className='mt-3 flex flex-wrap items-center gap-2'>
+          <Button size='sm' variant='outline' disabled={disabled} onClick={() => submit(true)}>
+            {isSaving && testing ? '测试中…' : '测试连接'}
+          </Button>
+          <span className='text-xs text-muted-foreground'>将发送一次简短请求，可能消耗额度。</span>
         </div>
         {status && (
           <p role='status' className='mt-3 mb-0 text-xs text-emerald-600 dark:text-emerald-400'>

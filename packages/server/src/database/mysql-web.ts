@@ -110,10 +110,19 @@ const tables = [
     document JSON NOT NULL,
     KEY by_run (run_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  `CREATE TABLE model_provider_config (
+    scope varchar(16) NOT NULL,
+    provider varchar(100) NOT NULL,
+    encrypted_api_key text NOT NULL,
+    workspace_id varchar(63),
+    updated_at varchar(24) NOT NULL,
+    PRIMARY KEY (scope, provider)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
   `CREATE TABLE model_settings (
     scope varchar(16) NOT NULL,
+    provider varchar(100) NOT NULL,
     model varchar(128) NOT NULL,
-    encrypted_api_key text,
+    updated_at varchar(24) NOT NULL,
     PRIMARY KEY (scope)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
 ];

@@ -49,7 +49,6 @@ export const createPageAgentRuntime = (input: {
   engine: AgentEngine;
   budget: NonNullable<ConstructorParameters<typeof AgentService>[0]['budget']>;
   getRunModel?: ConstructorParameters<typeof AgentService>[0]['getRunModel'];
-  getModelRef?: () => Promise<string>;
   loadMaterials?: typeof loadProjectMaterials;
   recordReportedUsage: RunExecutorDependencies['recordReportedUsage'];
   audit: NonNullable<RunExecutorDependencies['audit']>;
@@ -151,7 +150,6 @@ export const createPageAgentRuntime = (input: {
     executor,
     budget: input.budget,
     getCurrentState: (projectId, pageId) => getWorkingSchemaState(resolvePage(projectId, pageId)),
-    getModelRef: input.getModelRef,
     getRunModel: input.getRunModel,
   });
   return {

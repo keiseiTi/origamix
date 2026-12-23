@@ -1,6 +1,5 @@
 import { createDesktopLogDestination } from '../logging/desktop-destination';
 import { startServer } from '../server';
-import { nanoid } from 'nanoid';
 
 const controlPort = (
   process as typeof process & {
@@ -16,58 +15,9 @@ let backend: Awaited<ReturnType<typeof startServer>> | undefined;
 let logDestination: ReturnType<typeof createDesktopLogDestination> | undefined;
 let starting = false;
 let shuttingDown = false;
-const credentialRequests = new Map<
-  string,
-  { resolve: (credential: string | undefined) => void; timeout: NodeJS.Timeout }
->();
-const modelReferenceRequests = new Map<
-  string,
-  { resolve: (modelRef: string | undefined) => void; timeout: NodeJS.Timeout }
->();
-
-const requestCredential = (provider: string): Promise<string | undefined> => {
-  const requestId = `credential_${nanoid()}`;
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      credentialRequests.delete(requestId);
-      resolve(undefined);
-    }, 10_000);
-    credentialRequests.set(requestId, { resolve, timeout });
-    controlPort!.postMessage({ kind: 'credential-request', requestId, provider });
-  });
-};
-
-const requestModelReference = (): Promise<string | undefined> => {
-  const requestId = `model_${nanoid()}`;
-  return new Promise((resolve) => {
-    const timeout = setTimeout(() => {
-      modelReferenceRequests.delete(requestId);
-      resolve(undefined);
-    }, 10_000);
-    modelReferenceRequests.set(requestId, { resolve, timeout });
-    controlPort!.postMessage({ kind: 'model-reference-request', requestId });
-  });
-};
-
 controlPort.on('message', async ({ data }) => {
   if (!data || typeof data !== 'object') return;
   const input = data as Record<string, unknown>;
-  if (input.kind === 'credential-response' && typeof input.requestId === 'string') {
-    const pending = credentialRequests.get(input.requestId);
-    if (!pending) return;
-    credentialRequests.delete(input.requestId);
-    clearTimeout(pending.timeout);
-    pending.resolve(typeof input.credential === 'string' ? input.credential : undefined);
-    return;
-  }
-  if (input.kind === 'model-reference-response' && typeof input.requestId === 'string') {
-    const pending = modelReferenceRequests.get(input.requestId);
-    if (!pending) return;
-    modelReferenceRequests.delete(input.requestId);
-    clearTimeout(pending.timeout);
-    pending.resolve(typeof input.modelRef === 'string' ? input.modelRef : undefined);
-    return;
-  }
   if (input.kind === 'shutdown') {
     shuttingDown = true;
     await backend?.close();
@@ -112,8 +62,8 @@ controlPort.on('message', async ({ data }) => {
       templatePath: input.templatePath,
       desktopToken: input.desktopToken,
       serviceInstanceId: input.serviceInstanceId,
-      getModelCredential: requestCredential,
-      getModelReference: requestModelReference,
+      modelEncryptionKey:
+        typeof input.modelEncryptionKey === 'string' ? input.modelEncryptionKey : undefined,
     });
     controlPort.postMessage({
       kind: 'ready',

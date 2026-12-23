@@ -1,3 +1,4 @@
+import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
 import { AgentChangeDialog, type UndoChange } from './agent-change-dialog';
 import { SchemaChanges } from '@/features/history/schema-changes';
 import { useErrorToast } from '@/hooks/use-error-toast';
@@ -328,9 +329,31 @@ export const ChatWorkspace = ({
                 {active && state.connection === 'connected' ? ' · 实时进度已连接' : ''}
                 {active && state.connection === 'recovering' ? ' · 正在恢复实时进度' : ''}
               </span>
-              {hasRetryableRun &&
-                !pendingSubmission &&
-                retryButton('重试', !canSend || modelConfigurationRequired)}
+              {hasRetryableRun && !pendingSubmission && (
+                <>
+                  {retryButton('重试', !canSend || modelConfigurationRequired)}
+                  {state.run && (
+                    <SwitchModelRetry
+                      key={state.run.runId}
+                      disabled={!canSend}
+                      onContinue={retry}
+                    />
+                  )}
+                  {state.run?.status === 'failed' && (
+                    <span className='w-full break-all'>本次模型 {state.run.modelRef}</span>
+                  )}
+                  {state.run?.status === 'failed' &&
+                    ['QUOTA_EXHAUSTED', 'INSUFFICIENT_BALANCE'].includes(
+                      state.run.errorCode ?? '',
+                    ) && (
+                      <span className='w-full text-destructive'>
+                        {state.run.errorCode === 'QUOTA_EXHAUSTED'
+                          ? '模型可用额度已用完。'
+                          : '模型账户余额不足。'}
+                      </span>
+                    )}
+                </>
+              )}
             </div>
           )}
           {session.updatedConversationId && (

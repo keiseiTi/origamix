@@ -121,8 +121,7 @@ const projects = join(state, 'projects');
 mkdirSync(projects);
 const manifest = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
 app.setName(manifest.name);
-const settingsPath =
-  argument('--settings') ?? join(app.getPath('appData'), manifest.name, 'model-settings.json');
+const settingsPath = argument('--settings') ?? join(app.getPath('appData'), manifest.name);
 app.setPath('userData', state);
 delete process.env.ELECTRON_RENDERER_URL;
 let main: import('electron').BrowserWindow;
@@ -133,24 +132,18 @@ let finishing = false;
 const ownedWindows: import('electron').BrowserWindow[] = [];
 const timer = setTimeout(() => void finish(new Error('SUITE_TIMEOUT')), 15 * 60_000);
 
-// Plaintext credentials remain inside the existing Main -> Utility Process path.
-// Copy only the encrypted settings into disposable state, never into the report/project.
+// Only copy the selected encrypted credential and its protected local key.
 try {
-  assert.ok(existsSync(settingsPath), 'MODEL_SETTINGS_MISSING');
-  copyFileSync(settingsPath, join(state, 'model-settings.json'));
-  chmodSync(join(state, 'model-settings.json'), 0o600);
-  const settings = JSON.parse(readFileSync(join(state, 'model-settings.json'), 'utf8'));
-  assert.ok(
-    settings.encryptedApiKeys?.[settings.provider] ?? settings.encryptedApiKey,
-    'MODEL_CREDENTIAL_MISSING',
+  const { copyEvaluationModel } =
+    require('@origamix/server/tooling') as typeof import('@origamix/server/tooling');
+  assert.ok(existsSync(join(settingsPath, 'origamix.db')), 'MODEL_SETTINGS_MISSING');
+  copyEvaluationModel(
+    join(settingsPath, 'origamix.db'),
+    join(state, 'origamix.db'),
+    argument('--model'),
   );
-  const model = argument('--model');
-  if (model) {
-    assert.ok(['deepseek-flash', 'deepseek-v4-pro'].includes(model), 'MODEL_UNSUPPORTED');
-    assert.equal(settings.provider, 'deepseek', 'MODEL_OVERRIDE_REQUIRES_DEEPSEEK');
-    settings.model = model;
-    writeFileSync(join(state, 'model-settings.json'), JSON.stringify(settings), { mode: 0o600 });
-  }
+  copyFileSync(join(settingsPath, 'model-key.bin'), join(state, 'model-key.bin'));
+  chmodSync(join(state, 'model-key.bin'), 0o600);
 } catch (error) {
   report.status = 'blocked';
   report.blocker =
@@ -439,7 +432,7 @@ const finish = async (error?: Error) => {
   if (!error) report.status = report.automatedPassed ? 'awaiting-visual-review' : 'failed';
   writeReport();
   // Credentials and database are temporary. Only synthetic generated project artifacts are retained.
-  rmSync(join(state, 'model-settings.json'), { force: true });
+  rmSync(join(state, 'model-key.bin'), { force: true });
   console.info(`Live Agent evaluation: ${report.status}. Evidence: ${output}`);
   process.exitCode = report.automatedPassed ? 0 : 1;
   app.quit();
@@ -472,7 +465,7 @@ app
         !main.webContents.isLoading() &&
         evaluate('Boolean(window.api && document.querySelector("main"))'),
     );
-    const settings = await evaluate('window.api.settings.getModel()');
+    const { settings } = await request('/settings/model/get');
     assert.ok(settings.hasApiKey, 'MODEL_CREDENTIAL_UNAVAILABLE');
     report.modelRef = `${settings.provider}/${settings.model}`;
     report.artifactHashes = {

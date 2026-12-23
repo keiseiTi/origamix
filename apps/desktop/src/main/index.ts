@@ -1,9 +1,4 @@
-import {
-  readModelSettings,
-  decryptModelApiKey,
-  readModelApiKey,
-  saveModelSettings,
-} from './settings/model-settings';
+import { loadModelKey } from './settings/model-key';
 import { readUserProfile, saveUserProfile } from './settings/user-profile';
 import { createBackendLifecycle } from './backend-lifecycle';
 import { registerDevelopmentControl } from './development-control';
@@ -13,7 +8,7 @@ import { resolveDesktopConfig } from './config';
 import { installApplicationMenu } from './menu';
 import { pathToFileURL } from 'node:url';
 import { assertWorkbenchCaller, isTrustedWorkbenchUrl } from './workbench-security';
-import { modelProviders } from '@origamix/server/model-catalog';
+
 import type { BackendStatus } from '@origamix/shared';
 
 if (!app.isPackaged) {
@@ -170,19 +165,17 @@ app
       resourcesPath: process.resourcesPath,
       userDataPath: app.getPath('userData'),
     });
+    const modelKey = await loadModelKey();
     const lifecycle = createBackendLifecycle({
       config: desktopConfig,
       logDirectory: app.getPath('logs'),
       workbenchOrigin: new URL(workbenchEntryUrl()).origin,
       notifyStatus: notifyBackendStatus,
-      readModelApiKey,
-      readModelReference: async () => {
-        const settings = await readModelSettings();
-        return `${settings.provider}/${settings.model}`;
-      },
+      modelEncryptionKey: modelKey?.key,
     });
     backend = lifecycle;
     await lifecycle.ensureBackend();
+    await modelKey?.persist?.();
     const handleWorkbench = (
       channel: string,
       listener: Parameters<typeof ipcMain.handle>[1],
@@ -207,22 +200,6 @@ app
         ? null
         : lifecycle.grantDirectory(result.filePaths[0]);
     });
-    handleWorkbench('settings:model:get', async () => {
-      const settings = await readModelSettings();
-      return {
-        provider: settings.provider,
-        model: settings.model,
-        hasApiKey: Boolean(decryptModelApiKey(settings.encryptedApiKeys[settings.provider])),
-      };
-    });
-    handleWorkbench('settings:model:providers', async () => {
-      const { encryptedApiKeys } = await readModelSettings();
-      return modelProviders.map((provider) => ({
-        ...provider,
-        hasApiKey: Boolean(decryptModelApiKey(encryptedApiKeys[provider.id])),
-      }));
-    });
-    handleWorkbench('settings:model:save', (_event, input) => saveModelSettings(input));
     handleWorkbench('settings:profile:get', () => readUserProfile());
     handleWorkbench('settings:profile:save', (_event, input) => saveUserProfile(input));
 

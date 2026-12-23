@@ -6,7 +6,7 @@ Read the [root guide](../../AGENTS.md) first. See [README](README.md) for usage 
 
 - Main owns windows, IPC registration, directory grants, credentials and backend lifecycle. Keep settings in `src/main/settings/` and caller validation in `workbench-security.ts`. Require the owned window, main frame, configured entry document and validated payload. Block document navigation, redirects and permissions. Preserve hash routes. External windows accept only HTTP(S).
 - Keep nodeIntegration off, contextIsolation on and previews sandboxed. Preload exposes named capabilities only. The Renderer owns tabs and iframe previews. Never forward credentials, directory paths as authority, or desktop capabilities to previews.
-- Use safeStorage with provider/site-specific keys. Load the declared Server model catalog. Resolve settings at Run admission and retain the model for that Run. Backend business operations stay in Server.
+- Use safeStorage for the local master key. Pass it only to the owned Server at initialization. Server owns the catalog and provider credentials. Resolve settings at Run admission and retain the model for that Run. Backend business operations stay in Server.
 - Serialize bootstrap and recovery. Rotate token and service identity on unexpected exit. Never restart during intentional shutdown. Preload exposes status and unsubscribe, getConnection supplies authority. Release handlers, waiters, watchers and owned processes on failure or shutdown.
 
 ## Development and delivery

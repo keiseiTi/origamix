@@ -12,7 +12,7 @@ description: 对照两种宿主的授权、存储、预览和交付边界。
 | 工作台   | Electron 加载 Renderer，Preload 提供命名能力    | 开发时 Vite 代理，生产时 Server 同源提供静态资源与 API |
 | 权限     | Main 验证窗口、主帧和文档，目录选择返回授权     | 服务端验证浏览器会话，不向浏览器授予本机目录权限       |
 | 持久化   | SQLite 保存索引和运行记录，项目内保留草稿与快照 | MySQL 事务与项目行锁                                   |
-| 模型凭据 | Main 使用 safeStorage 管理                      | Web Server 加密管理                                    |
+| 模型凭据 | Main 保护主密钥，Server 加密凭据                | Web Server 加密管理                                    |
 | 交付     | 核对外部变化后应用当前已保存页面                | 锁内取项目快照，锁外生成源码 ZIP                       |
 
 ## 为什么预览单独运行

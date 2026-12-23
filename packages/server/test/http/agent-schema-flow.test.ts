@@ -183,7 +183,7 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       events,
       executor,
       getCurrentState: async () => getWorkingSchemaState(pageRef),
-      getModelRef: async () => 'deepseek/deepseek-v4-pro',
+      getRunModel: () => ({ engine, modelRef: 'deepseek/deepseek-v4-pro' }),
     });
     const start = vi.spyOn(service, 'start');
     server = createHttpServer({

@@ -299,31 +299,18 @@ export type { ProjectStack } from './project/project-stack.ts';
 export { ApiResultSchema, isApiResultEnvelope } from './transport/api-result.ts';
 export type { ApiResult } from './transport/api-result.ts';
 
-export {
-  CredentialGatewayVersionSchema,
-  CredentialReferenceSchema,
-  CredentialPurposeSchema,
-  CredentialRequestSchema,
-  CredentialSuccessResponseSchema,
-  CredentialFailureResponseSchema,
-  CredentialResponseSchema,
-  isCredentialRequest,
-  isCredentialResponse,
-} from './transport/credential-gateway.ts';
+export { ModelSettingsInputSchema } from './transport/model-settings.ts';
 export type {
-  CredentialReference,
-  CredentialPurpose,
-  CredentialRequest,
-  CredentialResponse,
-} from './transport/credential-gateway.ts';
+  ModelSettingsInput,
+  ModelProviderOption,
+  ModelSettings,
+} from './transport/model-settings.ts';
 
 export type {
   BackendConnection,
   BackendStatus,
   DirectoryGrant,
   UserProfile,
-  ModelSettings,
-  ModelProviderOption,
   DesktopApi,
 } from './transport/desktop-api.ts';
 

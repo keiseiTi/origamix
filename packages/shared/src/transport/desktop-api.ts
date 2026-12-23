@@ -16,18 +16,6 @@ export interface UserProfile {
   iconBackground: string;
 }
 
-export interface ModelSettings {
-  provider: string;
-  model: string;
-  hasApiKey: boolean;
-}
-
-export interface ModelProviderOption {
-  id: string;
-  name: string;
-  models: readonly { id: string; name: string }[];
-}
-
 export interface DesktopApi {
   platform: 'darwin' | 'other';
   backend: {
@@ -39,11 +27,6 @@ export interface DesktopApi {
     chooseExistingProject(): Promise<DirectoryGrant | null>;
   };
   settings: {
-    getModel(): Promise<ModelSettings>;
-    getModelProviders(): Promise<readonly (ModelProviderOption & { hasApiKey: boolean })[]>;
-    saveModel(
-      input: Omit<ModelSettings, 'hasApiKey'> & { apiKey?: string },
-    ): Promise<{ hasApiKey: boolean }>;
     getProfile(): Promise<UserProfile>;
     saveProfile(input: UserProfile): Promise<UserProfile>;
   };

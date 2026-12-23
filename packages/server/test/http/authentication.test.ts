@@ -8,8 +8,8 @@ import { ApplicationDatabase } from '@/database/database';
 import { ProjectRepository } from '@/projects/desktop/project-repository';
 import { ProjectService } from '@/projects/desktop/project-service';
 import { createHttpServer } from '@/http/server';
-import { openWebModelSettings } from '@/hosts/web/web-model-settings';
-import type { WebModelSettingsRecord } from '@/hosts/web/web-model-settings-repository';
+import { openModelSettings } from '@/settings/model/service';
+import { sqliteModelRepository } from '@/settings/model/repository';
 
 const directories: string[] = [];
 const templatePath = fileURLToPath(new URL('../../../template', import.meta.url));
@@ -22,18 +22,13 @@ describe('HTTP authentication and responses', () => {
   it('protects Web model credentials and restores the saved setting without returning the Key', async () => {
     const database = new ApplicationDatabase(':memory:');
     const projects = new ProjectRepository(database);
-    let stored: WebModelSettingsRecord | undefined;
-    const repository = {
-      get: async () => stored,
-      save: vi.fn(async (record: WebModelSettingsRecord) => {
-        stored = record;
-      }),
-    };
+    const storage = sqliteModelRepository(database);
+    const repository = { ...storage, save: vi.fn(storage.save) };
     const options = {
       scope: 'development' as const,
       encryptionKey: Buffer.alloc(32, 17),
     };
-    const modelSettings = await openWebModelSettings(repository, {
+    const modelSettings = await openModelSettings(repository, {
       ...options,
       fallbackApiKey: 'fake-fallback-key',
     });
@@ -67,7 +62,43 @@ describe('HTTP authentication and responses', () => {
       expect(saved.statusCode).toBe(200);
       expect(saved.json().data).toEqual({ hasApiKey: true });
       expect(modelSettings.getRunModel().modelRef).toBe('deepseek/deepseek-v4-pro');
-      const reopened = await openWebModelSettings(repository, options);
+      const unavailable = await openModelSettings(
+        {
+          ...repository,
+          get: async () => ({
+            ...(await repository.get()),
+            selection: { provider: 'removed', model: 'unknown' },
+          }),
+        },
+        { ...options, fallbackApiKey: 'fake-fallback' },
+      );
+      expect(unavailable.get().settings).toEqual({ provider: '', model: '', hasApiKey: false });
+      expect(unavailable.get().providers.some((provider) => provider.id === 'removed')).toBe(false);
+      const original = modelSettings.getRunModel();
+      const alternative = {
+        provider: 'qwen-token-plan-cn',
+        model: 'deepseek-v3.2',
+        apiKey: 'fake-alternative',
+      };
+      await expect(
+        modelSettings.save({ ...alternative, model: 'unknown-model' }),
+      ).rejects.toThrow();
+      const withModel = modelSettings.captureModel();
+      await modelSettings.save(alternative);
+      await withModel(async () => {
+        expect(modelSettings.getRunModel()).toBe(original);
+      });
+      expect(modelSettings.getRunModel().modelRef).toBe('qwen-token-plan-cn/deepseek-v3.2');
+      await modelSettings.save({ ...alternative, apiKey: undefined });
+      await modelSettings.save({ ...save.payload, apiKey: undefined });
+      const reopened = await openModelSettings(repository, options);
+      expect(reopened.get().providers.find((p) => p.id === alternative.provider)?.hasApiKey).toBe(
+        true,
+      );
+      await expect(
+        openModelSettings(repository, { ...options, scope: 'production' }),
+      ).rejects.toThrow('无法解密');
+
       expect(reopened.get().settings).toEqual({
         provider: 'deepseek',
         model: 'deepseek-v4-pro',
@@ -80,14 +111,14 @@ describe('HTTP authentication and responses', () => {
         payload: {},
       });
       expect(response.json().data).toEqual(reopened.get());
-      const persisted = await repository.get();
+      const [persisted] = (await repository.get()).configs;
       expect(persisted?.encryptedApiKey).toEqual(expect.any(String));
       expect(persisted?.encryptedApiKey).not.toContain(save.payload.apiKey);
       expect(response.body).not.toContain(save.payload.apiKey);
       expect(response.body).not.toContain(persisted?.encryptedApiKey);
       await expect(
-        openWebModelSettings(repository, { ...options, encryptionKey: Buffer.alloc(32, 18) }),
-      ).rejects.toThrow('无法解密 Web 模型凭据');
+        openModelSettings(repository, { ...options, encryptionKey: Buffer.alloc(32, 18) }),
+      ).rejects.toThrow('无法解密模型凭据');
     } finally {
       await server.close();
       database.close();
@@ -102,9 +133,49 @@ describe('HTTP authentication and responses', () => {
       desktopToken: 'desktop-token',
       serviceInstanceId: 'service-instance',
       ...desktopServices(database, projects),
+      modelSettings: await openModelSettings(sqliteModelRepository(database), {
+        scope: 'local',
+        encryptionKey: Buffer.alloc(32, 42),
+      }),
       projectService: new ProjectService(projects, templatePath),
     });
     try {
+      const headers = {
+        authorization: 'Bearer desktop-token',
+        'x-origamix-service': 'service-instance',
+      };
+      const save = {
+        method: 'POST' as const,
+        url: '/api/v1/settings/model/save',
+        payload: {
+          provider: 'qwen-token-plan-cn',
+          model: 'deepseek-v3.2',
+          apiKey: 'fake-desktop',
+        },
+      };
+      expect((await server.inject(save)).statusCode).toBe(401);
+      expect(
+        (
+          await server.inject({
+            ...save,
+            headers,
+            payload: { ...save.payload, baseURL: 'https://invalid.example' },
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect((await server.inject({ ...save, headers })).statusCode).toBe(200);
+      const settings = await server.inject({
+        method: 'POST',
+        url: '/api/v1/settings/model/get',
+        headers,
+        payload: {},
+      });
+      expect(settings.json().data.settings).toEqual({
+        provider: save.payload.provider,
+        model: save.payload.model,
+        hasApiKey: true,
+      });
+      expect(settings.body).not.toContain(save.payload.apiKey);
       for (const origin of ['http://127.0.0.1:9685', 'http://localhost:9685', 'null']) {
         const preflight = await server.inject({
           method: 'OPTIONS',

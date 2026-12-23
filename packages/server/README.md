@@ -379,9 +379,9 @@ Desktop 和 Web 共用 Pino 结构化日志。Desktop 将 JSON Lines 写到 Elec
 | `ORIGAMIX_WEB_PORT`                 | 生产监听端口，默认 `9685`。                                   |
 | `ORIGAMIX_WEB_ORIGIN`               | 生产浏览器访问源，默认 `http://127.0.0.1:<端口>`。            |
 
-Web 模型设置存入当前 MySQL 数据库的 `model_settings` 表，开发和生产各有一条独立记录。Server 用 AES-256-GCM 加密网页提交的 API Key，再写入数据库。网页只接收模型和 `hasApiKey`。已保存的 API Key 优先于 `DEEPSEEK_API_KEY`。
+Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。MySQL 分开发和生产环境，SQLite 使用 local。`model_settings` 保存当前选择，`model_provider_config` 按作用域和供应商保存凭据。Server 使用 AES-256-GCM 和随机 IV，将作用域和供应商绑定到 v1 密文。接口只返回模型和配置状态。DeepSeek 优先使用已保存的凭据。
 
-启用网页保存前，用 `openssl rand -base64 32` 生成一次密钥，通过部署 Secret 注入 Web Server。备份、迁移或重启实例时，数据库和密钥分别保管，并继续使用同一把密钥。已经存有密文的实例需要正确的密钥才能启动。仅使用 `DEEPSEEK_API_KEY` 预配置时，可以省略加密密钥。
+启用网页保存前，用 `openssl rand -base64 32` 生成一次密钥，通过部署 Secret 注入 Web Server。备份或重启实例时，数据库和密钥分别保管，并继续使用同一把密钥。已经存有密文的实例需要正确的密钥才能启动。仅使用 `DEEPSEEK_API_KEY` 预配置时，可以省略加密密钥。
 
 开发启动器按依赖顺序构建 Shared、Runtime、Materials 和 Server，成功后重启 Server 进程。根 `pnpm dev:web` 在 Server 就绪后启动独立 App 开发进程。生产 `pnpm start:web` 只运行 Server。App 单独运行的配置见 [App README](../app/README.md#浏览器开发配置)。
 

@@ -1,5 +1,9 @@
 import { eq } from 'drizzle-orm';
-import { webProjects, webModelSettings } from '../../src/database/mysql-schema';
+import {
+  webProjects,
+  webModelSettings,
+  modelProviderConfig,
+} from '../../src/database/mysql-schema';
 import assert from 'node:assert/strict';
 import { deferred } from '../helpers/deferred';
 import type {
@@ -20,7 +24,7 @@ import { AgentRunService } from '../../src/agent/page/run-service';
 import { hashOperations } from '../../src/agent/tools/operation-digest';
 import { WebConversationService } from '../../src/conversations/web-conversation-service';
 import { openWebDatabase, webQueries } from '../../src/database/mysql-web';
-import { createWebModelSettingsRepository } from '../../src/hosts/web/web-model-settings-repository';
+import { mysqlModelRepository } from '../../src/settings/model/repository';
 import { startWebServer } from '../../src/hosts/web/web-server';
 import { WebProjectService } from '../../src/projects/web/web-project-service';
 import { applyWorkingSchemaOperations } from '../../src/schema/schema-service';
@@ -137,13 +141,17 @@ const events = async (runId: string) => {
 try {
   host = await startWebServer({ ...startInput, agentEngine: engine });
   seedPool = await openWebDatabase(mysqlUrl);
-  const modelSettings = createWebModelSettingsRepository(seedPool, 'development');
-  assert.equal(await modelSettings.get(), undefined, 'Use a test database without model settings');
+  const modelSettings = mysqlModelRepository(seedPool, 'development');
+  assert.equal(
+    await modelSettings.get(),
+    { selection: undefined, configs: [] },
+    'Use a test database without model settings',
+  );
   const model = { provider: 'deepseek', model: 'deepseek-v4-pro' };
   const apiKey = 'fake-integration-model-api-key';
   wroteModelSettings = true;
   assert.deepEqual(await post('/settings/model/save', { ...model, apiKey }), { hasApiKey: true });
-  const stored = await modelSettings.get();
+  const [stored] = (await modelSettings.get()).configs;
   assert.ok(stored?.encryptedApiKey);
   assert.ok(!stored.encryptedApiKey.includes(apiKey));
   const project = await post<{ id: string }>(
@@ -421,11 +429,14 @@ try {
   } finally {
     try {
       await host?.close();
-      if (wroteModelSettings)
-        if (seedPool)
-          await webQueries(seedPool)
-            .delete(webModelSettings)
-            .where(eq(webModelSettings.scope, 'development'));
+      if (wroteModelSettings && seedPool) {
+        await webQueries(seedPool)
+          .delete(webModelSettings)
+          .where(eq(webModelSettings.scope, 'development'));
+        await webQueries(seedPool)
+          .delete(modelProviderConfig)
+          .where(eq(modelProviderConfig.scope, 'development'));
+      }
     } finally {
       await seedPool?.end();
     }

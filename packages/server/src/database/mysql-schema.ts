@@ -24,10 +24,22 @@ export const webVersion = mysqlTable('version', {
 export type WebModelSettingsScope = 'development' | 'production';
 
 export const webModelSettings = mysqlTable('model_settings', {
-  scope: varchar({ length: 16 }).$type<WebModelSettingsScope>().primaryKey(),
-  model: varchar({ length: 128 }).notNull(),
-  encryptedApiKey: text('encrypted_api_key'),
+  scope: varchar('scope', { length: 16 }).$type<WebModelSettingsScope>().primaryKey(),
+  provider: varchar('provider', { length: 100 }).notNull(),
+  model: varchar('model', { length: 128 }).notNull(),
+  updatedAt: varchar('updated_at', { length: 24 }).notNull(),
 });
+export const modelProviderConfig = mysqlTable(
+  'model_provider_config',
+  {
+    scope: varchar('scope', { length: 16 }).$type<WebModelSettingsScope>().notNull(),
+    provider: varchar('provider', { length: 100 }).notNull(),
+    encryptedApiKey: text('encrypted_api_key').notNull(),
+    workspaceId: varchar('workspace_id', { length: 63 }),
+    updatedAt: varchar('updated_at', { length: 24 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.provider] })],
+);
 
 export const webProjects = mysqlTable('projects', {
   id: varchar({ length: 64 }).primaryKey(),

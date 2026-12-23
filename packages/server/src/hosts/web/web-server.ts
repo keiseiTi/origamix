@@ -3,8 +3,9 @@ import { mysqlProjectAgentRepository } from '../../agent/project/persistence/mys
 import { createProjectAgentService } from '../../agent/project/project-agent-service';
 import { createProjectAgent } from '../../agent/project/planning/project-agent';
 import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/model/agent-engine';
-import { openWebModelSettings, webModelEncryptionKey } from './web-model-settings';
-import { createWebModelSettingsRepository } from './web-model-settings-repository';
+import { openModelSettings } from '../../settings/model/service';
+import { mysqlModelRepository } from '../../settings/model/repository';
+import { parseModelEncryptionKey } from '../../settings/model/credentials';
 import { createProductionWeb, type ProductionWebOptions } from './production-web';
 import { createLogger } from '../../logging/logger';
 import { createPageAgentRuntime } from '../../agent/page/page-agent-runtime';
@@ -36,7 +37,7 @@ export const startWebServer = async (input: {
   agentEngine?: AgentEngine;
 }) => {
   const { token, serviceInstanceId } = input.auth;
-  const encryptionKey = webModelEncryptionKey(input.model?.encryptionKey);
+  const encryptionKey = parseModelEncryptionKey(input.model?.encryptionKey);
   const productionWeb = input.productionWeb && (await createProductionWeb(input.productionWeb));
   const logger = createLogger('web', serviceInstanceId);
   const pool = await openWebDatabase(input.mysqlUrl).catch((error: unknown) => {
@@ -58,14 +59,11 @@ export const startWebServer = async (input: {
     );
     if (lock[0]?.acquired !== 1) throw new Error('已有 Web 宿主正在使用这个 MySQL 数据库');
     const scope = productionWeb ? 'production' : 'development';
-    const modelSettings = await openWebModelSettings(
-      createWebModelSettingsRepository(pool, scope),
-      {
-        scope,
-        encryptionKey,
-        fallbackApiKey: input.model?.fallbackApiKey,
-      },
-    );
+    const modelSettings = await openModelSettings(mysqlModelRepository(pool, scope), {
+      scope,
+      encryptionKey,
+      fallbackApiKey: input.model?.fallbackApiKey,
+    });
     const projects = new WebProjectService(pool);
     const { agentProjects } = projects;
     const resolvePage = projects.resolveSchemaPage;
@@ -103,6 +101,7 @@ export const startWebServer = async (input: {
     });
     const template = input.templateDownload;
     const projectAgent = createProjectAgentService({
+      captureModel: modelSettings.captureModel,
       authorize: projects.getSettings,
       tools: createProjectAgentTools({
         getSettings: projects.getSettings,

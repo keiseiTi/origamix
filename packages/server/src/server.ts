@@ -4,7 +4,7 @@ import { createProjectAgentService } from './agent/project/project-agent-service
 import { createProjectAgent } from './agent/project/planning/project-agent';
 import { createLogger } from './logging/logger';
 import type { DestinationStream } from 'pino';
-import { createPageAgentEngine, createPageAgentRuntime } from './agent/page/page-agent-runtime';
+import { createPageAgentRuntime } from './agent/page/page-agent-runtime';
 import { desktopAgentUsage } from './agent/usage/agent-usage-repository';
 import { AgentUsageService } from './agent/usage/agent-usage-service';
 import { ApplicationDatabase } from './database/database';
@@ -19,7 +19,9 @@ import { createHttpServer } from './http/server';
 import { RuntimeDiagnosticCache } from './diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from './diagnostics/diagnostic-service';
 import { DEFAULT_AGENT_RUN_BUDGET } from './agent/model/run-budget';
-import { DEEPSEEK_FLASH_MODEL_ID } from './agent/model/agent-engine';
+import { openModelSettings } from './settings/model/service';
+import { sqliteModelRepository } from './settings/model/repository';
+import { parseModelEncryptionKey } from './settings/model/credentials';
 import { AgentToolAuditRepository } from './agent/persistence/tool-audit-repository';
 import { createServerLifecycle } from './hosts/server-lifecycle';
 
@@ -33,8 +35,8 @@ export const startServer = async (input: {
   serviceInstanceId: string;
   projectPath?: string;
   allowedOrigins?: readonly string[];
-  getModelCredential?: (provider: string) => Promise<string | undefined>;
-  getModelReference?: () => Promise<string | undefined>;
+  modelEncryptionKey?: string;
+  fallbackApiKey?: string;
 }) => {
   const logger = createLogger('desktop', input.serviceInstanceId, input.logDestination);
   const port = input.port ?? 1029;
@@ -72,8 +74,11 @@ export const startServer = async (input: {
       (projectId, pageId) => runtimeDiagnostics.clear(projectId, pageId),
       logger,
     );
-    const engine = createPageAgentEngine(input.getModelCredential);
-    const getModelRef = async () => (await input.getModelReference?.()) ?? DEEPSEEK_FLASH_MODEL_ID;
+    const modelSettings = await openModelSettings(sqliteModelRepository(database), {
+      scope: 'local',
+      encryptionKey: parseModelEncryptionKey(input.modelEncryptionKey),
+      fallbackApiKey: input.fallbackApiKey,
+    });
     const agent = createPageAgentRuntime({
       logger,
       projects,
@@ -81,16 +86,17 @@ export const startServer = async (input: {
       runs,
       conversations: conversationService,
       history: conversations,
-      engine,
+      engine: modelSettings.getRunModel().engine,
       diagnostics: runtimeDiagnostics,
       budget: DEFAULT_AGENT_RUN_BUDGET,
-      getModelRef,
+      getRunModel: modelSettings.getRunModel,
       recordReportedUsage: usageRepository.record,
       audit: (event) => {
         toolAudits.append(event);
       },
     });
     const projectAgent = createProjectAgentService({
+      captureModel: modelSettings.captureModel,
       authorize: projectService.getSettings,
       tools: createProjectAgentTools({
         getSettings: projectService.getSettings,
@@ -104,15 +110,19 @@ export const startServer = async (input: {
       repository: sqliteProjectAgentRepository(database),
       answer: createProjectAgent({
         getSettings: projectService.getSettings,
-        getModel: async () => ({ engine, modelRef: await getModelRef() }),
+        getModel: async () => modelSettings.getRunModel(),
         budget: DEFAULT_AGENT_RUN_BUDGET,
       }),
       logger,
     });
     await projectAgent.recover();
     const server = createHttpServer({
-      ...input,
+      desktopToken: input.desktopToken,
+      serviceInstanceId: input.serviceInstanceId,
+      allowedOrigins: input.allowedOrigins,
+      templateDownload: input.templateDownload,
       host: 'desktop',
+      modelSettings,
       logger,
       projectService,
       projectApplyService,

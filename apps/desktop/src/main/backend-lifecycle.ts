@@ -11,8 +11,7 @@ export const createBackendLifecycle = (options: {
   workbenchOrigin: string;
   logDirectory?: string;
   notifyStatus: (status: BackendStatus) => void;
-  readModelApiKey: (provider: string | undefined) => Promise<string | undefined>;
-  readModelReference: () => Promise<string>;
+  modelEncryptionKey?: string;
 }) => {
   let backendProcess: UtilityProcess | undefined;
   let backendConnection: BackendConnection | undefined;
@@ -38,58 +37,26 @@ export const createBackendLifecycle = (options: {
         if (backendProcess === backend) backend.kill();
       };
       const timeout = setTimeout(() => fail(new Error('本地服务启动超时')), 10_000);
-      backend.on(
-        'message',
-        (message: {
-          kind?: string;
-          port?: number;
-          message?: string;
-          requestId?: string;
-          provider?: string;
-          modelRef?: string;
-        }) => {
-          if (message.kind === 'credential-request' && message.requestId) {
-            void options.readModelApiKey(message.provider).then((credential) => {
-              if (backendProcess !== backend) return;
-              backend.postMessage({
-                kind: 'credential-response',
-                requestId: message.requestId,
-                ...(credential ? { credential } : {}),
-              });
-            });
-            return;
-          }
-          if (message.kind === 'model-reference-request' && message.requestId) {
-            void options.readModelReference().then((modelRef) => {
-              if (backendProcess !== backend) return;
-              backend.postMessage({
-                kind: 'model-reference-response',
-                requestId: message.requestId,
-                modelRef,
-              });
-            });
-            return;
-          }
-          if (message.kind === 'error') {
-            fail(new Error(message.message ?? '本地服务启动失败'));
-            return;
-          }
-          if (message.kind !== 'ready' || !message.port || backendProcess !== backend || quitting)
-            return;
-          if (settled) return;
-          settled = true;
-          ready = true;
-          clearTimeout(timeout);
-          backendConnection = {
-            baseUrl: `http://127.0.0.1:${message.port}/api/v1`,
-            token,
-            serviceInstanceId,
-          };
-          options.notifyStatus('ready');
-          console.info('[Origamix Server] 已就绪');
-          resolve(backendConnection);
-        },
-      );
+      backend.on('message', (message: { kind?: string; port?: number; message?: string }) => {
+        if (message.kind === 'error') {
+          fail(new Error(message.message ?? '本地服务启动失败'));
+          return;
+        }
+        if (message.kind !== 'ready' || !message.port || backendProcess !== backend || quitting)
+          return;
+        if (settled) return;
+        settled = true;
+        ready = true;
+        clearTimeout(timeout);
+        backendConnection = {
+          baseUrl: `http://127.0.0.1:${message.port}/api/v1`,
+          token,
+          serviceInstanceId,
+        };
+        options.notifyStatus('ready');
+        console.info('[Origamix Server] 已就绪');
+        resolve(backendConnection);
+      });
       backend.once('exit', (code) => {
         if (backendProcess === backend) backendProcess = undefined;
         if (backendConnection?.serviceInstanceId === serviceInstanceId)
@@ -115,6 +82,7 @@ export const createBackendLifecycle = (options: {
       backend.once('spawn', () => {
         backend.postMessage({
           kind: 'initialize',
+          modelEncryptionKey: options.modelEncryptionKey,
           logDirectory: options.logDirectory,
           port: options.config.serverPort,
           workbenchOrigin: options.workbenchOrigin,

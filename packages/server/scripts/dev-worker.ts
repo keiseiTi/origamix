@@ -14,8 +14,8 @@ const server = await startServer({
   desktopToken: config.token,
   serviceInstanceId,
   projectPath: config.projectPath,
-  getModelCredential: async (provider) =>
-    provider === 'deepseek' ? process.env.DEEPSEEK_API_KEY?.trim() : undefined,
+  modelEncryptionKey: process.env.ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY,
+  fallbackApiKey: process.env.DEEPSEEK_API_KEY?.trim(),
 });
 console.info(
   `Local API: http://127.0.0.1:${server.port}/api/v1; service instance: ${serviceInstanceId}`,

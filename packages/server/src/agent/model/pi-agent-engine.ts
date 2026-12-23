@@ -66,8 +66,27 @@ const normalizeError = (error: unknown, timedOut: boolean, aborted: boolean): Ag
   if (error instanceof AgentEngineError) return error;
   if (aborted) return new AgentEngineError('CANCELLED', '模型请求已取消');
   const message = error instanceof Error ? error.message.toLowerCase() : '';
-  if (message.includes('rate') || message.includes('429')) {
-    return new AgentEngineError('RATE_LIMITED', '请求过于频繁或额度不足，请稍后重试', true);
+  // Some providers use 429 for both exhausted credits and temporary throttling.
+  if (
+    /insufficient[_. -]?balance|balance[_. -]?insufficient|arrearage|credits? (?:exhausted|depleted)|credit balance|余额不足|欠费|\b402\b/.test(
+      message,
+    )
+  )
+    return new AgentEngineError(
+      'INSUFFICIENT_BALANCE',
+      '模型账户余额不足，请充值或手动切换服务商后继续。',
+    );
+  if (
+    /insufficient[_. -]?quota|quota[_. -]?(?:exceeded|exhausted|depleted)|exceeded your current quota|free[_. -]?tier[_. -]?only|free[_. -]?quota|billing[_. -]?hard[_. -]?limit|额度(?:已)?(?:耗尽|用完|不足)|配额(?:已)?(?:耗尽|用完|不足)/.test(
+      message,
+    )
+  )
+    return new AgentEngineError(
+      'QUOTA_EXHAUSTED',
+      '模型可用额度已用完，请切换模型或在额度恢复后重试。',
+    );
+  if (/rate[_. -]?limit|too many requests|\b429\b|throttl/.test(message)) {
+    return new AgentEngineError('RATE_LIMITED', '模型请求频率受限，请稍后重试。', true);
   }
   if (
     message.includes('401') ||

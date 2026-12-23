@@ -54,20 +54,20 @@ pnpm --filter @origamix/desktop test:resources /absolute/path/to/OrigaMix.app/Co
 
 ## 模型与本地数据
 
-桌面模型设置提供 DeepSeek、Z.AI Coding Plan、MiniMax 和 Qwen Token Plan。后三家可选择中国站或国际站。选择站点后，从当前 Pi AI 版本的内置目录选择模型，并填写该站点签发的 API Key。Key 由 Main 使用 Electron `safeStorage` 按供应商和站点分别加密保存。系统加密不可用时，保存新 Key 会报错。
+桌面和 Web 使用相同的服务商与模型目录，默认选择 DeepSeek 的 `deepseek-flash`。测试连接会发起一次可能计费的请求。保存后，新运行使用新选择。
 
-首次启动默认选择 DeepSeek 的 `deepseek-flash`。已有 DeepSeek 密钥可继续使用。保存后，下一次 Agent Run 使用新选择，正在执行的 Run 保留启动时的模型。部署版 Web 由部署者配置模型凭据。
+Main 使用 Electron `safeStorage` 保护本机随机主密钥，通过私有初始化通道传给 Server。Server 负责加密各供应商的 API Key。系统加密不可用时不能保存新 Key。
 
 应用数据位于 Electron 的 `app.getPath('userData')`，实际位置取决于操作系统与应用名称：
 
-| 文件/目录                 | 内容                                               |
-| ------------------------- | -------------------------------------------------- |
-| `origamix.db`             | 项目和页面索引、会话、消息、Agent Run 与工具审计   |
-| `model-settings.json`     | 模型选择与加密后的 API Key                         |
-| `user-profile.json`       | 用户资料                                           |
-| 项目目录中的 `.origamix/` | Working、Revision 和恢复回执；不在桌面数据库目录内 |
+| 文件/目录                 | 内容                                                  |
+| ------------------------- | ----------------------------------------------------- |
+| `origamix.db`             | 项目和页面索引、会话、Agent Run、审计、模型选择与密文 |
+| `model-key.bin`           | 系统加密保护的主密钥                                  |
+| `user-profile.json`       | 用户资料                                              |
+| 项目目录中的 `.origamix/` | Working、Revision 和恢复回执；不在桌面数据库目录内    |
 
-实现见 [Main](src/main/index.ts)。备份编辑状态需要同时考虑桌面记录和项目 `.origamix/`；停用应用后再复制，避免捕获写入中的状态。不要通过删除数据库处理版本不兼容；当前没有自动数据库迁移。
+实现见 [Main](src/main/index.ts)。备份编辑状态需要同时考虑桌面记录和项目 `.origamix/`；停用应用后再复制，避免捕获写入中的状态。启动时会校验数据库版本和表结构，请勿删除已有数据库。
 
 后端意外退出时 Main 会重新启动它，并生成新的认证信息。Renderer 刷新连接后恢复持久化状态；无法确定结果的写请求不会自动重放。Key 无效时在设置中重新配置；加密不可用时检查系统凭据存储，而不是手工写明文 Key。
 
@@ -81,7 +81,7 @@ pnpm --filter @origamix/desktop evaluate:agent
 pnpm --filter @origamix/desktop evaluate:agent --case customer-form --model deepseek-flash
 ```
 
-此命令会调用当前选择的真实模型 并产生供应商费用，不属于默认 `pnpm test`。它通过真实 Main 注入凭据；只把现有加密设置复制到临时应用目录，明文 Key 不离开既有 Main → Utility Process 通道。默认按当前包名查找系统应用数据目录的 `model-settings.json`；不同应用名称可通过 `--settings /absolute/path/to/model-settings.json` 指定加密设置文件。模型选择和真实用户数据库不会被修改。
+此命令会调用当前选择的真实模型并可能产生费用。评估工具只读源库，把当前选择、对应密文和受保护的主密钥复制到临时目录。用 `--settings /absolute/path/to/userData` 指定包含 `origamix.db` 和 `model-key.bin` 的目录。
 
 样本定义在 [agent-quality-cases.ts](test/agent-quality-cases.ts)，覆盖客户表单、表格和详情三个公开合成任务。验收在仓库外临时项目中执行，检查 Agent 修改、通过同一 Operation 管线进行的非 Agent 修改及后续局部修改、后端重启恢复、明暗主题预览中的实际按钮交互、显式保存／历史恢复／幂等 Apply，以及独立安装、类型检查、构建和产物页面实际点击。非 Agent 修改通过 HTTP 管线模拟，不能当作可视化拖拽和属性面板的人工验收。内容检查以实际可见字段与交互结果为准，不强制某种文本组件拆分数量。
 

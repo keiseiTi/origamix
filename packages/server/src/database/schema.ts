@@ -7,6 +7,24 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+export const modelSettings = sqliteTable('model_settings', {
+  scope: text('scope').primaryKey(),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+export const modelProviderConfig = sqliteTable(
+  'model_provider_config',
+  {
+    scope: text('scope').notNull(),
+    provider: text('provider').notNull(),
+    encryptedApiKey: text('encrypted_api_key').notNull(),
+    workspaceId: text('workspace_id'),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.provider] })],
+);
+
 export const projects = sqliteTable(
   'projects',
   {

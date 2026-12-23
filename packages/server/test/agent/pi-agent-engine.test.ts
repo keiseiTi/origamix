@@ -422,6 +422,19 @@ describe('PiAgentEngine', () => {
   });
 
   it('maps rate limits and keeps tool failures inside normalized tool events', async () => {
+    for (const [errorMessage, code] of [
+      ['429 insufficient_quota private', 'QUOTA_EXHAUSTED'],
+      ['403 InsufficientBalance private', 'INSUFFICIENT_BALANCE'],
+    ]) {
+      const { engine } = setup([fauxAssistantMessage('', { stopReason: 'error', errorMessage })]);
+      await expect(
+        engine.run({ modelId: DEEPSEEK_FLASH_MODEL_ID, systemPrompt: 'test', prompt: 'ping' }),
+      ).rejects.toMatchObject({
+        code,
+        retryable: false,
+        message: expect.not.stringContaining('private'),
+      });
+    }
     const limited = setup([
       fauxAssistantMessage('', { stopReason: 'error', errorMessage: '429 private quota detail' }),
     ]);
@@ -433,7 +446,7 @@ describe('PiAgentEngine', () => {
       }),
     ).rejects.toMatchObject({
       code: 'RATE_LIMITED',
-      message: '请求过于频繁或额度不足，请稍后重试',
+      message: '模型请求频率受限，请稍后重试。',
     });
 
     const toolFailure = setup([

@@ -1,3 +1,4 @@
+import { ModelSettingsInputSchema } from '@origamix/shared';
 import { createServer } from 'node:http';
 import { registerProjectExportRoutes } from './project-export-routes';
 import Fastify, {
@@ -167,14 +168,20 @@ export const createHttpServer = (input: HttpServerInput): FastifyInstance => {
       serviceInstanceId: input.serviceInstanceId,
     },
   }));
-  const modelSettings = input.host === 'web' ? input.modelSettings : undefined;
+  const modelSettings = input.modelSettings;
   if (modelSettings) {
+    server.post(
+      '/api/v1/settings/model/test',
+      { schema: { body: ModelSettingsInputSchema } },
+      route(({ body }) => modelSettings.test(body)),
+    );
     server.post(
       '/api/v1/settings/model/get',
       route(() => modelSettings.get()),
     );
     server.post(
       '/api/v1/settings/model/save',
+      { schema: { body: ModelSettingsInputSchema } },
       route(({ body }) => modelSettings.save(body)),
     );
   }

@@ -73,11 +73,6 @@ app
           name: 'Smoke Test',
           iconBackground: '#2563eb',
         }));
-        ipcMain.handle('settings:model:get', () => ({
-          provider: 'deepseek',
-          model: 'deepseek-flash',
-          hasApiKey: false,
-        }));
         window = new BrowserWindow({
           show: false,
           webPreferences: {

@@ -87,7 +87,7 @@ pnpm --filter @origamix/app test:web
 
 在根目录执行 `pnpm dev:web`，根启动器使用 Server 的端口、服务 token 和服务标识配置 App 代理。分开调试时执行 `pnpm --filter @origamix/server dev:web` 和 `pnpm --filter @origamix/app dev`，并为代理配置同一套连接参数。工作台默认访问 `http://127.0.0.1:9685`。
 
-开发和正式 Web 都可在「设置 → 模型」选择 DeepSeek Flash 或 Pro。为 Server 配置 `ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY` 后，即可在网页填写或更新 API Key。Server 把加密后的 Key 写入 MySQL，网页只收到配置状态。保存后，新启动的 Agent Run 使用新设置。
+开发和正式 Web 都可在「设置 → 模型」选择与桌面端相同的服务商和模型。为 Server 配置 `ORIGAMIX_WEB_MODEL_ENCRYPTION_KEY` 后，即可在网页填写或更新 API Key。Server 把加密后的 Key 写入 MySQL，网页只收到配置状态。保存后，新启动的 Agent Run 使用新设置。
 
 ## Web 模板交付
 
