@@ -51,7 +51,7 @@ const PageEditor = () => {
 
 ### Core 与 React UI
 
-`src/core/editor-core.ts` 是包内文档引擎。它管理 Schema、选中节点 ID、校验、历史和变更事件，可脱离 React 和画布运行。React 会话将 Core 状态投影给视图与流程编辑器，并持有拖拽、Overlay、DOM、主题和视图模式。
+`src/core/editor-core.ts` 是包内文档引擎。它管理 Schema、选中节点 ID、校验、历史和变更事件，可脱离 React 和画布运行。[会话](src/session/editor-session.ts) 持有公开实例与独立的 [Zustand Store](src/session/editor-store.ts)。Core 与画布共用该 Store。组件通过 selectedId 派生选中元素，文档变更时同步更新历史与浮层。
 
 ### 会话
 
@@ -90,7 +90,7 @@ const PageEditor = () => {
 | 要追踪的操作   | 入口与后续步骤                                                                                                                                                                                                                                    |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 插入或移动元素 | 从 [画布拖拽](src/components/canvas/apply-drop.ts) 或 [插件命令](src/session/editor-operations.ts) 进入，共用 [位置解析](src/schema/element-position.ts) 和 [元素修改](src/schema/element-mutations.ts)。同级移动的索引以移除原元素后的列表为准。 |
-| 提交与撤销     | [Core](src/core/editor-core.ts) 在校验后发布文档。[状态投影](src/session/document-projection.ts) 更新选中元素与浮层，[变更分析](src/core/describe-editor-changes.ts) 区分主动移动与兄弟元素位移。                                                 |
+| 提交与撤销     | [Core](src/core/editor-core.ts) 在校验后发布文档。[浮层规则](src/session/overlay-state.ts) 根据选中 ID 计算可见浮层，[变更分析](src/core/describe-editor-changes.ts) 区分主动移动与兄弟元素位移。                                                 |
 | 修改属性       | [属性面板](src/components/attribute-panel/use-attribute-panel.ts) 组合插件面板，[属性上下文](src/components/attribute-panel/attribute-context.ts) 计算可见事件、页签和字段。                                                                      |
 | 修改逻辑流     | [画布会话](src/flow-editor/hooks/use-flow-canvas.ts) 连接 LogicFlow。[提交队列](src/flow-editor/flow-commit-queue.ts) 合并同一次操作产生的事件，[图同步](src/flow-editor/flow-graph-sync.ts) 记录实际接受的图。提交失败时会话恢复上一次有效图。   |
 

@@ -1,4 +1,4 @@
-import { createEditorCore } from '@/core/editor-core';
+import { selectActiveElement } from '@/session/selectors';
 import { extendEditorMaterial } from '@/plugins/material-plugins';
 import type { MaterialManifest } from '@origamix/shared';
 import type { EditorPlugin } from '@/interfaces/plugin';
@@ -29,8 +29,13 @@ const document = (): OrigamixPageSchema => ({
   },
 });
 
+const materials = [
+  { type: 'container', title: 'Container', Component: () => null, acceptsChildren: true },
+  { type: 'button', title: 'Button', Component: () => null, defaultProps: { text: 'default' } },
+];
+
 it('edits, rejects an invalid material and replays history without a view', () => {
-  const core = createEditorCore(document(), ['container', 'button']);
+  const core = createEditorStore(document(), materials);
   const { setSchema, undo, redo } = core.getState();
   const candidate = document();
   candidate.elements.button!.props.text = 'updated';
@@ -46,7 +51,7 @@ it('edits, rejects an invalid material and replays history without a view', () =
 });
 
 it('replays a merged edit atomically and keeps both history stacks on rejection', () => {
-  const core = createEditorCore(document(), ['container', 'button']);
+  const core = createEditorStore(document(), materials);
   const { setSchema, undo, redo } = core.getState();
   const first = document();
   first.elements.button!.props.text = 'editing';
@@ -110,11 +115,6 @@ it('ignores a view transition that finishes after the editor detaches', async ()
 // Plugin mutations introduce a browser-owned path into Working; Server cannot prove
 // local atomicity, immutable notifications or observer/session isolation.
 describe('public editor operations', () => {
-  const materials = [
-    { type: 'container', title: 'Container', Component: () => null, acceptsChildren: true },
-    { type: 'button', title: 'Button', Component: () => null, defaultProps: { text: 'default' } },
-  ];
-
   it('notifies the host once per accepted draft and prevents nested writes', () => {
     const store = createEditorStore(document(), materials);
     const { editor, connect } = createEditorCommands(store);
@@ -171,7 +171,7 @@ describe('public editor operations', () => {
     const next = document();
     next.elements.button!.type = 'label';
     editor.setSchema(next);
-    expect(store.getState().activeElement?.material.type).toBe('label');
+    expect(selectActiveElement(store.getState())?.material.type).toBe('label');
     detach();
   });
   it('tracks overlay ancestry through moves and replay while respecting manual close', () => {
@@ -229,7 +229,7 @@ describe('public editor operations', () => {
   it('keeps separated edits distinct after a wall clock rollback', () => {
     vi.useFakeTimers();
     try {
-      const core = createEditorCore(document(), []);
+      const core = createEditorStore(document(), []);
       const change = (text: string) => {
         const next = document();
         next.elements.button!.props.text = text;

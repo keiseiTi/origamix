@@ -3,17 +3,16 @@ import { getElementLabel, getMaterialDisplay } from '@origamix/shared';
 import { Button, Tooltip, TooltipContent, TooltipTrigger, useToastManager } from '@origamix/ui';
 import { Move, Trash2 } from 'lucide-react';
 import { Movable } from './canvas-drag-controls';
-import { useEditorStore } from '../../session/editor-context';
-import { SchemaUtils } from '../../schema/schema-utils';
+import { useActiveElement, useEditorStore } from '../../session/editor-context';
 
 export const SelectionToolbar = (): React.JSX.Element | null => {
   const notifications = useToastManager();
-  const { activeElement, schema, setSchema, setActiveElement } = useEditorStore(
+  const activeElement = useActiveElement();
+  const { schema, removeElement, selectElement } = useEditorStore(
     useShallow((state) => ({
-      activeElement: state.activeElement,
       schema: state.schema,
-      setSchema: state.setSchema,
-      setActiveElement: state.setActiveElement,
+      removeElement: state.removeElement,
+      selectElement: state.selectElement,
     })),
   );
 
@@ -26,9 +25,8 @@ export const SelectionToolbar = (): React.JSX.Element | null => {
   const remove = (): void => {
     if (isRoot) return;
     try {
-      const nextSchema = SchemaUtils.removeElement(schema, id).schema;
-      setSchema(nextSchema, { source: 'canvas' });
-      setActiveElement(null);
+      removeElement(id, { source: 'canvas' });
+      selectElement(null);
     } catch (reason) {
       notifications.add({
         type: 'error',

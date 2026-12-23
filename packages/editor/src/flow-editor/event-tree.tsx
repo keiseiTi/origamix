@@ -120,7 +120,7 @@ export const EventTree = ({
   const root = build(schema.layout.root, new Set());
 
   return root ? (
-    <ul className='px-2' aria-label='页面事件树'>
+    <ul className='px-2 pb-2' aria-label='页面事件树'>
       <EventTreeItem node={root} selected={selected} onSelect={onSelect} />
     </ul>
   ) : (

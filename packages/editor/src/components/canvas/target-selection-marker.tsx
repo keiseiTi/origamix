@@ -21,6 +21,7 @@ export const TargetSelectionMarker = ({
     width: number;
     height: number;
   } | null>(null);
+
   useEffect(() => {
     if (candidateIndex < 0 || typeof elementId !== 'string' || !canvasRoot) return;
     let frame: number;
@@ -49,7 +50,9 @@ export const TargetSelectionMarker = ({
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
   }, [candidateIndex, elementId, canvasRoot]);
+
   const candidate = typeof elementId === 'string' && candidateIndex >= 0 && rect?.id === elementId;
+
   return (
     <>
       {children}

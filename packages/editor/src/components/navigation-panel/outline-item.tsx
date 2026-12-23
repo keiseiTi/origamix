@@ -1,11 +1,11 @@
 import { ChevronDown, ChevronRight, Zap } from 'lucide-react';
-import { type ActiveElement } from '../../session/editor-store';
+
 import { useState } from 'react';
 import type { EventFocusProps } from '../editor-layout/event-focus-target';
 import type { EventTarget } from '../../flow-editor/flow-graph';
 
 export interface OutlineNode {
-  activeElement: ActiveElement;
+  id: string;
   children: OutlineNode[];
   title: string;
   events: EventTarget[];
@@ -21,7 +21,7 @@ export const OutlineItem = ({
 }: {
   node: OutlineNode;
   selectedId?: string;
-  onSelect: (element: ActiveElement) => void;
+  onSelect: (id: string) => void;
   onEditEvent: (target: EventTarget) => void;
 } & EventFocusProps): React.JSX.Element => {
   const [expanded, setExpanded] = useState(true);
@@ -30,7 +30,7 @@ export const OutlineItem = ({
   return (
     <li>
       <div
-        className={`flex h-7 items-center rounded px-1 text-xs ${selectedId === node.activeElement.id ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300' : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900'}`}
+        className={`flex h-7 items-center rounded px-1 text-xs ${selectedId === node.id ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300' : 'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900'}`}
       >
         <button
           type='button'
@@ -46,7 +46,7 @@ export const OutlineItem = ({
           type='button'
           className='min-w-0 flex-1 truncate text-left outline-none'
           title={node.title}
-          onClick={() => onSelect(node.activeElement)}
+          onClick={() => onSelect(node.id)}
         >
           {node.title}
         </button>
@@ -69,7 +69,7 @@ export const OutlineItem = ({
                 }}
                 className='flex min-h-7 w-full items-center gap-1.5 rounded px-2 text-left text-xs text-muted-foreground outline-none hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-zinc-900'
                 onClick={() => {
-                  onSelect(node.activeElement);
+                  onSelect(node.id);
                   onEditEvent(event);
                 }}
               >
@@ -80,7 +80,7 @@ export const OutlineItem = ({
           ))}
           {node.children.map((child) => (
             <OutlineItem
-              key={child.activeElement.id}
+              key={child.id}
               node={child}
               selectedId={selectedId}
               onSelect={onSelect}

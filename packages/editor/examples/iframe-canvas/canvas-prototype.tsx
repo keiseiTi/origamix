@@ -40,7 +40,7 @@ interface Props {
 }
 const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
   const schema = useEditorStore((state) => state.schema);
-  const selected = useEditorStore((state) => state.activeElement?.id ?? null);
+  const selected = useEditorStore((state) => state.selectedId);
   const store = useEditorStoreApi();
   const history = store.getState();
   const viewport = useRef<HTMLDivElement>(null);
@@ -56,7 +56,7 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
       schema: store.getState().schema as OrigamixPageSchema,
       selectedId: (() => {
         const state = store.getState();
-        const id = state.activeElement?.id;
+        const id = state.selectedId;
         return id && Object.hasOwn(state.schema.elements, id) ? id : null;
       })(),
       canUndo: store.getState().canUndo,
@@ -105,7 +105,7 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
         const element = state.schema.elements[command.id];
         const material = state.materials.find((item) => item.type === element?.type);
         if (!element || !material) throw new Error('元素不存在');
-        state.setActiveElement({ ...element, id: command.id, material });
+        state.selectElement(command.id);
       } else if (command.kind === 'update') {
         const element = state.schema.elements[command.id];
         if (
@@ -222,19 +222,26 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
 
 /** Experimental surface: one frame owns the engine/history; no persistence or host authority. */
 export const CanvasPrototypeSurface = ({ ref, schema, registration, onSnapshot }: Props) => {
-  const [{ store, connect }] = useState(() => {
+  const [session] = useState(() => {
     const materials = [
       ...(registration.rootMaterials ?? []),
       ...registration.groups.flatMap((group) => group.children),
     ];
     const store = createEditorStore(structuredClone(schema), materials);
     const commands = createEditorCommands(store);
-    store.setState({ editor: commands.editor });
-    return { store, connect: commands.connect };
+    return {
+      store,
+      editor: commands.editor,
+      connect: commands.connect,
+      groups: registration.groups.map(({ title, children }) => ({
+        title,
+        children: [...children],
+      })),
+    };
   });
   return (
     <TooltipProvider>
-      <EditorSessionProvider store={store} connect={connect}>
+      <EditorSessionProvider session={session}>
         <Surface ref={ref} registration={registration} onSnapshot={onSnapshot} />
       </EditorSessionProvider>
     </TooltipProvider>

@@ -1,8 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 import { getElementLabel } from '@origamix/shared';
-import { SchemaUtils } from '../../schema/schema-utils';
 import { useEditorStore } from '../../session/editor-context';
-import { type ActiveElement } from '../../session/editor-store';
 import { useMemo, useState } from 'react';
 import { BlockPanel } from './block-panel';
 import { MaterialPanel } from './material-panel';
@@ -20,12 +18,12 @@ export const NavigationPanel = ({
   groups: MaterialGroup[];
   onEditEvent: (target: EventTarget) => void;
 } & EventFocusProps): React.JSX.Element => {
-  const { schema, materialByType, activeElement, setActiveElement } = useEditorStore(
+  const { schema, materialByType, selectedId, selectElement } = useEditorStore(
     useShallow((state) => ({
       schema: state.schema,
       materialByType: state.materialByType,
-      activeElement: state.activeElement,
-      setActiveElement: state.setActiveElement,
+      selectedId: state.selectedId,
+      selectElement: state.selectElement,
     })),
   );
   const [activeTab, setActiveTab] = useState<'materials' | 'blocks' | 'outline'>(
@@ -37,28 +35,8 @@ export const NavigationPanel = ({
       const element = schema.elements[id];
       const material = element ? materialByType.get(element.type) : undefined;
       if (!element || !material) return null;
-      const parents = SchemaUtils.getParents(schema, id)
-        .map((parentId) => {
-          const parent = schema.elements[parentId];
-          const parentMaterial = parent ? materialByType.get(parent.type) : undefined;
-          return parent && parentMaterial
-            ? ({
-                id: parentId,
-                type: parent.type,
-                props: parent.props ?? {},
-                material: parentMaterial,
-              } as ActiveElement)
-            : null;
-        })
-        .filter((item): item is ActiveElement => item !== null);
       return {
-        activeElement: {
-          id,
-          type: element.type,
-          props: element.props ?? {},
-          material,
-          parents,
-        },
+        id,
         title: getElementLabel(
           id,
           element,
@@ -111,10 +89,10 @@ export const NavigationPanel = ({
           <ul className='p-2'>
             {outline.map((node) => (
               <OutlineItem
-                key={node.activeElement.id}
+                key={node.id}
                 node={node}
-                selectedId={activeElement?.id}
-                onSelect={setActiveElement}
+                selectedId={selectedId ?? undefined}
+                onSelect={selectElement}
                 onEditEvent={onEditEvent}
                 focusTarget={focusTarget}
                 onFocusRestored={onFocusRestored}

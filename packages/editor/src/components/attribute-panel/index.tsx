@@ -25,7 +25,7 @@ export const AttributePanel = ({
     parents,
     activePanel,
     setActivePanel,
-    setActiveElement,
+    selectElement,
     update,
   } = useAttributePanel(focusTarget);
 
@@ -46,7 +46,7 @@ export const AttributePanel = ({
                 key={parent.id}
                 type='button'
                 className='flex shrink-0 items-center hover:text-blue-600 dark:hover:text-blue-400'
-                onClick={() => setActiveElement(parent)}
+                onClick={() => selectElement(parent.id)}
               >
                 <span
                   className='max-w-24 truncate'

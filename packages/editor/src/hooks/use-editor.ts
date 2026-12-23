@@ -1,13 +1,13 @@
 import { useLayoutEffect, useState } from 'react';
 import type { CreateEditorOptions } from '../interfaces/editor';
-import { createEditorDocument } from '../session/editor-document';
+import { createEditorSession } from '../session/editor-session';
 
 export const useEditor = (options: CreateEditorOptions) => {
-  const [document] = useState(() => createEditorDocument(options));
+  const [session] = useState(() => createEditorSession(options));
 
   useLayoutEffect(() => {
-    document.updateOptions(options);
-  }, [document, options]);
+    session.updateOptions(options);
+  }, [session, options]);
 
-  return document.editor;
+  return session.editor;
 };

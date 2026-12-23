@@ -4,7 +4,7 @@ import { type DesignElementProps } from '@origamix/runtime';
 import { useDroppable } from '@dnd-kit/core';
 import type { Material } from '../../interfaces/material';
 import { useEditorStore } from '../../session/editor-context';
-import { SchemaUtils } from '../../schema/schema-utils';
+
 import type { CanvasProps } from './index';
 
 export const EditableMaterial = ({
@@ -16,11 +16,10 @@ export const EditableMaterial = ({
   CanvasProps,
   'renderDropIndicator' | 'renderElement'
 >): ReactNode => {
-  const { schema, materialByType, setActiveElement, openOverlayIds, closeOverlay } = useEditorStore(
+  const { materialByType, selectElement, openOverlayIds, closeOverlay } = useEditorStore(
     useShallow((state) => ({
-      schema: state.schema,
       materialByType: state.materialByType,
-      setActiveElement: state.setActiveElement,
+      selectElement: state.selectElement,
       openOverlayIds: state.openOverlayIds,
       closeOverlay: state.closeOverlay,
     })),
@@ -38,18 +37,7 @@ export const EditableMaterial = ({
       closeOverlay={() => closeOverlay(element.id)}
       select={(event) => {
         event.stopPropagation();
-        const parents = SchemaUtils.getParents(schema, element.id).flatMap((id) => {
-          const parent = schema.elements[id]!;
-          const registration = materialByType.get(parent.type);
-          return registration ? [{ id, ...parent, material: registration }] : [];
-        });
-        setActiveElement({
-          id: element.id,
-          type: element.type,
-          props: schema.elements[element.id]!.props,
-          material,
-          parents,
-        });
+        selectElement(element.id);
       }}
       renderDropIndicator={renderDropIndicator}
     />

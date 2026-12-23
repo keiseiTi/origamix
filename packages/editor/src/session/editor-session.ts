@@ -4,31 +4,33 @@ import { prepareEditorMaterials } from '../material-registration';
 import { createEditorCommands } from './editor-instance';
 import { createEditorStore } from './editor-store';
 
-const documents = new WeakMap<EditorInstance, ReturnType<typeof createEditorDocumentState>>();
+export type EditorSession = ReturnType<typeof createEditorSessionState>;
+const sessions = new WeakMap<EditorInstance, EditorSession>();
 
-export const createEditorDocument = (options: CreateEditorOptions) => {
-  const document = createEditorDocumentState(options);
-  documents.set(document.editor, document);
-  return document;
+export const createEditorSession = (options: CreateEditorOptions) => {
+  const session = createEditorSessionState(options);
+  sessions.set(session.editor, session);
+  return session;
 };
 
-export const getEditorDocument = (editor: EditorInstance) => {
-  const document = documents.get(editor);
-  if (!document) throw new Error('请使用 useEditor 创建编辑器实例');
-  return document;
+export const getEditorSession = (editor: EditorInstance) => {
+  const session = sessions.get(editor);
+  if (!session) throw new Error('请使用 useEditor 创建编辑器实例');
+  return session;
 };
 
-const createEditorDocumentState = (initial: CreateEditorOptions) => {
-  const result = (() => {
-    try {
-      return {
-        assembly: prepareEditorMaterials(initial.materials, initial.initialSchema, initial.plugins),
-      };
-    } catch (reason) {
-      return { error: reason instanceof Error ? reason.message : '页面物料装配失败' };
-    }
-  })();
-  const { assembly } = result;
+const assembleMaterials = (initial: CreateEditorOptions) => {
+  try {
+    return {
+      assembly: prepareEditorMaterials(initial.materials, initial.initialSchema, initial.plugins),
+    };
+  } catch (reason) {
+    return { error: reason instanceof Error ? reason.message : '页面物料装配失败' };
+  }
+};
+
+const createEditorSessionState = (initial: CreateEditorOptions) => {
+  const { assembly, error } = assembleMaterials(initial);
   let options = initial;
   const validateSchema = (schema: CreateEditorOptions['initialSchema']) => {
     assembly?.validateSchema(schema);
@@ -43,7 +45,6 @@ const createEditorDocumentState = (initial: CreateEditorOptions) => {
     validateSchema,
   });
   const commands = createEditorCommands(store, initial);
-  store.setState({ editor: commands.editor });
 
   const updateOptions = (next: CreateEditorOptions) => {
     options = next;
@@ -65,7 +66,8 @@ const createEditorDocumentState = (initial: CreateEditorOptions) => {
   updateOptions(initial);
 
   return {
-    ...result,
+    error,
+    groups: assembly?.groups ?? [],
     editor: commands.editor,
     store,
     updateOptions,

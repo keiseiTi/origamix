@@ -1,7 +1,7 @@
 import type { ReactNode, CSSProperties, MouseEvent } from 'react';
 import { useDraggable, DragOverlay as DndDragOverlay } from '@dnd-kit/core';
 import type { Material } from '../../interfaces/material';
-import { useEditorStore } from '../../session/editor-context';
+import { useActiveElement, useEditorStore } from '../../session/editor-context';
 
 export const Draggable = ({
   material,
@@ -40,7 +40,7 @@ export const Movable = ({
   className?: string;
   onClick?: (event: MouseEvent<HTMLDivElement>) => void;
 }): React.JSX.Element => {
-  const active = useEditorStore((state) => state.activeElement);
+  const active = useActiveElement();
   const { setNodeRef, listeners, attributes } = useDraggable({
     id: `${active?.id}-move`,
     data: active ?? undefined,

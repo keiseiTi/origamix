@@ -10,7 +10,7 @@ import { SchemaUtils } from '../schema/schema-utils';
 export const createEditorOperations = (
   read: () => EditorStoreState,
   write: () => EditorStoreState,
-  beforeSelect?: () => void,
+  readyState: () => EditorStoreState,
 ): Omit<EditorOperations, 'on'> => {
   const element = (id: string) => {
     const value = read().schema.elements[id];
@@ -48,7 +48,7 @@ export const createEditorOperations = (
     getAncestors: (id) =>
       SchemaUtils.getParents(read().schema, id).map((parent) => element(parent)!),
     getSelectedElement: () => {
-      const id = read().activeElement?.id;
+      const id = read().selectedId;
       return id ? element(id)! : null;
     },
     insertElement: ({ materialType, props, position }) => {
@@ -81,14 +81,10 @@ export const createEditorOperations = (
     },
     removeElement: (id) => {
       const state = write();
-      state.setSchema(SchemaUtils.removeElement(state.schema, id).schema, { source: 'plugin' });
+      state.removeElement(id, { source: 'plugin' });
     },
     updateElementProps: (id, props) => {
-      const state = write();
-      state.setSchema(
-        SchemaUtils.setElementProps(state.schema, id, structuredClone(props)).schema,
-        { source: 'plugin' },
-      );
+      write().updateElementProps(id, props, { source: 'plugin' });
     },
     removeElementProps: (id, fields) => {
       const state = write();
@@ -103,16 +99,13 @@ export const createEditorOperations = (
       );
     },
     selectElement: (id) => {
-      beforeSelect?.();
-      const state = read();
-      if (id === null) {
-        state.setActiveElement(null, 'plugin');
-        return;
+      const state = readyState();
+      if (id !== null) {
+        const element = state.schema.elements[id];
+        if (!element || !state.materialByType.has(element.type))
+          throw new Error('元素或物料不存在');
       }
-      const current = state.schema.elements[id];
-      const material = current && state.materialByType.get(current.type);
-      if (!current || !material) throw new Error('元素或物料不存在');
-      state.setActiveElement({ id, ...current, material }, 'plugin');
+      state.selectElement(id, 'plugin');
     },
   };
 };

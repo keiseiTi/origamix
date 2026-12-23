@@ -99,5 +99,5 @@ export const applyDrop = (state: EditorStoreState, hit: Hit, delta: DragEndEvent
         }).schema
       : schema;
   state.setSchema(candidate, { source: 'drag', ...(moving ? { movedElementId: drag.id } : {}) });
-  state.setActiveElement({ id, ...candidate.elements[id]!, material }, 'drag');
+  state.selectElement(id, 'drag');
 };

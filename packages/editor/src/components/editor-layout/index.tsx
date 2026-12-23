@@ -22,6 +22,7 @@ export const EditorLayout = ({
 }): React.JSX.Element => {
   const { eventTarget, setEventTarget, pendingFocus, setPendingFocus, editEvent } =
     useEventNavigation(onModeChange);
+
   return (
     <div className='relative flex min-h-0 flex-1 flex-col'>
       {mode === 'logic' ? (

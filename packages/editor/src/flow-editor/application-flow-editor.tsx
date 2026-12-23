@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Button } from '@origamix/ui';
 import {
   initializationDocument,
@@ -6,7 +6,7 @@ import {
   type AppVariable,
   type Initialization,
 } from '@origamix/shared';
-import { FlowEditorSessionContext } from './flow-editor-context';
+import { FlowEditorSessionContext, type FlowEditorSession } from './flow-editor-context';
 import { readGraph } from './flow-graph';
 
 const Canvas = lazy(() => import('./index').then((module) => ({ default: module.FlowEditor })));
@@ -34,36 +34,37 @@ export const ApplicationFlowEditor = ({
     { flow: schema.flows.onInit! },
     new Set(variables.map((item) => item.name)),
   );
-  const move = (delta: number) =>
-    setHistory((current) => ({
-      ...current,
-      index: Math.max(0, Math.min(current.stack.length - 1, current.index + delta)),
-    }));
+  const session = useMemo<FlowEditorSession>(() => {
+    const move = (delta: number) =>
+      setHistory((current) => ({
+        ...current,
+        index: Math.max(0, Math.min(current.stack.length - 1, current.index + delta)),
+      }));
+    return {
+      application: true,
+      theme,
+      schema,
+      materials: [],
+      catalog: [],
+      pageNavigation: { pages: [], appVariables: variables },
+      history: {
+        canUndo: index > 0,
+        canRedo: index < stack.length - 1,
+        undo: () => move(-1),
+        redo: () => move(1),
+      },
+      onChange: (next) => {
+        setHistory((current) => {
+          const stack = [...current.stack.slice(0, current.index + 1), next].slice(-101);
+          return { stack, index: stack.length - 1 };
+        });
+        return next;
+      },
+    };
+  }, [theme, schema, variables, index, stack.length]);
   return (
     <>
-      <FlowEditorSessionContext.Provider
-        value={{
-          application: true,
-          theme,
-          schema,
-          materials: [],
-          catalog: [],
-          pageNavigation: { pages: [], appVariables: variables },
-          history: {
-            canUndo: index > 0,
-            canRedo: index < stack.length - 1,
-            undo: () => move(-1),
-            redo: () => move(1),
-          },
-          onChange: (next) => {
-            setHistory((current) => {
-              const stack = [...current.stack.slice(0, current.index + 1), next].slice(-101);
-              return { stack, index: stack.length - 1 };
-            });
-            return next;
-          },
-        }}
-      >
+      <FlowEditorSessionContext.Provider value={session}>
         <Suspense fallback={<p role='status'>正在加载流程画布…</p>}>
           <Canvas target={target} onTargetChange={() => {}} />
         </Suspense>

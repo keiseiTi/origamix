@@ -4,10 +4,6 @@ import type { Material } from '../interfaces/material';
 import type { MaterialManifest } from '@origamix/shared';
 
 /** Internal view contract; the parent Editor owns the engine and edit session. */
-export const EditorPageNavigationContext = createContext<
-  import('@origamix/shared').PageNavigationMetadata | undefined
->(undefined);
-
 export interface FlowEditorSession {
   application?: boolean;
   theme?: 'dark' | 'light';

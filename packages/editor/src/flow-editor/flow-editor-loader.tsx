@@ -1,8 +1,8 @@
-import { useEffect, useState, useContext } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { useEditorStore, useEditorStoreApi } from '../session/editor-context';
 import { useMaterialCatalog } from '../session/editor-environment';
-import { EditorPageNavigationContext, FlowEditorSessionContext } from './flow-editor-context';
+import { FlowEditorSessionContext, type FlowEditorSession } from './flow-editor-context';
 import type { EventTarget } from './flow-graph';
 
 type FlowComponent = (typeof import('./index'))['FlowEditor'];
@@ -25,7 +25,7 @@ export const FlowEditorLoader = ({
   target: EventTarget | null;
   onTargetChange: (target: EventTarget) => void;
 }): React.JSX.Element => {
-  const pageNavigation = useContext(EditorPageNavigationContext);
+  const pageNavigation = useEditorStore((state) => state.pageNavigation);
   const schema = useEditorStore((state) => state.schema);
   const materials = useEditorStore((state) => state.materials);
   const store = useEditorStoreApi();
@@ -53,6 +53,20 @@ export const FlowEditorLoader = ({
     };
   }, [attempt]);
 
+  const session = useMemo<FlowEditorSession>(
+    () => ({
+      schema,
+      pageNavigation,
+      materials,
+      catalog,
+      onChange: (candidate) => {
+        store.getState().setSchema(candidate);
+        return store.getState().schema;
+      },
+      history: { canUndo, canRedo, undo, redo },
+    }),
+    [schema, pageNavigation, materials, catalog, store, canUndo, canRedo, undo, redo],
+  );
   if (!View)
     return (
       <div
@@ -79,19 +93,7 @@ export const FlowEditorLoader = ({
     );
 
   return (
-    <FlowEditorSessionContext.Provider
-      value={{
-        schema,
-        pageNavigation,
-        materials,
-        catalog,
-        onChange: (candidate) => {
-          store.getState().setSchema(candidate);
-          return store.getState().schema;
-        },
-        history: { canUndo, canRedo, undo, redo },
-      }}
-    >
+    <FlowEditorSessionContext.Provider value={session}>
       <View target={target} onTargetChange={onTargetChange} />
     </FlowEditorSessionContext.Provider>
   );

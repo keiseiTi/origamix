@@ -8,19 +8,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useMaterialCatalog } from '../../session/editor-environment';
 import { SchemaUtils } from '../../schema/schema-utils';
-import { useEditorStore, useEditorStoreApi } from '../../session/editor-context';
+import { useActiveElement, useEditorStore, useEditorStoreApi } from '../../session/editor-context';
 import { type ActiveElement } from '../../session/editor-store';
 import type { Material } from '../../interfaces/material';
 
 export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) => {
   const store = useEditorStoreApi();
-  const { activeElement, materialByType, schema, plugins, setActiveElement } = useEditorStore(
+  const activeElement = useActiveElement();
+  const { materialByType, schema, plugins, selectElement } = useEditorStore(
     useShallow((state) => ({
-      activeElement: state.activeElement,
       materialByType: state.materialByType,
       schema: state.schema,
       plugins: state.plugins,
-      setActiveElement: state.setActiveElement,
+      selectElement: state.selectElement,
     })),
   );
   const editor = useEditorContext();
@@ -111,15 +111,16 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
     if (!activeElement) return;
     const current = store.getState();
     if (
-      current.activeElement?.id !== activeElement.id ||
-      current.activeElement.type !== activeElement.type
+      current.selectedId !== activeElement.id ||
+      current.schema.elements[activeElement.id]?.type !== activeElement.type
     )
       return;
     try {
-      const result = SchemaUtils.setElementProps(current.schema, activeElement.id, {
-        [field]: value,
-      });
-      current.setSchema(result.schema, { historyGroup: `props:${activeElement.id}:${field}` });
+      current.updateElementProps(
+        activeElement.id,
+        { [field]: value },
+        { historyGroup: `props:${activeElement.id}:${field}` },
+      );
     } catch (reason) {
       notifications.add({
         id: 'editor-attribute-error',
@@ -140,7 +141,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
     parents,
     activePanel,
     setActivePanel,
-    setActiveElement,
+    selectElement,
     update,
   };
 };

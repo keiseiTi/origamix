@@ -13,7 +13,7 @@ const standaloneEnvironment = {
 };
 
 export const useEditorTheme = (): EditorTheme => {
-  const store = useContext(EditorSessionContext);
+  const store = useContext(EditorSessionContext)?.store;
   return useStore(store ?? standaloneEnvironment, (state) => state.theme);
 };
 

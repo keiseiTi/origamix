@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useEditorStore } from '../../session/editor-context';
+import { useActiveElement, useEditorStore } from '../../session/editor-context';
 import { createPortal } from 'react-dom';
 
 interface CanvasOverlayProps {
@@ -10,7 +10,7 @@ interface CanvasOverlayProps {
 
 export const SelectionOverlay = (props: CanvasOverlayProps) => {
   const { style, className, renderContent: Content } = props;
-  const activeElement = useEditorStore((state) => state.activeElement);
+  const activeElement = useActiveElement();
   const canvasRoot = useEditorStore((state) => state.canvasRoot);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const rafIdRef = useRef<number | null>(null);

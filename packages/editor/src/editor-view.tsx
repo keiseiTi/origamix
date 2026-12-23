@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { EditorCanvas } from './components/editor-layout/editor-canvas';
-import { useEditorContext } from './hooks/use-editor-context';
-import { useEditorStore } from './session/editor-context';
-import { getEditorDocument } from './session/editor-document';
+
+import { useEditorSession, useEditorStore } from './session/editor-context';
 
 export const EditorView = ({
   children,
@@ -12,15 +11,14 @@ export const EditorView = ({
   children?: ReactNode;
   viewportWidth?: number;
 }): React.JSX.Element => {
-  const editor = useEditorContext();
-  const { assembly } = getEditorDocument(editor);
+  const { groups } = useEditorSession();
   const { readOnly, readOnlyMessage } = useEditorStore(
     useShallow(({ readOnly, readOnlyMessage }) => ({ readOnly, readOnlyMessage })),
   );
 
   return (
     <div className='relative flex min-h-0 flex-1 flex-col'>
-      <EditorCanvas groups={assembly!.groups} viewportWidth={viewportWidth} />
+      <EditorCanvas groups={groups} viewportWidth={viewportWidth} />
       {children}
       {readOnly && (
         <div

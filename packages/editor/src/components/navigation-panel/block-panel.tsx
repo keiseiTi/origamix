@@ -14,13 +14,13 @@ import {
 import type { EditorBlock, BlockField } from '../../interfaces/editor';
 import { FlowSelect } from '../../flow-editor/flow-select';
 import { instantiateBlock } from '@origamix/shared';
-import { useEditorStore } from '../../session/editor-context';
+import { useActiveElement, useEditorStore } from '../../session/editor-context';
 import { Draggable } from '../canvas/canvas-drag-controls';
 
 const BlockItem = ({ block }: { block: EditorBlock }) => {
   const materials = useEditorStore((state) => state.materials);
   const schema = useEditorStore((state) => state.schema);
-  const active = useEditorStore((state) => state.activeElement);
+  const active = useActiveElement();
   const setSchema = useEditorStore((state) => state.setSchema);
   const readOnly = useEditorStore((state) => state.readOnly);
   const [open, setOpen] = useState(false);
