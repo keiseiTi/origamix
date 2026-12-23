@@ -1,9 +1,11 @@
+import { ClarificationContent } from '@/components/chat/clarification-content';
 import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
 import { MessageMarkdown } from '@/components/chat/message-markdown';
 import {
   CheckCircle2,
   Circle,
   CircleAlert,
+  MessageCircleQuestion,
   Eye,
   FileText,
   LoaderCircle,
@@ -277,9 +279,15 @@ export const ProjectAgentRunSteps = ({
         </ol>
       )}
       {paused && (clarification || pageClarification) && (
-        <div className='space-y-2 rounded-xl border border-border p-3 text-sm'>
-          <p>{pageClarification?.question ?? clarification?.question}</p>
-          <div className='flex flex-wrap gap-2'>
+        <div className='min-w-0 space-y-3 rounded-xl border border-border bg-card p-4 text-sm text-card-foreground shadow-sm'>
+          <div className='flex items-center gap-2 font-medium'>
+            <MessageCircleQuestion className='size-4 text-primary' aria-hidden />
+            需要你确认
+          </div>
+          <ClarificationContent
+            question={pageClarification?.question ?? clarification?.question ?? ''}
+          />
+          <div className='flex flex-wrap gap-2 empty:hidden [&_button]:h-auto [&_button]:max-w-full [&_button]:py-1.5 [&_button]:text-left [&_button]:whitespace-normal [&_button]:wrap-anywhere'>
             {candidates.map((id) => (
               <Button
                 key={id}
@@ -313,7 +321,7 @@ export const ProjectAgentRunSteps = ({
               }}
             >
               <Input
-                className='w-auto'
+                className='min-w-0 flex-1 basis-40'
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 aria-label='新页面名称'
@@ -322,7 +330,7 @@ export const ProjectAgentRunSteps = ({
                 required
               />
               <Input
-                className='w-auto'
+                className='min-w-0 flex-1 basis-40'
                 value={slug}
                 onChange={(event) => setSlug(event.target.value)}
                 aria-label='新页面标识'
@@ -338,7 +346,7 @@ export const ProjectAgentRunSteps = ({
           )}
           {(!pending || pageClarification) && (
             <form
-              className='flex gap-2'
+              className='flex items-center gap-2 border-t border-border pt-3'
               onSubmit={(event) => {
                 event.preventDefault();
                 const message = answer.trim();
@@ -346,12 +354,15 @@ export const ProjectAgentRunSteps = ({
               }}
             >
               <Input
+                className='min-w-0 flex-1'
+                disabled={disabled}
+                placeholder='输入你的选择或补充说明'
                 value={answer}
                 onChange={(event) => setAnswer(event.target.value)}
                 aria-label='补充说明'
                 maxLength={4000}
               />
-              <Button type='submit' size='sm' disabled={disabled || !answer.trim()}>
+              <Button type='submit' className='shrink-0' disabled={disabled || !answer.trim()}>
                 继续
               </Button>
             </form>

@@ -1,3 +1,4 @@
+import { formatQuestion } from '@/components/chat/format-question';
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '@origamix/ui';
 import { toast } from '@/lib/workbench-toast';
@@ -157,12 +158,24 @@ export const ProjectAgentPanel = ({
                   {turn.message}
                 </p>
                 {turn.result &&
+                  !(
+                    turn.status === 'awaiting_clarification' &&
+                    turn.result.clarification &&
+                    formatQuestion(turn.result.text).trim() ===
+                      formatQuestion(turn.result.clarification.question).trim()
+                  ) &&
                   !(turn.steps.length && turn.result.text === '已生成项目执行计划。') && (
                     <div className='max-w-[88%] min-w-0 wrap-break-word text-zinc-700 dark:text-zinc-200'>
-                      <MessageMarkdown content={turn.result.text} />
+                      <MessageMarkdown
+                        content={
+                          turn.result.clarification
+                            ? formatQuestion(turn.result.text)
+                            : turn.result.text
+                        }
+                      />
                     </div>
                   )}
-                {turn.status !== 'completed' && (
+                {turn.status !== 'completed' && turn.status !== 'awaiting_clarification' && (
                   <p role='status' className='text-sm text-muted-foreground'>
                     {turn.error ??
                       {
@@ -171,7 +184,6 @@ export const ProjectAgentPanel = ({
                         interrupted: '执行已中断',
                         cancelled: '已停止',
                         awaiting_confirmation: '等待确认删除',
-                        awaiting_clarification: '等待你的补充',
                       }[turn.status]}
                   </p>
                 )}

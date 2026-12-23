@@ -1,3 +1,4 @@
+import { ClarificationContent } from '@/components/chat/clarification-content';
 import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
 import { AgentChangeDialog, type UndoChange } from './agent-change-dialog';
 import { SchemaChanges } from '@/features/history/schema-changes';
@@ -264,6 +265,11 @@ export const ChatWorkspace = ({
                                 </summary>
                                 <MessageMarkdown content={messageText(message)} />
                               </details>
+                            ) : state.run?.clarification &&
+                              state.run.runId === message.runId &&
+                              messageText(message).trim() ===
+                                state.run.clarification.question.trim() ? (
+                              <ClarificationContent question={state.run.clarification.question} />
                             ) : (
                               <MessageMarkdown content={messageText(message)} />
                             )}
@@ -381,7 +387,7 @@ export const ChatWorkspace = ({
             </div>
           )}
           {state.run?.clarification?.candidates?.length ? (
-            <div className='mt-4 rounded-xl border border-zinc-200 p-3 dark:border-zinc-700'>
+            <div className='mt-4 min-w-0 rounded-xl border border-border bg-card p-3 text-card-foreground'>
               <p className='mb-2 text-xs text-zinc-500 dark:text-zinc-400'>
                 {clarificationExpired ? '选项已过期，请重新描述需求。' : '请选择要修改的元素：'}
               </p>
@@ -389,6 +395,7 @@ export const ChatWorkspace = ({
                 {state.run.clarification.candidates.map((candidate, index) => (
                   <Button
                     key={candidate.elementId}
+                    className='h-auto max-w-full py-1.5 text-left whitespace-normal wrap-anywhere'
                     size='sm'
                     variant='outline'
                     disabled={clarificationExpired || !canSend}
