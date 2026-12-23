@@ -1,11 +1,8 @@
+import { resolveElementPosition } from '../schema/element-position';
 import { requireDropParent } from './drop-parent';
 import { createEditorElementId } from '../schema/create-editor-element-id';
 import type { EditorStoreState } from './editor-store';
-import type {
-  EditorElementPosition,
-  EditorOperations,
-  EditorResolvedPosition,
-} from '../interfaces/editor-operation';
+import type { EditorElementPosition, EditorOperations } from '../interfaces/editor-operation';
 import { editorSnapshot } from '../core/editor-snapshots';
 import { SchemaUtils } from '../schema/schema-utils';
 
@@ -20,70 +17,28 @@ export const createEditorOperations = (
     return value ? editorSnapshot({ id, ...value }) : undefined;
   };
 
-  const resolve = (
-    state: EditorStoreState,
-    input: EditorElementPosition,
-    movingId?: string,
-  ): EditorResolvedPosition => {
-    let parentId: string, index: number;
-    const targetId =
-      'beforeId' in input ? input.beforeId : 'afterId' in input ? input.afterId : undefined;
-    if (targetId !== undefined) {
-      if (targetId === movingId || !state.schema.elements[targetId])
-        throw new Error('无效的目标元素');
-      const parent = SchemaUtils.getParents(state.schema, targetId)[0];
-      if (!parent) throw new Error('根元素不允许同级插入');
-      parentId = parent;
-      const siblings = (state.schema.layout.structure[parentId] ?? []).filter(
-        (id) => id !== movingId,
-      );
-      index = siblings.indexOf(targetId) + ('afterId' in input ? 1 : 0);
-    } else if ('parentId' in input) {
-      parentId = input.parentId;
-      index =
-        input.index ??
-        (state.schema.layout.structure[parentId] ?? []).filter((id) => id !== movingId).length;
-    } else throw new Error('无效的插入位置');
-    const length = (state.schema.layout.structure[parentId] ?? []).filter(
-      (id) => id !== movingId,
-    ).length;
-    if (!Number.isInteger(index) || index < 0 || index > length) throw new Error('无效的插入索引');
-    return { parentId, index };
-  };
-
-  const placement = (
+  const resolvePlacement = (
     state: EditorStoreState,
     materialType: string,
     input: EditorElementPosition,
     movingId?: string,
-  ): EditorResolvedPosition => {
-    const material = state.materials.find((item) => item.type === materialType);
+  ) => {
+    const material = state.materialByType.get(materialType);
     if (!material) throw new Error('未知物料');
-    const position =
+    const target =
       material.editorConfig?.presentation === 'overlay'
-        ? {
-            parentId: state.schema.layout.root,
-            index: (state.schema.layout.structure[state.schema.layout.root] ?? []).filter(
-              (id) => id !== movingId,
-            ).length,
-          }
-        : resolve(state, input, movingId);
+        ? { parentId: state.schema.layout.root }
+        : input;
+    const position = resolveElementPosition(state.schema, target, movingId);
     requireDropParent(state, material, position.parentId);
-    if (
-      movingId &&
-      (movingId === state.schema.layout.root ||
-        movingId === position.parentId ||
-        SchemaUtils.getParents(state.schema, position.parentId).includes(movingId))
-    )
-      throw new Error('不能移动根元素或放入自身子树');
-    return position;
+    return { position, material };
   };
 
   return {
     getSchema: () => editorSnapshot(read().schema),
     getElement: element,
     getMaterial: (type) => {
-      const material = read().materials.find((item) => item.type === type);
+      const material = read().materialByType.get(type);
       return material ? editorSnapshot(material) : undefined;
     },
     getParent: (id) => {
@@ -99,19 +54,20 @@ export const createEditorOperations = (
     insertElement: ({ materialType, props, position }) => {
       const state = write();
       if (state.rootMaterialTypes.includes(materialType)) throw new Error('根物料不能重复插入');
-      const target = placement(state, materialType, position);
-      const material = state.materials.find((item) => item.type === materialType)!;
+      const { position: target, material } = resolvePlacement(state, materialType, position);
       const id = createEditorElementId(materialType, (id) =>
         Object.hasOwn(state.schema.elements, id),
       );
-      const result = SchemaUtils.insertElement(state.schema, target.parentId, {
-        id,
-        type: materialType,
-        props: structuredClone({ ...material.defaultProps, ...props }),
-      });
-      const children = result.schema.layout.structure[target.parentId]!;
-      children.splice(children.indexOf(id), 1);
-      children.splice(target.index, 0, id);
+      const result = SchemaUtils.insertElement(
+        state.schema,
+        target.parentId,
+        {
+          id,
+          type: materialType,
+          props: structuredClone({ ...material.defaultProps, ...props }),
+        },
+        target.index,
+      );
       state.setSchema(result.schema, { source: 'plugin' });
       return id;
     },
@@ -119,11 +75,8 @@ export const createEditorOperations = (
       const state = write();
       const current = state.schema.elements[elementId];
       if (!current) throw new Error('元素不存在');
-      const target = placement(state, current.type, position, elementId);
-      const result = SchemaUtils.moveElement(state.schema, elementId, target.parentId);
-      const children = result.schema.layout.structure[target.parentId]!;
-      children.splice(children.indexOf(elementId), 1);
-      children.splice(target.index, 0, elementId);
+      const { position: target } = resolvePlacement(state, current.type, position, elementId);
+      const result = SchemaUtils.moveElement(state.schema, elementId, target);
       state.setSchema(result.schema, { source: 'plugin', movedElementId: elementId });
     },
     removeElement: (id) => {
@@ -157,7 +110,7 @@ export const createEditorOperations = (
         return;
       }
       const current = state.schema.elements[id];
-      const material = state.materials.find((item) => item.type === current?.type);
+      const material = current && state.materialByType.get(current.type);
       if (!current || !material) throw new Error('元素或物料不存在');
       state.setActiveElement({ id, ...current, material }, 'plugin');
     },

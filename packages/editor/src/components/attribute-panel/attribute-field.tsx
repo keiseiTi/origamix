@@ -12,10 +12,10 @@ import {
   Switch,
   FieldLabel,
 } from '@origamix/ui';
-import type { OrigamixPageSchema } from '@origamix/shared';
+
 import type { AttributeConfig, Material } from '../../interfaces/material';
 import type { JsonAttributeConfig } from '../../interfaces/property-editor';
-import { SchemaUtils } from '../../schema/schema-utils';
+
 import { JsonAttributeField } from '../json-attribute-field';
 import { isVisible, optionsOf } from './attribute-rules';
 
@@ -24,7 +24,7 @@ interface AttributeFieldProps {
   elementId: string;
   material: Material | undefined;
   values: Record<string, unknown>;
-  schema: OrigamixPageSchema;
+  fields: readonly { name: string; label: string }[];
   update: (field: string, value: unknown) => void;
 }
 
@@ -87,23 +87,22 @@ const SelectControl = ({
     </Select>
   );
 };
+interface CustomControlProps {
+  value?: unknown;
+  onChange?: (value: unknown) => void;
+  elementProps?: Readonly<Record<string, unknown>>;
+  fields?: AttributeFieldProps['fields'];
+}
 const CustomControl = ({
   config,
   update,
   value,
   elementId,
   values,
-  schema,
-}: ControlProps & Pick<AttributeFieldProps, 'elementId' | 'values' | 'schema'>) => {
+  fields,
+}: ControlProps & Pick<AttributeFieldProps, 'elementId' | 'values' | 'fields'>) => {
   const Component = (
-    config as unknown as {
-      render?: React.ComponentType<{
-        value?: unknown;
-        onChange?: (value: unknown) => void;
-        elementProps?: Readonly<Record<string, unknown>>;
-        fields?: readonly { name: string; label: string }[];
-      }>;
-    }
+    config as AttributeConfig & { render?: React.ComponentType<CustomControlProps> }
   ).render;
   return Component ? (
     <div className='pt-3'>
@@ -111,16 +110,7 @@ const CustomControl = ({
         key={`${elementId}:${config.field}:${config.resetOnValueChange === false ? '' : JSON.stringify(value)}`}
         value={value}
         elementProps={values}
-        fields={Object.keys(schema.elements)
-          .filter((id) => SchemaUtils.getParents(schema, id).includes(elementId))
-          .map((id: string) => schema.elements[id])
-          .filter(
-            (element) => typeof element?.props?.fieldName === 'string' && element.props.fieldName,
-          )
-          .map((element) => ({
-            name: String(element!.props.fieldName),
-            label: String(element!.props.fieldLabel || element!.props.fieldName),
-          }))}
+        fields={fields}
         onChange={(next) => update(config.field, next)}
       />
     </div>
@@ -131,7 +121,7 @@ const renderAttributeControl = ({
   elementId,
   material,
   values,
-  schema,
+  fields,
   update,
 }: AttributeFieldProps): React.JSX.Element | null => {
   const value = Object.hasOwn(values, config.field)
@@ -239,7 +229,7 @@ const renderAttributeControl = ({
           value={value}
           update={update}
           elementId={elementId}
-          schema={schema}
+          fields={fields}
           values={values}
         />
       );

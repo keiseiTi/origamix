@@ -20,6 +20,7 @@ export const AttributePanel = ({
     material,
     values,
     hiddenBindings,
+    fields,
     panels,
     parents,
     activePanel,
@@ -131,7 +132,7 @@ export const AttributePanel = ({
                           elementId={activeElement.id}
                           material={material}
                           values={values}
-                          schema={schema}
+                          fields={fields}
                           update={update}
                         />
                       ))}

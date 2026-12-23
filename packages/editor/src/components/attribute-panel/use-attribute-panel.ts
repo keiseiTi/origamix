@@ -1,3 +1,4 @@
+import { resolveAttributeEvents, resolveTabFields, collectFields } from './attribute-context';
 import { useEditorContext } from '../../hooks/use-editor-context';
 import { useToastManager } from '@origamix/ui';
 import { resolveMaterialPanels } from '../../plugins/material-plugins';
@@ -9,15 +10,14 @@ import { useMaterialCatalog } from '../../session/editor-environment';
 import { SchemaUtils } from '../../schema/schema-utils';
 import { useEditorStore, useEditorStoreApi } from '../../session/editor-context';
 import { type ActiveElement } from '../../session/editor-store';
-import type { AttributeConfig, Material } from '../../interfaces/material';
-import { isVisible } from './attribute-rules';
+import type { Material } from '../../interfaces/material';
 
 export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) => {
   const store = useEditorStoreApi();
-  const { activeElement, materials, schema, plugins, setActiveElement } = useEditorStore(
+  const { activeElement, materialByType, schema, plugins, setActiveElement } = useEditorStore(
     useShallow((state) => ({
       activeElement: state.activeElement,
-      materials: state.materials,
+      materialByType: state.materialByType,
       schema: state.schema,
       plugins: state.plugins,
       setActiveElement: state.setActiveElement,
@@ -36,22 +36,8 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
     () => (selectedId ? SchemaUtils.getParents(schema, selectedId) : []),
     [schema, selectedId],
   );
-  const parentTabsId = ancestorIds.find((id) => schema.elements[id]?.type === 'tabs');
-  const tabItems =
-    parentTabsId && Array.isArray(schema.elements[parentTabsId]?.props?.items)
-      ? (schema.elements[parentTabsId]!.props.items as { key: string; label: string }[])
-      : [];
-  const allEvents = material?.contextConfig?.events;
-  const events = allEvents?.filter((event) =>
-    isVisible(event as unknown as AttributeConfig, { ...material?.defaultProps, ...values }),
-  );
-  const hiddenBindings = allEvents?.filter(
-    (event) =>
-      !events?.includes(event) &&
-      schema.bindElements?.some(
-        (binding) => binding.id === activeElement?.id && binding.event === event.name,
-      ),
-  );
+  const tabFields = resolveTabFields(schema, ancestorIds);
+  const { events, hiddenBindings } = resolveAttributeEvents(schema, selectedId, material, values);
   const manifest = catalog.find((item) => item.type === material?.type);
   const materialPanels =
     activeElement && element && material && manifest
@@ -64,7 +50,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
             element: editorSnapshot(element),
             ancestors: ancestorIds.flatMap((elementId) => {
               const ancestor = schema.elements[elementId];
-              const ancestorMaterial = materials.find((item) => item.type === ancestor?.type);
+              const ancestorMaterial = ancestor && materialByType.get(ancestor.type);
               return ancestor && ancestorMaterial
                 ? [
                     {
@@ -83,27 +69,20 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
   const panels = [
     ...materialPanels.map((panel) => ({
       ...panel,
-      configs: [
-        ...(panel.configs ?? []),
-        ...(panel.title === '属性' && parentTabsId
-          ? [
-              {
-                field: 'tabKey',
-                required: false,
-                label: '所属页签',
-                uiType: 'select',
-                props: {
-                  options: tabItems.map((item) => ({ label: item.label, value: item.key })),
-                },
-              },
-            ]
-          : []),
-      ],
+      configs: [...(panel.configs ?? []), ...(panel.title === '属性' ? tabFields : [])],
       kind: 'attributes' as const,
     })),
     ...(events?.length ? [{ title: '事件', kind: 'events' as const, events }] : []),
   ];
 
+  const needsFields = panels.some(
+    (panel) =>
+      panel.kind === 'attributes' && panel.configs.some((config) => config.uiType === 'custom'),
+  );
+  const fields = useMemo(
+    () => (selectedId && needsFields ? collectFields(schema, selectedId) : []),
+    [schema, selectedId, needsFields],
+  );
   useEffect(() => {
     if (previousElementId.current === activeElement?.id) return;
     previousElementId.current = activeElement?.id;
@@ -115,9 +94,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
       .reverse()
       .map((id) => {
         const parent = schema.elements[id];
-        const parentMaterial = parent
-          ? materials.find((item) => item.type === parent.type)
-          : undefined;
+        const parentMaterial = parent ? materialByType.get(parent.type) : undefined;
         return parent && parentMaterial
           ? ({
               id,
@@ -128,7 +105,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
           : null;
       })
       .filter((item): item is ActiveElement => item !== null);
-  }, [ancestorIds, materials, schema]);
+  }, [ancestorIds, materialByType, schema]);
 
   const update = (field: string, value: unknown): void => {
     if (!activeElement) return;
@@ -158,6 +135,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
     material,
     values,
     hiddenBindings,
+    fields,
     panels,
     parents,
     activePanel,

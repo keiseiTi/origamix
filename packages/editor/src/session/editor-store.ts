@@ -4,7 +4,7 @@ import type { OrigamixPageSchema } from '@origamix/shared';
 import { historyPlugin } from '../plugins/history-plugin';
 import { createEditorCore } from '../core/editor-core';
 import type { EditorChangeOptions, EditorOperations } from '../interfaces/editor-operation';
-import { SchemaUtils } from '../schema/schema-utils';
+import { createDocumentProjection } from './document-projection';
 import type { EditorInstance } from '../interfaces/editor-instance';
 import type {
   CreateEditorOptions,
@@ -45,6 +45,7 @@ export interface EditorStoreState extends EditorEnvironment {
   canvasRoot: HTMLElement | null;
   setCanvasRoot: (root: HTMLElement | null) => void;
   materials: Material[];
+  materialByType: ReadonlyMap<string, Material>;
   activeElement: ActiveElement | null;
   dragElement: DragElement | null;
   insertPosition: InsertPosition | null;
@@ -80,6 +81,7 @@ export const createEditorStore = (
     },
   );
   const document = core.getState();
+  const materialByType = new Map(materials.map((material) => [material.type, material]));
   const pendingSelection: { value?: ActiveElement | null } = {};
 
   const store = createStore<EditorStoreState>((set) => ({
@@ -95,6 +97,7 @@ export const createEditorStore = (
     plugins: [historyPlugin, ...(environment.plugins ?? [])],
     schema: document.schema,
     materials,
+    materialByType,
     canvasRoot: null,
     setCanvasRoot: (canvasRoot) => set({ canvasRoot }),
     activeElement: null,
@@ -126,38 +129,14 @@ export const createEditorStore = (
     setInsertPosition: (insertPosition) => set({ insertPosition }),
   }));
 
-  const byType = new Map(materials.map((material) => [material.type, material]));
-  const isOverlay = (schema: OrigamixPageSchema, id: string) => {
-    const element = schema.elements[id];
-    return element && byType.get(element.type)?.editorConfig?.presentation === 'overlay';
-  };
-  const overlayPath = (schema: OrigamixPageSchema, id: string) =>
-    [...SchemaUtils.getParents(schema, id).reverse(), id].filter((key) => isOverlay(schema, key));
-
+  const projectDocument = createDocumentProjection(materialByType);
   core.subscribe((next, previous) => {
     const selection = pendingSelection.value;
     if (next.schema === previous.schema && selection === undefined) return;
     const current = store.getState();
-    const id = next.selectedId;
-    const element = id ? next.schema.elements[id] : undefined;
-    const material = element && byType.get(element.type);
-    const activeElement = id && element && material ? { id, ...element, material } : null;
-    let openOverlayIds = current.openOverlayIds.filter((key) => isOverlay(next.schema, key));
-    if (activeElement) {
-      const path = overlayPath(next.schema, activeElement.id);
-      const prior = selection === undefined ? overlayPath(previous.schema, activeElement.id) : [];
-      if (
-        selection !== undefined ||
-        path.length !== prior.length ||
-        path.some((key, index) => key !== prior[index])
-      )
-        openOverlayIds = path;
-    } else if (selection !== undefined) openOverlayIds = [];
-
     store.setState({
       schema: next.schema,
-      activeElement,
-      openOverlayIds,
+      ...projectDocument(next, previous, current.openOverlayIds, selection !== undefined),
       canUndo: next.canUndo,
       canRedo: next.canRedo,
     });

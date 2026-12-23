@@ -12,7 +12,10 @@ const isNotEmpty = (value: unknown): boolean => {
   return true;
 };
 
-export const isVisible = (config: AttributeConfig, values: Record<string, unknown>): boolean => {
+export const isVisible = (
+  config: Pick<AttributeConfig, 'linkageMode' | 'linkageShow'>,
+  values: Record<string, unknown>,
+): boolean => {
   const matches = (config.linkageShow ?? []).map((rule) => {
     const value = values[rule.field];
     if (rule.isNotEmpty) return isNotEmpty(value);
@@ -20,9 +23,7 @@ export const isVisible = (config: AttributeConfig, values: Record<string, unknow
       ? value === rule.value
       : isNotEmpty(value);
   });
-  return (config as AttributeConfig & { linkageMode?: 'any' }).linkageMode === 'any'
-    ? matches.some(Boolean)
-    : matches.every(Boolean);
+  return config.linkageMode === 'any' ? matches.some(Boolean) : matches.every(Boolean);
 };
 
 export const optionsOf = (config: AttributeConfig): OptionItem[] => {

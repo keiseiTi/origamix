@@ -1,3 +1,4 @@
+import { resolveElementPosition } from '../../src/schema/element-position';
 import { createEditorElementId } from '../../src/schema/create-editor-element-id';
 import { getInsertionAxis } from '../../src/components/canvas/layout-axis';
 import { useCallback, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
@@ -166,9 +167,17 @@ const Surface = ({ ref, registration, onSnapshot }: Omit<Props, 'schema'>) => {
             type: material.type,
             props: structuredClone(material.defaultProps ?? {}),
           };
-          const result = hit.inside
-            ? SchemaUtils.insertElement(state.schema, hit.id, element)
-            : SchemaUtils.insertAdjacentElement(state.schema, hit.id, element, hit.position);
+          const after = hit.position === 'after' || hit.position === 'down';
+          const target = resolveElementPosition(
+            state.schema,
+            hit.inside ? { parentId: hit.id } : after ? { afterId: hit.id } : { beforeId: hit.id },
+          );
+          const result = SchemaUtils.insertElement(
+            state.schema,
+            target.parentId,
+            element,
+            target.index,
+          );
           state.setSchema(result.schema);
         }
       }

@@ -61,7 +61,7 @@ export const createEditorCore = (
       )
         throw new Error('编辑结果包含未知物料，原有草稿已保留');
     };
-    const project = (next: OrigamixPageSchema, options: EditorChangeOptions) => {
+    const publishDocument = (next: OrigamixPageSchema, options: EditorChangeOptions) => {
       const { schema: before, selectedId: previousElementId } = get();
       const elementId =
         previousElementId && next.elements[previousElementId] ? previousElementId : null;
@@ -94,7 +94,7 @@ export const createEditorCore = (
         }
         validate(next);
         history.record(current, next, options.historyGroup);
-        project(next, options);
+        publishDocument(next, options);
       },
       select: (selectedId, source = 'canvas') => {
         events.guard();
@@ -107,12 +107,12 @@ export const createEditorCore = (
       undo: () => {
         assertCanMutate();
         const previous = history.undo(get().schema, validate);
-        if (previous) project(previous, { source: 'history' });
+        if (previous) publishDocument(previous, { source: 'history' });
       },
       redo: () => {
         assertCanMutate();
         const next = history.redo(get().schema, validate);
-        if (next) project(next, { source: 'history' });
+        if (next) publishDocument(next, { source: 'history' });
       },
     };
   });

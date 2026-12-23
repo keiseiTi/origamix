@@ -1,3 +1,4 @@
+import { useVariableDraft } from './use-variable-draft';
 import {
   Button,
   Input,
@@ -9,68 +10,11 @@ import {
   Switch,
   Textarea,
 } from '@origamix/ui';
-import { useEditorStore, useEditorStoreApi } from '../../session/editor-context';
-import { useEditorContext } from '../../hooks/use-editor-context';
-import { useEditorSelector } from '../../hooks/use-editor-selector';
-import type { GlobalVariable } from '@origamix/shared';
 import { Plus, Trash2 } from 'lucide-react';
-import { nanoid } from 'nanoid';
-import { useState } from 'react';
 
-import { emptyRow, readVariables, type VariableRow } from './variable-rows';
 export const GlobalVariablesEditor = ({ onDone }: { onDone: () => void }): React.JSX.Element => {
-  const schema = useEditorStore((state) => state.schema);
-  const store = useEditorStoreApi();
-  const editor = useEditorContext();
-  const readOnly = useEditorSelector((state) => state.readOnly);
-  const [rows, setRows] = useState<VariableRow[]>(() =>
-    schema.context?.globalVariables?.length
-      ? schema.context.globalVariables.map((variable) => ({
-          id: nanoid(),
-          variable: { ...variable },
-          temporary: false,
-        }))
-      : [emptyRow()],
-  );
-  const [error, setError] = useState<string | null>(null);
-
-  const update = (id: string, patch: Partial<GlobalVariable>): void => {
-    setRows((current) =>
-      current.map((row) =>
-        row.id === id ? { ...row, variable: { ...row.variable, ...patch } } : row,
-      ),
-    );
-    setError(null);
-  };
-
-  const insert = (id: string): void => {
-    setRows((current) => {
-      const index = current.findIndex((row) => row.id === id);
-      return [...current.slice(0, index + 1), emptyRow(), ...current.slice(index + 1)];
-    });
-    setError(null);
-  };
-
-  const remove = (id: string): void => {
-    setRows((current) => {
-      const remaining = current.filter((row) => row.id !== id);
-      return remaining.length ? remaining : [emptyRow()];
-    });
-    setError(null);
-  };
-
-  const save = (): void => {
-    try {
-      const variables = readVariables(rows);
-      const schema = store.getState().schema;
-      editor.setSchema({ ...schema, context: { ...schema.context, globalVariables: variables } });
-      setError(null);
-      onDone();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '保存失败，请重试');
-    }
-  };
-
+  const { rows, error, updateJson, readOnly, update, insert, remove, save } =
+    useVariableDraft(onDone);
   return (
     <div className='flex min-h-0 min-w-0 flex-1 flex-col'>
       <div className='min-h-0 flex-1 overflow-auto'>
@@ -146,13 +90,7 @@ export const GlobalVariablesEditor = ({ onDone }: { onDone: () => void }): React
                     aria-label={`变量 ${index + 1} 默认值`}
                     className='min-h-8 font-mono text-xs'
                     value={JSON.stringify(variable.defaultValue, null, 2)}
-                    onChange={(event) => {
-                      try {
-                        update(id, { defaultValue: JSON.parse(event.target.value) });
-                      } catch {
-                        setError('对象或数组默认值必须为有效 JSON');
-                      }
-                    }}
+                    onChange={(event) => updateJson(id, event.target.value)}
                   />
                 ) : (
                   <Input

@@ -6,7 +6,7 @@ export const requireDropParent = (
   parentId: string,
 ) => {
   const parent = state.schema.elements[parentId];
-  const parentMaterial = state.materials.find((item) => item.type === parent?.type);
+  const parentMaterial = parent && state.materialByType.get(parent.type);
   if (
     !parent ||
     !parentMaterial?.acceptsChildren ||

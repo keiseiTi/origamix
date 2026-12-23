@@ -1,3 +1,5 @@
+import { resolveElementPosition } from '../../schema/element-position';
+import type { EditorResolvedPosition } from '../../interfaces/editor-operation';
 import { createEditorElementId } from '../../schema/create-editor-element-id';
 import { nanoid } from 'nanoid';
 import { instantiateBlock } from '@origamix/shared';
@@ -37,44 +39,46 @@ const moveAbsolute = (
   }
   return false;
 };
-const createDrop = (state: EditorStoreState, drag: DragElement, hit: Hit, parentId: string) => {
+const createDropResult = (
+  state: EditorStoreState,
+  drag: DragElement,
+  { parentId, index }: EditorResolvedPosition,
+) => {
   const moving = 'material' in drag;
   const material = moving ? drag.material : drag;
   if (!moving && material.block) {
-    const siblings = state.schema.layout.structure[parentId] ?? [];
-    const index = hit.position
-      ? siblings.indexOf(hit.target.id) +
-        (hit.position === 'after' || hit.position === 'down' ? 1 : 0)
-      : siblings.length;
     const result = instantiateBlock({
       block: material.block.definition,
       parameters: material.block.parameters,
       schema: state.schema,
-      parentId: parentId,
+      parentId,
       index,
       createId: () => `element-${nanoid()}`,
       createElementId: createEditorElementId,
     });
     return { schema: result.schema, id: result.rootId };
   }
-  const result = moving
-    ? SchemaUtils.moveElement(state.schema, drag.id, hit.target.id, {
-        mode: hit.position ? 'same-level' : 'cross-level',
-        position: hit.position,
-      })
-    : (() => {
-        const element = {
-          id: createEditorElementId(material.type, (id) =>
-            Object.hasOwn(state.schema.elements, id),
-          ),
-          type: material.type,
-          props: structuredClone(material.defaultProps ?? {}),
-        };
-        return hit.position
-          ? SchemaUtils.insertAdjacentElement(state.schema, hit.target.id, element, hit.position)
-          : SchemaUtils.insertElement(state.schema, hit.target.id, element);
-      })();
-  return { schema: result.schema, id: result.operation.elementId };
+  if (moving) {
+    const result = SchemaUtils.moveElement(state.schema, drag.id, { parentId, index });
+    return { schema: result.schema, id: drag.id };
+  }
+  const id = createEditorElementId(material.type, (key) =>
+    Object.hasOwn(state.schema.elements, key),
+  );
+  const result = SchemaUtils.insertElement(
+    state.schema,
+    parentId,
+    { id, type: material.type, props: material.defaultProps ?? {} },
+    index,
+  );
+  return { schema: result.schema, id };
+};
+
+const resolveDropTarget = (state: EditorStoreState, hit: Hit, movingId?: string) => {
+  const id = hit.target.id;
+  if (!hit.position) return resolveElementPosition(state.schema, { parentId: id }, movingId);
+  const after = hit.position === 'after' || hit.position === 'down';
+  return resolveElementPosition(state.schema, after ? { afterId: id } : { beforeId: id }, movingId);
 };
 export const applyDrop = (state: EditorStoreState, hit: Hit, delta: DragEndEvent['delta']) => {
   const drag = state.dragElement;
@@ -83,13 +87,9 @@ export const applyDrop = (state: EditorStoreState, hit: Hit, delta: DragEndEvent
   if (moving && moveAbsolute(state, drag, delta)) return;
   if (moving && drag.id === hit.target.id) return;
   const material = moving ? drag.material : drag;
-  const parentId = hit.position
-    ? SchemaUtils.getParents(state.schema, hit.target.id)[0]
-    : hit.target.id;
-
-  if (!parentId) throw new Error('该物料不允许放入目标容器');
-  const parent = requireDropParent(state, material, parentId);
-  const { schema, id } = createDrop(state, drag, hit, parentId);
+  const target = resolveDropTarget(state, hit, moving ? drag.id : undefined);
+  const parent = requireDropParent(state, material, target.parentId);
+  const { schema, id } = createDropResult(state, drag, target);
   const candidate =
     parent.props.layoutMode === 'absolute'
       ? SchemaUtils.setElementProps(schema, id, {
