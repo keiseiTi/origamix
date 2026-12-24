@@ -12,6 +12,31 @@ afterEach(async () => {
 });
 
 describe('ApplicationDatabase', () => {
+  it('upgrades only intact v1 databases and retains existing settings', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'origamix-turns-'));
+    directories.push(directory);
+    for (const damaged of [true, false]) {
+      const path = join(directory, String(damaged));
+      const old = new DatabaseSync(path);
+      old.exec(schemaSql);
+      old.exec(
+        "ALTER TABLE page_agent_runs DROP COLUMN model_turns_json; PRAGMA user_version=1; INSERT INTO model_settings(scope,provider,model,updated_at) VALUES('local','deepseek','deepseek-flash','test')",
+      );
+      if (damaged) old.exec('DROP INDEX idx_agent_runs_client_request');
+      old.close();
+      if (damaged) expect(() => new ApplicationDatabase(path)).toThrow();
+      else new ApplicationDatabase(path).close();
+      const read = new DatabaseSync(path);
+      expect(read.prepare('PRAGMA user_version').get()).toMatchObject({
+        user_version: damaged ? 1 : 2,
+      });
+      expect(read.prepare('SELECT model FROM model_settings').get()).toMatchObject({
+        model: 'deepseek-flash',
+      });
+      read.close();
+    }
+  });
+
   it('creates the initial schema', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'origamix-db-'));
     directories.push(directory);

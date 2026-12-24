@@ -1,3 +1,4 @@
+import { canonicalToolName, providerTools } from './page-provider-tools';
 import { createRequestLifetime } from './request-lifetime';
 import { compactToolHistory } from '../context/compact-tool-history';
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
@@ -37,10 +38,44 @@ const prepareTurnContext = (
   const hint = request.budget?.remainingHint?.() ?? '';
   const page = !request.tools?.some((tool) => tool.name === 'submit_project_plan');
   const projectHint = '请在预算内完成项目规划，禁止重复查询。';
-  const pageHint = unavailable.has('validate_page_operations')
-    ? '预检已结束，不得再次调用。若已获得 validationId，立即用它提交，否则修正后直接提交。'
+  const estimate = measureInputContext(context).estimatedInputTokens;
+  const usageRatio = estimate / contextWindow;
+  const staged = request.tools?.some((tool) => tool.pageTerminal);
+  const results = context.messages.filter((message) => message.role === 'toolResult');
+  const repair = results.some(
+    (result) => result.isError && canonicalToolName(result.toolName) === 'complete_page_run',
+  );
+  const building = results.some((result) =>
+    ['allocate_element_ids', 'prepare_block', 'validate_page_operations'].includes(result.toolName),
+  );
+  const phase = repair ? '修复' : building ? '构建' : results.length ? '能力确认' : '需求确认';
+  const pageHint =
+    unavailable.has('validate_page_operations') && (!staged || results.length > 0)
+      ? '预检已结束，不得再次调用。若已获得 validationId，立即用它提交，否则修正后直接提交。'
+      : '';
+  if (staged) {
+    const hide = (name: string) => {
+      if (request.tools?.some((tool) => tool.name === name)) unavailable.add(name);
+    };
+    if (!results.length) {
+      for (const name of [
+        'allocate_element_ids',
+        'prepare_block',
+        'validate_page_operations',
+        'get_material_manifest',
+        'get_flow_node_manifest',
+      ])
+        hide(name);
+    }
+    if (building || repair || estimate >= 32000 || (remainingCalls ?? 0) <= 3)
+      hide('search_product_docs');
+  }
+  const guidance = staged
+    ? '当前阶段：' +
+      phase +
+      '。关键业务条件或目标范围不明时立即 request_clarification。新增组件先批量查必要能力，确认后批量分配 ID 或准备模块。仅回答用 finish_page_run。' +
+      (unavailable.has('search_product_docs') ? '文档探索已结束，复用已读结果。' : '')
     : '';
-  const usageRatio = measureInputContext(context).estimatedInputTokens / contextWindow;
   const windowHint =
     usageRatio >= 0.7 ? '上下文即将达到输入上限，请停止可选读取，优先提交或澄清。' : '';
   return remainingCalls === undefined
@@ -48,13 +83,13 @@ const prepareTurnContext = (
     : normalizeContext({
         ...context,
         messages: [
-          ...compactToolHistory(context.messages, usageRatio),
+          ...compactToolHistory(context.messages, usageRatio, estimate),
           {
             role: 'system',
             ...(unavailable.size
               ? { toolsRemoved: [...unavailable].map((name) => ({ name })) }
               : {}),
-            content: `本 Run 剩余模型请求 ${remainingCalls} 次（包含当前响应），不是工具调用次数。${hint}${windowHint}${page ? pageHint + (remainingCalls <= 3 ? '已进入提交与修复预留轮次：优先提交，避免重复预检。' : '合并独立只读调用，复用已读信息，至少预留 3 次模型请求用于提交和修复。') + '缺少必要信息时使用终态工具澄清，不得猜测或跳过校验。' : projectHint}`,
+            content: `本 Run 剩余模型请求 ${remainingCalls} 次（包含当前响应），不是工具调用次数。${hint}${guidance}${windowHint}${page ? pageHint + (remainingCalls <= 3 ? '已进入提交与修复预留轮次：优先提交，避免重复预检。' : '合并独立只读调用，复用已读信息，至少预留 3 次模型请求用于提交和修复。') + '缺少必要信息时使用终态工具澄清，不得猜测或跳过校验。' : projectHint}`,
             timestamp: Date.now(),
           },
         ],
@@ -143,7 +178,7 @@ const adaptTool = (
           onFatal(error);
         throw error;
       }
-      if (tool.name === 'complete_page_run') onTerminalDecision();
+      if (canonicalToolName(tool.name) === 'complete_page_run') onTerminalDecision();
       return {
         content: [{ type: 'text', text: JSON.stringify(result) }],
         details: result,
@@ -194,7 +229,7 @@ export class PiAgentEngine implements AgentEngine {
       initialState: {
         systemPrompt: request.systemPrompt,
         model,
-        tools: request.tools?.map((tool) =>
+        tools: request.tools?.flatMap(providerTools).map((tool) =>
           adaptTool(
             tool,
             () => {
@@ -238,7 +273,8 @@ export class PiAgentEngine implements AgentEngine {
         if (fatalRunError) throw fatalRunError;
         if (signal.aborted) throw new AgentEngineError('CANCELLED', '模型请求已取消');
         const writeCalls = assistantMessage.content.filter(
-          (entry) => entry.type === 'toolCall' && entry.name === 'complete_page_run',
+          (entry) =>
+            entry.type === 'toolCall' && canonicalToolName(entry.name) === 'complete_page_run',
         );
         if (writeCalls.length > 1) {
           return {

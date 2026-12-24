@@ -8,6 +8,14 @@ import { webQueries } from '../../database/mysql-web';
 import { webAgentRuns } from '../../database/mysql-schema';
 import { agentRunStatus } from '../../database/status-codecs';
 
+import type { AgentModelUsageMetrics } from '../model/agent-engine';
+
+export type ModelTurn = AgentModelUsageMetrics & {
+  requestIndex: number;
+  modelRef: string;
+  recordedAt: string;
+};
+
 export interface ReportedUsage {
   reportedInputTokens: number;
   reportedOutputTokens: number;
@@ -21,7 +29,12 @@ interface UsageRun extends AgentUsageScope, ReportedUsage {
 }
 
 export interface AgentUsageRepository {
-  record(runId: string, usage: ReportedUsage, modelCalls: number): Promise<void> | void;
+  record(
+    runId: string,
+    usage: ReportedUsage,
+    modelCalls: number,
+    modelTurns?: readonly ModelTurn[],
+  ): Promise<void> | void;
   total(scope: AgentUsageScope): Promise<AgentTokenUsage> | AgentTokenUsage;
   list(scope?: AgentUsageScope, earliest?: string): Promise<UsageRun[]> | UsageRun[];
 }
@@ -35,10 +48,14 @@ const usageTotals = (input: SQLWrapper, output: SQLWrapper, incomplete: SQLWrapp
 });
 
 export const desktopAgentUsage = (database: ApplicationDatabase): AgentUsageRepository => ({
-  record: (runId, usage, modelCalls) => {
+  record: (runId, usage, modelCalls, modelTurns) => {
     database.orm
       .update(agentRuns)
-      .set({ ...usage, modelCalls })
+      .set({
+        ...usage,
+        modelCalls,
+        ...(modelTurns ? { modelTurnsJson: JSON.stringify(modelTurns) } : {}),
+      })
       .where(eq(agentRuns.runId, runId))
       .run();
   },
@@ -114,10 +131,10 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
         );
       return row!;
     },
-    record: async (runId, usage, modelCalls) => {
+    record: async (runId, usage, modelCalls, modelTurns) => {
       await db
         .update(webAgentRuns)
-        .set({ document: mergeJson(webAgentRuns.document, { ...usage, modelCalls }) })
+        .set({ document: mergeJson(webAgentRuns.document, { ...usage, modelCalls, modelTurns }) })
         .where(eq(webAgentRuns.id, runId));
     },
     list: async (scope, earliest) => {

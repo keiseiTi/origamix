@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import {
+  webAgentRuns,
   webProjects,
   webModelSettings,
   modelProviderConfig,
@@ -215,6 +216,18 @@ try {
     202,
   );
   assert.match(await events(completed.runId), /event: run\.completed/);
+  const [saved] = await webQueries(seedPool)
+    .select({ document: webAgentRuns.document })
+    .from(webAgentRuns)
+    .where(eq(webAgentRuns.id, completed.runId));
+  const details = saved!.document as {
+    modelRef: string;
+    modelTurns: { requestIndex: number; modelRef: string; inputTokens: number }[];
+  };
+  assert.equal(details.modelTurns.length, 1);
+  assert.equal(details.modelTurns[0]?.requestIndex, 1);
+  assert.equal(details.modelTurns[0]?.modelRef, details.modelRef);
+  assert.equal(details.modelTurns[0]?.inputTokens, 2);
   const applied = await working();
   assert.equal(applied.workingVersion, canvas.workingVersion + 1);
   const projectLock = await seedPool.getConnection();

@@ -46,15 +46,20 @@ export const createMaterialReadTools = ({ load, cached }: ReadContext) => {
         if (!manifest) throw notFound('逻辑节点类型不存在');
         return manifest;
       });
-      return exactReadResult(
-        {
-          materialSet: materialManifest.materialSet,
-          materials: manifests,
-          flowNodeFormatVersion: FLOW_NODE_MANIFEST_VERSION,
-          flowNodes: nodes,
-        },
-        current.workingVersion,
-        { ...input, maxChars: input.maxChars ?? 24_000 },
+      return cached(
+        'capabilities:' +
+          JSON.stringify([input.materials, input.flowNodes, input.offset, input.maxChars]),
+        async () =>
+          exactReadResult(
+            {
+              materialSet: materialManifest.materialSet,
+              materials: manifests,
+              flowNodeFormatVersion: FLOW_NODE_MANIFEST_VERSION,
+              flowNodes: nodes,
+            },
+            current.workingVersion,
+            { ...input, maxChars: input.maxChars ?? 24_000 },
+          ),
       );
     },
   };

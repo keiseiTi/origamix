@@ -32,6 +32,21 @@ export const createPageSubmissionTools = (
   return [
     {
       ...validate,
+      // The terminal tool already describes the full union. The validator still
+      // checks every operation against that same strict schema on the server.
+      parameters: Type.Object(
+        {
+          operations: Type.Array(
+            Type.Object({ operation: Type.String() }, { additionalProperties: true }),
+            {
+              minItems: 1,
+              maxItems: 200,
+              description: '与 complete_page_run.operations 相同的完整操作列表',
+            },
+          ),
+        },
+        { additionalProperties: false },
+      ),
       available,
       description:
         '可选预检，最多 3 次。仅在必要时检查完整 operations，不写入。通过后立即以 validationId 调用 complete_page_run。信息齐全时可直接终态提交。',
@@ -94,6 +109,7 @@ export const createPageSubmissionTools = (
     },
     {
       ...complete,
+      pageTerminal: true,
       parameters,
       resolveInput: (raw) => {
         if (!raw || typeof raw !== 'object' || !('validationId' in raw)) return raw;

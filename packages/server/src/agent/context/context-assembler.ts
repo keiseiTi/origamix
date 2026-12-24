@@ -281,7 +281,9 @@ export class ContextAssembler {
 
     const { materials } = input.snapshot;
     const loginPageId = manifest.shell.loginPageId;
-    const materialCatalog = JSON.stringify(materials.agentCatalog);
+    const materialCatalog = JSON.stringify(
+      materials.agentCatalog.map(({ type, title }) => ({ type, title })),
+    );
     const context: Omit<AssembledAgentContext, 'sizeChars'> = {
       version: '1',
       savedRevisionId: current.revisionId,
@@ -295,12 +297,7 @@ export class ContextAssembler {
       ...(summary ? { summarySlot: summary.value } : {}),
       materialCatalog,
       flowNodeCatalog: JSON.stringify(
-        flowNodeManifests.map(({ type, title, description, connections }) => ({
-          type,
-          title,
-          description,
-          connections,
-        })),
+        flowNodeManifests.map(({ type, title }) => ({ type, title })),
       ),
       flowGuide:
         FLOW_GENERATION_GUIDE +

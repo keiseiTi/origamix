@@ -89,6 +89,7 @@ export interface AgentEngineTool {
   name: string;
   description: string;
   parameters: TSchema;
+  pageTerminal?: boolean;
   available?: () => boolean;
   resolveInput?: (input: unknown) => unknown;
   execute: (input: unknown, signal: AbortSignal) => Promise<unknown>;
@@ -118,8 +119,9 @@ export type AgentEngineEvent =
   | { type: 'completed'; text: string; usage: AgentEngineUsage }
   | { type: 'failed'; error: AgentEngineError };
 
-/** Numeric request diagnostics only: never includes prompt, arguments or provider errors. */
+/** Request counters and model identity only: never includes prompt, arguments or provider errors. */
 export interface AgentModelUsageMetrics {
+  responseModel?: string;
   estimatedInputTokens: number;
   inputBytes: number;
   systemBytes: number;

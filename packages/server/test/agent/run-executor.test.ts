@@ -1,3 +1,4 @@
+import { desktopAgentUsage } from '@/agent/usage/agent-usage-repository';
 import { seedProject } from '../helpers/seed-project';
 import { SCHEMA_VERSION } from '@origamix/shared';
 import { deferred } from '../helpers/deferred';
@@ -107,6 +108,7 @@ const setup = (
   );
   const runService = new AgentRunService(runs);
   const executor = new RunExecutor({
+    recordReportedUsage: desktopAgentUsage(database).record,
     projects,
     runs,
     conversations,
@@ -217,6 +219,54 @@ const complete = async (
 };
 
 describe('Agent execution through AgentService', () => {
+  it('keeps per-turn cache evidence separate from reported totals after settlement', async () => {
+    const fixture = setup(async (request) => {
+      for (const cached of [0, 1]) {
+        request.budget?.beforeRequest(2, 128000, 16000);
+        await request.onEvent?.({
+          type: 'model_usage',
+          metrics: {
+            estimatedInputTokens: 2,
+            inputBytes: 4,
+            systemBytes: 2,
+            toolDefinitionBytes: 0,
+            userBytes: 2,
+            assistantBytes: 0,
+            toolResultBytes: 0,
+            inputTokens: 2,
+            outputTokens: 3,
+            cacheReadTokens: cached,
+            cacheWriteTokens: 0,
+            inputUsageEstimated: false,
+            outputUsageEstimated: false,
+            durationMs: 1,
+            toolCalls: 1,
+            repeatedToolCalls: 0,
+          },
+        });
+        request.budget?.recordUsage(usage);
+      }
+      await complete(request, { outcome: 'answer_only', response: '已回答' });
+      return { text: '已回答', usage, budgetTracked: true };
+    });
+    try {
+      const result = await fixture.run(fixture.input('不应在用量中出现的私密内容', 'usage-turns'));
+      const row = fixture.database.connection
+        .prepare(
+          'SELECT model_ref,model_turns_json,reported_input_tokens FROM page_agent_runs WHERE run_id=?',
+        )
+        .get(result.runId)!;
+      expect(row.reported_input_tokens).toBe(4);
+      expect(row.model_turns_json).not.toContain('私密内容');
+      expect(JSON.parse(String(row.model_turns_json))).toMatchObject([
+        { requestIndex: 1, cacheReadTokens: 0, modelRef: row.model_ref },
+        { requestIndex: 2, cacheReadTokens: 1, modelRef: row.model_ref },
+      ]);
+    } finally {
+      fixture.database.close();
+    }
+  });
+
   it('passes different question phrasings to the model with the same terminal capability', async () => {
     const fixture = setup(async (request) => {
       expect(request.tools?.map(({ name }) => name)).toEqual(['complete_page_run']);

@@ -27,6 +27,42 @@ const setup = (responses: FauxResponseStep[], tokensPerSecond = 10_000) => {
 };
 
 describe('PiAgentEngine', () => {
+  it('clarifies on the first turn through the canonical terminal without generating operations', async () => {
+    const { engine, stream } = setup([
+      fauxAssistantMessage(fauxToolCall('request_clarification', { question: '请选择字段' }), {
+        stopReason: 'toolUse',
+      }),
+    ]);
+    const execute = vi.fn(async () => ({ accepted: true, outcome: 'needs_clarification' }));
+    const events: AgentEngineEvent[] = [];
+    await engine.run({
+      modelId: DEEPSEEK_FLASH_MODEL_ID,
+      systemPrompt: 'test',
+      prompt: '查询',
+      budget: new RunBudgetController(DEFAULT_AGENT_RUN_BUDGET),
+      tools: [
+        {
+          name: 'complete_page_run',
+          pageTerminal: true,
+          description: 'submit',
+          parameters: Type.Object({}),
+          execute,
+        },
+      ],
+      onEvent: async (event) => {
+        events.push(event);
+      },
+    });
+    expect(execute).toHaveBeenCalledWith(
+      { question: '请选择字段', outcome: 'needs_clarification' },
+      expect.anything(),
+    );
+    expect(stream).toHaveBeenCalledOnce();
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: 'tool_end', toolName: 'complete_page_run', isError: false }),
+    );
+  });
+
   it('bounds repeated preflights and keeps the latest candidate for direct repair', async () => {
     const preflight = (padding: number) =>
       fauxAssistantMessage(

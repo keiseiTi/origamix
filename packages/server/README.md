@@ -48,7 +48,11 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 | `src/infrastructure/` | 业务复用的按 key 串行队列和原子文件写入；对应测试覆盖失败与恢复                                                                                                                             |
 | `scripts/`            | 构建、开发监听、模板与启动集成检查                                                                                                                                                          |
 
-项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`。会话通过 `scope` 区分项目和页面，项目会话的 `page_id` 为空。页面运行保存在 `page_agent_runs`。项目任务的步骤与页面回执保存在 `project_agent_steps`，与消息、运行状态在同一事务内提交。桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`page_agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；页面会话和消息的接口标识由整数主键编码生成，项目会话使用项目内唯一的 `public_id`。启动从初始化 SQL 推导列和唯一索引的预期结构。桌面 SQLite 和 Web MySQL 均使用 v1 结构，新空库直接按此结构初始化。启动时严格检查现有库的版本和结构，校验失败时保留原数据。
+项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`。会话通过 `scope` 区分项目和页面，项目会话的 `page_id` 为空。页面运行保存在 `page_agent_runs`。项目任务的步骤与页面回执保存在 `project_agent_steps`，与消息、运行状态在同一事务内提交。桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`page_agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；页面会话和消息的接口标识由整数主键编码生成，项目会话使用项目内唯一的 `public_id`。启动从初始化 SQL 推导列和唯一索引的预期结构。桌面 SQLite 使用 v2，新空库直接初始化。首次打开完整的 v1 库时，在事务中校验旧结构、增加可空的 `model_turns_json` 列并复核新结构，失败回滚。Web MySQL 仍使用 v1。启动时严格检查现有库的版本和结构，校验失败时保留原数据。
+
+页面 Agent 按 Run 记录逐次请求统计。Web 读取 `page_agent_runs.document` 中的 `modelTurns`，Desktop 读取 `page_agent_runs.model_turns_json`。每轮包含请求序号、绑定模型、SDK 返回的模型标识（如有）、Token 和缓存用量、估算标记、各段字节数、工具计数与耗时。字节数用于定位上下文增长，不能直接换算扣费。缺失明细不等于零消耗，旧记录不回填。项目规划和子页面沿用准入时的模型快照，不自动切换。
+
+模型通过 `request_clarification` 提问、`finish_page_run` 回答或结束、`complete_page_run` 提交修改，均进入同一终态校验和审计。文档搜索每次 Run 最多 5 次、连续最多 3 次。重复读取相同结果会暂停探索，仍可提交或澄清。审计中的 `INVALID_TOOL_INPUT` 表示工具参数无效，`INVALID_OPERATION_BATCH` 表示操作批次校验失败。
 
 业务目录内部保留 Service → Repository/Store 的职责边界，不再为每个技术层建立子目录。目录位置不代表允许绕过服务写入。
 

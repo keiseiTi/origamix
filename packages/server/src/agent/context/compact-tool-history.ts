@@ -5,10 +5,11 @@ import type { Context } from '@earendil-works/pi-ai';
 export const compactToolHistory = (
   messages: Context['messages'],
   windowUsage = 0,
+  estimate = 0,
 ): Context['messages'] => {
   const reads = new Map<string, string>();
   const candidates = new Set(['validate_page_operations']);
-  if (windowUsage >= 0.7) candidates.add('complete_page_run');
+  if (windowUsage >= 0.7 || estimate >= 32000) candidates.add('complete_page_run');
   const latest = new Map<string, string>();
   for (const message of messages) {
     if (message.role !== 'assistant') continue;
@@ -45,8 +46,7 @@ export const compactToolHistory = (
     if (
       message.role === 'toolResult' &&
       !message.isError &&
-      (message.toolName === 'get_capability_manifests' ||
-        (windowUsage >= 0.5 && message.toolName.startsWith('get_')))
+      (message.toolName.startsWith('get_') || message.toolName.startsWith('search_'))
     ) {
       const key = JSON.stringify([message.toolName, message.content]);
       const original = reads.get(key);

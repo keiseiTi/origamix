@@ -151,6 +151,7 @@ export const agentRuns = sqliteTable(
     reportedOutputTokens: integer('reported_output_tokens').notNull().default(0),
     fullyReportedCalls: integer('fully_reported_calls').notNull().default(0),
     newConversation: integer('new_conversation').notNull().default(0),
+    modelTurnsJson: text('model_turns_json'),
   },
   (table) => [
     uniqueIndex('agent_runs_run_id_unique').on(table.runId),

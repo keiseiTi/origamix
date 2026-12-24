@@ -1,3 +1,4 @@
+import { createExplorationGuard } from './exploration-guard';
 import type { ToolPolicy } from '@origamix/shared';
 import { hashOperations } from './operation-digest';
 import {
@@ -46,10 +47,11 @@ const operationEvidence = (toolName: string, args: unknown) => {
 };
 
 const safeToolErrorCode = (error: unknown): string => {
-  if (error instanceof AgentToolValidationError)
-    return error.feedback.errors[0]?.code === 'WORKING_VERSION_CONFLICT'
-      ? 'WORKING_VERSION_CONFLICT'
-      : 'INVALID_TOOL_INPUT';
+  if (error instanceof AgentToolValidationError) {
+    const code = error.feedback.errors[0]?.code;
+    if (code === 'WORKING_VERSION_CONFLICT' || code === 'INVALID_TOOL_INPUT') return code;
+    return 'INVALID_OPERATION_BATCH';
+  }
   if (error instanceof AgentEngineError) return error.code;
   if (error instanceof ApiError) {
     if (error.statusCode === 409) return 'WORKING_VERSION_CONFLICT';
@@ -127,6 +129,7 @@ export class AgentToolRegistry {
     confirmedToolNames?: readonly string[];
     audit: (event: ToolAuditEvent) => void | Promise<void>;
   }): AgentEngineTool[] {
+    const guard = createExplorationGuard();
     let terminalAccepted = false;
     const requested =
       input.requestedToolNames ?? [...this.entries.values()].map((entry) => entry.tool.name);
@@ -148,14 +151,14 @@ export class AgentToolRegistry {
       }
       return {
         ...entry.tool,
+        available: () => guard.available(name) && (entry.tool.available?.() ?? true),
         execute: async (args, signal) => {
           if (terminalAccepted) {
             throw new AgentEngineError('POLICY_DENIED', 'Agent Run 已提交终态');
           }
           input.budget.consumeToolCall();
           const startedAt = Date.now();
-          const resolved = entry.tool.resolveInput ? entry.tool.resolveInput(args) : args;
-          const evidence = operationEvidence(name, resolved);
+          let evidence = operationEvidence(name, args);
           await input.audit({
             runId: input.runId,
             toolName: name,
@@ -165,7 +168,11 @@ export class AgentToolRegistry {
             ...evidence,
           });
           try {
+            guard.begin(name);
+            const resolved = entry.tool.resolveInput ? entry.tool.resolveInput(args) : args;
+            if (resolved !== args) evidence = operationEvidence(name, resolved);
             const result = await entry.tool.execute(resolved, signal);
+            guard.success(name, result);
             if (['complete_page_run'].includes(name)) terminalAccepted = true;
             await input.audit({
               runId: input.runId,
@@ -177,15 +184,17 @@ export class AgentToolRegistry {
             });
             return result;
           } catch (error) {
+            const code = safeToolErrorCode(error);
             await input.audit({
               runId: input.runId,
               toolName: name,
               phase: 'failed',
               occurredAt: new Date().toISOString(),
               durationMs: Date.now() - startedAt,
-              safeErrorCode: safeToolErrorCode(error),
+              safeErrorCode: code,
               ...evidence,
             });
+            guard.failure(name, code);
             throw error;
           }
         },

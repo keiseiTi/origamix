@@ -37,6 +37,35 @@ const registry = () => {
 };
 
 describe('Agent tool policy and budget', () => {
+  it('stops consecutive and interleaved document loops without blocking submission', async () => {
+    const value = registry();
+    const search = vi.fn(async (input: unknown) => input);
+    for (const entry of createDefaultAgentToolEntries(
+      ['search_product_docs', 'get_page_context'].map((name) => ({
+        name,
+        parameters: Type.Object({}),
+        description: name,
+        execute: search,
+      })),
+    ))
+      value.register(entry);
+    const [finish, docs, context] = value.toolsForRun({
+      runId: 'test',
+      budget: new RunBudgetController(DEFAULT_AGENT_RUN_BUDGET),
+      audit: () => undefined,
+    });
+    const signal = new AbortController().signal;
+    for (let i = 0; i < 3; i++) await docs!.execute({ i }, signal);
+    expect(docs!.available!()).toBe(false);
+    await expect(docs!.execute({}, signal)).rejects.toMatchObject({ statusCode: 422 });
+    await context!.execute({ page: 1 }, signal);
+    for (let i = 3; i < 5; i++) await docs!.execute({ i }, signal);
+    await context!.execute({ page: 2 }, signal);
+    expect(docs!.available!()).toBe(false);
+    expect(search).toHaveBeenCalledTimes(7);
+    await expect(finish!.execute({}, signal)).resolves.toBeDefined();
+  });
+
   it('rejects forged names and audits an allowed call', async () => {
     const value = registry();
     const tracker = new RunBudgetController(budget);

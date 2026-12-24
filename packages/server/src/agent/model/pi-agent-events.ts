@@ -1,3 +1,4 @@
+import { canonicalToolName } from './page-provider-tools';
 import { createHash } from 'node:crypto';
 import type { Agent } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage } from '@earendil-works/pi-ai';
@@ -51,6 +52,9 @@ export const subscribeModelEvents = (
         type: 'model_usage',
         metrics: {
           ...inputMetrics,
+          ...(/^[a-zA-Z0-9._:/-]{1,128}$/.test(message.model)
+            ? { responseModel: message.model }
+            : {}),
           inputTokens: turnUsage.inputTokens,
           outputTokens: turnUsage.outputTokens,
           cacheReadTokens: piUsage.cacheRead,
@@ -90,14 +94,14 @@ export const subscribeModelEvents = (
           await emit({
             type: 'tool_start',
             toolCallId: event.toolCallId,
-            toolName: event.toolName,
+            toolName: canonicalToolName(event.toolName),
             input: event.args,
           });
         } else if (event.type === 'tool_execution_end') {
           await emit({
             type: 'tool_end',
             toolCallId: event.toolCallId,
-            toolName: event.toolName,
+            toolName: canonicalToolName(event.toolName),
             result: event.isError ? event.result : (event.result?.details ?? event.result),
             isError: event.isError,
           });
