@@ -1,3 +1,4 @@
+import { disabledField } from '../definition/common-fields';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 
@@ -38,11 +39,7 @@ const material = defineMaterial({
             field: 'defaultChecked',
             uiType: 'checkbox',
           },
-          {
-            label: '禁用',
-            field: 'disabled',
-            uiType: 'checkbox',
-          },
+          disabledField(),
           {
             schema: { type: 'string', enum: ['medium', 'small'] },
             label: '尺寸',

@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import React from 'react';
 import { Input as AntdInput, type InputProps } from 'antd';
@@ -19,14 +20,7 @@ export const Input = (props: IProps) => {
     defaultValue,
     type,
     visibilityToggle,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
     om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
     ...rest
   } = props;
   const [current, change] = useRuntimeValue('value', value, defaultValue ?? '', om_setRuntimeState);
@@ -35,7 +29,7 @@ export const Input = (props: IProps) => {
   return (
     <Control
       {...(type === 'password' ? { visibilityToggle: visibilityToggle ?? false } : { type })}
-      {...rest}
+      {...controlProps(rest)}
       value={current}
       onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
         change(event.target.value);

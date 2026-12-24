@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import { Select as AntdSelect, type SelectProps } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
@@ -6,20 +7,7 @@ export type IProps = MaterialEventProps<SelectProps, 'onChange'> & MaterialCompo
 
 import { useRuntimeValue } from '../runtime-state';
 export const Select = (props: IProps) => {
-  const {
-    value,
-    defaultValue,
-    onChange,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
-    om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
-    ...rest
-  } = props;
+  const { value, defaultValue, onChange, om_setRuntimeState, ...rest } = props;
   const [current, change] = useRuntimeValue(
     'value',
     value,
@@ -28,7 +16,7 @@ export const Select = (props: IProps) => {
   );
   return (
     <AntdSelect
-      {...rest}
+      {...controlProps(rest)}
       value={current}
       onChange={(...args) => {
         change(args[0] ?? (props.mode ? [] : null));

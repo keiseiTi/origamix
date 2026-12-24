@@ -1,4 +1,4 @@
-import { registerRuntimeMaterial } from './runtime-state';
+import { registerRuntimeMaterial } from './register-material';
 import components from './generated/runtime-components';
 
 export { RuntimeProvider } from './runtime-provider';

@@ -1,3 +1,4 @@
+import { disabledField, allowClearField } from '../definition/common-fields';
 import { SelectOptionsEditor } from '../property-editors/options/options-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
@@ -90,16 +91,8 @@ const material = defineMaterial({
               ],
             },
           },
-          {
-            label: '禁用',
-            field: 'disabled',
-            uiType: 'checkbox',
-          },
-          {
-            label: '允许清除',
-            field: 'allowClear',
-            uiType: 'checkbox',
-          },
+          disabledField(),
+          allowClearField(),
           {
             label: '支持搜索',
             field: 'showSearch',

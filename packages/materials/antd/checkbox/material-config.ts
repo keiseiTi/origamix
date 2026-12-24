@@ -1,3 +1,4 @@
+import { disabledField } from '../definition/common-fields';
 import { OptionsEditor } from '../property-editors/options/options-editor';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
@@ -58,11 +59,7 @@ const material = defineMaterial({
             render: OptionsEditor,
             resetOnValueChange: false,
           },
-          {
-            label: '禁用',
-            field: 'disabled',
-            uiType: 'checkbox',
-          },
+          disabledField(),
         ],
       },
     ],

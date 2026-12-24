@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import React from 'react';
 import { Checkbox as AntdCheckbox } from 'antd';
@@ -11,25 +12,11 @@ export interface IProps
 
 import { useRuntimeValue } from '../runtime-state';
 export const Checkbox = (props: IProps) => {
-  const {
-    label,
-    value,
-    defaultValue,
-    onChange,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
-    om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
-    ...rest
-  } = props;
+  const { label, value, defaultValue, onChange, om_setRuntimeState, ...rest } = props;
   const [current, change] = useRuntimeValue('value', value, defaultValue ?? [], om_setRuntimeState);
   return (
     <AntdCheckbox.Group
-      {...rest}
+      {...controlProps(rest)}
       value={current}
       onChange={(...args) => {
         change(args[0]);

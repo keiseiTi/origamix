@@ -33,5 +33,7 @@ export const layoutIconNames = [
   'MenuFoldOutlined',
   'MenuUnfoldOutlined',
 ] as const;
+
 export type LayoutIconName = (typeof layoutIconNames)[number];
+
 export const LayoutIconNameSchema = Type.Union(layoutIconNames.map((name) => Type.Literal(name)));

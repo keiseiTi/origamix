@@ -1,15 +1,12 @@
+import { RuntimeErrorBoundary } from './error-boundary';
+import { usePageObservation } from './use-page-observation';
 import { AppContext } from './app-context';
-import {
-  createObservation,
-  type RuntimeObservation,
-  type RuntimeObserver,
-} from '../core/observation';
+import { type RuntimeObservation, type RuntimeObserver } from '../core/observation';
 import { usePageNavigation } from './page-navigation';
 import { createPageEngine, createElementCallbacks } from '../core/page';
 import type { RuntimeSchema as Schema, RuntimeEngine as Engine } from '../core/types';
 import type { MaterialRegistry } from './types';
 import {
-  Component,
   useMemo,
   useContext,
   useCallback,
@@ -17,12 +14,10 @@ import {
   useRef,
   useLayoutEffect,
   useSyncExternalStore,
-  type ErrorInfo,
   type ReactNode,
 } from 'react';
 import { MaterialView, renderLayout } from './renderer';
 import {
-  DiagnosticsContext,
   DiagnosticsProvider,
   useRuntimeDiagnostic,
   type RuntimeDiagnosticsProps,
@@ -35,43 +30,6 @@ export const findUnknownMaterialTypes = (schema: Schema, materials: MaterialRegi
     (type) => !(type in materials),
   );
 };
-
-interface ErrorBoundaryProps {
-  children: ReactNode;
-  renderError?: (error: Error, retry: () => void) => ReactNode;
-}
-
-export class RuntimeErrorBoundary extends Component<ErrorBoundaryProps, { error: Error | null }> {
-  static contextType = DiagnosticsContext;
-  declare context: React.ContextType<typeof DiagnosticsContext>;
-  state = { error: null as Error | null };
-
-  static getDerivedStateFromError(error: Error): { error: Error } {
-    return { error };
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('Origamix page render failed', error, info.componentStack);
-    this.context?.set(this, { code: 'RENDER_ERROR', stage: 'render', safeMessage: '页面渲染失败' });
-  }
-
-  componentWillUnmount(): void {
-    this.context?.set(this, null);
-  }
-
-  render(): ReactNode {
-    if (!this.state.error) return this.props.children;
-    const retry = (): void => {
-      this.context?.set(this, null);
-      this.setState({ error: null });
-    };
-    return (
-      this.props.renderError?.(this.state.error, retry) ?? (
-        <main role='alert'>页面渲染失败：{this.state.error.message}</main>
-      )
-    );
-  }
-}
 
 /** Subscribe per element so another element's event never remounts a focused input. */
 const RuntimeElement = ({
@@ -222,39 +180,7 @@ export const OrigamixPage = ({
   onRenderError,
   renderElementError,
 }: OrigamixPageProps): React.JSX.Element => {
-  const observationSink = useRef(onObservation);
-
-  useLayoutEffect(() => {
-    observationSink.current = onObservation;
-  }, [onObservation]);
-
-  const enabled = Boolean(onObservation);
-
-  const observation = useMemo(() => {
-    if (!enabled) return null;
-    const started = performance.now();
-    const observer = createObservation((record) => observationSink.current?.(record));
-    let status: 'ready' | 'degraded' | 'failed' | undefined;
-    let durationMs: number | undefined;
-    return {
-      observer,
-      report: (diagnostics: RuntimeDiagnostic[]) => {
-        const renderDiagnostics = diagnostics.filter((entry) => entry.stage !== 'event');
-        const next = renderDiagnostics.some(
-          (entry) => !entry.elementId || entry.elementId === schema.layout.root,
-        )
-          ? 'failed'
-          : renderDiagnostics.length
-            ? 'degraded'
-            : 'ready';
-        if (next === status) return;
-        status = next;
-        durationMs ??= performance.now() - started;
-        observer.emit({ kind: 'render', status, durationMs });
-      },
-    };
-  }, [enabled, schema, materials]);
-
+  const observation = usePageObservation({ schema, materials, onObservation });
   return (
     <DiagnosticsProvider
       onOutcome={onOutcome}

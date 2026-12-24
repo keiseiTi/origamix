@@ -21,9 +21,12 @@ src/
     app/               应用实例、变量、凭证和请求
     page.ts            页面引擎组装和元素事件分发
     page-navigation.ts 页面跳转校验和引擎绑定
-    logic-nodes.ts     流程节点动作
+    logic-nodes.ts     流程节点注册与动作
+    request-node.ts    请求参数、契约检查和响应解析
+    material-session.ts 每个引擎独立持有的物料能力、实时值和绑定
+    execution-order.ts 可达节点的执行顺序
     execute.ts         HyperValue 求值
-    material-state.ts  物料状态、能力和事件载荷
+    material-state.ts  物料状态、能力和字段写入
   react/               React 适配层
     page.tsx           页面会话生命周期和元素订阅
     design.tsx         编辑态渲染
@@ -184,3 +187,7 @@ import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 在创建路由前等待 `app.initialize()`。配置了 `application.onInit` 时，应用复用流程引擎执行一次初始化。并发调用共享同一 Promise，成功后重复调用不会再运行。可通过 `app.status` 读取 created、initializing、ready、error 或 disposed。
 
 请求返回配置的认证失效状态码时，条件节点仍能读取结果。其他请求错误和脚本异常会中止初始化，清空认证状态并恢复变量默认值。再次调用 `initialize()` 可重试。销毁实例会取消进行中的初始化，并阻止已结束流程的异步回调继续写入。
+
+## 源码阅读入口
+
+[流程入口](src/core/flow.ts) 在每次回调开始时复制事件首参。节点从本次执行上下文读取 event.payload 和节点结果。引擎销毁时取消请求并清理[属性绑定](src/core/property-binding.ts)。

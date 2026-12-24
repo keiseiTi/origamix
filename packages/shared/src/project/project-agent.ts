@@ -11,6 +11,7 @@ const projectId = Type.String({ pattern: '^project_[A-Za-z0-9_-]+$', maxLength: 
 const id = Type.String({ pattern: '^[A-Za-z0-9_-]+$', minLength: 1, maxLength: 64 });
 const pageId = Type.String({ pattern: '^page_[A-Za-z0-9_-]+$', maxLength: 128 });
 
+// Submission and history queries
 export const ProjectAgentStartSchema = Type.Object(
   {
     projectId,
@@ -44,6 +45,7 @@ export const ProjectAgentConversationQuerySchema = Type.Object(
 );
 export const ProjectAgentRunQuerySchema = Type.Object({ projectId, runId: id }, strict);
 
+// Plan actions and page references
 const pageTarget = Type.Union([
   Type.Object({ pageId }, strict),
   Type.Object({ createdBy: id }, strict),
@@ -85,6 +87,33 @@ export type ProjectAgentPlan = Static<typeof ProjectAgentPlanSchema>;
 export const isProjectAgentPlan = (value: unknown): value is ProjectAgentPlan =>
   Check(ProjectAgentPlanSchema, value);
 
+export const ProjectAgentResumeSchema = Type.Object(
+  {
+    projectId,
+    runId: id,
+    submissionId: id,
+    expectedPageRunId: Type.Optional(id),
+    pageId: Type.Optional(pageId),
+    newPage: Type.Optional(newPage),
+    optionId: Type.Optional(id),
+    message: Type.Optional(text),
+  },
+  strict,
+);
+export type ProjectAgentResume = Static<typeof ProjectAgentResumeSchema>;
+
+export const ProjectAgentDecisionSchema = Type.Object(
+  {
+    projectId,
+    runId: id,
+    operationId: id,
+    decision: Type.Union([Type.Literal('approve'), Type.Literal('reject')]),
+  },
+  strict,
+);
+export type ProjectAgentDecision = Static<typeof ProjectAgentDecisionSchema>;
+
+// Model output and clarification
 export const ProjectAgentClarificationSchema = Type.Object(
   {
     question: text,
@@ -137,6 +166,7 @@ export const ProjectAgentConfirmationSchema = Type.Object(
   strict,
 );
 
+// Durable execution records
 export const ProjectAgentStepSchema = Type.Object(
   {
     stepId: id,
@@ -250,29 +280,3 @@ export const isProjectAgentConversationList = (
   value: unknown,
 ): value is Static<typeof ProjectAgentConversationListSchema> =>
   Check(ProjectAgentConversationListSchema, value);
-
-export const ProjectAgentResumeSchema = Type.Object(
-  {
-    projectId,
-    runId: id,
-    submissionId: id,
-    expectedPageRunId: Type.Optional(id),
-    pageId: Type.Optional(pageId),
-    newPage: Type.Optional(newPage),
-    optionId: Type.Optional(id),
-    message: Type.Optional(text),
-  },
-  strict,
-);
-export type ProjectAgentResume = Static<typeof ProjectAgentResumeSchema>;
-
-export const ProjectAgentDecisionSchema = Type.Object(
-  {
-    projectId,
-    runId: id,
-    operationId: id,
-    decision: Type.Union([Type.Literal('approve'), Type.Literal('reject')]),
-  },
-  strict,
-);
-export type ProjectAgentDecision = Static<typeof ProjectAgentDecisionSchema>;

@@ -152,3 +152,7 @@ Materials 保持一个包，通过 `antd`、`antd/editor`、`antd/manifest` 区�
 支持表单绑定的控件在 `defineMaterial` 中声明 `formField: true`，按需声明 `valueProp`（默认 `value`）。构建时组合公共字段协议，antd.form 插件在 Editor 中提供独立“表单项”面板；仅在最近的表单祖先内展示，允许中间包含布局容器，不修改共享 panels。字段名、标签、提示、必填与校验规则分别存于 `fieldName`、`fieldLabel`、`fieldTooltip`、`fieldRequired`、`fieldRules`。设计态展示 Form.Item 外观，运行态在最近的 Form 上下文中绑定值并校验；表单外的配置保留但不启用。规则支持长度、数值范围、邮箱、网址和正则，使用声明式数据，不保存回调。字段名在同一表单的全部后代中唯一，嵌套表单独立计数。
 
 `/antd/editor` 导出 `createAntdFormPlugin` 与 `editorPlugins`。App 通过 EditorMaterialRegistration.plugins 安装到统一插件宿主。defineMaterial 保留 formField 标记并生成协议，不再隐式注入 Form 面板；插件采用同一 EditorPlugin 契约，元数据工厂仅使用其类型，避免 Node Manifest/注册检查加载 Monaco。面板字段由已安装 Manifest 验证，布局和原子物料配置保持原样。运行时及纯 Manifest 发布入口不引用 Editor。
+
+## 源码阅读入口
+
+[运行时注册](antd/register-material.tsx) 连接物料与表单。[字段组件](antd/form/runtime-field.tsx) 注册时只同步当前字段。批量赋值和重置仍通过 [Form](antd/form/index.tsx) 同步整表。

@@ -6,6 +6,7 @@ import { ProjectMenuItemSchema, ProjectShellSchema, projectShellIssue } from './
 const pageId = Type.String({ pattern: '^page_[A-Za-z0-9_-]+$', maxLength: 128 });
 const menuId = ProjectMenuItemSchema.properties.id;
 const text = Type.String({ minLength: 1, maxLength: 4000 });
+
 const operation = <K extends string, T extends Record<string, TSchema>>(kind: K, fields: T) =>
   Type.Object({ kind: Type.Literal(kind), ...fields }, { additionalProperties: false });
 

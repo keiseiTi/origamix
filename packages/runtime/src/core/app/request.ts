@@ -5,6 +5,7 @@ const validURL = (url: URL) => {
     throw new Error('请求地址必须使用 HTTP 或 HTTPS');
   return url;
 };
+
 export const resolveRequestURL = (path: string, base?: URL) => {
   if (/^https?:\/\//i.test(path)) return validURL(new URL(path));
   if (!base || /^(?:\/\/|[a-z][a-z\d+.-]*:)|\\/i.test(path) || !path.trim())
@@ -29,6 +30,7 @@ export const createTransport = (
   let token = '',
     authenticated = false,
     generation = 0;
+
   const listeners = new Set<() => void>();
   const change = (next: string, active: boolean) => {
     signal.throwIfAborted();
@@ -48,6 +50,7 @@ export const createTransport = (
     { once: true },
   );
   const clear = () => change('', false);
+
   const session = Object.freeze({
     isAuthenticated: () => authenticated,
     setToken: (value: string) => {
@@ -74,6 +77,7 @@ export const createTransport = (
       };
     },
   });
+
   const send = async (url: URL, options: RequestInit = {}) => {
     if (workbenchOrigin !== undefined && url.origin === workbenchOrigin)
       throw new Error('应用预览不能访问工作台地址');
@@ -120,6 +124,7 @@ export const createTransport = (
       clear();
     return response;
   };
+
   return {
     auth: session,
     simulateLogin: () => change('', true),

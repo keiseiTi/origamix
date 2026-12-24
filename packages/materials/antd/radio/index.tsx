@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import { Radio as AntdRadio, type RadioGroupProps } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
@@ -9,21 +10,7 @@ export interface IProps
 
 import { useRuntimeValue } from '../runtime-state';
 export const Radio = (props: IProps) => {
-  const {
-    label,
-    value,
-    defaultValue,
-    onChange,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
-    om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
-    ...rest
-  } = props;
+  const { label, value, defaultValue, onChange, om_setRuntimeState, ...rest } = props;
   const [current, change] = useRuntimeValue(
     'value',
     value,
@@ -32,7 +19,7 @@ export const Radio = (props: IProps) => {
   );
   return (
     <AntdRadio.Group
-      {...rest}
+      {...controlProps(rest)}
       value={current}
       onChange={(event) => {
         change(event.target.value);

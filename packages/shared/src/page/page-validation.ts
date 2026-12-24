@@ -53,10 +53,11 @@ const result = (errors: ErrorObject[] | null | undefined): ValidationResult => {
   return { valid: !errors, errors: errors ? [...errors] : [] };
 };
 
-const validatePageSemantics = (page: OrigamixPageSchema): SemanticError[] => {
-  const errors: SemanticError[] = [];
-  const elementIds = new Set(Object.keys(page.elements));
-
+const validateLayout = (
+  page: OrigamixPageSchema,
+  elementIds: Set<string>,
+  errors: SemanticError[],
+) => {
   if (!elementIds.has(page.layout.root)) {
     errors.push({
       code: 'ROOT_NOT_FOUND',
@@ -126,9 +127,12 @@ const validatePageSemantics = (page: OrigamixPageSchema): SemanticError[] => {
     }
     visit(elementId);
   }
-
-  for (const [flowId, flow] of Object.entries(page.flows))
-    errors.push(...validateFlowSemantics(flow, `/flows/${flowPointer(flowId)}`));
+};
+const validateBindings = (
+  page: OrigamixPageSchema,
+  elementIds: Set<string>,
+  errors: SemanticError[],
+) => {
   const bindings = new Set<string>();
   for (const [index, binding] of page.bindElements.entries()) {
     const key = JSON.stringify([binding.id, binding.event]);
@@ -144,6 +148,15 @@ const validatePageSemantics = (page: OrigamixPageSchema): SemanticError[] => {
       });
     bindings.add(key);
   }
+};
+const validatePageSemantics = (page: OrigamixPageSchema): SemanticError[] => {
+  const errors: SemanticError[] = [];
+  const elementIds = new Set(Object.keys(page.elements));
+
+  validateLayout(page, elementIds, errors);
+  for (const [flowId, flow] of Object.entries(page.flows))
+    errors.push(...validateFlowSemantics(flow, `/flows/${flowPointer(flowId)}`));
+  validateBindings(page, elementIds, errors);
   return errors;
 };
 

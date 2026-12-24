@@ -52,16 +52,17 @@ export type MaterialManifest = Readonly<{
   constraints: readonly string[];
 }>;
 
-export type ValidationMaterialManifest = Readonly<{
-  role?: MaterialRole;
-  type: string;
-  version: string;
-  propsSchema: JsonSchema;
-  acceptsChildren: boolean;
-  layout?: MaterialLayout;
-  allowedParentTypes?: readonly string[];
-  context: MaterialManifest['context'];
-}>;
+export type ValidationMaterialManifest = Pick<
+  MaterialManifest,
+  | 'type'
+  | 'version'
+  | 'propsSchema'
+  | 'acceptsChildren'
+  | 'layout'
+  | 'allowedParentTypes'
+  | 'context'
+> &
+  Partial<Pick<MaterialManifest, 'role'>>;
 
 export type MaterialManifestCatalog = Readonly<{
   formatVersion: typeof MATERIAL_MANIFEST_FORMAT_VERSION;
@@ -72,16 +73,25 @@ export type MaterialManifestCatalog = Readonly<{
   materials: readonly MaterialManifest[];
 }>;
 
-export type AgentMaterialSummary = Readonly<{
-  type: string;
-  title: string;
-  description: string;
-  role: MaterialRole;
-  keywords: readonly string[];
-  defaultProps: Readonly<Record<string, unknown>>;
-  acceptsChildren: boolean;
-  layout?: MaterialLayout;
-  allowedParentTypes?: readonly string[];
-  usage: string;
-  constraints: readonly string[];
-}>;
+export type AgentMaterialSummary = Pick<
+  MaterialManifest,
+  | 'type'
+  | 'title'
+  | 'description'
+  | 'role'
+  | 'keywords'
+  | 'defaultProps'
+  | 'acceptsChildren'
+  | 'layout'
+  | 'allowedParentTypes'
+  | 'usage'
+  | 'constraints'
+>;
+
+export type RuntimeMaterialMetadata = Pick<
+  MaterialManifest,
+  'context' | 'defaultProps' | 'valueProp'
+> &
+  Partial<Pick<MaterialManifest, 'role'>>;
+export const getMaterialValueProp = (material?: Pick<MaterialManifest, 'valueProp'>) =>
+  material?.valueProp ?? 'value';

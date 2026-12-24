@@ -1,11 +1,7 @@
 import { createEngine } from './engine';
 import { withFlowEngine } from './flow';
 import { createLogicNodes } from './logic-nodes';
-import {
-  installMaterialState,
-  bindMaterialEventPayloads,
-  captureRuntimeEvent,
-} from './material-state';
+import { installMaterialState } from './material-state';
 import type { RuntimeObserver } from './observation';
 import { bindPageNavigation, type PageNavigation } from './page-navigation';
 import type { RuntimeEngine, RuntimeSchema } from './types';
@@ -32,10 +28,10 @@ export const createPageEngine = ({
     engine,
     schema,
     observer,
-    logicNodes: { start: captureRuntimeEvent, ...createLogicNodes() },
+    logicNodes: { start: () => undefined, ...createLogicNodes() },
     onError,
   });
-  bindMaterialEventPayloads(engine);
+
   return engine;
 };
 

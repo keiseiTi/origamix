@@ -14,6 +14,7 @@ export const VersionedStackReferenceSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export const ProjectStackSchema = Type.Object(
   {
     framework: Type.String({ minLength: 1 }),
@@ -21,7 +22,9 @@ export const ProjectStackSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type ProjectStack = Static<typeof ProjectStackSchema>;
+
 export const BUILTIN_PROJECT_STACK = {
   framework: 'react',
   materialSet: { id: 'official-antd', version: MATERIAL_CONTRACT_VERSION },
@@ -36,6 +39,7 @@ export const resolveProjectStack = (descriptor: unknown): ProjectStack => {
   if (!Value.Check(ProjectStackSchema, stack)) throw new Error('项目技术栈配置无效');
   return structuredClone(stack);
 };
+
 export const projectStackCompatibilityIssue = (stack: ProjectStack): string | null => {
   if (stack.framework !== BUILTIN_PROJECT_STACK.framework)
     return `当前应用不支持框架 ${stack.framework}`;
@@ -47,6 +51,7 @@ export const projectStackCompatibilityIssue = (stack: ProjectStack): string | nu
     MATERIAL_CONTRACT_VERSION,
   );
 };
+
 export const validateResolvedProjectStack = (value: unknown): ProjectStack => {
   if (!Value.Check(ProjectStackSchema, value)) throw new Error('项目技术栈响应无效');
   const issue = projectStackCompatibilityIssue(value);

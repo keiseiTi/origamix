@@ -1,6 +1,6 @@
-import { useCollectionDraft, type CollectionEditorProps } from '../collection/use-collection-draft';
+import { type CollectionEditorProps } from '../collection/use-collection-draft';
 import { Choice } from '@/editor-controls/choice';
-import { useRef } from 'react';
+
 import { ArrowDown, ArrowUp, Plus, Settings2, Trash2 } from 'lucide-react';
 import {
   Button,
@@ -14,36 +14,23 @@ import {
   DialogTrigger,
   Input,
 } from '@origamix/ui';
-import { validateColumns } from '../../utils/structured-data-validation';
+import { useColumnsDraft } from './use-columns-draft';
 
-type Column = Record<string, unknown>;
-const readColumns = (value: unknown): Column[] =>
-  Array.isArray(value)
-    ? value.map((column) =>
-        column && typeof column === 'object' && !Array.isArray(column)
-          ? { ...column }
-          : { title: '', dataIndex: '' },
-      )
-    : [];
-
-export const ColumnsEditor = ({ value, onChange }: CollectionEditorProps) => {
-  const columns = readColumns(value);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const commit = (next: Column[], deletedIndex?: number) => {
-    // The host remounts custom controls after a value commit; focus their replacement controls.
-    const host = triggerRef.current?.parentElement?.parentElement;
-    onChange?.(next);
-    requestAnimationFrame(() => {
-      const deletes = host?.querySelectorAll<HTMLButtonElement>('[data-column-delete]');
-      const target =
-        deletedIndex !== undefined && deletes?.length
-          ? deletes[Math.min(deletedIndex, deletes.length - 1)]
-          : host?.querySelector<HTMLButtonElement>('[data-columns-trigger]');
-      target?.focus();
-    });
-  };
-  const { open, onOpenChange, draft, error, change, move, add, remove, confirm, deleteItem } =
-    useCollectionDraft(columns, validateColumns, commit);
+export const ColumnsEditor = (props: CollectionEditorProps) => {
+  const {
+    columns,
+    triggerRef,
+    open,
+    onOpenChange,
+    draft,
+    error,
+    change,
+    move,
+    add,
+    remove,
+    confirm,
+    deleteItem,
+  } = useColumnsDraft(props);
   return (
     <div className='min-w-0 space-y-2'>
       <div className='overflow-hidden rounded-md border border-border'>
@@ -80,7 +67,7 @@ export const ColumnsEditor = ({ value, onChange }: CollectionEditorProps) => {
                       type='button'
                       variant='ghost'
                       size='icon-xs'
-                      disabled={!onChange}
+                      disabled={!props.onChange}
                       data-column-delete
                       aria-label={`删除列 ${index + 1}：${String(column.title ?? '未命名')}`}
                       title='删除列'
@@ -117,7 +104,7 @@ export const ColumnsEditor = ({ value, onChange }: CollectionEditorProps) => {
               size='sm'
               className='w-full'
               data-columns-trigger
-              disabled={!onChange}
+              disabled={!props.onChange}
             />
           }
         >

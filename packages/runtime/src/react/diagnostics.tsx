@@ -17,9 +17,11 @@ export interface RuntimeDiagnostic {
   elementId?: string;
   scope?: 'page' | 'layout';
 }
+
 export type RuntimeOutcome =
   | { outcome: 'success'; diagnostics: RuntimeDiagnostic[] }
   | { outcome: 'failed'; diagnostics: RuntimeDiagnostic[] };
+
 export interface ElementErrorPresentation {
   diagnostic: RuntimeDiagnostic;
   /** Local debugging only; do not forward raw exceptions through diagnostic transport. */

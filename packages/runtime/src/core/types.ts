@@ -37,6 +37,7 @@ export interface RuntimeEngine {
 export interface FlowExecuteContext<T> {
   data: T;
   engine: RuntimeEngine;
+  event?: Readonly<{ payload: unknown }>;
   lastReturnedVal?: Record<string, unknown>;
   signal?: AbortSignal;
   observeRequest?: (

@@ -1,3 +1,4 @@
+import { disabledField } from '../definition/common-fields';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 
@@ -99,11 +100,7 @@ const material = defineMaterial({
               ],
             },
           },
-          {
-            label: '禁用',
-            field: 'disabled',
-            uiType: 'checkbox',
-          },
+          disabledField(),
           {
             label: '只读',
             field: 'readOnly',

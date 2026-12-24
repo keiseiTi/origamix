@@ -1,3 +1,4 @@
+import { disabledField, allowClearField } from '../definition/common-fields';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 
@@ -103,21 +104,13 @@ const InputMaterial = defineMaterial({
               ],
             },
           },
-          {
-            label: '禁用',
-            field: 'disabled',
-            uiType: 'checkbox',
-          },
+          disabledField(),
           {
             label: '只读',
             field: 'readOnly',
             uiType: 'checkbox',
           },
-          {
-            label: '允许清除',
-            field: 'allowClear',
-            uiType: 'checkbox',
-          },
+          allowClearField(),
           {
             schema: { type: 'number', minimum: 0, maximum: 1000 },
             label: '最大长度',

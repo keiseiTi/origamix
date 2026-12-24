@@ -20,7 +20,9 @@ export const InitializationSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type Initialization = Static<typeof InitializationSchema>;
+
 export const initializationNodeTypes = [
   'start',
   'interfaceRequest',
@@ -28,6 +30,7 @@ export const initializationNodeTypes = [
   'customJS',
   'setGlobalVariable',
 ] as const;
+
 const isInitializationNode = (type: string): type is (typeof initializationNodeTypes)[number] =>
   initializationNodeTypes.some((value) => value === type);
 

@@ -2,11 +2,11 @@ import { ApplicationConfigSchema } from './application.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { InitialLayoutVariantSchema, ProjectRoutingSchema } from './project-routing.ts';
-
 import { LayoutIconNameSchema } from './layout-icons.ts';
 
 const pageId = Type.String({ pattern: '^page_[A-Za-z0-9_-]+$' });
 const menuId = Type.String({ pattern: '^[A-Za-z0-9_-]{1,80}$' });
+
 export const ProjectMenuItemSchema = Type.Object(
   {
     id: menuId,
@@ -18,6 +18,7 @@ export const ProjectMenuItemSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export const ProjectShellSchema = Type.Object(
   {
     title: Type.String({ maxLength: 80 }),
@@ -31,15 +32,20 @@ export const ProjectShellSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type ProjectShell = Static<typeof ProjectShellSchema>;
+
 export type ProjectMenuItem = Static<typeof ProjectMenuItemSchema>;
+
 export const defaultProjectShell = (): ProjectShell => ({
   title: '',
   logo: '',
   standalonePageIds: [],
 });
+
 export const isProjectLogo = (value: string): boolean =>
   value === '' || /^(?:https?:\/\/[^/\s\\?#@]+(?:[/?#][^\s\\]*)?|\/(?!\/)[^\s\\]*)$/i.test(value);
+
 export const readProjectShell = (manifest: {
   shell: unknown;
   pages: readonly { pageId: string }[];
@@ -49,6 +55,7 @@ export const readProjectShell = (manifest: {
   if (issue) throw new Error(issue);
   return manifest.shell;
 };
+
 export const projectShellIssue = (
   shell: ProjectShell,
   pages: readonly { pageId: string }[],
@@ -81,6 +88,7 @@ export const projectShellIssue = (
   }
   return null;
 };
+
 export const ProjectSettingsUpdateSchema = Type.Object(
   {
     projectId: Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' }),
@@ -98,7 +106,9 @@ export const ProjectSettingsUpdateSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+
 export type ProjectSettingsUpdate = Static<typeof ProjectSettingsUpdateSchema>;
+
 export const PROJECT_SETTINGS_AGENT_ACTIVE = 40901;
 
 export interface ProjectSettings extends ProjectSettingsUpdate {

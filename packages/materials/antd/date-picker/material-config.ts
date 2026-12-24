@@ -1,3 +1,4 @@
+import { allowClearField } from '../definition/common-fields';
 import { lazy } from 'react';
 import { defineMaterial } from '../definition/define-material';
 
@@ -150,11 +151,7 @@ const material = defineMaterial({
             uiType: 'checkbox',
             defaultValue: false,
           },
-          {
-            label: '允许清除',
-            field: 'allowClear',
-            uiType: 'checkbox',
-          },
+          allowClearField(),
           {
             label: '弹层位置',
             field: 'placement',

@@ -1,10 +1,5 @@
 import { scriptContext } from './app/script';
-import {
-  assertRuntimeField,
-  assertRuntimeMethod,
-  runtimeEvent,
-  readRuntimeState,
-} from './material-state';
+import { assertRuntimeField, assertRuntimeMethod, readRuntimeState } from './material-state';
 import type { HyperValue } from '@origamix/shared';
 import type { FlowExecuteContext } from './types';
 
@@ -41,7 +36,7 @@ export const resolveHyperContext = (context: Context, reference: string): unknow
       return readPath(context.lastReturnedVal?.[name], path);
     case 'event': {
       if (name !== 'payload') throw new Error('Unknown event reference');
-      return readPath(runtimeEvent(context), path);
+      return readPath(context.event?.payload, path);
     }
     case 'state': {
       const element = context.engine.elements[name];

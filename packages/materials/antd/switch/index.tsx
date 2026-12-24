@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import { Switch as AntdSwitch, type SwitchProps } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
@@ -6,20 +7,7 @@ export type IProps = MaterialEventProps<SwitchProps, 'onChange'> & MaterialCompo
 
 import { useRuntimeValue } from '../runtime-state';
 export const Switch = (props: IProps) => {
-  const {
-    checked,
-    defaultChecked,
-    onChange,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
-    om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
-    ...rest
-  } = props;
+  const { checked, defaultChecked, onChange, om_setRuntimeState, ...rest } = props;
   const [current, change] = useRuntimeValue(
     'checked',
     checked,
@@ -28,7 +16,7 @@ export const Switch = (props: IProps) => {
   );
   return (
     <AntdSwitch
-      {...rest}
+      {...controlProps(rest)}
       checked={current}
       onChange={(...args) => {
         change(args[0]);

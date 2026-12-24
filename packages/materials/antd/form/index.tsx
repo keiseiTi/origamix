@@ -1,6 +1,6 @@
 import type { MaterialEventProps } from '@/runtime-material';
 import { MaterialGrid, type GridColumns } from '../grid';
-import { FormRuntimeContext } from '../runtime-state';
+import { FormRuntimeContext } from './form-context';
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { Form as AntdForm, theme, type FormProps } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
@@ -47,15 +47,20 @@ const FormContent = (props: FormContentProps) => {
   }, [form, om_setRuntimeState]);
   const fieldContext = useMemo(
     () => ({
-      sync: publish,
+      // A field registration or a single flow write must not republish every sibling.
+      syncField: (name: string) => {
+        fieldPublishers.current.get(name)?.(form.getFieldValue(name));
+        // A reset can restore a default in the publisher. Read the form after that write.
+        om_setRuntimeState?.({ value: form.getFieldsValue(true) });
+      },
       register: (name: string, send: (value: unknown) => void) => {
         fieldPublishers.current.set(name, send);
         return () => {
-          fieldPublishers.current.delete(name);
+          if (fieldPublishers.current.get(name) === send) fieldPublishers.current.delete(name);
         };
       },
     }),
-    [publish],
+    [form, om_setRuntimeState],
   );
 
   useLayoutEffect(() => {

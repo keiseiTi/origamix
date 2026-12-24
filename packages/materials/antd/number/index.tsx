@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import { InputNumber as AntdInputNumber, type InputNumberProps } from 'antd';
 import type { RuntimeMaterialProps as MaterialComponentProps } from '@';
@@ -7,21 +8,7 @@ export type IProps = MaterialEventProps<InputNumberProps, 'onChange' | 'onPressE
 
 import { useRuntimeValue } from '../runtime-state';
 export const Number = (props: IProps) => {
-  const {
-    value,
-    defaultValue,
-    onChange,
-    onPressEnter,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
-    om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
-    ...rest
-  } = props;
+  const { value, defaultValue, onChange, onPressEnter, om_setRuntimeState, ...rest } = props;
   const [current, change] = useRuntimeValue(
     'value',
     value,
@@ -30,7 +17,7 @@ export const Number = (props: IProps) => {
   );
   return (
     <AntdInputNumber
-      {...rest}
+      {...controlProps(rest)}
       value={current}
       onChange={(next) => {
         const numeric = next === null ? null : globalThis.Number(next);

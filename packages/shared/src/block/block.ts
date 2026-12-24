@@ -3,7 +3,7 @@ import { Check } from '@sinclair/typebox/value';
 import { PageSchema, type OrigamixPageSchema } from '../page/page-schema.ts';
 import { isPageSchema } from '../page/page-validation.ts';
 import type { SchemaOperation } from '../page/schema-operation.ts';
-import { isHyperValue } from '../flow/hyper-value.ts';
+import { createBlockReferences, expandBlockFlows } from './block-references.ts';
 
 export const BlockDefinitionSchema = Type.Object(
   {
@@ -26,8 +26,7 @@ export const BlockDefinitionSchema = Type.Object(
 );
 export type BlockDefinition = Static<typeof BlockDefinitionSchema>;
 
-/** One expansion produces ordinary nodes. Only protocol references are rewritten; code is never evaluated. */
-export const instantiateBlock = (input: {
+interface BlockInput {
   block: BlockDefinition;
   schema: OrigamixPageSchema;
   parentId: string;
@@ -35,7 +34,8 @@ export const instantiateBlock = (input: {
   parameters: Record<string, string>;
   createId: () => string;
   createElementId: (type: string, isTaken: (id: string) => boolean) => string;
-}): { schema: OrigamixPageSchema; operations: SchemaOperation[]; rootId: string } => {
+}
+const prepareFragment = (input: BlockInput) => {
   const { block, schema, parentId } = input;
   if (!Check(BlockDefinitionSchema, block) || !isPageSchema(block.schema) || !isPageSchema(schema))
     throw new Error('组合模块结构无效');
@@ -75,6 +75,10 @@ export const instantiateBlock = (input: {
       (target as Record<string, unknown>)[key] = value;
     }
   }
+  return fragment;
+};
+const allocateIds = (input: BlockInput, fragment: OrigamixPageSchema) => {
+  const { schema } = input;
   const used = new Set([
     ...Object.keys(schema.elements),
     ...Object.keys(schema.flows),
@@ -97,49 +101,15 @@ export const instantiateBlock = (input: {
   const variables = new Map(
     fragment.context.globalVariables.map((variable) => [variable.name, fresh()]),
   );
-  const context = (reference: string, nodes: Map<string, string>) => {
-    const [kind, name, ...path] = reference.split('.');
-    const map =
-      kind === 'state' || kind === 'method'
-        ? elements
-        : kind === 'result'
-          ? nodes
-          : kind === 'global'
-            ? variables
-            : null;
-    if (!map) return reference;
-    const mapped = map.get(name!);
-    if (!mapped) throw new Error('模块上下文引用未声明');
-    return [kind, mapped, ...path].join('.');
-  };
-  const rewrite = (value: unknown, nodes: Map<string, string>): unknown => {
-    if (isHyperValue(value)) {
-      if (value.type === 'contextValue') return { ...value, value: context(value.value, nodes) };
-      if (value.type === 'function')
-        return {
-          ...value,
-          value: {
-            ...value.value,
-            params: value.value.params.map((param) => ({
-              ...param,
-              value: context(param.value, nodes),
-            })),
-          },
-        };
-      return value;
-    }
-    if (Array.isArray(value)) return value.map((item) => rewrite(item, nodes));
-    if (value && typeof value === 'object')
-      return Object.fromEntries(
-        Object.entries(value).map(([key, item]) => [key, rewrite(item, nodes)]),
-      );
-    return value;
-  };
-  const mapElement = (id: string) => {
-    const mapped = elements.get(id);
-    if (!mapped) throw new Error('模块引用了外部元素');
-    return mapped;
-  };
+  return { elements, flows, variables, fresh };
+};
+const expandFragment = (
+  schema: OrigamixPageSchema,
+  fragment: OrigamixPageSchema,
+  { elements, flows, variables, fresh }: ReturnType<typeof allocateIds>,
+) => {
+  const references = createBlockReferences(elements, variables);
+  const { mapElement, rewrite } = references;
   const expanded = Object.fromEntries(
     Object.entries(fragment.elements).map(([id, element]) => [
       mapElement(id),
@@ -151,57 +121,7 @@ export const instantiateBlock = (input: {
       .filter(([, children]) => children.length > 0)
       .map(([id, children]) => [mapElement(id), children.map(mapElement)]),
   );
-  const expandedFlows = Object.fromEntries(
-    Object.entries(fragment.flows).map(([id, flow]) => {
-      const nodes = new Map(Object.keys(flow.nodes).map((nodeId) => [nodeId, fresh()]));
-      const mapNode = (nodeId: string) => {
-        const mapped = nodes.get(nodeId);
-        if (!mapped) throw new Error('模块逻辑节点引用无效');
-        return mapped;
-      };
-      return [
-        flows.get(id)!,
-        {
-          startId: mapNode(flow.startId),
-          nodes: Object.fromEntries(
-            Object.entries(flow.nodes).map(([nodeId, node]) => {
-              const props = rewrite(node.props, nodes) as Record<string, unknown>;
-              if (node.type === 'setElementProps' || node.type === 'emitElementAction')
-                props.setters = (props.setters as Record<string, unknown>[]).map((setter) => ({
-                  ...setter,
-                  elementId: mapElement(String(setter.elementId)),
-                }));
-              if (node.type === 'visibleElement')
-                props.elementIds = (props.elementIds as string[]).map(mapElement);
-              if (node.type === 'openModalDrawer' || node.type === 'closeModalDrawer')
-                props.elementId = mapElement(String(props.elementId));
-              if (node.type === 'condition' && Array.isArray(props.condition))
-                props.condition = (props.condition as { value: boolean; nextNode: string }[]).map(
-                  (branch) => ({ ...branch, nextNode: mapNode(branch.nextNode) }),
-                );
-              if (node.type === 'setGlobalVariable')
-                props.setters = (props.setters as Record<string, unknown>[]).map((setter) => {
-                  if (setter.scope === 'app') return setter;
-                  const name = variables.get(String(setter.name));
-                  if (!name) throw new Error('模块变量引用无效');
-                  return { ...setter, name };
-                });
-              return [
-                mapNode(nodeId),
-                {
-                  ...node,
-                  id: mapNode(nodeId),
-                  prev: node.prev.map(mapNode),
-                  next: node.next.map(mapNode),
-                  props,
-                },
-              ];
-            }),
-          ),
-        },
-      ];
-    }),
-  );
+  const expandedFlows = expandBlockFlows(fragment, flows, variables, fresh, references);
   const bindings = fragment.bindElements.map((binding) => ({
     ...binding,
     id: mapElement(binding.id),
@@ -215,6 +135,20 @@ export const instantiateBlock = (input: {
     })),
   ];
   const rootId = mapElement(fragment.layout.root);
+  return { expanded, structure, expandedFlows, bindings, globalVariables, rootId };
+};
+/** One expansion produces ordinary nodes. Only protocol references are rewritten; code is never evaluated. */
+export const instantiateBlock = (
+  input: BlockInput,
+): { schema: OrigamixPageSchema; operations: SchemaOperation[]; rootId: string } => {
+  const { schema, parentId } = input;
+  const fragment = prepareFragment(input);
+  const ids = allocateIds(input, fragment);
+  const { expanded, structure, expandedFlows, bindings, globalVariables, rootId } = expandFragment(
+    schema,
+    fragment,
+    ids,
+  );
   const children = [...(schema.layout.structure[parentId] ?? [])];
   const index = input.index ?? children.length;
   if (!Number.isInteger(index) || index < 0 || index > children.length)
@@ -252,7 +186,7 @@ export const instantiateBlock = (input: {
       event: binding.event,
       flowId: binding.flowId,
     })),
-    ...(variables.size ? [{ operation: 'updatePageContext' as const, globalVariables }] : []),
+    ...(ids.variables.size ? [{ operation: 'updatePageContext' as const, globalVariables }] : []),
   ];
   return { schema: candidate, operations, rootId };
 };

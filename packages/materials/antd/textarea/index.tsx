@@ -1,3 +1,4 @@
+import { controlProps } from '@/runtime-material';
 import type { MaterialEventProps } from '@/runtime-material';
 import React from 'react';
 import { Input as AntdInput } from 'antd';
@@ -21,20 +22,13 @@ export const Textarea = (props: IProps) => {
     minRows,
     maxRows,
     autoSize,
-    fieldName,
-    fieldRequired,
-    fieldLabel,
     om_setRuntimeState,
-    om_mode,
-    om_readonly,
-    om_dropPlaceholder,
-    om_setContextActions,
     ...rest
   } = props;
   const [current, change] = useRuntimeValue('value', value, defaultValue ?? '', om_setRuntimeState);
   return (
     <AntdInput.TextArea
-      {...rest}
+      {...controlProps(rest)}
       value={current}
       autoSize={
         autoSize

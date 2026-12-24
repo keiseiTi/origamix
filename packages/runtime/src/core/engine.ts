@@ -1,3 +1,4 @@
+import { materialSession } from './material-session';
 import { parseLayout } from './layout';
 import type { RuntimeEngine, RuntimeSchema, Listener } from './types';
 
@@ -40,6 +41,9 @@ export const createEngine = (schema: RuntimeSchema, app?: RuntimeEngine['app']):
     dispose: () => {
       engine.disposed = true;
       controller.abort();
+      const { bindings } = materialSession(engine);
+      for (const stop of bindings.values()) stop();
+      bindings.clear();
     },
     subscribeElement: (id, listener) => {
       const group = listeners.get(id) ?? new Set<Listener>();

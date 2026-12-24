@@ -182,10 +182,12 @@ export type { HyperValue, FunctionValue } from './flow/hyper-value.ts';
 export {
   MATERIAL_MANIFEST_FORMAT_VERSION,
   getMaterialDisplay,
+  getMaterialValueProp,
 } from './material/material-manifest.ts';
 export type {
   MaterialRole,
   MaterialLayout,
+  RuntimeMaterialMetadata,
   JsonSchema,
   MaterialContextEntry,
   MaterialManifest,

@@ -2,7 +2,7 @@ import type { Material } from '@/material';
 import { createMaterialManifest, type MaterialDefinition } from '@/material-definition';
 import { createEditorMaterial } from '@/origamix-material';
 import { materialSet } from '../material-set';
-import { registerRuntimeMaterial } from '../runtime-state';
+import { registerRuntimeMaterial } from '../register-material';
 import { formFieldProperties } from '../form/field-schema';
 
 export const defineMaterial = ({

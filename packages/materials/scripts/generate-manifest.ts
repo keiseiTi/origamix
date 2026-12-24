@@ -40,6 +40,66 @@ const saveGenerated = async (fileName: string, source: string) => {
     await rm(temporary, { force: true });
   }
 };
+const serializeMaterial = (material: Material) => {
+  const manifest = material.manifest;
+  const properties = manifest.propsSchema.properties as Record<string, unknown>;
+  const undeclaredDefaults = Object.keys(manifest.defaultProps ?? {}).filter(
+    (field) => !Object.hasOwn(properties, field),
+  );
+  if (undeclaredDefaults.length)
+    throw new Error(
+      `${material.type}: defaultProps 包含协议未声明的字段：${undeclaredDefaults.join(', ')}。请删除组件自身已有的默认行为，或显式声明需要持久化的属性协议。`,
+    );
+  const validate = compileJsonSchema(manifest.propsSchema);
+  if (
+    !validate(manifest.defaultProps) ||
+    validateAntdMaterialProps(material.type, manifest.defaultProps).length
+  )
+    throw new Error(
+      `${material.type}: 默认属性不符合物料协议：${JSON.stringify(validate.errors ?? validateAntdMaterialProps(material.type, manifest.defaultProps))}`,
+    );
+  const data = {
+    ...manifest,
+    version: undefined,
+    propsSchema: {
+      ...manifest.propsSchema,
+      properties: Object.fromEntries(
+        Object.entries(manifest.propsSchema.properties as Record<string, unknown>).filter(
+          ([key, value]) =>
+            !Object.hasOwn(commonMaterialProperties, key) &&
+            !(
+              Object.hasOwn(properties, 'fieldName') &&
+              Object.hasOwn(formFieldProperties, key) &&
+              JSON.stringify(value) ===
+                JSON.stringify(formFieldProperties[key as keyof typeof formFieldProperties])
+            ),
+        ),
+      ),
+    },
+    context: {
+      ...manifest.context,
+      events: equalJson(manifest.context.events[0], commonInitEvent)
+        ? manifest.context.events.slice(1)
+        : manifest.context.events,
+    },
+  };
+  // Reject executable and non-JSON numeric values instead of silently losing validation rules.
+  const json = JSON.stringify(
+    data,
+    (_key, value: unknown) => {
+      if (
+        typeof value === 'function' ||
+        typeof value === 'symbol' ||
+        typeof value === 'bigint' ||
+        (typeof value === 'number' && !Number.isFinite(value))
+      )
+        throw new Error(`${material.type}: Manifest 包含不可序列化值`);
+      return value;
+    },
+    2,
+  );
+  return json;
+};
 const generate = async () => {
   const definitions: string[] = [];
   const runtimeEntries: { type: string; directory: string }[] = [];
@@ -61,63 +121,7 @@ const generate = async () => {
     if (types.has(material.type)) throw new Error(`重复物料类型: ${material.type}`);
     types.add(material.type);
     runtimeEntries.push({ type: material.type, directory: entry.name });
-    const manifest = material.manifest;
-    const properties = manifest.propsSchema.properties as Record<string, unknown>;
-    const undeclaredDefaults = Object.keys(manifest.defaultProps ?? {}).filter(
-      (field) => !Object.hasOwn(properties, field),
-    );
-    if (undeclaredDefaults.length)
-      throw new Error(
-        `${material.type}: defaultProps 包含协议未声明的字段：${undeclaredDefaults.join(', ')}。请删除组件自身已有的默认行为，或显式声明需要持久化的属性协议。`,
-      );
-    const validate = compileJsonSchema(manifest.propsSchema);
-    if (
-      !validate(manifest.defaultProps) ||
-      validateAntdMaterialProps(material.type, manifest.defaultProps).length
-    )
-      throw new Error(
-        `${material.type}: 默认属性不符合物料协议：${JSON.stringify(validate.errors ?? validateAntdMaterialProps(material.type, manifest.defaultProps))}`,
-      );
-    const data = {
-      ...manifest,
-      version: undefined,
-      propsSchema: {
-        ...manifest.propsSchema,
-        properties: Object.fromEntries(
-          Object.entries(manifest.propsSchema.properties as Record<string, unknown>).filter(
-            ([key, value]) =>
-              !Object.hasOwn(commonMaterialProperties, key) &&
-              !(
-                Object.hasOwn(properties, 'fieldName') &&
-                Object.hasOwn(formFieldProperties, key) &&
-                JSON.stringify(value) ===
-                  JSON.stringify(formFieldProperties[key as keyof typeof formFieldProperties])
-              ),
-          ),
-        ),
-      },
-      context: {
-        ...manifest.context,
-        events: equalJson(manifest.context.events[0], commonInitEvent)
-          ? manifest.context.events.slice(1)
-          : manifest.context.events,
-      },
-    };
-    // Reject executable and non-JSON numeric values instead of silently losing validation rules.
-    const json = JSON.stringify(
-      data,
-      (_key, value: unknown) => {
-        if (
-          typeof value === 'function' ||
-          typeof value === 'symbol' ||
-          typeof value === 'bigint' ||
-          (typeof value === 'number' && !Number.isFinite(value))
-        )
-          throw new Error(`${material.type}: Manifest 包含不可序列化值`);
-        return value;
-      },
-      2,
-    );
+    const json = serializeMaterial(material);
     definitions.push(
       `export const ${material.type}Manifest = withMaterialManifestDefaults(${json});`,
     );

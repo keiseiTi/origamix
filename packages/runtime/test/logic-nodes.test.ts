@@ -2,11 +2,7 @@ import { createOrigamixApp } from '@/core/app/create-app';
 import { defaultApplicationConfig } from '@origamix/shared';
 import { createObservation, type RuntimeObservation } from '@/core/observation';
 import { SCHEMA_VERSION } from '@origamix/shared';
-import {
-  installMaterialState,
-  bindMaterialEventPayloads,
-  captureRuntimeEvent,
-} from '@/core/material-state';
+import { installMaterialState } from '@/core/material-state';
 import { createEngine } from '@/core/engine';
 import { withFlowEngine } from '@/core/flow';
 import type { RuntimeSchema as Schema } from '@/core/types';
@@ -175,9 +171,9 @@ describe('declarative event execution', () => {
       }),
       engine,
       schema: source,
-      logicNodes: { ...logicNodes, start: captureRuntimeEvent },
+      logicNodes: { ...logicNodes, start: () => undefined },
     });
-    bindMaterialEventPayloads(engine);
+
     const captured: unknown[] = [];
     const originalSet = engine.setGlobalVariable.bind(engine);
     engine.setGlobalVariable = (name, value) => {
