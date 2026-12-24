@@ -95,20 +95,22 @@ export const createPageAgentRuntime = (input: {
     recordModelUsage: (runId, requestIndex, metrics) => {
       logger?.info({ ...metrics, event: 'agent.model_usage', runId, requestIndex });
     },
-    createTools: (scope, readSnapshot) => {
+    createTools: (scope, readSnapshot, workspace) => {
       const ids = createAgentElementIds();
       const complete = createCompletePageRunTool(
-        { projects, resolvePage, loadMaterials, runs, runService, logger },
+        { projects, resolvePage, loadMaterials, runs, runService, logger, workspace },
         scope,
         ids,
       );
       return createDefaultAgentToolEntries([
+        workspace.tool(ids),
         ...createReadOnlyAgentTools(
           {
             runId: scope.runId,
             projectId: scope.projectId,
             pageId: scope.pageId,
             workingVersion: scope.baseWorkingVersion,
+            workspaceVersion: () => workspace.current.version,
           },
           readSnapshot,
           ids,
@@ -119,6 +121,7 @@ export const createPageAgentRuntime = (input: {
           createValidatePageOperationsTool(projects, scope, ids, resolvePage),
           complete,
           logger,
+          () => workspace.current.version,
         ),
       ]);
     },

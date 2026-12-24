@@ -193,8 +193,10 @@ export class AgentRunService {
       }
       // A restart between these writes can retry the idempotent assistant upsert.
       await writeAssistant(run, patch);
-      if (await this.runs.updateStatus(run.id, [run.status], patch))
+      if (await this.runs.updateStatus(run.id, [run.status], patch)) {
         recovered.push(await this.require(run.id));
+        if (patch.status === 'completed') await this.runs.removeWorkspace(run.id);
+      }
     }
     return recovered;
   }

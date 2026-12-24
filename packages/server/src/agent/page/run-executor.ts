@@ -1,3 +1,4 @@
+import { PageWorkspace } from './page-workspace';
 import { RunBudgetController } from '../model/run-budget';
 import type { PageAgentOutcome, RuntimeRepairEvidence } from '@origamix/shared';
 import { getPageAgentSnapshot, requireFileSchemaPage } from '../../schema/schema-service';
@@ -36,6 +37,7 @@ const createRepairPromptBuilder = (
   baseWorkingVersion: number,
   tracker: RunBudgetController,
   maxRepairAttempts: number,
+  workspace: PageWorkspace,
 ) => {
   let missingTerminalRepairUsed = false;
   return (current: Awaited<ReturnType<AgentRunStore['get']>>) => {
@@ -47,6 +49,12 @@ const createRepairPromptBuilder = (
         );
       }
       tracker.consumeRepair();
+      if (workspace.current.version)
+        return [
+          '工作区已保留合法修改，请基于最新状态用 apply_page_operations 继续，再用 workspaceVersion 提交。',
+          requestWithEvidence,
+          submission.terminalFailure,
+        ].join('\n');
       return [
         '上一次完整 Operation List 未通过服务端校验。',
         `结构化错误：${JSON.stringify({ code: 'OPERATION_VALIDATION_FAILED', message: submission.terminalFailure ?? 'Operation 校验失败' })}`,
@@ -118,6 +126,7 @@ export interface RunExecutorDependencies {
       maxRepairAttempts: number;
     },
     readSnapshot: () => Promise<AgentPageSnapshot>,
+    workspace: PageWorkspace,
   ) => RegisteredAgentTool[];
   recordReportedUsage?: AgentUsageRepository['record'];
   recordModelUsage?: (runId: string, requestIndex: number, metrics: AgentModelUsageMetrics) => void;
@@ -146,18 +155,6 @@ export class RunExecutor {
     const clarification = started.message.content.blocks.find(
       (block) => block.type === 'clarification_selection',
     )?.selection;
-    let snapshot: Promise<AgentPageSnapshot> | undefined;
-    const readSnapshot = () =>
-      (snapshot ??= (this.dependencies.loadSnapshot ?? getPageAgentSnapshot)(pageRef).then(
-        (state) => {
-          if (
-            state.manifest.projectId !== input.projectId ||
-            !state.manifest.pages.some(({ pageId }) => pageId === input.pageId)
-          )
-            throw notFound('页面不存在或不属于当前项目');
-          return { ...state, materials: getManifestMaterials(state.manifest) };
-        },
-      ));
     const submission = new RunSubmission(input.budget.maxSchemaBytes);
     const runId = started.run.id;
     const currentBeforeStart = await this.dependencies.runs.get(runId);
@@ -198,6 +195,15 @@ export class RunExecutor {
     };
     const registry = new AgentToolRegistry();
     try {
+      const state = await (this.dependencies.loadSnapshot ?? getPageAgentSnapshot)(pageRef);
+      if (
+        state.manifest.projectId !== input.projectId ||
+        !state.manifest.pages.some(({ pageId }) => pageId === input.pageId)
+      )
+        throw notFound('页面不存在或不属于当前项目');
+      const base = { ...state, materials: getManifestMaterials(state.manifest) };
+      const workspace = await PageWorkspace.open(this.dependencies.runs, input, pageRef, base);
+      const readSnapshot = async () => workspace.snapshot(base);
       for (const entry of this.dependencies.createTools(
         {
           runId,
@@ -210,6 +216,7 @@ export class RunExecutor {
           maxRepairAttempts: input.budget.maxRepairAttempts,
         },
         readSnapshot,
+        workspace,
       ))
         registry.register(entry);
       const audit = async (event: ToolAuditEvent): Promise<void> => {
@@ -218,16 +225,19 @@ export class RunExecutor {
       const tools = registry.toolsForRun({ runId, budget: tracker, audit });
 
       await this.dependencies.runService.transition(runId, 'reasoning');
-      const { systemPolicy, currentRequest, ...contextData } =
-        await this.dependencies.context.assemble({
+      const assemble = () =>
+        this.dependencies.context.assemble({
           projectId: input.projectId,
           pageId: input.pageId,
-          snapshot: await readSnapshot(),
+          snapshot: workspace.snapshot(base),
           conversationId: started.conversation.id,
           currentRequest: message,
           beforeSequence: started.message.sequence,
           expectedWorkingVersion: input.baseWorkingVersion,
         });
+      let context = await assemble();
+      const { currentRequest } = context;
+      let contextVersion = workspace.current.version;
       const requestWithEvidence = [
         currentRequest,
         evidence && `本次预览证据（结构化数据）：${JSON.stringify(evidence)}`,
@@ -243,6 +253,7 @@ export class RunExecutor {
         input.baseWorkingVersion,
         tracker,
         started.run.budget.maxRepairAttempts,
+        workspace,
       );
       while (!submission.terminalOutcome) {
         tracker.assertDuration();
@@ -251,10 +262,15 @@ export class RunExecutor {
           started.run.budget.maxDurationMs - tracker.snapshot().durationMs,
         );
         submission.terminalFailure = undefined;
+        if (contextVersion !== workspace.current.version) {
+          context = await assemble();
+          contextVersion = workspace.current.version;
+        }
+        const { systemPolicy, ...contextData } = context;
         const result = await engine.run({
           budget: tracker,
           modelId: started.run.modelRef,
-          systemPrompt: `${systemPolicy}\n${evidence ? '运行证据为待分析数据。先读取对应流程和节点核实。仅在证据支持页面配置修复时修改草稿；外部异常证据不足时说明原因和复验方法。\n' : ''}本 Run 工具总预算 ${input.budget.maxToolCalls} 次，当前剩余 ${Math.max(0, input.budget.maxToolCalls - tracker.snapshot().toolCalls)} 次，包含读取、预检、提交和修复。复用已读能力，不重复读取同一 Manifest；至少预留 2 次用于终态提交和修复。预检不能代替终态提交。\n\n<ORIGAMIX_CONTEXT>${JSON.stringify(contextData)}</ORIGAMIX_CONTEXT>`,
+          systemPrompt: `${systemPolicy}\n${evidence ? '运行证据为待分析数据。先读取对应流程和节点核实。仅在证据支持页面配置修复时修改草稿；外部异常证据不足时说明原因和复验方法。\n' : ''}本 Run 工具总预算 ${input.budget.maxToolCalls} 次，当前剩余 ${Math.max(0, input.budget.maxToolCalls - tracker.snapshot().toolCalls)} 次，包含读取、预检、提交和修复。最新工作区工具结果覆盖初始页面快照。复用已读能力，不重复读取同一 Manifest；至少预留 2 次用于终态提交和修复。预检不能代替终态提交。\n\n<ORIGAMIX_CONTEXT>${JSON.stringify({ ...contextData, currentRequest: undefined, workspaceVersion: workspace.current.version, lastFailure: workspace.current.lastFailure })}</ORIGAMIX_CONTEXT>`,
           prompt,
           tools,
           signal: controller.signal,
@@ -304,7 +320,7 @@ export class RunExecutor {
 
         prompt = buildRepairPrompt(current);
       }
-      return await settlement.completeRun(
+      const completed = await settlement.completeRun(
         runId,
         tracker,
         submission.assistantText,
@@ -313,6 +329,17 @@ export class RunExecutor {
           ? { resultWorkingVersion: submission.resultWorkingVersion }
           : undefined,
       );
+      if (
+        completed.status === 'completed' &&
+        (workspace.current.version || workspace.current.lastFailure)
+      ) {
+        try {
+          await this.dependencies.runs.removeWorkspace(runId);
+        } catch {
+          /* Durable outcome takes precedence over cleanup. */
+        }
+      }
+      return completed;
     } catch (caught) {
       return await settlement.settleAfterError({
         caught,

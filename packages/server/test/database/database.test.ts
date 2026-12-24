@@ -12,27 +12,22 @@ afterEach(async () => {
 });
 
 describe('ApplicationDatabase', () => {
-  it('upgrades only intact v1 databases and retains existing settings', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'origamix-turns-'));
+  it('rejects an incomplete v1 database without migrating it', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'origamix-incomplete-'));
     directories.push(directory);
-    for (const damaged of [true, false]) {
-      const path = join(directory, String(damaged));
-      const old = new DatabaseSync(path);
-      old.exec(schemaSql);
-      old.exec(
-        "ALTER TABLE page_agent_runs DROP COLUMN model_turns_json; PRAGMA user_version=1; INSERT INTO model_settings(scope,provider,model,updated_at) VALUES('local','deepseek','deepseek-flash','test')",
-      );
-      if (damaged) old.exec('DROP INDEX idx_agent_runs_client_request');
-      old.close();
-      if (damaged) expect(() => new ApplicationDatabase(path)).toThrow();
-      else new ApplicationDatabase(path).close();
-      const read = new DatabaseSync(path);
-      expect(read.prepare('PRAGMA user_version').get()).toMatchObject({
-        user_version: damaged ? 1 : 2,
-      });
-      expect(read.prepare('SELECT model FROM model_settings').get()).toMatchObject({
-        model: 'deepseek-flash',
-      });
+    const path = join(directory, 'test.db');
+    const db = new DatabaseSync(path);
+    db.exec(schemaSql);
+    db.exec('DROP TABLE agent_page_schema; PRAGMA user_version=1');
+    db.close();
+    expect(() => new ApplicationDatabase(path)).toThrow();
+    const read = new DatabaseSync(path, { readOnly: true });
+    try {
+      expect(
+        read.prepare("SELECT name FROM sqlite_master WHERE name='agent_page_schema'").get(),
+      ).toBeUndefined();
+      expect(read.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    } finally {
       read.close();
     }
   });
@@ -52,6 +47,7 @@ describe('ApplicationDatabase', () => {
         'agent_conversations',
         'agent_messages',
         'page_agent_runs',
+        'agent_page_schema',
       ]),
     );
     expect(database.connection.prepare('PRAGMA user_version').get()).toEqual({

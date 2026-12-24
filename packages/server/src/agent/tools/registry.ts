@@ -22,7 +22,9 @@ export interface ToolAuditEvent {
 
 const operationEvidence = (toolName: string, args: unknown) => {
   if (
-    !['complete_page_run', 'validate_page_operations'].includes(toolName) ||
+    !['complete_page_run', 'apply_page_operations', 'validate_page_operations'].includes(
+      toolName,
+    ) ||
     !args ||
     typeof args !== 'object'
   )
@@ -98,7 +100,7 @@ export const createDefaultAgentToolEntries = (
         },
       };
     }
-    if (['complete_page_run'].includes(tool.name)) {
+    if (['complete_page_run', 'apply_page_operations'].includes(tool.name)) {
       return {
         tool,
         policy: {

@@ -1,7 +1,7 @@
 import { jsonText, mergeJson } from '../../database/mysql-json';
 import { and, eq, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
-import { webAgentRuns, webToolAudits } from '../../database/mysql-schema';
+import { webAgentPageSchema, webAgentRuns, webToolAudits } from '../../database/mysql-schema';
 import { webQueries } from '../../database/mysql-web';
 import {
   terminalStatuses,
@@ -19,6 +19,20 @@ export class WebAgentRunRepository implements AgentRunStore {
     this.db = webQueries(connection);
   }
 
+  async loadWorkspace(runId: string) {
+    return (
+      await this.db.select().from(webAgentPageSchema).where(eq(webAgentPageSchema.runId, runId))
+    )[0]?.document;
+  }
+  async saveWorkspace(runId: string, document: string) {
+    await this.db
+      .insert(webAgentPageSchema)
+      .values({ runId, document })
+      .onDuplicateKeyUpdate({ set: { document } });
+  }
+  async removeWorkspace(runId: string) {
+    await this.db.delete(webAgentPageSchema).where(eq(webAgentPageSchema.runId, runId));
+  }
   private async read(condition?: SQL): Promise<AgentRunRecord[]> {
     const rows = await this.db
       .select({ document: webAgentRuns.document })

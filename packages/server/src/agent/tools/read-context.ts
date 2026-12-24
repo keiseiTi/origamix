@@ -8,6 +8,7 @@ export interface ReadOnlyToolScope {
   projectId: string;
   pageId?: string;
   workingVersion: number;
+  workspaceVersion?: () => number;
 }
 
 export const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
@@ -44,6 +45,7 @@ export const createReadContext = (
   };
 
   const cached = async <T>(key: string, factory: () => Promise<T>): Promise<T> => {
+    key = (scope.workspaceVersion?.() ?? 0) + ':' + key;
     const existing = cache.get(key);
     if (existing) return existing as Promise<T>;
     const pending = factory();

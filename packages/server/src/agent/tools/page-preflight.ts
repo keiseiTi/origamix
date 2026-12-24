@@ -10,6 +10,7 @@ import { hashOperations } from './operation-digest';
 const parameters = Type.Object(
   {
     ...CompletePageRunToolParametersSchema.properties,
+    workspaceVersion: Type.Optional(Type.Integer({ minimum: 1 })),
     validationId: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
   },
   { additionalProperties: false },
@@ -22,13 +23,14 @@ export const createPageSubmissionTools = (
   validate: AgentEngineTool,
   complete: AgentEngineTool,
   logger?: DiagnosticLogger,
+  workspaceVersion = () => 0,
 ): AgentEngineTool[] => {
   let attempts = 0;
   let blocked = false;
   let candidate: { id: string; operations: SchemaOperation[] } | undefined;
   const failures = new Map<string, unknown>();
   const issues = new Set<string>();
-  const available = () => attempts < 3 && !candidate;
+  const available = () => workspaceVersion() === 0 && attempts < 3 && !candidate;
   return [
     {
       ...validate,
@@ -115,6 +117,7 @@ export const createPageSubmissionTools = (
         if (!raw || typeof raw !== 'object' || !('validationId' in raw)) return raw;
         const { validationId, ...rest } = raw;
         if (
+          workspaceVersion() !== 0 ||
           !candidate ||
           validationId !== candidate.id ||
           'operations' in rest ||

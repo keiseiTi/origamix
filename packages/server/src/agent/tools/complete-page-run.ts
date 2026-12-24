@@ -1,3 +1,5 @@
+import type { PageWorkspace } from '../page/page-workspace';
+import { Type } from '@sinclair/typebox';
 import type { DiagnosticLogger } from '../../logging/logger';
 import { createAgentElementIds, type AgentElementIds } from './element-ids';
 import type { ProjectMaterialReader } from './material-reader';
@@ -43,6 +45,7 @@ export interface CompletePageRunToolScope {
 
 export interface CompletePageRunToolDependencies {
   logger?: DiagnosticLogger;
+  workspace?: PageWorkspace;
   loadMaterials: ProjectMaterialReader;
   projects: AgentProjects;
   resolvePage?: AgentSchemaPage;
@@ -158,7 +161,13 @@ const rejectInvalidBatch = async (
       retryable: canRepair,
       errors: [{ ...error.issue, ...(operationIndex !== undefined ? { operationIndex } : {}) }],
       instruction: canRepair
-        ? 'Working 未改变。按 code/path/operationIndex 修复原批次，保留其他操作，针对原始 baseWorkingVersion 重新提交完整 operations；需要时读取节点 Manifest。'
+        ? dependencies.workspace?.current.version
+          ? 'Working 未改变，工作区版本 ' +
+            dependencies.workspace.current.version +
+            ' 已保留 ' +
+            dependencies.workspace.current.count +
+            ' 项操作。用 apply_page_operations 继续未完成部分，禁止重放已保留的操作。'
+          : 'Working 未改变。按 code/path/operationIndex 修复原批次，保留其他操作，针对原始 baseWorkingVersion 重新提交完整 operations；需要时读取节点 Manifest。'
         : 'Working 未改变。修复次数已用尽或 Run 已取消，停止提交并保留草稿。',
     });
   }
@@ -173,10 +182,36 @@ export const createCompletePageRunTool = (
   scope: CompletePageRunToolScope,
   elementIds: AgentElementIds = createAgentElementIds(),
 ): AgentEngineTool => {
+  const workspace = dependencies.workspace;
+  const finishWorkspace = Type.Object(
+    {
+      outcome: Type.Literal('apply_changes'),
+      workspaceVersion: Type.Integer({ minimum: 1 }),
+      response: Type.String({ minLength: 1, maxLength: 40000 }),
+      answeredQuestion: Type.Optional(Type.Boolean()),
+    },
+    { additionalProperties: false },
+  );
   let rejectedWrite = false;
   const terminalToolName = 'complete_page_run';
 
   const readDecision = (raw: unknown, signal: AbortSignal) => {
+    assertNotCancelled(signal);
+    if (workspace?.pending) throw invalid('请等待工作区操作结束');
+    if (Value.Check(finishWorkspace, raw)) {
+      if (
+        !workspace ||
+        workspace.current.version !== raw.workspaceVersion ||
+        workspace.current.lastFailure
+      )
+        throw invalid('请核对工作区版本并修复未完成的操作');
+      return {
+        outcome: raw.outcome,
+        response: raw.response,
+        answeredQuestion: raw.answeredQuestion,
+        operations: [],
+      };
+    }
     if (!Value.Check(CompletePageRunInputSchema, raw)) {
       const outcome =
         raw && typeof raw === 'object' && !Array.isArray(raw)
@@ -207,10 +242,15 @@ export const createCompletePageRunTool = (
         }`,
       });
     }
-    assertNotCancelled(signal);
     const input = raw as CompletePageRunInput;
     if (
-      rejectedWrite &&
+      workspace?.current.version &&
+      input.outcome !== 'refused' &&
+      input.outcome !== 'needs_clarification'
+    )
+      throw invalid('请通过 apply_page_operations 继续修改，再用最新 workspaceVersion 完成提交');
+    if (
+      (rejectedWrite || workspace?.current.lastFailure) &&
       (input.outcome === 'no_change_needed' || input.outcome === 'answer_only')
     ) {
       throw invalid('本轮页面写入尚未成功，必须修正并提交 apply_changes，不能报告无需修改或只回答');
@@ -264,10 +304,12 @@ export const createCompletePageRunTool = (
     let result: { workingVersion: number; workingHash: string };
     try {
       assertNotCancelled(signal);
-      elementIds.validate(operations);
+      if (workspace && operations.length)
+        await workspace.stageSubmission(operations, elementIds, signal);
+      else elementIds.validate(operations);
       result = await applyWorkingSchemaOperations(
         await resolvePage(),
-        { baseWorkingVersion: scope.baseWorkingVersion, operations },
+        { baseWorkingVersion: scope.baseWorkingVersion, operations: workspace ? [] : operations },
         {
           diagnostics: { logger: dependencies.logger },
           validateCandidate: (candidate) => {
@@ -281,6 +323,7 @@ export const createCompletePageRunTool = (
             operationDigest: digest,
           },
         },
+        workspace?.current,
       );
     } catch (error) {
       if (error instanceof AgentWorkingCommitUnconfirmedError) throw workingCommitUnconfirmed();
@@ -295,14 +338,18 @@ export const createCompletePageRunTool = (
     name: terminalToolName,
     description:
       '结束当前页面请求。' +
-      '每个 Run 必须且只能成功调用一次。修改时提交完整 operations 或本 Run 预检成功的 validationId（二选一），并提供最终回复；多个已有元素匹配但用户没有指定目标或明确批量范围时，必须提交 needs_clarification、question 和真实元素 candidates，不得先修改。只回答、无需修改或拒绝时提交对应 outcome。',
+      '每个 Run 必须且只能成功调用一次。修改时提交完整 operations、本 Run 预检成功的 validationId 或最新 workspaceVersion（三选一），并提供最终回复；多个已有元素匹配但用户没有指定目标或明确批量范围时，必须提交 needs_clarification、question 和真实元素 candidates，不得先修改。只回答、无需修改或拒绝时提交对应 outcome。',
     parameters: CompletePageRunToolParametersSchema,
     execute: async (raw, signal) => {
       const input = readDecision(raw, signal);
       await requireSubmissionAuthority(dependencies, scope);
       const outcome = terminalOutcome(input);
       const operations = input.outcome === 'apply_changes' ? input.operations : undefined;
-      const digest = operations ? operationDigest(operations) : undefined;
+      const digest = operations
+        ? operations.length
+          ? operationDigest(operations)
+          : workspace!.current.digest
+        : undefined;
       const response = terminalResponse(input);
       if (
         operations &&
@@ -334,7 +381,12 @@ export const createCompletePageRunTool = (
       await dependencies.runService.transition(scope.runId, 'deciding', {
         outcomeJson,
         ...(!operations ? { outcome } : {}),
-        ...(operations ? { operationCount: operations.length, operationDigest: digest } : {}),
+        ...(operations
+          ? {
+              operationCount: operations.length || workspace!.current.count,
+              operationDigest: digest,
+            }
+          : {}),
       });
 
       if (!operations) {

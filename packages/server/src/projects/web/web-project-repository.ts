@@ -1,6 +1,7 @@
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
+  webAgentPageSchema,
   webAgentRuns,
   webConversations,
   webMessages,
@@ -74,6 +75,14 @@ export class WebProjectRepository {
             .select({ id: webConversations.id })
             .from(webConversations)
             .where(conversationScope),
+        ),
+      );
+    await this.db
+      .delete(webAgentPageSchema)
+      .where(
+        inArray(
+          webAgentPageSchema.runId,
+          this.db.select({ id: webAgentRuns.id }).from(webAgentRuns).where(runScope),
         ),
       );
     await this.db.delete(webAgentRuns).where(runScope);

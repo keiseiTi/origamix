@@ -40,7 +40,8 @@ import { createLogger } from '@/logging/logger';
 
 it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies only explicitly', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'origamix-agent-flow-'));
-  const database = new ApplicationDatabase(':memory:');
+  const databasePath = join(directory, 'test.sqlite');
+  const database = new ApplicationDatabase(databasePath);
   let server: ReturnType<typeof createHttpServer> | undefined;
   try {
     const logLines: string[] = [];
@@ -150,14 +151,16 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
       conversations,
       engine,
       context: new ContextAssembler(conversationRecords, new ProductDocsProvider()),
-      createTools: (scope, readSnapshot) =>
+      createTools: (scope, readSnapshot, workspace) =>
         createDefaultAgentToolEntries([
+          workspace.tool(elementIds),
           ...createReadOnlyAgentTools(
             {
               runId: scope.runId,
               projectId: scope.projectId,
               pageId: scope.pageId,
               workingVersion: scope.baseWorkingVersion,
+              workspaceVersion: () => workspace.current.version,
             },
             readSnapshot,
             elementIds,
@@ -166,7 +169,14 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
             scope.runId,
             createValidatePageOperationsTool(projects, scope, elementIds),
             createCompletePageRunTool(
-              { projects, runs, runService, logger, loadMaterials: loadProjectMaterials },
+              {
+                projects,
+                runs,
+                runService,
+                logger,
+                workspace,
+                loadMaterials: loadProjectMaterials,
+              },
               { ...scope, maxSchemaBytes: 256 * 1024 },
               elementIds,
             ),
@@ -370,13 +380,46 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
     expect(staleCanvas.statusCode).toBe(409);
     expect((await getWorkingSchemaState(pageRef)).schema).toEqual(edited.schema);
 
+    const changeText = (text: string) => ({
+      operation: 'updateElementProps',
+      elementId: buttonId,
+      set: { text },
+    });
     faux.setResponses([
+      fauxAssistantMessage(
+        fauxToolCall('apply_page_operations', {
+          workspaceVersion: 0,
+          operations: [
+            changeText('候选'),
+            { ...changeText('失败'), elementId: 'missing' },
+            changeText('跳过'),
+          ],
+        }),
+        { stopReason: 'toolUse' },
+      ),
+      async ({ messages }) => {
+        const reply = messages.find((m) => m.role === 'toolResult');
+        if (reply?.role !== 'toolResult' || reply.content[0]?.type !== 'text')
+          throw new Error('Missing batch');
+        expect(JSON.parse(reply.content[0].text)).toMatchObject({
+          workspaceVersion: 1,
+          success: false,
+          appliedCount: 1,
+          notAppliedCount: 2,
+        });
+        expect(await getWorkingSchemaState(pageRef)).toEqual(edited);
+        return fauxAssistantMessage(
+          fauxToolCall('apply_page_operations', {
+            workspaceVersion: 1,
+            operations: [changeText('已修复')],
+          }),
+          { stopReason: 'toolUse' },
+        );
+      },
       fauxAssistantMessage(
         fauxToolCall('complete_page_run', {
           outcome: 'apply_changes',
-          operations: [
-            { operation: 'updateElementProps', elementId: buttonId, set: { text: '已修复' } },
-          ],
+          workspaceVersion: 2,
           response: '已更新故障按钮的草稿配置',
         }),
         { stopReason: 'toolUse' },
@@ -474,6 +517,116 @@ it('commits an Agent edit through HTTP, rejects a foreign Apply, and applies onl
     expect(JSON.parse(await readFile(target, 'utf8'))).toEqual(edited.schema);
     expect((await getWorkingSchemaState(pageRef)).revisionId).toBe(saved.revisionId);
     expect(await readdir(revisions)).toHaveLength(2);
+
+    // Lose the provider after a valid prefix. No candidate operation may reach
+    // Working until the user explicitly retries and completes the new Run.
+    const base = await getWorkingSchemaState(pageRef);
+    const startBatch = async (clientRequestId: string, retryOfRunId?: string) => {
+      const reply = await server!.inject({
+        method: 'POST',
+        url: '/api/v1/agent/runs/create',
+        headers,
+        payload: {
+          ...request,
+          clientRequestId,
+          baseWorkingVersion: base.workingVersion,
+          conversationId: started.run.conversationId,
+          retryOfRunId,
+          content: { version: '1', blocks: [{ type: 'text', text: '修改按钮与页面间距' }] },
+        },
+      });
+      expect(reply.statusCode).toBe(202);
+      const admission = await start.mock.results.at(-1)!.value;
+      await admission.completion;
+      return runs.get(admission.run.id)!;
+    };
+    faux.setResponses([
+      fauxAssistantMessage(
+        fauxToolCall('apply_page_operations', {
+          workspaceVersion: 0,
+          operations: [
+            ...Array.from({ length: 60 }, (_, index) => changeText('进度' + (index + 1))),
+            { ...changeText('失败'), elementId: 'missing' },
+            changeText('未执行'),
+          ],
+        }),
+        { stopReason: 'toolUse' },
+      ),
+      () => {
+        throw new Error('provider interrupted');
+      },
+    ]);
+    const failed = await startBatch('batch-interrupted');
+    expect(failed.status).toBe('failed');
+    expect(await getWorkingSchemaState(pageRef)).toEqual(base);
+    const reopened = new ApplicationDatabase(databasePath);
+    try {
+      const retained = JSON.parse(new AgentRunRepository(reopened).loadWorkspace(failed.id)!);
+      expect(retained).toMatchObject({
+        count: 60,
+        version: 1,
+        lastFailure: { operationIndex: 60 },
+      });
+      expect(retained.schema.elements[buttonId].props.text).toBe('进度60');
+    } finally {
+      reopened.close();
+    }
+    faux.setResponses([
+      fauxAssistantMessage(
+        fauxToolCall('apply_page_operations', {
+          workspaceVersion: 0,
+          operations: [changeText('过期请求')],
+        }),
+        { stopReason: 'toolUse' },
+      ),
+      fauxAssistantMessage(
+        fauxToolCall('apply_page_operations', {
+          workspaceVersion: 1,
+          operations: [
+            {
+              operation: 'updateElementProps',
+              elementId: base.schema.layout.root,
+              set: { padding: 24 },
+            },
+          ],
+        }),
+        { stopReason: 'toolUse' },
+      ),
+      fauxAssistantMessage(
+        fauxToolCall('complete_page_run', {
+          outcome: 'apply_changes',
+          workspaceVersion: 2,
+          response: '已续做',
+        }),
+        { stopReason: 'toolUse' },
+      ),
+    ]);
+    const resumed = await startBatch('batch-resume', failed.id);
+    expect(resumed).toMatchObject({ status: 'completed', operationCount: 61 });
+    expect(runs.loadWorkspace(resumed.id)).toBeUndefined();
+    const final = await getWorkingSchemaState(pageRef);
+    expect(final.workingVersion).toBe(base.workingVersion + 1);
+    expect(final.schema.elements[buttonId]?.props.text).toBe('进度60');
+    expect(final.schema.elements[base.schema.layout.root]?.props.padding).toBe(24);
+    expect(final.revisionId).toBe(base.revisionId);
+    const conflictResponse = await server.inject({
+      method: 'POST',
+      url: '/api/v1/agent/runs/create',
+      headers,
+      payload: {
+        ...request,
+        clientRequestId: 'batch-conflict',
+        conversationId: failed.conversationId,
+        retryOfRunId: failed.id,
+        baseWorkingVersion: final.workingVersion,
+      },
+    });
+    expect(conflictResponse.statusCode).toBe(202);
+    const conflictRun = await start.mock.results.at(-1)!.value;
+    await conflictRun.completion;
+    expect(runs.get(conflictRun.run.id)?.errorCode).toBe('WORKING_VERSION_CONFLICT');
+    expect(await getWorkingSchemaState(pageRef)).toEqual(final);
+    expect(JSON.parse(await readFile(target, 'utf8'))).toEqual(base.schema);
   } finally {
     await server?.close();
     database.close();

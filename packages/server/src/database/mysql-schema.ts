@@ -1,4 +1,5 @@
 import {
+  longtext,
   bigint,
   char,
   index,
@@ -73,6 +74,10 @@ export const webSchemaRecords = mysqlTable(
   (table) => [primaryKey({ columns: [table.projectId, table.pageId, table.kind, table.recordId] })],
 );
 
+export const webAgentPageSchema = mysqlTable('agent_page_schema', {
+  runId: varchar('run_id', { length: 64 }).primaryKey(),
+  document: longtext().notNull(),
+});
 export const webAgentRuns = mysqlTable(
   'page_agent_runs',
   {

@@ -128,7 +128,7 @@ const recentHistory = (messages: readonly StoredMessage[], budget: ContextBudget
   return { selected, truncated };
 };
 
-const outline = (schema: OrigamixPageSchema): string => {
+export const outline = (schema: OrigamixPageSchema): string => {
   const typeCounts = new Map<string, number>();
   const rootChildIds = schema.layout.structure[schema.layout.root] ?? [];
   for (const element of Object.values(schema.elements)) {
@@ -151,7 +151,7 @@ const docsSize = (docs: readonly ProductDocSnippet[]): number => {
   return docs.reduce((total, doc) => total + doc.snippet.length + doc.title.length, 0);
 };
 
-const logicSummary = (schema: OrigamixPageSchema): string => {
+export const logicSummary = (schema: OrigamixPageSchema): string => {
   const summary = {
     flowCount: Object.keys(schema.flows).length,
     bindingCount: schema.bindElements.length,

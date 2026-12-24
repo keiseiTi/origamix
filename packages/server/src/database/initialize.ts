@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { deepStrictEqual } from 'node:assert';
 
 export const schemaSql = `
+CREATE TABLE agent_page_schema (run_id text PRIMARY KEY NOT NULL, document text NOT NULL);
 CREATE TABLE model_settings ( scope text PRIMARY KEY, provider text NOT NULL, model text NOT NULL, updated_at text NOT NULL );
 CREATE TABLE model_provider_config ( scope text NOT NULL, provider text NOT NULL, encrypted_api_key text NOT NULL, workspace_id text, updated_at text NOT NULL, PRIMARY KEY(scope, provider) );
 CREATE TABLE page_agent_runs ( id integer PRIMARY KEY AUTOINCREMENT, run_id text NOT NULL, project_id integer NOT NULL, page_id integer NOT NULL, conversation_id integer NOT NULL, user_message_id integer NOT NULL, client_request_id text NOT NULL, base_working_version integer NOT NULL, result_working_version integer, result_working_hash text, model_ref text NOT NULL, run_kind text DEFAULT 'page_assistant' NOT NULL, status integer NOT NULL, outcome text, outcome_json text, repair_attempts integer DEFAULT 0 NOT NULL, operation_count integer, operation_digest text, budget_json text NOT NULL, prompt_version text NOT NULL, policy_version text NOT NULL, toolset_version text NOT NULL, material_manifest_version text NOT NULL, retry_of_run_id integer, input_tokens integer DEFAULT 0 NOT NULL, output_tokens integer DEFAULT 0 NOT NULL, model_calls integer DEFAULT 0 NOT NULL, tool_calls integer DEFAULT 0 NOT NULL, duration_ms integer, error_code text, error_message text, failure_stage text, recovered_commit integer DEFAULT 0 NOT NULL, created_at text NOT NULL, updated_at text NOT NULL, finished_at text, reported_input_tokens integer DEFAULT 0 NOT NULL, reported_output_tokens integer DEFAULT 0 NOT NULL, fully_reported_calls integer DEFAULT 0 NOT NULL, new_conversation integer DEFAULT 0 NOT NULL, model_turns_json text );
@@ -85,7 +86,7 @@ const readSchemaContract = () => {
 
 const expectedSchema = readSchemaContract();
 
-const assertSchema = (connection: DatabaseSync, previous = false): void => {
+export const assertCurrentSchema = (connection: DatabaseSync): void => {
   const actualTables = currentUserTables(connection);
   const expectedTables = expectedSchema.map(({ table }) => table);
   if (JSON.stringify(actualTables) !== JSON.stringify(expectedTables))
@@ -95,8 +96,7 @@ const assertSchema = (connection: DatabaseSync, previous = false): void => {
       throw new Error(`数据库表 ${table} 包含禁止的外键`);
     const actualIndexes = uniqueIndexes(connection, table);
     try {
-      const expected = previous && table === 'page_agent_runs' ? columns.slice(0, -1) : columns;
-      deepStrictEqual(tableColumns(connection, table), expected);
+      deepStrictEqual(tableColumns(connection, table), columns);
       for (const [name, expected] of indexes) deepStrictEqual(actualIndexes.get(name), expected);
     } catch {
       throw new IncompatibleDatabaseError(`数据库表 ${table} 的列或唯一索引与当前版本不兼容`);
@@ -104,8 +104,7 @@ const assertSchema = (connection: DatabaseSync, previous = false): void => {
   }
 };
 
-export const assertCurrentSchema = (connection: DatabaseSync) => assertSchema(connection);
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 1;
 /** Create or validate the current SQLite schema. */
 export const initializeDatabase = (connection: DatabaseSync): void => {
   const version = (connection.prepare('PRAGMA user_version').get() as { user_version: number })
@@ -113,20 +112,6 @@ export const initializeDatabase = (connection: DatabaseSync): void => {
   const empty = currentUserTables(connection).length === 0;
   if (!empty) {
     if (version === 0) throw new Error('数据库缺少版本信息');
-    if (version === 1) {
-      connection.exec('BEGIN IMMEDIATE');
-      try {
-        assertSchema(connection, true);
-        connection.exec('ALTER TABLE page_agent_runs ADD COLUMN model_turns_json text');
-        assertCurrentSchema(connection);
-        connection.exec('PRAGMA user_version = 2');
-        connection.exec('COMMIT');
-      } catch (error) {
-        connection.exec('ROLLBACK');
-        throw error;
-      }
-      return;
-    }
     if (version !== DATABASE_VERSION) throw new Error('数据库版本不受当前应用支持');
     assertCurrentSchema(connection);
     return;

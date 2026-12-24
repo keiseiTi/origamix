@@ -48,7 +48,11 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 | `src/infrastructure/` | 业务复用的按 key 串行队列和原子文件写入；对应测试覆盖失败与恢复                                                                                                                             |
 | `scripts/`            | 构建、开发监听、模板与启动集成检查                                                                                                                                                          |
 
-项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`。会话通过 `scope` 区分项目和页面，项目会话的 `page_id` 为空。页面运行保存在 `page_agent_runs`。项目任务的步骤与页面回执保存在 `project_agent_steps`，与消息、运行状态在同一事务内提交。桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`page_agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；页面会话和消息的接口标识由整数主键编码生成，项目会话使用项目内唯一的 `public_id`。启动从初始化 SQL 推导列和唯一索引的预期结构。桌面 SQLite 使用 v2，新空库直接初始化。首次打开完整的 v1 库时，在事务中校验旧结构、增加可空的 `model_turns_json` 列并复核新结构，失败回滚。Web MySQL 仍使用 v1。启动时严格检查现有库的版本和结构，校验失败时保留原数据。
+项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`。会话通过 `scope` 区分项目和页面，项目会话的 `page_id` 为空。页面运行保存在 `page_agent_runs`。项目任务的步骤与页面回执保存在 `project_agent_steps`，与消息、运行状态在同一事务内提交。桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`page_agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；页面会话和消息的接口标识由整数主键编码生成，项目会话使用项目内唯一的 `public_id`。启动从初始化 SQL 推导列和唯一索引的预期结构。SQLite 和 MySQL 均使用 v1。空库直接初始化，已有库的版本或结构不匹配时拒绝启动，保留原数据。
+
+[页面工作区](src/agent/page/page-workspace.ts) 从 Run 开始时的 Working 初始化。简单修改可直接提交，复杂页面按业务模块调用 `apply_page_operations`，传当前 `workspaceVersion` 和增量操作。初始版本为 0。校验后将候选 Schema、基准哈希、变更流程 ID、累计操作数和摘要写入 `agent_page_schema`，通过 Run ID 关联归属和起始版本。可定位的错误只尝试保留一次通过完整校验的前缀，其余部分由模型根据反馈继续生成。无法定位或前缀不合法时保留上一份快照。
+
+分批完成后用 `complete_page_run` 提交 `workspaceVersion`、`outcome: apply_changes` 和 `response`。Server 在页面锁内复核 Working 版本、哈希、物料和可执行流程，写一次 Working 并保留提交回执。成功后清理当前 Run 候选。失败或中断后在同一会话显式传入 `retryOfRunId` 可基于原候选继续。基准冲突需重新发起请求，提交结果不明时先核对回执。重启不会自动调用模型。删除项目或页面时清理所属候选。
 
 页面 Agent 按 Run 记录逐次请求统计。Web 读取 `page_agent_runs.document` 中的 `modelTurns`，Desktop 读取 `page_agent_runs.model_turns_json`。每轮包含请求序号、绑定模型、SDK 返回的模型标识（如有）、Token 和缓存用量、估算标记、各段字节数、工具计数与耗时。字节数用于定位上下文增长，不能直接换算扣费。缺失明细不等于零消耗，旧记录不回填。项目规划和子页面沿用准入时的模型快照，不自动切换。
 

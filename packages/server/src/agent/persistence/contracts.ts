@@ -102,6 +102,9 @@ export type AgentRunMetrics = {
 type Awaitable<T> = T | Promise<T>;
 
 export interface AgentRunStore {
+  loadWorkspace(runId: string): Awaitable<string | undefined>;
+  saveWorkspace(runId: string, document: string): Awaitable<void>;
+  removeWorkspace(runId: string): Awaitable<void>;
   get(id: string): Awaitable<AgentRunRecord | undefined>;
   findByClientRequest(
     projectId: string,

@@ -13,6 +13,7 @@ import {
 import type { PageRecord, ProjectRecord, ProjectWithPages } from '@origamix/shared';
 import type { ApplicationDatabase, DatabaseClient } from '../../database/database';
 import {
+  agentPageSchema,
   agentRuns,
   agentToolAudits,
   conversations,
@@ -143,6 +144,23 @@ export class ProjectRepository {
       if (runIds.length)
         client.delete(agentToolAudits).where(inArray(agentToolAudits.runId, runIds)).run();
       client
+        .delete(agentPageSchema)
+        .where(
+          inArray(
+            agentPageSchema.runId,
+            client
+              .select({ id: agentRuns.runId })
+              .from(agentRuns)
+              .where(
+                and(
+                  eq(agentRuns.projectId, projectKey(client, projectId)),
+                  eq(agentRuns.pageId, pageKey(client, pageId)),
+                ),
+              ),
+          ),
+        )
+        .run();
+      client
         .delete(agentRuns)
         .where(
           and(
@@ -195,6 +213,18 @@ export class ProjectRepository {
         .map(({ id }) => id);
       if (runIds.length)
         client.delete(agentToolAudits).where(inArray(agentToolAudits.runId, runIds)).run();
+      client
+        .delete(agentPageSchema)
+        .where(
+          inArray(
+            agentPageSchema.runId,
+            client
+              .select({ id: agentRuns.runId })
+              .from(agentRuns)
+              .where(eq(agentRuns.projectId, projectKey(client, projectId))),
+          ),
+        )
+        .run();
       client
         .delete(agentRuns)
         .where(eq(agentRuns.projectId, projectKey(client, projectId)))

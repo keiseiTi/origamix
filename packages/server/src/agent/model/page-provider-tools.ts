@@ -17,11 +17,12 @@ export const providerTools = (tool: AgentEngineTool): AgentEngineTool[] => {
     {
       ...tool,
       description:
-        '修改页面。outcome=apply_changes，提交完整 operations 或预检通过的 validationId，二选一。response 为用户可见回复。',
+        '修改页面。outcome=apply_changes，提交完整 operations、预检成功的 validationId 或已分批构建的 workspaceVersion，三选一。response 为用户可见回复。',
       parameters: Type.Object(
         {
           outcome: Type.Literal('apply_changes'),
           operations: fields.operations,
+          workspaceVersion: Type.Optional(Type.Integer({ minimum: 1 })),
           validationId: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
           response: Type.String({ minLength: 1, maxLength: 40000 }),
           answeredQuestion: fields.answeredQuestion,

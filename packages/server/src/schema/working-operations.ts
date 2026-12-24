@@ -11,7 +11,7 @@ export interface WorkingOperationInput {
 
 export const prepareWorkingOperations = async (
   page: SchemaPageRef,
-  current: WorkingSchemaFile,
+  current: Pick<WorkingSchemaFile, 'schema'>,
   input: WorkingOperationInput,
   requireExecutableFlows: boolean,
 ): Promise<OrigamixPageSchema> => {
@@ -28,25 +28,31 @@ export const prepareWorkingOperations = async (
       });
     throw error;
   }
-  // Agent completion must produce executable changes, while unrelated editor drafts survive.
   const executableFlowIds = requireExecutableFlows
-    ? new Set(
-        input.operations.flatMap((operation) =>
-          operation.operation === 'addFlow' ||
-          operation.operation === 'updateFlow' ||
-          operation.operation === 'setElementEventBinding'
-            ? [operation.flowId]
-            : [],
-        ),
-      )
+    ? changedFlowIds(current.schema, candidate, input)
     : undefined;
-  if (executableFlowIds) {
-    const bindingKey = (binding: OrigamixPageSchema['bindElements'][number]): string =>
-      JSON.stringify([binding.id, binding.event, binding.flowId]);
-    const previousBindings = new Set(current.schema.bindElements.map(bindingKey));
-    for (const binding of candidate.bindElements)
-      if (!previousBindings.has(bindingKey(binding))) executableFlowIds.add(binding.flowId);
-  }
   await validateWritableSchema(page, candidate, executableFlowIds);
   return candidate;
+};
+
+// Validate only the changed flows so unrelated visual editor drafts survive.
+export const changedFlowIds = (
+  previous: OrigamixPageSchema,
+  candidate: OrigamixPageSchema,
+  input: WorkingOperationInput,
+) => {
+  const ids = new Set(
+    input.operations.flatMap((operation) =>
+      operation.operation === 'addFlow' ||
+      operation.operation === 'updateFlow' ||
+      operation.operation === 'setElementEventBinding'
+        ? [operation.flowId]
+        : [],
+    ),
+  );
+  const key = (b: OrigamixPageSchema['bindElements'][number]) =>
+    JSON.stringify([b.id, b.event, b.flowId]);
+  const bindings = new Set(previous.bindElements.map(key));
+  for (const b of candidate.bindElements) if (!bindings.has(key(b))) ids.add(b.flowId);
+  return ids;
 };

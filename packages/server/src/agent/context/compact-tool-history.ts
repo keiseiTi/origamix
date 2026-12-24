@@ -8,7 +8,7 @@ export const compactToolHistory = (
   estimate = 0,
 ): Context['messages'] => {
   const reads = new Map<string, string>();
-  const candidates = new Set(['validate_page_operations']);
+  const candidates = new Set(['validate_page_operations', 'apply_page_operations']);
   if (windowUsage >= 0.7 || estimate >= 32000) candidates.add('complete_page_run');
   const latest = new Map<string, string>();
   for (const message of messages) {
@@ -21,7 +21,19 @@ export const compactToolHistory = (
       )
         latest.set(part.name, part.id);
   }
+  // The newest workspace feedback carries the authoritative outline and logic.
   return messages.map((message) => {
+    if (
+      message.role === 'toolResult' &&
+      message.toolName === 'apply_page_operations' &&
+      !message.isError &&
+      latest.has(message.toolName) &&
+      latest.get(message.toolName) !== message.toolCallId
+    )
+      return {
+        ...message,
+        content: [{ type: 'text' as const, text: '历史批次，以最新工作区反馈为准' }],
+      };
     if (message.role === 'assistant' && latest.size) {
       return {
         ...message,

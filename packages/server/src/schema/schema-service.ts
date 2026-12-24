@@ -30,7 +30,11 @@ import { ApiError, conflict, invalid, notFound } from '../errors';
 import { WORKING_SCHEMA_FILE_VERSION, type WorkingSchemaFile } from './schema-storage';
 import { WorkingSchemaStore } from './working-schema-store';
 import { prepareWorkingDraft } from './working-draft';
-import { prepareWorkingOperations, type WorkingOperationInput } from './working-operations';
+import {
+  changedFlowIds,
+  prepareWorkingOperations,
+  type WorkingOperationInput,
+} from './working-operations';
 export { requireFileSchemaPage, fileSchemaPageResolver } from './page-resolver';
 
 // One process-wide page queue is shared by reads, Working writes, revisions and Apply.
@@ -397,6 +401,29 @@ export const validateWorkingSchemaOperations = async (
     await validateCandidate?.(candidate);
   });
 
+export interface AgentCandidate {
+  schema: OrigamixPageSchema;
+  baseWorkingHash: string;
+  flowIds: string[];
+}
+const checkAgentBase = (current: WorkingSchemaFile, source: AgentCandidate) => {
+  if (current.workingHash !== source.baseWorkingHash)
+    throw conflict('工作区基准已变化，请重新生成');
+};
+// Short-lived page lock, including Web material resolution. Never write Working here.
+export const prepareAgentCandidate = (
+  page: SchemaPageRef,
+  source: AgentCandidate,
+  input: WorkingOperationInput,
+) =>
+  withSchemaPageQueue(page, async (scoped) => {
+    const current = await readWorkingAtVersion(scoped, input.baseWorkingVersion);
+    checkAgentBase(current, source);
+    const schema = await prepareWorkingOperations(scoped, source, input, true);
+    const flows = new Set([...source.flowIds, ...changedFlowIds(source.schema, schema, input)]);
+    return { schema, flowIds: [...flows].filter((id) => Object.hasOwn(schema.flows, id)) };
+  });
+
 export class AgentWorkingCommitUnconfirmedError extends Error {
   constructor(cause: unknown) {
     super('草稿提交结果尚未确认', { cause });
@@ -407,6 +434,7 @@ export const applyWorkingSchemaOperations = async (
   page: SchemaPageRef,
   input: WorkingOperationInput,
   options: WorkingDraftWriteOptions = {},
+  source?: AgentCandidate,
 ): Promise<WorkingSchemaReadResult> => {
   const logFields = {
     event: 'working.commit.completed',
@@ -421,12 +449,20 @@ export const applyWorkingSchemaOperations = async (
   try {
     const result = await withSchemaPageQueue(page, async (page) => {
       const current = await readWorkingAtVersion(page, input.baseWorkingVersion);
-      const candidate = await prepareWorkingOperations(
-        page,
-        current,
-        input,
-        Boolean(options.agentCommit),
-      );
+      let candidate: OrigamixPageSchema;
+      if (source) {
+        if (!options.agentCommit || input.operations.length)
+          throw invalid('工作区只能通过 Agent 终态提交');
+        checkAgentBase(current, source);
+        candidate = source.schema;
+        await validateWritableSchema(page, candidate, new Set(source.flowIds));
+      } else
+        candidate = await prepareWorkingOperations(
+          page,
+          current,
+          input,
+          Boolean(options.agentCommit),
+        );
       await options.validateCandidate?.(candidate);
       await options.beforeWrite?.();
       commitStarted = true;

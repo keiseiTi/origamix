@@ -46,12 +46,19 @@ const prepareTurnContext = (
     (result) => result.isError && canonicalToolName(result.toolName) === 'complete_page_run',
   );
   const building = results.some((result) =>
-    ['allocate_element_ids', 'prepare_block', 'validate_page_operations'].includes(result.toolName),
+    [
+      'allocate_element_ids',
+      'prepare_block',
+      'apply_page_operations',
+      'validate_page_operations',
+    ].includes(result.toolName),
   );
   const phase = repair ? '修复' : building ? '构建' : results.length ? '能力确认' : '需求确认';
   const pageHint =
-    unavailable.has('validate_page_operations') && (!staged || results.length > 0)
-      ? '预检已结束，不得再次调用。若已获得 validationId，立即用它提交，否则修正后直接提交。'
+    !results.some((r) => r.toolName === 'apply_page_operations') &&
+    unavailable.has('validate_page_operations') &&
+    (!staged || results.length > 0)
+      ? '预检已结束，不得再次调用。已获得 validationId 则立即提交，已保留分批结果则按最新 workspaceVersion 续做。'
       : '';
   if (staged) {
     const hide = (name: string) => {

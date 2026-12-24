@@ -108,6 +108,10 @@ export const messages = sqliteTable(
   ],
 );
 
+export const agentPageSchema = sqliteTable('agent_page_schema', {
+  runId: text('run_id').primaryKey().notNull(),
+  document: text('document').notNull(),
+});
 export const agentRuns = sqliteTable(
   'page_agent_runs',
   {

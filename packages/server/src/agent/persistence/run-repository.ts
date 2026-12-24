@@ -18,7 +18,7 @@ import {
   type PageAgentOutcome,
 } from '@origamix/shared';
 import type { ApplicationDatabase, DatabaseClient } from '../../database/database';
-import { agentRuns } from '../../database/schema';
+import { agentPageSchema, agentRuns } from '../../database/schema';
 import {
   decodeDatabaseId,
   encodeDatabaseId,
@@ -129,6 +129,20 @@ export class AgentRunRepository {
   private readonly client: DatabaseClient;
   constructor(database: ApplicationDatabase) {
     this.client = database.orm;
+  }
+  loadWorkspace(runId: string) {
+    return this.client.select().from(agentPageSchema).where(eq(agentPageSchema.runId, runId)).get()
+      ?.document;
+  }
+  saveWorkspace(runId: string, document: string) {
+    this.client
+      .insert(agentPageSchema)
+      .values({ runId, document })
+      .onConflictDoUpdate({ target: agentPageSchema.runId, set: { document } })
+      .run();
+  }
+  removeWorkspace(runId: string) {
+    this.client.delete(agentPageSchema).where(eq(agentPageSchema.runId, runId)).run();
   }
   create(run: AgentRunRecord): AgentRunRecord {
     this.client.insert(agentRuns).values(toRow(run, this.client)).run();

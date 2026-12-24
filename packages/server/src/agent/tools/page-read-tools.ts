@@ -44,6 +44,7 @@ export const createPageReadTools = ({ scope, load, cached }: ReadContext): Agent
           pageId: scope.pageId,
           page: page ? { id: page.pageId, name: page.name, slug: page.slug } : undefined,
           revisionId,
+          workspaceVersion: scope.workspaceVersion?.(),
           schemaVersion: schema.extensions.origamix.schemaVersion,
           rootElementId: schema.layout.root,
           application: applicationSummary(manifest.application),
@@ -83,6 +84,7 @@ export const createPageReadTools = ({ scope, load, cached }: ReadContext): Agent
         visit(schema.layout.root, 0);
         return boundedResult({
           revisionId,
+          workspaceVersion: scope.workspaceVersion?.(),
           rootElementId: schema.layout.root,
           nodes,
           truncated: seen.size < Object.keys(schema.elements).length,
@@ -119,6 +121,7 @@ export const createPageReadTools = ({ scope, load, cached }: ReadContext): Agent
         visit(input.elementId, 0);
         return boundedResult({
           revisionId,
+          workspaceVersion: scope.workspaceVersion?.(),
           requestedElementId: input.elementId,
           elements,
           truncated,
