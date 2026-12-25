@@ -1,5 +1,6 @@
 import { ModelSettingsInputSchema } from '@origamix/shared';
 import { createServer } from 'node:http';
+import { registerExtensionRoutes } from './extensions';
 import { registerProjectExportRoutes } from './project-export-routes';
 import Fastify, {
   type FastifyInstance,
@@ -219,5 +220,6 @@ export const createHttpServer = (input: HttpServerInput): FastifyInstance => {
   registerRuntimeRoutes(context);
   registerAgentRoutes(context);
   registerAgentUsageRoutes(context);
+  registerExtensionRoutes(context);
   return server;
 };

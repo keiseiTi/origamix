@@ -30,6 +30,7 @@ import { createServerLifecycle } from '../server-lifecycle';
 export const startWebServer = async (input: {
   mysqlUrl: string;
   auth: { token: string; serviceInstanceId: string };
+  extensions?: import('../../http/extensions').ServerExtensions;
   port?: number;
   productionWeb?: ProductionWebOptions;
   model?: { encryptionKey?: string; fallbackApiKey?: string };
@@ -122,6 +123,7 @@ export const startWebServer = async (input: {
     });
     await projectAgent.recover();
     const server = createHttpServer({
+      extensions: input.extensions,
       host: 'web',
       productionWeb,
       modelSettings,

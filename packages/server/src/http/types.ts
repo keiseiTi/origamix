@@ -60,6 +60,7 @@ type ProjectCommands = Pick<
 };
 
 interface HttpServerServices {
+  extensions?: import('./extensions').ServerExtensions;
   logger?: DiagnosticLogger;
   desktopToken: string;
   serviceInstanceId: string;

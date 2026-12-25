@@ -46,11 +46,11 @@ const buildDocument = async (root: string): Promise<string> => {
 const previewFile = 'preview.html';
 
 export const previewDocument = (): Plugin => {
-  let root: string;
+  const root = import.meta.dirname;
   return {
     name: 'origamix-preview-document',
-    configResolved(config) {
-      root = config.root;
+    config() {
+      return { resolve: { tsconfigPaths: true } };
     },
     async generateBundle() {
       this.emitFile({ type: 'asset', fileName: previewFile, source: await buildDocument(root) });

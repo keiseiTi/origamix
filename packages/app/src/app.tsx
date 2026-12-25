@@ -16,7 +16,7 @@ import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { useWorkspacePageController } from '@/features/workspace/hooks/use-workspace-page-controller';
 import { AppLayout } from '@/features/workspace/app-layout';
 
-const App = (): React.JSX.Element => {
+const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element => {
   const sidebarRef = useRef<SidebarNavigationHandle>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
@@ -61,6 +61,7 @@ const App = (): React.JSX.Element => {
     <Toaster toastManager={toast}>
       <TooltipProvider>
         <WebSessionNotice />
+        {children}
         <AppLayout
           sidebar={
             <SidebarNavigation

@@ -1,3 +1,4 @@
+import { Type } from '@sinclair/typebox';
 import { desktopServices, httpServices } from './services';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -32,7 +33,11 @@ describe('HTTP authentication and responses', () => {
       ...options,
       fallbackApiKey: 'fake-fallback-key',
     });
+    const extension = vi.fn(() => 'ok');
     const server = createHttpServer({
+      extensions: {
+        routes: [({ post }) => post('sample/read', Type.Object({ id: Type.String() }), extension)],
+      },
       host: 'web',
       desktopToken: 'web-token',
       serviceInstanceId: 'web-instance',
@@ -48,6 +53,14 @@ describe('HTTP authentication and responses', () => {
       payload: { provider: 'deepseek', model: 'deepseek-v4-pro', apiKey: 'fake-web-model-key' },
     };
     try {
+      const sample = { ...save, url: '/api/v1/extensions/sample/read', payload: { id: 'one' } };
+      expect((await server.inject(sample)).statusCode).toBe(401);
+      expect((await server.inject({ ...sample, headers, payload: {} })).statusCode).toBe(400);
+      expect(extension).not.toHaveBeenCalled();
+      expect((await server.inject({ ...sample, headers })).json()).toMatchObject({
+        success: true,
+        data: 'ok',
+      });
       const denied = await server.inject(save);
       expect(denied.statusCode).toBe(401);
       expect(repository.save).not.toHaveBeenCalled();

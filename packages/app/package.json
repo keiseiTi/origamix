@@ -3,6 +3,12 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./http": "./src/http.ts",
+    "./styles.css": "./src/main.css",
+    "./vite": "./preview-document.ts"
+  },
   "scripts": {
     "dev": "node --import tsx scripts/dev.ts",
     "lint": "eslint .",

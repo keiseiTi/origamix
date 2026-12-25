@@ -26,10 +26,5 @@ export default defineConfig(({ command }) => {
             }
           : undefined,
     },
-    resolve: {
-      alias: {
-        '@': '/src',
-      },
-    },
   };
 });

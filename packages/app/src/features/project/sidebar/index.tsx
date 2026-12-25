@@ -15,6 +15,7 @@ import { usePreferencesStore } from '@/store/preferences';
 import { clearWorkspaceSession, type PageItem, type ProjectItem } from '@/store/workspace';
 import { isProductionWeb } from '@/services/web-session';
 import { useProjectActions } from '@/features/project/use-project-actions';
+import { useAppExtensions } from '@/extensions';
 
 const macDesktop = isMacDesktop();
 
@@ -35,6 +36,11 @@ export const Sidebar = ({
   onPageCreated,
   onSelectPage,
 }: SidebarProps): React.JSX.Element => {
+  const {
+    sidebarHeader: Header,
+    sidebarNavigation: Navigation,
+    sidebarFooter: Footer,
+  } = useAppExtensions().slots ?? {};
   const isTemporary = usePreferencesStore((state) => state.sidebarCollapsed);
   const supportsNativeProjectDirectories = Boolean(window.api?.dialog);
   const webHost = workbenchHost() === 'web';
@@ -111,6 +117,7 @@ export const Sidebar = ({
           <span aria-hidden='true' className='h-7 w-7 shrink-0' />
           <strong className='truncate text-[15px] leading-none font-semibold'>Origamix</strong>
         </header>
+        {Header && <Header />}
 
         <Button
           variant='ghost'
@@ -147,6 +154,7 @@ export const Sidebar = ({
         <div className='mx-2 mt-4 mb-1.5 text-[11px] font-semibold tracking-[0.04em] text-zinc-500 uppercase dark:text-zinc-400'>
           项目
         </div>
+        {Navigation && <Navigation />}
         <ProjectNavigation
           onCreatePage={openPageModal}
           onDuplicatePage={(projectId, pageId) => {
@@ -171,6 +179,7 @@ export const Sidebar = ({
             } else setLifecycleTarget(target);
           }}
         />
+        {Footer && <Footer />}
         <div className='mt-auto flex items-center gap-1'>
           <Button
             variant='ghost'

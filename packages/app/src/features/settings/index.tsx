@@ -1,3 +1,4 @@
+import { useAppExtensions } from '@/extensions';
 import { isProductionWeb } from '@/services/web-session';
 import { ProfileSettingsPanel } from './profile-settings-panel';
 import { ModelSettingsPanel } from './model-settings-panel';
@@ -72,9 +73,15 @@ export const SettingsPage = ({
     })),
   );
   const productionWeb = isProductionWeb();
-  const [section, setSection] = useState<SettingsSection>(
+  const [section, setSection] = useState<string>(
     productionWeb && initialSection === 'profile' ? 'appearance' : initialSection,
   );
+  const extra = useAppExtensions().settings ?? [];
+  const Extension = extra.find((item) => 'extension:' + item.id === section)?.component;
+  const entries = [
+    ...sections,
+    ...extra.map(({ id, label, icon }) => ({ value: 'extension:' + id, label, icon })),
+  ];
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   return (
@@ -99,7 +106,7 @@ export const SettingsPage = ({
           aria-label='设置分类'
           className='flex shrink-0 gap-1 overflow-x-auto border-b bg-muted/35 p-2 sm:w-44 sm:flex-col sm:border-r sm:border-b-0 sm:p-3'
         >
-          {sections
+          {entries
             .filter(({ value }) => !productionWeb || value !== 'profile')
             .map(({ value, label, icon: Icon }) => (
               <Button
@@ -120,6 +127,7 @@ export const SettingsPage = ({
         </nav>
         <div ref={scrollContainerRef} className='min-h-0 min-w-0 flex-1 overflow-auto'>
           <div className='mx-auto w-full max-w-3xl px-4 py-5 sm:px-7 sm:py-6'>
+            {Extension && <Extension />}
             <ProfileSettingsPanel hidden={productionWeb || section !== 'profile'} />
             <section hidden={section !== 'appearance'}>
               <div className='mb-4'>

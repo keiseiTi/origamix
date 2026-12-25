@@ -4,6 +4,9 @@
   "type": "module",
   "private": true,
   "exports": {
+    "./extensions": {
+      "types": "./src/http/extensions.ts"
+    },
     "./web-runtime": {
       "types": "./src/hosts/web/web-server.ts",
       "default": "./dist/web-runtime.cjs"

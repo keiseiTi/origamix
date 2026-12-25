@@ -26,6 +26,7 @@ import { AgentToolAuditRepository } from './agent/persistence/tool-audit-reposit
 import { createServerLifecycle } from './hosts/server-lifecycle';
 
 export const startServer = async (input: {
+  extensions?: import('./http/extensions').ServerExtensions;
   port?: number;
   logDestination?: DestinationStream;
   databasePath: string;
@@ -117,6 +118,7 @@ export const startServer = async (input: {
     });
     await projectAgent.recover();
     const server = createHttpServer({
+      extensions: input.extensions,
       desktopToken: input.desktopToken,
       serviceInstanceId: input.serviceInstanceId,
       allowedOrigins: input.allowedOrigins,

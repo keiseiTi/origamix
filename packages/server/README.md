@@ -2,6 +2,31 @@
 
 Server 处理项目请求、页面草稿、版本、Apply 和 Agent。桌面和 Web 都通过本机 HTTP 访问后端，监听地址为 `127.0.0.1`。
 
+## 外部接口扩展
+
+在 `@origamix/server/runtime` 的 `startServer` 或 `@origamix/server/web-runtime` 的 `startWebServer` 启动参数中传入可选的 `extensions`。使用与核心一致的 TypeBox 版本，宿主直接声明依赖。
+
+```ts
+import type { ServerExtensions } from '@origamix/server/extensions';
+import { Type } from '@sinclair/typebox';
+
+const extensions: ServerExtensions = {
+  routes: [
+    ({ post }) => {
+      post(
+        'catalog/read',
+        Type.Object({ id: Type.String() }, { additionalProperties: false }),
+        ({ body }) => ({ id: body.id }),
+      );
+    },
+  ],
+};
+```
+
+[注册接口](src/http/extensions.ts)只允许同步注册静态 POST 路径，示例对应 `/api/v1/extensions/catalog/read`。每段以小写字母开头，可包含小写字母、数字和连字符。重复路径或非法路径导致启动失败。处理器接收校验后的 `body` 与 `requestId`，直接返回业务数据，沿用核心的宿主认证、响应封装和错误处理。扩展负责自身的业务授权。
+
+可选的 `onClose` 在 HTTP 服务关闭时释放扩展资源。路由注册之前或注册过程中就可能启动失败，宿主应为自行创建的资源提供幂等清理。扩展代码与核心同进程运行，仅加载可信模块，不向扩展传递核心数据库或连接凭据。
+
 ## 安装与启动
 
 从根目录用 `pnpm dev` 或 `pnpm dev:web` 启动配套宿主。独立 Web 开发前先配置[数据库](#web-server-配置)。

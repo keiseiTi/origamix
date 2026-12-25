@@ -1,6 +1,6 @@
 # @origamix/app
 
-React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状态与预览展示。外部消费的是 Vite 生成的 `dist/`，不导出内部组件或 Store 给其他包。
+React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状态与预览展示。宿主可以部署 Vite 生成的 `dist/`，也可以通过公开入口组合工作台。内部 Store 不对外开放。
 
 ## 安装与启动
 
@@ -13,6 +13,33 @@ React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状�
 [页面状态](#页面操作与状态) · [失败恢复](#失败与恢复) · [部署](#部署正式-web-宿主) · [开发与验证](#开发与验证)
 
 每个保留的页面 Tab 持有一个 Agent Hook。页面级活动 Run 决定编辑、保存、Apply 与发送是否可用，选中会话决定消息、进度与澄清。首发创建会话后，按会话归档输入草稿。消息先读最近一页，终态或重连按序号对账，旧消息由用户继续加载。
+
+## 外部工作台
+
+在同一 pnpm 工作区通过 `workspace:*` 依赖 `@origamix/app`。沿用仓库的公共包准备顺序和 React、React Router 版本，确保各自只有一个运行时实例。Vite 配置使用 React、Tailwind CSS 插件和从 `@origamix/app/vite` 导入的 `previewDocument()`，桌面文件加载时设置 `base: './'`。保留 [HTML 入口](index.html) 的 `origamix-ui` 类和根节点。
+
+预览插件启用 Vite 的 `resolve.tsconfigPaths`。宿主不要用全局 Vite alias 覆盖 `@/`。宿主直接对工作台源码做 TypeScript 检查时，将 `paths` 中的 `@/*` 映射到开源仓库的 `packages/app/src/*`，为自己的源码使用不同别名，并包含 `vite/client` 类型。
+
+```tsx
+import { OrigamixApp, type AppExtensions } from '@origamix/app';
+import { Link } from 'react-router';
+import { Star } from 'lucide-react';
+import '@origamix/app/styles.css';
+
+const extensions: AppExtensions = {
+  slots: { sidebarNavigation: () => <Link to='/catalog'>目录</Link> },
+  routes: [{ path: '/catalog', label: '目录', component: () => <p>目录内容</p> }],
+  settings: [{ id: 'catalog', label: '目录', icon: Star, component: () => <p>目录设置</p> }],
+};
+
+export const Product = () => <OrigamixApp extensions={extensions} />;
+```
+
+扩展在挂载时固定。也可以在 React 外调用一次 `createAppRouter(extensions)` 并交给 `RouterProvider`，卸载时由宿主调用 `router.dispose()`。两种入口任选其一。侧边栏还支持 `sidebarHeader` 和 `sidebarFooter`，详见[扩展类型](src/extensions.ts)。
+
+页面路径仅接受单段静态路径，以小写字母开头，可包含数字和连字符。路径和设置 ID 分别唯一。通过 React Router 导航，进入扩展页前会等待当前编辑器提交，失败时保留工作台。扩展页面以全屏对话框呈现，关闭后回到工作台。不要用整页跳转代替应用内导航。
+
+从 `@origamix/app/http` 导入 `readRequest` 或 `request`，传入相对 API 前缀的路径，如 `/extensions/catalog/read`。只读请求可使用前者，写入使用后者。宿主继续提供现有 Desktop 连接或 Web 同源会话。
 
 ## 代码入口
 
