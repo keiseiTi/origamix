@@ -1,10 +1,10 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { BackendConnectionChangedError } from '@/services/request';
 import { useEffect } from 'react';
 
-import { useWorkspaceStore } from '@/store/workspace';
-
 export const useWorkspaceInitialization = (): void => {
+  const { useWorkspaceStore } = useWorkbench();
   const {
     projectsService,
     client: { subscribeBackendStatus },
@@ -41,7 +41,6 @@ export const useWorkspaceInitialization = (): void => {
     const initial = window.setTimeout(() => void restore(), 0);
     const unsubscribe = subscribeBackendStatus((status) => {
       window.clearTimeout(initial);
-      if (useWorkspaceStore.getState().initialization.status === 'error') return;
       if (status === 'ready') {
         void restore();
       } else {
@@ -55,5 +54,5 @@ export const useWorkspaceInitialization = (): void => {
       unsubscribe();
       active = false;
     };
-  }, [projectsService, subscribeBackendStatus]);
+  }, [projectsService, subscribeBackendStatus, useWorkspaceStore]);
 };

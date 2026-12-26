@@ -1,11 +1,12 @@
+import { useWorkbench } from '@/store/workbench';
 import type { AgentUsageScope } from '@origamix/shared';
 import { PageUsage } from '@/features/usage/page-usage';
-import { workbenchHost } from '@/lib/workbench-host';
+
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useImperativeHandle, useState, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { usePreferencesStore } from '@/store/preferences';
-import { useWorkspaceStore, type PageItem } from '@/store/workspace';
+import { type PageItem } from '@/store/workspace';
 import { ChatWorkspace } from '@/features/page-agent';
 import { isRunActive } from '@/features/page-agent/agent-chat-state';
 import { PageEditor } from '@/features/editor';
@@ -29,10 +30,13 @@ export const PageSession = ({
   onConfigureModel,
   onOpenUsage,
 }: PageSessionProps): React.JSX.Element => {
+  const { useWorkspaceStore, useWorkbenchStore } = useWorkbench();
+  const owner = useWorkbenchStore(
+    (state) => state.openPages.find((tab) => tab.id === pageId)?.projectId,
+  );
   const { page, project } = useWorkspaceStore(
     useShallow((state) => {
-      const tab = state.openPages.find((item) => item.id === pageId);
-      const project = state.projects.find((item) => item.id === tab?.projectId);
+      const project = state.projects.find((item) => item.id === owner);
       return {
         project,
         page: project?.pages.find((item) => item.id === pageId),
@@ -67,8 +71,9 @@ const PageSessionContent = ({
   projectId: string;
   projectName: string;
 }): React.JSX.Element => {
-  const isWeb = workbenchHost() === 'web';
-  const mode = useWorkspaceStore(
+  const { useWorkbenchStore, capabilities: projectCapabilities } = useWorkbench();
+  const exportsZip = projectCapabilities.delivery === 'zip';
+  const mode = useWorkbenchStore(
     (state) => state.openPages.find((tab) => tab.id === page.id)?.mode ?? 'chat',
   );
   const theme = usePreferencesStore((state) => state.theme);
@@ -80,14 +85,14 @@ const PageSessionContent = ({
     usePageSession({
       projectId,
       pageId: page.id,
-      isWeb,
+      exportsZip,
       active,
       editing: active && mode === 'edit',
     });
-  const draft = useWorkspaceStore(
+  const draft = useWorkbenchStore(
     (state) => state.conversationDrafts[page.id]?.[agent.conversationId ?? ''] ?? '',
   );
-  const setConversationDraft = useWorkspaceStore((state) => state.setConversationDraft);
+  const setConversationDraft = useWorkbenchStore((state) => state.setConversationDraft);
   const selectConversation = (id: string | null) => {
     if (!agent.selectConversation(id)) return false;
     setClarificationHighlight(null);
@@ -95,7 +100,7 @@ const PageSessionContent = ({
   };
 
   const [viewportWidth, setViewportWidth] = useState(1440);
-  const setPageStatus = useWorkspaceStore((state) => state.setPageStatus);
+  const setPageStatus = useWorkbenchStore((state) => state.setPageStatus);
   useImperativeHandle(editorRef, () => ({ flush: working.flush }), [working.flush]);
 
   useEffect(() => {
@@ -126,7 +131,7 @@ const PageSessionContent = ({
     onRestoreRevision: pageApply.restoreRevision,
     applyStatus: pageApply.applyStatus,
     canApply: capabilities.canApply,
-    isWeb,
+    exportsZip,
     canSaveVersion: capabilities.canSaveVersion,
     canReload: capabilities.canReload,
     canRestore: capabilities.canEdit,

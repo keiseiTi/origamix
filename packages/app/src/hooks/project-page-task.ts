@@ -10,6 +10,10 @@ type TaskUpdate = { projectId: string; pageId: string; conversationId: string; r
 type Navigation = { projectId: string; pageId: string; conversationId: string };
 
 // Transient signals only. Conversations, messages and commits are read from Server.
-export const useTaskNavigation = create<{ target?: Navigation }>(() => ({}));
-export const pageTaskUpdates = create<{ update?: TaskUpdate }>(() => ({}));
-export const projectTaskUpdates = create<{ run?: ProjectAgentRun }>(() => ({}));
+export const createTaskSignals = () => {
+  const useTaskNavigation = create<{ target?: Navigation }>(() => ({}));
+  const pageTaskUpdates = create<{ update?: TaskUpdate }>(() => ({}));
+  const projectTaskUpdates = create<{ run?: ProjectAgentRun }>(() => ({}));
+
+  return { useTaskNavigation, pageTaskUpdates, projectTaskUpdates };
+};

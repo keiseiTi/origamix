@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
@@ -15,8 +16,6 @@ import {
 } from '@origamix/ui';
 import type { ProjectSettings } from '@origamix/shared';
 
-import { useWorkspaceStore } from '@/store/workspace';
-
 export const EditProjectModal = ({
   projectId,
   initialName,
@@ -26,6 +25,7 @@ export const EditProjectModal = ({
   initialName: string;
   onClose: () => void;
 }) => {
+  const { useWorkspaceStore } = useWorkbench();
   const { projectsService } = useBackendServices();
   const [name, setName] = useState(initialName);
   const [settings, setSettings] = useState<ProjectSettings>();

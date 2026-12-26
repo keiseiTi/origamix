@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import { defaultWorkbench } from '@/store/workbench';
+const { pageTaskUpdates, useTaskNavigation, usePendingOperations } = defaultWorkbench;
+
 import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pageTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
-import { usePendingOperations } from '@/store/pending-operations';
 
 const mocks = vi.hoisted(() => ({
   listConversations: vi.fn(),

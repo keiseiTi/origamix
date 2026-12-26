@@ -1,5 +1,5 @@
 import { defaultAppServices } from './services/backend';
-import { AppServicesContext } from './services/context';
+import { WorkbenchProvider } from './store/workbench-provider';
 import { createBrowserRouter, createHashRouter } from 'react-router';
 import App from './app';
 import { ExtensionPage } from './extension-page';
@@ -26,13 +26,13 @@ export const createAppRouter = (extensions: AppExtensions = {}, services = defau
         桌面工作台初始化失败。请退出并重新打开 Origamix。
       </p>
     ) : (
-      <AppServicesContext.Provider value={services}>
+      <WorkbenchProvider services={services}>
         <ExtensionContext.Provider value={extensions}>
           <App>
             {extensions.routes?.length ? <ExtensionPage pages={extensions.routes} /> : null}
           </App>
         </ExtensionContext.Provider>
-      </AppServicesContext.Provider>
+      </WorkbenchProvider>
     );
   return createRouter([{ path: '*', element }]);
 };

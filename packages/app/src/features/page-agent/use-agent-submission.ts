@@ -1,14 +1,14 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import type { AgentBaseline } from './use-agent-changes';
 import { type CreateAgentRunRequest, type RuntimeRepairEvidence } from '@origamix/shared';
 import { useCallback } from 'react';
 
-import { usePendingOperations } from '@/store/pending-operations';
 import { isMutationRejected } from '@/services/request';
 
 import { isRunActive } from './agent-chat-state';
 import { nanoid } from 'nanoid';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import type { useConversationMessages } from './use-conversation-messages';
 import type { usePageAgentActivity } from './use-page-agent-activity';
 import type { AgentChatAction } from './agent-chat-state';
@@ -53,6 +53,7 @@ export const useAgentSubmission = ({
   setHistoryReady,
   dispatch,
 }: SubmissionOptions) => {
+  const { usePendingOperations, useWorkbenchStore } = useWorkbench();
   const { schemaService, createAgentRun } = useBackendServices();
   const submit = useCallback(
     async (
@@ -131,7 +132,7 @@ export const useAgentSubmission = ({
         accepted = true;
         operations.finishAgent(pageKey, input.clientRequestId, true);
         if (!isSessionCurrent()) return;
-        useWorkspaceStore
+        useWorkbenchStore
           .getState()
           .settleConversationDraft(
             pageId,
@@ -195,6 +196,7 @@ export const useAgentSubmission = ({
       }
     },
     [
+      usePendingOperations,
       sendingRef,
       pageKey,
       canSend,
@@ -207,6 +209,7 @@ export const useAgentSubmission = ({
       projectId,
       pageId,
       createAgentRun,
+      useWorkbenchStore,
       setBaseline,
       setConversationId,
       acceptRun,

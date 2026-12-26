@@ -15,3 +15,15 @@ export {
   type AppServices,
 } from './services/backend';
 export { AppServicesContext, useAppServices, useBackendServices } from './services/context';
+export {
+  workspaceKey,
+  projectKey,
+  pageKey,
+  projectCapabilities,
+  type Workspace,
+  type WorkspaceRef,
+  type ProjectRef,
+  type PageRef,
+  type WorkspaceService,
+} from './services/workspaces';
+export { useWorkspace } from './store/workspace-navigation';

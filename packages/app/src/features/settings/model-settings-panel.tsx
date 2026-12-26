@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 
@@ -15,11 +16,11 @@ import {
 import { Check, Eye, EyeOff, KeyRound, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ModelProviderOption } from '@origamix/shared';
-import { usePreferencesStore } from '@/store/preferences';
 
 export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
+  const { useModelStatus } = useWorkbench();
   const { getModelSettings, testModelSettings, saveModelSettings } = useBackendServices();
-  const setHasModelApiKey = usePreferencesStore((state) => state.setHasModelApiKey);
+  const setHasModelApiKey = useModelStatus((state) => state.setHasModelApiKey);
   const [apiKey, setApiKey] = useState('');
   const [providers, setProviders] = useState<
     readonly (ModelProviderOption & { hasApiKey: boolean })[]

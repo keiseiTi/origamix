@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 import { useErrorToast } from '@/hooks/use-error-toast';
@@ -13,7 +14,7 @@ import {
   FieldLabel,
   Input,
 } from '@origamix/ui';
-import { useWorkspaceStore, type PageItem } from '@/store/workspace';
+import { type PageItem } from '@/store/workspace';
 
 export const PageFormModal = ({
   projectId,
@@ -26,6 +27,7 @@ export const PageFormModal = ({
   onClose: () => void;
   onCreated: (projectId: string, page: PageItem) => void;
 }): React.JSX.Element => {
+  const { useWorkspaceStore } = useWorkbench();
   const { projectsService } = useBackendServices();
   const setProjects = useWorkspaceStore((state) => state.setProjects);
   const [name, setName] = useState(page?.name ?? '');

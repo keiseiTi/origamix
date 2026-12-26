@@ -1,6 +1,8 @@
+import { WorkspaceSwitcher } from '@/features/workspace/workspace-switcher';
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
-import { isMacDesktop, workbenchHost } from '@/lib/workbench-host';
+import { isMacDesktop } from '@/lib/workbench-host';
 import { ProjectExportDialog } from '../dialogs/project-export-dialog';
 import { EditProjectModal } from '../dialogs/edit-project-modal';
 import { Button } from '@origamix/ui';
@@ -12,7 +14,7 @@ import { OpenProjectModal } from '../dialogs/open-project-modal';
 import { LifecycleModal, type LifecycleTarget } from '../dialogs/lifecycle-modal';
 import { ProjectNavigation } from './project-navigation';
 import { usePreferencesStore } from '@/store/preferences';
-import { clearWorkspaceSession, type PageItem, type ProjectItem } from '@/store/workspace';
+import { type PageItem, type ProjectItem } from '@/store/workspace';
 import { isProductionWeb } from '@/services/web-session';
 import { useProjectActions } from '@/features/project/use-project-actions';
 import { useAppExtensions } from '@/extensions';
@@ -36,6 +38,7 @@ export const Sidebar = ({
   onPageCreated,
   onSelectPage,
 }: SidebarProps): React.JSX.Element => {
+  const { clearWorkspaceSession, capabilities } = useWorkbench();
   const {
     sidebarHeader: Header,
     sidebarNavigation: Navigation,
@@ -45,9 +48,9 @@ export const Sidebar = ({
     client: { webSession },
   } = useBackendServices();
   const isTemporary = usePreferencesStore((state) => state.sidebarCollapsed);
-  const supportsNativeProjectDirectories = Boolean(window.api?.dialog);
-  const webHost = workbenchHost() === 'web';
-  const canCreateProject = supportsNativeProjectDirectories || webHost;
+  const { canOpen, canCreate: canCreateProject, delivery } = capabilities;
+  const exportsZip = delivery === 'zip';
+
   const userProfile = usePreferencesStore((state) => state.userProfile);
   const [exportProject, setExportProject] = useState<ProjectItem | null>(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
@@ -121,6 +124,7 @@ export const Sidebar = ({
           <span aria-hidden='true' className='h-7 w-7 shrink-0' />
           <strong className='truncate text-[15px] leading-none font-semibold'>Origamix</strong>
         </header>
+        <WorkspaceSwitcher />
         {Header && <Header />}
 
         <Button
@@ -128,12 +132,12 @@ export const Sidebar = ({
           className='mt-2 h-9 w-full justify-start gap-2 px-2.5 hover:bg-white dark:hover:bg-zinc-900'
           onClick={openProjectModal}
           disabled={!canCreateProject}
-          aria-label={canCreateProject ? '新建项目' : '新建项目；浏览器端下载与导入尚未接入'}
+          aria-label={canCreateProject ? '新建项目' : '新建项目；当前空间无法创建项目'}
         >
           <FolderPlus size={15} />
           新建项目
         </Button>
-        {!webHost && (
+        {!exportsZip && (
           <Button
             variant='ghost'
             className='mt-1 h-9 w-full justify-start gap-2 px-2.5 hover:bg-white dark:hover:bg-zinc-900'
@@ -146,10 +150,8 @@ export const Sidebar = ({
                   setActionError(reason instanceof Error ? reason.message : '项目打开失败'),
                 );
             }}
-            disabled={!supportsNativeProjectDirectories}
-            aria-label={
-              supportsNativeProjectDirectories ? '打开项目' : '打开项目；从左侧列表选择已有项目'
-            }
+            disabled={!canOpen}
+            aria-label={canOpen ? '打开项目' : '打开项目；从左侧列表选择已有项目'}
           >
             <FolderOpen size={15} />
             打开项目
@@ -217,7 +219,7 @@ export const Sidebar = ({
       {exportProject && (
         <ProjectExportDialog
           key={exportProject.id}
-          webHost={webHost}
+          exportsZip={exportsZip}
           projectId={exportProject.id}
           name={exportProject.name}
           onSelectPage={onSelectPage}

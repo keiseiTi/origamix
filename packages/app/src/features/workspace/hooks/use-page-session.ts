@@ -29,13 +29,13 @@ export const usePageSession = ({
   pageId,
   active,
   editing,
-  isWeb,
+  exportsZip,
 }: {
   projectId: string;
   pageId: string;
   active: boolean;
   editing: boolean;
-  isWeb: boolean;
+  exportsZip: boolean;
 }) => {
   const materials = useEditorMaterials(projectId, editing);
   const [refresh, setRefresh] = useState<{
@@ -83,10 +83,10 @@ export const usePageSession = ({
     projectId,
     pageId,
     externalWorkingChange: refresh.signal,
-    visualWorkingVersion: isWeb ? 0 : visualWorkingVersion,
+    visualWorkingVersion: exportsZip ? 0 : visualWorkingVersion,
     visualCommit,
     active,
-    isWeb,
+    exportsZip,
     working,
     onWorkingObserved: observeWorking,
     onSchemaCommitted: (signal) => setRefresh((current) => ({ ...current, signal })),

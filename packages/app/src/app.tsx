@@ -1,10 +1,10 @@
-import { useBackendServices } from '@/services/context';
+import { useWorkbench } from '@/store/workbench';
 import { toast } from '@/lib/workbench-toast';
 import type { AgentUsageScope } from '@origamix/shared';
 import { WebSessionNotice } from '@/components/web-session-notice';
 
 import { Toaster, TooltipProvider } from '@origamix/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   SidebarNavigation,
   type SidebarNavigationHandle,
@@ -18,9 +18,7 @@ import { useWorkspacePageController } from '@/features/workspace/hooks/use-works
 import { AppLayout } from '@/features/workspace/app-layout';
 
 const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element => {
-  const {
-    client: { watchBackendConnection },
-  } = useBackendServices();
+  const { key } = useWorkbench();
   const sidebarRef = useRef<SidebarNavigationHandle>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
@@ -28,7 +26,6 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
   const [isHomeProjectModalOpen, setIsHomeProjectModalOpen] = useState(false);
 
   useAppPreferences();
-  useEffect(() => watchBackendConnection(), [watchBackendConnection]);
 
   const pages = useWorkspacePageController({
     onPageSelected: () => sidebarRef.current?.closePeek(),
@@ -64,11 +61,12 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
   return (
     <Toaster toastManager={toast}>
       <TooltipProvider>
-        <WebSessionNotice />
+        <WebSessionNotice key={'session:' + key} />
         {children}
         <AppLayout
           sidebar={
             <SidebarNavigation
+              key={key}
               ref={sidebarRef}
               onOpenSettings={openSettings}
               flushEditor={pages.flushEditor}
@@ -87,6 +85,7 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
         </AppLayout>
 
         <SettingsModal
+          key={'settings:' + key}
           isOpen={isSettingsOpen}
           initialSection={settingsSection}
           usageScope={usageScope}
@@ -94,6 +93,7 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
         />
 
         <CreateProjectModal
+          key={'create:' + key}
           isOpen={isHomeProjectModalOpen}
           onClose={() => setIsHomeProjectModalOpen(false)}
         />

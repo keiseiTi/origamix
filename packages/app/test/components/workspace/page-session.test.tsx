@@ -1,4 +1,7 @@
 // @vitest-environment happy-dom
+import { defaultWorkbench } from '@/store/workbench';
+const { usePendingOperations, useWorkbenchStore } = defaultWorkbench;
+
 import { Toaster } from '@origamix/ui';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -6,8 +9,6 @@ import { SCHEMA_VERSION, type OrigamixPageSchema } from '@origamix/shared';
 import type { CreateEditorOptions, EditorInstance, EditorMode } from '@origamix/editor';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@/lib/workbench-toast';
-import { usePendingOperations } from '@/store/pending-operations';
-import { useWorkspaceStore } from '@/store/workspace';
 
 vi.mock('@/lib/workbench-host', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/workbench-host')>()),
@@ -142,7 +143,7 @@ describe('workspace recovery controls', () => {
       committedWorkingVersion: null,
     });
     usePendingOperations.setState({ applies: {}, agents: {} });
-    useWorkspaceStore.setState({
+    defaultWorkbench.useWorkspaceStore.setState({
       projects: [
         {
           id: 'project_1',
@@ -154,6 +155,8 @@ describe('workspace recovery controls', () => {
           ],
         },
       ],
+    });
+    useWorkbenchStore.setState({
       openPages: [
         {
           id: 'page_a',
@@ -200,7 +203,7 @@ describe('workspace recovery controls', () => {
   it('keeps the current edit mode when flushing fails and retries without remounting the editor', async () => {
     mocks.listConversations.mockResolvedValue({ conversations: [] });
     mocks.applyState.mockResolvedValue({ status: 'in_sync' });
-    await act(async () => useWorkspaceStore.getState().changePageMode('page_a', 'edit'));
+    await act(async () => useWorkbenchStore.getState().changePageMode('page_a', 'edit'));
     mocks.flush.mockRejectedValueOnce(new Error('草稿保存失败'));
     render(<PageSession {...props} active />, {
       wrapper: ({ children }) => <Toaster toastManager={toast}>{children}</Toaster>,
@@ -272,7 +275,7 @@ describe('workspace recovery controls', () => {
     await waitFor(() => expect(mocks.saveRevision).toHaveBeenCalledWith('project_1', 'page_b', 2));
     expect(mocks.saveRevision).toHaveBeenCalledOnce();
     // In edit mode the retained hidden chat toolbar must not dispatch a second save.
-    await act(async () => useWorkspaceStore.getState().changePageMode('page_b', 'edit'));
+    await act(async () => useWorkbenchStore.getState().changePageMode('page_b', 'edit'));
     await waitFor(() => expect(screen.getByRole('button', { name: '逻辑' })).toBeTruthy());
     mocks.saveRevision.mockClear();
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
@@ -335,7 +338,7 @@ describe('workspace recovery controls', () => {
 
     await waitFor(() => expect(mocks.workingState).toHaveBeenCalledWith('project_1', 'page_a'));
     expect(mocks.editorMounted).not.toHaveBeenCalled();
-    await act(async () => useWorkspaceStore.getState().changePageMode('page_a', 'edit'));
+    await act(async () => useWorkbenchStore.getState().changePageMode('page_a', 'edit'));
     await waitFor(() =>
       expect(screen.getByLabelText('画布 Schema').textContent).toBe(JSON.stringify(agentSchema)),
     );

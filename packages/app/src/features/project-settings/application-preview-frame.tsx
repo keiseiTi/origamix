@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useEffect, useRef, useState } from 'react';
@@ -21,7 +22,6 @@ import {
   readPreviewFrameMessage,
 } from '@/preview/frame-channel';
 import { usePreferencesStore } from '@/store/preferences';
-import { flushEditor } from '@/store/workspace';
 
 export const ApplicationPreviewFrame = ({
   settings,
@@ -32,6 +32,7 @@ export const ApplicationPreviewFrame = ({
   initialPageId: string;
   onExit: () => void;
 }) => {
+  const { flushEditor } = useWorkbench();
   const backend = useBackendServices();
   const { projectId, pages, shell, layout } = settings;
   const [requestedPageId, requestPage] = useState(initialPageId);
@@ -186,6 +187,7 @@ export const ApplicationPreviewFrame = ({
     settings.application,
     simulation,
     backend,
+    flushEditor,
   ]);
 
   const snapshotId = page?.snapshot.snapshotId;

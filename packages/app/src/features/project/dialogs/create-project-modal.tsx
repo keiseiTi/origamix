@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 import {
@@ -19,9 +20,6 @@ import {
 
 import { Info } from 'lucide-react';
 import { useState } from 'react';
-import { useWorkspaceStore } from '@/store/workspace';
-
-import { workbenchHost } from '@/lib/workbench-host';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -32,8 +30,10 @@ export const CreateProjectModal = ({
   isOpen,
   onClose,
 }: CreateProjectModalProps): React.JSX.Element => {
+  const { useWorkspaceStore, capabilities } = useWorkbench();
   const { projectsService } = useBackendServices();
-  const isWeb = workbenchHost() === 'web';
+  const { directories, canCreate } = capabilities;
+  const managed = capabilities.creation === 'managed';
   const setProjects = useWorkspaceStore((state) => state.setProjects);
   const [layoutEnabled, setLayoutEnabled] = useState(false);
   const [name, setName] = useState('');
@@ -55,7 +55,7 @@ export const CreateProjectModal = ({
 
   const chooseDirectory = async (): Promise<void> => {
     try {
-      const selected = await window.api?.dialog?.chooseProjectParent?.();
+      const selected = await directories?.chooseProjectParent?.();
       if (selected) {
         setDirectory(selected.displayPath);
         setDirectoryGrantId(selected.directoryGrantId);
@@ -69,7 +69,13 @@ export const CreateProjectModal = ({
   };
 
   const createProject = async (): Promise<void> => {
-    if (!name.trim() || !code.trim() || !pageDirectory.trim() || (!isWeb && !directoryGrantId)) {
+    if (
+      !canCreate ||
+      !name.trim() ||
+      !code.trim() ||
+      !pageDirectory.trim() ||
+      (!managed && !directoryGrantId)
+    ) {
       toast.add({ title: '请填写所有必填项。', type: 'error' });
       return;
     }
@@ -79,7 +85,7 @@ export const CreateProjectModal = ({
         name: name.trim(),
         code: code.trim(),
         pageDirectory: pageDirectory.trim(),
-        ...(isWeb ? {} : { directoryGrantId }),
+        ...(managed ? {} : { directoryGrantId }),
         layoutEnabled,
       });
       setProjects((current) => [
@@ -88,7 +94,7 @@ export const CreateProjectModal = ({
           id: project.id,
           name: project.name,
           path: project.path,
-          ...(isWeb ? { runtime: 'origamix' as const, layoutEnabled } : {}),
+          ...(managed ? { runtime: 'origamix' as const, layoutEnabled } : {}),
           pages: [],
         },
       ]);
@@ -171,7 +177,7 @@ export const CreateProjectModal = ({
               />
             </div>
           </Field>
-          <Field hidden={isWeb}>
+          <Field hidden={managed}>
             <div className='flex items-center gap-1.5'>
               <FieldLabel htmlFor='directory'>生成地址</FieldLabel>
               <Tooltip>
@@ -199,7 +205,7 @@ export const CreateProjectModal = ({
               value={directory}
               readOnly
               placeholder='选择目录'
-              required={!isWeb}
+              required={!managed}
             />
           </Field>
           <Field orientation='horizontal'>

@@ -1,10 +1,11 @@
+import { useWorkbench } from '@/store/workbench';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { usePageNavigationMetadata } from './use-page-navigation-metadata';
 import { Editor, EditorView, useEditor } from '@origamix/editor';
 import type { CreateEditorOptions, EditorMode, EditorTargetSelection } from '@origamix/editor';
 import { Spinner, Button } from '@origamix/ui';
 import { useState, type ReactNode } from 'react';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import { usePreferencesStore } from '@/store/preferences';
 import type { useEditorMaterials } from '@/materials/use-editor-materials';
 import type { useWorkingDraft } from './use-working-draft';
@@ -52,8 +53,9 @@ export const PageEditor = ({
   toolbar,
   viewportWidth,
 }: EditorProps) => {
+  const { useWorkbenchStore } = useWorkbench();
   const navigation = usePageNavigationMetadata(projectId, visible);
-  const changePageMode = useWorkspaceStore((state) => state.changePageMode);
+  const changePageMode = useWorkbenchStore((state) => state.changePageMode);
   const [initialMode, setMode] = useState<EditorMode>('view');
   const [returningToChat, setReturningToChat] = useState(false);
   const returnToChat = async (): Promise<void> => {

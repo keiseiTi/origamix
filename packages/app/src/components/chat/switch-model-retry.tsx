@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
@@ -16,7 +17,6 @@ import {
   SelectValue,
 } from '@origamix/ui';
 
-import { usePreferencesStore } from '@/store/preferences';
 import { toast } from '@/lib/workbench-toast';
 
 type Props = {
@@ -55,6 +55,7 @@ const ModelChoice = ({
   onContinue,
   progress,
 }: Omit<Props, 'disabled'> & { close: () => void }) => {
+  const { useModelStatus } = useWorkbench();
   const { getModelSettings, saveModelSettings } = useBackendServices();
   const [config, setConfig] = useState<Awaited<ReturnType<typeof getModelSettings>>>();
   const [selected, setSelected] = useState('');
@@ -110,7 +111,7 @@ const ModelChoice = ({
       setError(reason instanceof Error ? reason.message : '切换失败，请重试。');
       return;
     }
-    usePreferencesStore.getState().setHasModelApiKey(true);
+    useModelStatus.getState().setHasModelApiKey(true);
     // A settings write may outlive its originating conversation.
     if (!mounted.current) return;
     close();

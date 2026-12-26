@@ -1,9 +1,11 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 
 import { useEffect } from 'react';
 import { usePreferencesStore } from '@/store/preferences';
 
 export const useAppPreferences = (): void => {
+  const { useModelStatus } = useWorkbench();
   const { getModelSettings } = useBackendServices();
   const theme = usePreferencesStore((state) => state.theme);
 
@@ -24,13 +26,13 @@ export const useAppPreferences = (): void => {
 
     getModelSettings()
       .then(({ settings }) => {
-        if (active) usePreferencesStore.getState().setHasModelApiKey(settings.hasApiKey);
+        if (active) useModelStatus.getState().setHasModelApiKey(settings.hasApiKey);
       })
       .catch(() => {
-        if (active) usePreferencesStore.getState().setHasModelApiKey(undefined);
+        if (active) useModelStatus.getState().setHasModelApiKey(undefined);
       });
     return () => {
       active = false;
     };
-  }, [getModelSettings]);
+  }, [getModelSettings, useModelStatus]);
 };

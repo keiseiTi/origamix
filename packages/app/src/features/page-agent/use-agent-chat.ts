@@ -1,10 +1,11 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
-import { pageTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
+
 import { useAgentChanges, type AgentBaseline, type AgentChanges } from './use-agent-changes';
 import { type RuntimeRepairEvidence } from '@origamix/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
+import { pageOperationKey } from '@/store/pending-operations';
 
 import {
   retryDelegatedPageRun,
@@ -48,6 +49,8 @@ export const useAgentChat = (
 ): AgentChatSession & {
   repair: (evidence: RuntimeRepairEvidence, workingVersion: number) => Promise<void>;
 } => {
+  const workbench = useWorkbench();
+  const { usePendingOperations, useTaskNavigation, pageTaskUpdates } = workbench;
   const { projectAgentService, schemaService, cancelAgentRun } = useBackendServices();
   const sendingRef = useRef(false);
   const pageKey = pageOperationKey(projectId, pageId);
@@ -90,7 +93,15 @@ export const useAgentChat = (
           void Promise.all([loadAuthority(), refreshPageActivity()]);
         }
       }),
-    [selectionRef, setHistoryReady, clearMessages, pageKey, loadAuthority, refreshPageActivity],
+    [
+      selectionRef,
+      setHistoryReady,
+      clearMessages,
+      pageKey,
+      loadAuthority,
+      refreshPageActivity,
+      usePendingOperations,
+    ],
   );
 
   const [updatedConversationId, setUpdatedConversationId] = useState<string>();
@@ -126,6 +137,7 @@ export const useAgentChat = (
     preparing,
     clearMessages,
     loadAuthority,
+    useTaskNavigation,
   ]);
 
   useEffect(
@@ -149,6 +161,7 @@ export const useAgentChat = (
       loadAuthority,
       pending,
       preparing,
+      pageTaskUpdates,
     ],
   );
   if (updatedConversationId && updatedConversationId === conversationId)
@@ -167,7 +180,12 @@ export const useAgentChat = (
   useEffect(() => {
     if (!active || !pendingProjectRetry || pendingProjectRetry.inFlight) return;
     const controller = new AbortController();
-    void observeProjectRunAction(projectAgentService, pendingProjectRetry, controller.signal)
+    void observeProjectRunAction(
+      workbench,
+      projectAgentService,
+      pendingProjectRetry,
+      controller.signal,
+    )
       .then((run) => {
         if (run && !controller.signal.aborted) {
           setHistoryReady(null);
@@ -183,6 +201,7 @@ export const useAgentChat = (
     loadAuthority,
     refreshPageActivity,
     projectAgentService,
+    workbench,
   ]);
 
   useEffect(() => {
@@ -325,9 +344,10 @@ export const useAgentChat = (
     const current = captureSession();
     try {
       if (pendingProjectRetry)
-        await sendProjectRunAction(projectAgentService, pendingProjectRetry, true);
+        await sendProjectRunAction(workbench, projectAgentService, pendingProjectRetry, true);
       else if (task && retryRunId)
         await retryDelegatedPageRun(
+          workbench,
           projectAgentService,
           projectId,
           task.runId,
@@ -339,6 +359,7 @@ export const useAgentChat = (
       if (current()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
     }
   }, [
+    usePendingOperations,
     pageKey,
     pendingProjectRetry,
     retryRunId,
@@ -351,6 +372,7 @@ export const useAgentChat = (
     delegated,
     task,
     retryText,
+    workbench,
     projectAgentService,
     projectId,
   ]);

@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { createRevisionActions } from './page-revision-actions';
 import { toast } from '@/lib/workbench-toast';
@@ -5,7 +6,7 @@ import { nanoid } from 'nanoid';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ReloadFromProjectRequest } from '@origamix/shared';
-import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
+import { pageOperationKey } from '@/store/pending-operations';
 import { isMutationRejected } from '@/services/request';
 import type { useWorkingDraft } from '@/features/editor/use-working-draft';
 
@@ -25,7 +26,7 @@ export const usePageApplyState = ({
   visualWorkingVersion = 0,
   visualCommit,
   active = true,
-  isWeb = false,
+  exportsZip = false,
   working,
   onSchemaCommitted,
   onWorkingObserved,
@@ -36,7 +37,7 @@ export const usePageApplyState = ({
   visualWorkingVersion?: number;
   visualCommit?: { version: number; dirty: boolean };
   active?: boolean;
-  isWeb?: boolean;
+  exportsZip?: boolean;
   working: Pick<
     ReturnType<typeof useWorkingDraft>,
     'flush' | 'getConfirmedWorking' | 'acknowledgeWorking'
@@ -44,6 +45,7 @@ export const usePageApplyState = ({
   onSchemaCommitted: (signal: number | symbol) => void;
   onWorkingObserved?: (version: number) => void;
 }) => {
+  const { usePendingOperations } = useWorkbench();
   const {
     schemaService,
     client: { subscribeBackendReady },
@@ -98,7 +100,7 @@ export const usePageApplyState = ({
       setApplyStatus(value, reload, savedRevisionId);
     };
     try {
-      if (isWeb) {
+      if (exportsZip) {
         const working = await schemaService.workingState(projectId, pageId);
         publish(
           working.workingHash === working.savedSchemaHash ? 'in_sync' : 'draft_unsaved',
@@ -119,7 +121,7 @@ export const usePageApplyState = ({
     } catch {
       publish('error');
     }
-  }, [isWeb, onWorkingObserved, pageId, projectId, schemaService, setApplyStatus]);
+  }, [exportsZip, onWorkingObserved, pageId, projectId, schemaService, setApplyStatus]);
 
   useEffect(() => {
     if (!active) return;
@@ -133,7 +135,7 @@ export const usePageApplyState = ({
   }, [active, refreshApplyState, externalWorkingChange, visualWorkingVersion]);
 
   useEffect(() => {
-    if (!isWeb || !visualCommit || consumedVisualCommit.current === visualCommit) return;
+    if (!exportsZip || !visualCommit || consumedVisualCommit.current === visualCommit) return;
     consumedVisualCommit.current = visualCommit;
     const externalVersion = typeof externalWorkingChange === 'number' ? externalWorkingChange : 0;
     if (externalVersion > visualCommit.version) return;
@@ -143,7 +145,7 @@ export const usePageApplyState = ({
       if (pageKeyRef.current === pageKey && requests.current.accepted === sequence)
         setApplyStatus(visualCommit.dirty ? 'draft_unsaved' : 'in_sync');
     });
-  }, [isWeb, visualCommit, externalWorkingChange, pageKey, setApplyStatus]);
+  }, [exportsZip, visualCommit, externalWorkingChange, pageKey, setApplyStatus]);
 
   useEffect(() => {
     if (!active) return;
@@ -151,6 +153,7 @@ export const usePageApplyState = ({
   }, [active, refreshApplyState, subscribeBackendReady]);
 
   const applyPage = async (): Promise<void> => {
+    if (exportsZip) throw new Error('该项目只支持导出源码');
     const requestPageKey = pageOperationKey(projectId, pageId);
     const displayed =
       applyState.pageKey === requestPageKey &&
@@ -199,6 +202,7 @@ export const usePageApplyState = ({
   };
 
   const reloadFromProject = async (): Promise<void> => {
+    if (exportsZip) throw new Error('该项目只支持导出源码');
     const requestPageKey = pageOperationKey(projectId, pageId);
     if (
       applyState.pageKey !== requestPageKey ||

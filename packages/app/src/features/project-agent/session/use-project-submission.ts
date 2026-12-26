@@ -1,10 +1,12 @@
+import { useWorkbench } from '@/store/workbench';
+import { projectTabId } from '@/store/workspace';
 import { useBackendServices } from '@/services/context';
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
 import { type ProjectAgentResume, type ProjectAgentDecision } from '@origamix/shared';
-import { usePreferencesStore } from '@/store/preferences';
-import { usePendingOperations, type ProjectRunAction } from '@/store/pending-operations';
+
+import { type ProjectRunAction } from '@/store/pending-operations';
 import { ApiRequestError, isMutationRejected } from '@/services/request';
 
 import { observeProjectRunAction, sendProjectRunAction } from '@/hooks/project-run-action';
@@ -15,6 +17,8 @@ export const useProjectSubmission = (
   active: boolean,
   history: ReturnType<typeof useProjectHistory>,
 ) => {
+  const workbench = useWorkbench();
+  const { useModelStatus, usePendingOperations, useWorkbenchStore } = workbench;
   const { projectAgentService } = useBackendServices();
   const {
     runs,
@@ -27,18 +31,17 @@ export const useProjectSubmission = (
     setFailure,
     unresolved,
   } = history;
-  const hasModelApiKey = usePreferencesStore((state) => state.hasModelApiKey);
+  const hasModelApiKey = useModelStatus((state) => state.hasModelApiKey);
   const configurationRequired = hasModelApiKey === false;
   const pendingAction = usePendingOperations((state) => state.projectRunActions[projectId]);
 
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const draftId = projectTabId(projectId);
+  const input = useWorkbenchStore(
+    (state) => state.conversationDrafts[draftId]?.[conversationId ?? ''] ?? '',
+  );
   const [sending, setSending] = useState(false);
-  const key = conversationId ?? 'new';
-  const input = drafts[key] ?? '';
-  const setInput = (text: string) => {
-    setDrafts((current) => ({ ...current, [key]: text }));
-  };
-
+  const setInput = (text: string) =>
+    useWorkbenchStore.getState().setConversationDraft(draftId, conversationId, text);
   const submit = async (message = input.trim(), retryPending = false) => {
     const operations = usePendingOperations.getState();
     const pending = operations.projectAgents[projectId];
@@ -89,10 +92,14 @@ export const useProjectSubmission = (
       }
       controller.signal.throwIfAborted();
       finish(true);
-      const sourceKey = body.conversationId ?? 'new';
-      setDrafts((current) =>
-        current[sourceKey]?.trim() === body.message ? { ...current, [sourceKey]: '' } : current,
-      );
+      useWorkbenchStore
+        .getState()
+        .settleConversationDraft(
+          draftId,
+          body.conversationId ?? null,
+          run.conversationId,
+          body.message,
+        );
       acceptStart(run, body.message);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -113,13 +120,13 @@ export const useProjectSubmission = (
   useEffect(() => {
     if (!active || !historyReady || !pendingAction || pendingAction.inFlight) return;
     const controller = new AbortController();
-    void observeProjectRunAction(projectAgentService, pendingAction, controller.signal)
+    void observeProjectRunAction(workbench, projectAgentService, pendingAction, controller.signal)
       .then((run) => {
         if (run && !controller.signal.aborted) setFailure(undefined);
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [active, historyReady, pendingAction, projectAgentService, setFailure]);
+  }, [active, historyReady, pendingAction, projectAgentService, setFailure, workbench]);
 
   const runAction = async (action: ProjectRunAction, retry = false) => {
     if (requestInFlightRef.current || activeRun || loading || !historyReady || unresolved) return;
@@ -129,7 +136,7 @@ export const useProjectSubmission = (
     setFailure(undefined);
     try {
       // Both tabs receive the result through the same projectTaskUpdates subscription.
-      await sendProjectRunAction(projectAgentService, action, retry, controller.signal);
+      await sendProjectRunAction(workbench, projectAgentService, action, retry, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted)
         setFailure(error instanceof Error ? error.message : '无法提交项目操作');

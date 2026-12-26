@@ -1,8 +1,9 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { PageDeletionWarning } from '@/components/page-deletion-warning';
 
 import { toast } from '@/lib/workbench-toast';
-import { workbenchHost } from '@/lib/workbench-host';
+
 import {
   Button,
   Dialog,
@@ -36,8 +37,8 @@ export const LifecycleModal = ({
   const { projectsService } = useBackendServices();
   const [name, setName] = useState(target?.name ?? '');
   const [submitting, setSubmitting] = useState(false);
-  const web = workbenchHost() === 'web';
-  const removing = target?.kind === 'delete-project' && !web;
+  const deletesData = useWorkbench().capabilities.deletion === 'delete';
+  const removing = target?.kind === 'delete-project' && !deletesData;
   const deleting = target?.kind.startsWith('delete') === true;
   const project = target?.kind.endsWith('project') === true;
 
@@ -123,7 +124,7 @@ export const LifecycleModal = ({
             </div>
           ) : deleting ? (
             <p className='text-sm text-zinc-700 dark:text-zinc-300'>
-              {web
+              {deletesData
                 ? `确定删除“${target?.name}”及其编辑记录吗？此操作无法恢复。`
                 : `确定从工作台移除“${target?.name}”吗？本地项目目录会保留，工作台中的对话记录将移除。`}
             </p>
@@ -137,10 +138,7 @@ export const LifecycleModal = ({
                 autoFocus
                 required
               />
-              <p
-                hidden={workbenchHost() === 'web'}
-                className='text-xs text-zinc-400 dark:text-zinc-500'
-              >
+              <p hidden={deletesData} className='text-xs text-zinc-400 dark:text-zinc-500'>
                 不会修改磁盘中的{project ? '项目文件夹' : '页面路径'}。
               </p>
             </Field>

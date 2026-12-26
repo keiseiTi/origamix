@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 
 import { toast } from '@/lib/workbench-toast';
@@ -13,7 +14,7 @@ import {
 } from '@origamix/shared';
 
 import { ApiRequestError } from '@/services/request';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import { reconcileProjectSettings } from './reconcile-project';
 
 const hasChanges = ({ draft, baseline }: { draft: ProjectSettings; baseline: ProjectSettings }) =>
@@ -24,6 +25,7 @@ const hasChanges = ({ draft, baseline }: { draft: ProjectSettings; baseline: Pro
 
 /** One retained draft shared by the form and layout renderer. */
 export const useProjectSettingsSession = (projectId: string) => {
+  const { useWorkspaceStore } = useWorkbench();
   const { projectsService, notifyProjectPagesChanged, subscribeProjectPagesChanged } =
     useBackendServices();
   const [form, renderForm] = useState<{

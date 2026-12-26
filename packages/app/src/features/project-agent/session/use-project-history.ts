@@ -1,9 +1,11 @@
+import { projectTabId } from '@/store/workspace';
+import { useWorkbench } from '@/store/workbench';
 import type { BackendServices } from '@/services/backend';
 import { useBackendServices } from '@/services/context';
 import { useProjectRunSync, projectHistoryPageSize as pageSize } from './use-project-run-sync';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectAgentRun } from '@origamix/shared';
-import { usePendingOperations } from '@/store/pending-operations';
+
 import { ApiRequestError } from '@/services/request';
 
 type ConversationList = Awaited<
@@ -35,6 +37,8 @@ const pageWindow = (items: ProjectAgentRun[]) => {
 };
 
 export const useProjectHistory = (projectId: string, active: boolean) => {
+  const workbench = useWorkbench();
+  const { usePendingOperations } = workbench;
   const {
     projectAgentService,
     client: { subscribeBackendStatus },
@@ -67,7 +71,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     });
   };
 
-  const selectionKey = `origamix:project-chat:${projectId}`;
+  const selectionKey = workbench.projectConversationKey(projectId);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationList>([]);
   const [runs, setRuns] = useState<ProjectAgentRun[]>([]);
@@ -120,11 +124,19 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       setConversationId(selected ?? null);
       acceptPage(restored);
       setConfirmedScope(projectId);
-      if (pending && retained)
+      if (pending && retained) {
+        workbench.useWorkbenchStore
+          .getState()
+          .settleConversationDraft(
+            projectTabId(projectId),
+            pending.conversationId ?? null,
+            retained.conversationId,
+            pending.message,
+          );
         usePendingOperations
           .getState()
           .finishProjectAgent(projectId, pending.clientRequestId, true);
-      else if (pending) setFailure('上一条消息的提交结果尚未确认，可以重试原消息。');
+      } else if (pending) setFailure('上一条消息的提交结果尚未确认，可以重试原消息。');
     };
     void restore()
       .catch((error: unknown) => {
@@ -135,7 +147,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, selectionKey, attempt, projectAgentService]);
+  }, [projectId, selectionKey, attempt, projectAgentService, usePendingOperations, workbench]);
 
   useEffect(
     () =>

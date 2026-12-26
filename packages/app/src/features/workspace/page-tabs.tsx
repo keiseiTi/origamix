@@ -1,8 +1,13 @@
+import { useWorkspaceNavigation } from '@/store/workspace-navigation';
+import type { Workbench } from '@/store/workbench';
+import { projectKey, pageKey } from '@/services/workspaces';
+import { useErrorToast } from '@/hooks/use-error-toast';
+import { useWorkbench } from '@/store/workbench';
 import { Button } from '@origamix/ui';
 import { X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { usePreferencesStore } from '@/store/preferences';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import { isMacDesktop } from '@/lib/workbench-host';
 
 const macDesktop = isMacDesktop();
@@ -12,17 +17,12 @@ interface PageTabsProps {
 }
 
 export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Element => {
-  const { openPages, activeTabId, projects } = useWorkspaceStore(
-    useShallow((state) => ({
-      openPages: state.openPages,
-      projects: state.projects,
-      activeTabId: state.activeTabId,
-    })),
-  );
-
+  const navigation = useWorkspaceNavigation();
+  const { useWorkbenchStore } = useWorkbench();
+  const empty = useWorkbenchStore((state) => !state.openPages.length);
   const sidebarCollapsed = usePreferencesStore((state) => state.sidebarCollapsed);
 
-  if (openPages.length === 0)
+  if (empty && navigation?.entries.length === 1)
     return (
       <div
         aria-hidden='true'
@@ -50,14 +50,47 @@ export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Elemen
           className='window-no-drag-region w-12 shrink-0 border-b border-zinc-200 dark:border-zinc-800'
         />
       )}
+      {navigation?.entries.map(({ workbench }) => (
+        <TabGroup key={workbench.key} workbench={workbench} onSelect={onSelect} onClose={onClose} />
+      ))}
+      <span
+        aria-hidden='true'
+        className='window-drag-region min-w-0 flex-1 border-b border-zinc-200 dark:border-zinc-800'
+      />
+    </nav>
+  );
+};
+
+const TabGroup = ({ workbench, onSelect, onClose }: PageTabsProps & { workbench: Workbench }) => {
+  const navigation = useWorkspaceNavigation();
+  const multiple = (navigation?.entries.length ?? 1) > 1;
+  const selected = navigation?.active.workbench === workbench;
+  const sidebarCollapsed = usePreferencesStore((state) => state.sidebarCollapsed);
+  const { useWorkspaceStore, useWorkbenchStore, workspace } = workbench;
+  const projects = useWorkspaceStore((state) => state.projects);
+  const { openPages, activeTabId } = useWorkbenchStore(
+    useShallow((state) => ({
+      openPages: state.openPages,
+      activeTabId: state.activeTabId,
+    })),
+  );
+
+  const ready = useWorkspaceStore((state) => state.initialization.status === 'ready');
+  const error = useWorkbenchStore((state) => state.transitionError);
+  useErrorToast(selected ? null : error);
+  if (!ready) return null;
+  return (
+    <>
       {openPages.map((page, index) => {
-        const active = page.id === activeTabId;
+        const active = selected && page.id === activeTabId;
+        const ref = { ...workspace, projectId: page.projectId, pageId: page.id };
+        const label = multiple ? workspace.name + ' · ' + page.name : page.name;
         const manifestMissing = projects.find(
           (project) => project.id === page.projectId,
         )?.manifestMissing;
         return (
           <div
-            key={page.id}
+            key={page.type === 'project' ? projectKey(ref) : pageKey(ref)}
             className={`window-no-drag-region group flex min-w-32 max-w-56 items-center border-r border-zinc-200 px-1 dark:border-zinc-800 ${
               sidebarCollapsed && !macDesktop && index === 0 ? 'border-l' : ''
             } ${
@@ -70,27 +103,33 @@ export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Elemen
               type='button'
               className={`h-full min-w-0 flex-1 truncate px-2 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary${manifestMissing ? ' text-red-700 dark:text-red-400' : ''}`}
               aria-current={active ? 'page' : undefined}
-              title={page.name}
-              onClick={() => onSelect(page.id)}
+              title={label}
+              onClick={() =>
+                selected ? onSelect(page.id) : void navigation?.select(workspace, page)
+              }
             >
-              {page.name}
+              {label}
             </button>
             <Button
               size='icon-sm'
               variant='ghost'
               className='h-6 min-h-6 w-6 min-w-6 opacity-0 group-hover:opacity-100 focus:opacity-100'
-              aria-label={`关闭 ${page.name}`}
-              onClick={() => onClose(page.id)}
+              aria-label={`关闭 ${label}`}
+              onClick={() =>
+                selected
+                  ? onClose(page.id)
+                  : void workbench.runWorkspaceTransition(
+                      page.id,
+                      () => useWorkbenchStore.getState().closePage(page.id),
+                      true,
+                    )
+              }
             >
               <X size={14} />
             </Button>
           </div>
         );
       })}
-      <span
-        aria-hidden='true'
-        className='window-drag-region min-w-0 flex-1 border-b border-zinc-200 dark:border-zinc-800'
-      />
-    </nav>
+    </>
   );
 };

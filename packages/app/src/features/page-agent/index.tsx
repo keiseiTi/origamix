@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { ClarificationContent } from '@/components/chat/clarification-content';
 import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
 import { AgentChangeDialog, type UndoChange } from './agent-change-dialog';
@@ -7,8 +8,7 @@ import { ChatComposer } from '../../components/chat/chat-composer';
 import { Button, Spinner } from '@origamix/ui';
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useWorkspaceStore } from '@/store/workspace';
-import { usePreferencesStore } from '@/store/preferences';
+
 import { isRunActive, messageText } from './agent-chat-state';
 import { ChatWelcome } from '../../components/chat/chat-welcome';
 import { MessageMarkdown } from '../../components/chat/message-markdown';
@@ -89,8 +89,9 @@ export const ChatWorkspace = ({
   onConfigureModel?: () => void;
   onClarificationHover?: (elementId: string | null) => void;
 }): React.JSX.Element => {
-  const changePageMode = useWorkspaceStore((state) => state.changePageMode);
-  const hasModelApiKey = usePreferencesStore((state) => state.hasModelApiKey);
+  const { useWorkbenchStore, useModelStatus } = useWorkbench();
+  const changePageMode = useWorkbenchStore((state) => state.changePageMode);
+  const hasModelApiKey = useModelStatus((state) => state.hasModelApiKey);
   const {
     state,
     activity,

@@ -61,7 +61,31 @@ export const Workbench = () => <OrigamixApp services={services} />;
 
 扩展组件通过 `useAppServices().backend` 获取当前服务。扩展接口使用该服务的 `client.readRequest('/extensions/catalog/read', input)` 或 `client.request(path, input)`。从 `@origamix/app/http` 直接导入的 `readRequest`、`request` 始终绑定默认客户端。
 
-每个客户端独立管理连接、状态、事件流和下载。自定义连接可提供 `onStatusChanged` 和 `onResponse`，由宿主管理登录与退出。写入结果不确定时需先核对，客户端不会自动重放写请求。工作台挂载期间使用固定的一套服务，同一窗口的工作区和待确认操作仍共享 Zustand 状态。
+每个客户端独立管理连接、状态、事件流和下载。自定义连接可提供 `onStatusChanged` 和 `onResponse`，由宿主管理登录与退出。写入结果不确定时需先核对，客户端不会自动重放写请求。挂载时固定空间清单和各空间的服务。只传入 `backend` 时，桌面默认使用唯一本地空间，Web 默认使用自部署空间。
+
+### 多空间工作台
+
+宿主可注入 [WorkspaceService](src/services/workspaces.ts)。下面的两个后端实例由宿主在挂载前创建，并分别绑定本地连接和指定云空间的 API。
+
+```ts
+import type { AppServices, BackendServices } from '@origamix/app';
+
+export const createServices = (local: BackendServices, cloud: BackendServices): AppServices => ({
+  backend: local,
+  workspaces: {
+    list: () => [
+      { kind: 'local', workspaceId: 'local', name: '本地空间' },
+      { kind: 'cloud', workspaceId: 'team-a', name: '研发空间' },
+    ],
+    backendFor: ({ kind }) => (kind === 'local' ? local : cloud),
+  },
+});
+```
+
+- `backendFor` 必须返回已绑定目标空间的稳定服务。宿主负责服务端授权，前端资源键只用于隔离状态。扩展组件通过 `useWorkspace()` 获取所在空间，通过 `useBackendServices()` 获取相应服务。
+- `workspaceKey`、`projectKey`、`pageKey` 分别按空间类型与 ID、项目 ID、页面 ID 逐层组合。同一后端的页面 ID 必须唯一，不同空间允许重名和相同 ID。
+- 多空间时可从侧栏或页签切换。切换前先提交当前编辑草稿，失败时留在原空间。每个空间的项目列表、页签、编辑器、待确认操作和 Agent 会话独立保留。窗口会话只保存导航和未发送文本，待确认写入只保存在内存中。
+- 本地项目通过桌面目录授权创建和打开，支持 Apply，移除项目时保留源码目录。自部署及云端项目从后端创建，支持导出已保存的源码 ZIP，删除会移除服务端记录。桌面可打开解压目录，不自动回传本地改动。
 
 ## 代码入口
 

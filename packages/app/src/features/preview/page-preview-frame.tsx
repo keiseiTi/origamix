@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { ToolbarIconButton, ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { usePreviewRepair, type PreviewRepairAgent } from './use-preview-repair';
@@ -5,7 +6,7 @@ import { PreviewDiagnostics } from './preview-diagnostics';
 import { Button } from '@origamix/ui';
 import { EyeOff, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import { usePreviewChannel, type PreviewChannelOptions } from './use-preview-channel';
 
 interface PagePreviewFrameProps extends PreviewChannelOptions {
@@ -21,8 +22,9 @@ export const PagePreviewFrame = ({
   theme,
   repairAgent,
 }: PagePreviewFrameProps): React.JSX.Element | null => {
-  const changePageMode = useWorkspaceStore((state) => state.changePageMode);
-  const mode = useWorkspaceStore(
+  const { useWorkbenchStore } = useWorkbench();
+  const changePageMode = useWorkbenchStore((state) => state.changePageMode);
+  const mode = useWorkbenchStore(
     (state) => state.openPages.find((tab) => tab.id === pageId)?.mode ?? 'chat',
   );
   const previousMode = useRef<'chat' | 'edit'>('chat');

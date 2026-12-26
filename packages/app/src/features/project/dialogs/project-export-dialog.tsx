@@ -14,14 +14,14 @@ import { useState, useRef, useEffect } from 'react';
 import { ApiRequestError } from '@/services/request';
 
 export const ProjectExportDialog = ({
-  webHost,
+  exportsZip,
   projectId,
   name,
   flushEditor,
   onClose,
   onSelectPage,
 }: {
-  webHost: boolean;
+  exportsZip: boolean;
   projectId: string;
   name: string;
   flushEditor: () => Promise<void>;
@@ -117,11 +117,11 @@ export const ProjectExportDialog = ({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{webHost ? '导出项目 ZIP' : '项目交付检查'}</DialogTitle>
+          <DialogTitle>{exportsZip ? '导出项目 ZIP' : '项目交付检查'}</DialogTitle>
         </DialogHeader>
         <p className='text-sm text-muted-foreground'>
           {name} ·{' '}
-          {webHost
+          {exportsZip
             ? '检查通过后，下载已保存的项目源码。'
             : '检查草稿、保存版本和项目文件，点击页面处理问题。'}
         </p>
@@ -192,7 +192,7 @@ export const ProjectExportDialog = ({
           >
             重新检查
           </Button>
-          {webHost && (
+          {exportsZip && (
             <Button
               disabled={busy || !report?.length || blocked !== 0 || !!unsaved.length}
               onClick={() => void download()}

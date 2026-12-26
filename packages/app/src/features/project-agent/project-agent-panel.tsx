@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { formatQuestion } from '@/components/chat/format-question';
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '@origamix/ui';
@@ -5,7 +6,7 @@ import { toast } from '@/lib/workbench-toast';
 import { ChatComposer } from '@/components/chat/chat-composer';
 import { ChatWelcome } from '@/components/chat/chat-welcome';
 import { MessageMarkdown } from '@/components/chat/message-markdown';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import { ProjectAgentRunSteps } from './project-agent-run-steps';
 import type { useProjectAgent } from './use-project-agent';
 
@@ -29,6 +30,7 @@ export const ProjectAgentPanel = ({
     destination?: import('@/hooks/project-page-task').PageDestination,
   ) => void;
 }) => {
+  const { useWorkspaceStore } = useWorkbench();
   const project = useWorkspaceStore((state) => state.projects.find(({ id }) => id === projectId));
   const {
     runs,

@@ -1,5 +1,6 @@
+import { useWorkbench } from '@/store/workbench';
 import { useErrorToast } from '@/hooks/use-error-toast';
-import { useWorkspaceStore } from '@/store/workspace';
+
 import { ToolbarIconButton } from './toolbar/toolbar-icon-button';
 import { WorkbenchToolbar } from './toolbar/workbench-toolbar';
 import {
@@ -45,7 +46,7 @@ export interface PageToolbarProps {
   onRestoreRevision: (revisionId: string, expectedVersion: number) => Promise<void>;
   applyStatus: ApplyStatus;
   canApply: boolean;
-  isWeb?: boolean;
+  exportsZip?: boolean;
   canSaveVersion: boolean;
   canReload: boolean;
   canRestore: boolean;
@@ -74,13 +75,14 @@ export const PageToolbarShell = ({
   onRestoreRevision,
   applyStatus,
   canApply,
-  isWeb,
+  exportsZip,
   canSaveVersion,
   canReload,
   canRestore,
   onOpenEditorTool,
 }: PageToolbarProps): React.JSX.Element => {
-  const changePageMode = useWorkspaceStore((state) => state.changePageMode);
+  const { useWorkbenchStore } = useWorkbench();
+  const changePageMode = useWorkbenchStore((state) => state.changePageMode);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -157,7 +159,7 @@ export const PageToolbarShell = ({
             onReloadFromProject={onReloadFromProject}
             applyStatus={applyStatus}
             canApply={canApply}
-            isWeb={isWeb}
+            exportsZip={exportsZip}
             canSaveVersion={canSaveVersion}
             canReload={canReload}
             onErrorChange={setError}

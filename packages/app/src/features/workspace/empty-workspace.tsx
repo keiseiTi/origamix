@@ -1,4 +1,5 @@
-import { workbenchHost } from '@/lib/workbench-host';
+import { useWorkbench } from '@/store/workbench';
+
 import { Button } from '@origamix/ui';
 import { Plus, Sparkles } from 'lucide-react';
 
@@ -7,7 +8,7 @@ export const EmptyWorkspace = ({
 }: {
   onCreateProject: () => void;
 }): React.JSX.Element => {
-  const canCreateProject = Boolean(window.api?.dialog) || workbenchHost() === 'web';
+  const canCreateProject = useWorkbench().capabilities.canCreate;
 
   return (
     <section className='relative flex min-w-0 flex-1 flex-col bg-white dark:bg-zinc-950'>
@@ -19,7 +20,7 @@ export const EmptyWorkspace = ({
         <p className='mt-2 mb-5 text-zinc-500 dark:text-zinc-400'>
           {canCreateProject
             ? '从左侧选择页面，或新建一个项目开始。'
-            : '从左侧选择服务端项目。浏览器端项目下载与导入能力尚未接入。'}
+            : '当前空间无法创建项目，请从左侧选择已有项目。'}
         </p>
         <Button className='gap-1.5' onClick={onCreateProject} disabled={!canCreateProject}>
           <Plus size={14} />

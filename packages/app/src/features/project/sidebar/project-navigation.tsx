@@ -1,12 +1,13 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState } from 'react';
 
 import { useEffect } from 'react';
 import { Folder, File, LogIn, Plus } from 'lucide-react';
-import { useShallow } from 'zustand/react/shallow';
+
 import { Button } from '@origamix/ui';
-import { useWorkspaceStore, projectTabId, type ProjectItem } from '@/store/workspace';
+import { projectTabId, type ProjectItem } from '@/store/workspace';
 import { SidebarActionMenu } from './action-menu';
 import type { LifecycleTarget } from '../dialogs/lifecycle-modal';
 
@@ -30,6 +31,7 @@ const ProjectNavigationRow = ({
   project: ProjectItem;
   activePageId: string | null;
 }): React.JSX.Element => {
+  const { useWorkspaceStore } = useWorkbench();
   const { projectsService } = useBackendServices();
   const nameColor = project.manifestMissing ? ' text-red-700 dark:text-red-400' : '';
   const [metadataError, setMetadataError] = useState<string>();
@@ -63,7 +65,14 @@ const ProjectNavigationRow = ({
     return () => {
       current = false;
     };
-  }, [project.id, project.manifestMissing, project.runtime, metadataAttempt, projectsService]);
+  }, [
+    project.id,
+    project.manifestMissing,
+    project.runtime,
+    metadataAttempt,
+    projectsService,
+    useWorkspaceStore,
+  ]);
 
   useErrorToast(project.manifestMissing ? undefined : metadataError);
 
@@ -176,10 +185,9 @@ export const ProjectNavigation = ({
   onLifecycle,
   onExport,
 }: ProjectNavigationProps): React.JSX.Element => {
-  const { projects, activePageId } = useWorkspaceStore(
-    useShallow((state) => ({ projects: state.projects, activePageId: state.activeTabId })),
-  );
-
+  const { useWorkspaceStore, useWorkbenchStore } = useWorkbench();
+  const projects = useWorkspaceStore((state) => state.projects);
+  const activePageId = useWorkbenchStore((state) => state.activeTabId);
   return (
     <nav className='min-h-0 flex-1 overflow-auto'>
       {projects.map((project) => (

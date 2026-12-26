@@ -26,6 +26,7 @@ export const createBackendServices = (client: HttpClient) => {
 };
 export type BackendServices = ReturnType<typeof createBackendServices>;
 export interface AppServices {
+  workspaces?: import('./workspaces').WorkspaceService;
   backend: BackendServices;
 }
 export const defaultAppServices: AppServices = {

@@ -21,7 +21,7 @@ interface RevisionActionsProps {
   onReloadFromProject: () => Promise<void>;
   applyStatus: ApplyStatus;
   canApply: boolean;
-  isWeb?: boolean;
+  exportsZip?: boolean;
   canSaveVersion: boolean;
   canReload: boolean;
   onErrorChange: (error: string | null) => void;
@@ -36,7 +36,7 @@ export const RevisionActions = ({
   onReloadFromProject,
   applyStatus,
   canApply,
-  isWeb = false,
+  exportsZip = false,
   canSaveVersion,
   canReload,
   onErrorChange,
@@ -113,7 +113,7 @@ export const RevisionActions = ({
           <Save />
         )}
       </ToolbarIconButton>
-      {!isWeb && (
+      {!exportsZip && (
         <ToolbarIconButton
           label={applying ? '应用中' : applyStatus === 'result_pending' ? '重试应用' : '应用到项目'}
           variant='secondary'

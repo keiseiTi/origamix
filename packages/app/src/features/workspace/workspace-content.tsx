@@ -1,6 +1,7 @@
+import { useWorkbench } from '@/store/workbench';
 import type { AgentUsageScope } from '@origamix/shared';
 import { SettingsPanel } from '@/features/project-settings/settings-panel';
-import { editorRefForPage, useWorkspaceStore } from '@/store/workspace';
+
 import { EmptyWorkspace } from './empty-workspace';
 import { PageSession } from './page-session';
 import { useMountedPages } from './hooks/use-mounted-pages';
@@ -16,13 +17,15 @@ export interface WorkspaceContentProps {
 }
 
 export const WorkspaceContent = ({
+  visible = true,
   onConfigureModel,
   onOpenUsage,
   onCreateProject,
   onSelectPage,
-}: WorkspaceContentProps): React.JSX.Element => {
-  const selectedPageId = useWorkspaceStore((state) => state.activeTabId);
-  const tabs = useWorkspaceStore((state) => state.openPages);
+}: WorkspaceContentProps & { visible?: boolean }): React.JSX.Element => {
+  const { useWorkbenchStore, editorRefForPage } = useWorkbench();
+  const selectedPageId = useWorkbenchStore((state) => state.activeTabId);
+  const tabs = useWorkbenchStore((state) => state.openPages);
   const mountedPageIds = useMountedPages();
 
   if (!selectedPageId || mountedPageIds.length === 0)
@@ -31,7 +34,7 @@ export const WorkspaceContent = ({
   return (
     <div className='flex min-h-0 min-w-0 flex-1'>
       {mountedPageIds.map((pageId) => {
-        const active = pageId === selectedPageId;
+        const active = visible && pageId === selectedPageId;
         const tab = tabs.find((tab) => tab.id === pageId);
         const isProjectTab = tab?.type === 'project';
         return (

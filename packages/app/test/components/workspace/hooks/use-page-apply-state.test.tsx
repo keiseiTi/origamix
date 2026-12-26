@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { defaultWorkbench } from '@/store/workbench';
+const { usePendingOperations } = defaultWorkbench;
 
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +19,7 @@ vi.mock('@/services/schema', () => ({
 }));
 
 import { ApiRequestError } from '@/services/request';
-import { usePendingOperations } from '@/store/pending-operations';
+
 import { usePageApplyState } from '@/features/workspace/hooks/use-page-apply-state';
 
 const deferred = <T,>() => {
@@ -104,7 +106,7 @@ describe('usePageApplyState', () => {
           projectId: 'project_1',
           pageId: 'page_a',
           externalWorkingChange: null,
-          isWeb: true,
+          exportsZip: true,
           visualCommit,
           working,
           onSchemaCommitted: vi.fn(),

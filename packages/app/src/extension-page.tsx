@@ -1,13 +1,14 @@
+import { useWorkbench } from '@/store/workbench';
 import { useEffect } from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router';
 import { Dialog, DialogContent, DialogTitle } from '@origamix/ui';
 import type { AppExtensions } from './extensions';
-import { runWorkspaceTransition } from './store/workspace';
 
 type Pages = NonNullable<AppExtensions['routes']>;
 
 // A single route keeps the workbench, including unsaved tab-local state, mounted on Back/Forward.
 export const ExtensionPage = ({ pages }: { pages: Pages }) => {
+  const { runWorkspaceTransition } = useWorkbench();
   const location = useLocation();
   const navigate = useNavigate();
   const page = pages.find((item) => item.path === location.pathname);
@@ -33,7 +34,7 @@ export const ExtensionPage = ({ pages }: { pages: Pages }) => {
     return () => {
       current = false;
     };
-  }, [blocker]);
+  }, [blocker, runWorkspaceTransition]);
 
   if (!page) return null;
   return (

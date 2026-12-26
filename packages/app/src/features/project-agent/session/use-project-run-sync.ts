@@ -1,7 +1,7 @@
+import { useWorkbench } from '@/store/workbench';
 import type { BackendServices } from '@/services/backend';
 import { useBackendServices } from '@/services/context';
 import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { projectTaskUpdates } from '@/hooks/project-page-task';
 
 import type { ProjectAgentRun } from '@origamix/shared';
 
@@ -48,6 +48,7 @@ export const useProjectRunSync = ({
   setFailure,
   setConversations,
 }: SyncOptions) => {
+  const { projectTaskUpdates } = useWorkbench();
   const { projectAgentService } = useBackendServices();
   const [pollAttempt, setPollAttempt] = useState(0);
   useEffect(
@@ -56,7 +57,7 @@ export const useProjectRunSync = ({
         if (run?.projectId !== projectId || run.conversationId !== conversationId) return;
         setRuns((current) => mergeProjectRun(current, run, 'action'));
       }),
-    [projectId, conversationId, setRuns],
+    [projectId, conversationId, setRuns, projectTaskUpdates],
   );
 
   const activeRunId = runs.find((run) => run.status === 'running')?.runId;

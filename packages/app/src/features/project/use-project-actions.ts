@@ -1,14 +1,9 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import {
-  flushEditor,
-  projectTabId,
-  useWorkspaceStore,
-  type PageItem,
-  type ProjectItem,
-} from '@/store/workspace';
+import { type PageItem, type ProjectItem } from '@/store/workspace';
 
 interface ProjectActionsInput {
   flushEditor: () => Promise<void>;
@@ -23,12 +18,12 @@ export interface PendingProjectInitialization {
 }
 
 export const useProjectActions = (input: ProjectActionsInput) => {
+  const { useWorkspaceStore, flushEditor, capabilities } = useWorkbench();
   const { projectsService } = useBackendServices();
-  const { projects, setProjects, removePages } = useWorkspaceStore(
+  const { projects, setProjects } = useWorkspaceStore(
     useShallow((state) => ({
       projects: state.projects,
       setProjects: state.setProjects,
-      removePages: state.removePages,
     })),
   );
   const [pendingInitialization, setPendingInitialization] =
@@ -55,7 +50,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
 
   const openProject = async (): Promise<void> => {
     await input.flushEditor();
-    const grant = await window.api?.dialog?.chooseExistingProject?.();
+    const grant = await capabilities.directories?.chooseExistingProject?.();
     if (!grant) return;
     const result = await projectsService.open({
       directoryGrantId: grant.directoryGrantId,
@@ -75,6 +70,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
     code: string;
     pageDirectory: string;
   }): Promise<void> => {
+    if (!capabilities.canOpen) return;
     const pending = pendingInitialization;
     if (!pending) return;
     setInitializing(true);
@@ -124,7 +120,6 @@ export const useProjectActions = (input: ProjectActionsInput) => {
     const project = projects.find((item) => item.id === projectId);
     if (!project) return;
     await projectsService.delete(projectId);
-    removePages([projectTabId(project.id), ...project.pages.map((page) => page.id)]);
     setProjects((current) => current.filter((item) => item.id !== projectId));
   };
 
@@ -138,7 +133,6 @@ export const useProjectActions = (input: ProjectActionsInput) => {
           : project,
       ),
     );
-    removePages([pageId]);
   };
 
   const duplicatePage = async (projectId: string, pageId: string): Promise<void> => {

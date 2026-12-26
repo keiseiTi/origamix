@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
+import { defaultWorkbench } from '@/store/workbench';
 import { describe, expect, it } from 'vitest';
-import { parseWorkspaceSession, useWorkspaceStore } from '@/store/workspace';
+import { parseWorkspaceSession } from '@/store/workspace';
+
+const { useWorkbenchStore } = defaultWorkbench;
 
 const projects = [
   {
@@ -33,10 +36,10 @@ describe('workspace tab recovery', () => {
         },
       }),
     );
-    useWorkspaceStore.setState({ ...session, projects: [], initialization: { status: 'loading' } });
-    useWorkspaceStore.getState().restoreWorkspace(projects);
+    useWorkbenchStore.setState(session);
+    defaultWorkbench.useWorkspaceStore.getState().restoreWorkspace(projects);
 
-    const restored = useWorkspaceStore.getState();
+    const restored = useWorkbenchStore.getState();
     const activePage = restored.openPages.find((tab) => tab.id === restored.activeTabId);
     expect(activePage).toMatchObject({
       id: 'page_a',

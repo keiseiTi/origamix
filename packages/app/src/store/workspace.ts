@@ -37,17 +37,19 @@ export interface WorkspaceSession {
   conversationDrafts: Record<string, Record<string, string>>;
 }
 
-interface WorkspaceState extends WorkspaceSession {
+interface WorkspaceState {
   projects: ProjectItem[];
   initialization:
     { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
-  transitionError: string | null;
+
   setProjects: (update: ProjectItem[] | ((projects: ProjectItem[]) => ProjectItem[])) => void;
   restoreWorkspace: (projects: ProjectItem[]) => void;
   failWorkspaceRestore: (message: string) => void;
+}
+interface WorkbenchState extends WorkspaceSession {
+  transitionError: string | null;
   selectPage: (pageId: string) => void;
   closePage: (pageId: string) => void;
-  removePages: (pageIds: Iterable<string>) => void;
   changePageMode: (pageId: string, mode: WorkspaceMode) => Promise<void>;
   setPageStatus: (pageId: string, status: PageLifecycleStatus | null) => void;
   setConversationDraft: (pageId: string, conversationId: string | null, draft: string) => void;
@@ -59,9 +61,6 @@ interface WorkspaceState extends WorkspaceSession {
   ) => void;
 }
 
-const storageKey = 'origamix:view-session';
-
-export const clearWorkspaceSession = () => sessionStorage.removeItem(storageKey);
 const emptySession: WorkspaceSession = {
   activeTabId: null,
   openPages: [],
@@ -138,7 +137,7 @@ export const parseWorkspaceSession = (raw: string | null): WorkspaceSession => {
   }
 };
 
-const readSession = (): WorkspaceSession => {
+const readSession = (storageKey: string): WorkspaceSession => {
   try {
     return parseWorkspaceSession(sessionStorage.getItem(storageKey));
   } catch {
@@ -162,7 +161,7 @@ export const pageLocation = (projects: ProjectItem[], pageId: string) => {
 const reconcileTabs = (projects: ProjectItem[], tabs: OpenPageTab[]): OpenPageTab[] =>
   tabs.flatMap((tab) => {
     const location = pageLocation(projects, tab.id);
-    return location
+    return location && location.project.id === tab.projectId
       ? [
           {
             ...tab,
@@ -180,204 +179,217 @@ const withoutDrafts = (drafts: WorkspaceSession['conversationDrafts'], keptIds: 
 
 type PageDraftHandle = { flush: () => Promise<void> };
 
-const editorRefs = new Map<string, { current: PageDraftHandle | null }>();
+export const createWorkspaceStores = (scope: string) => {
+  const storageKey = 'origamix:view-session:' + scope;
+  const clearWorkspaceSession = () => {
+    sessionStorage.removeItem(storageKey);
+    for (const project of useWorkspaceStore.getState().projects)
+      sessionStorage.removeItem(projectConversationKey(project.id));
+  };
+  const projectConversationKey = (projectId: string) =>
+    'origamix:project-chat:' + scope + ':' + projectId;
 
-export const editorRefForPage = (pageId: string): { current: PageDraftHandle | null } => {
-  let ref = editorRefs.get(pageId);
-  if (!ref) {
-    ref = { current: null };
-    editorRefs.set(pageId, ref);
-  }
-  return ref;
-};
+  const editorRefs = new Map<string, { current: PageDraftHandle | null }>();
 
-export const flushEditor = async (
-  pageId = useWorkspaceStore.getState().activeTabId,
-): Promise<void> => {
-  if (pageId) await editorRefs.get(pageId)?.current?.flush();
-};
-
-let transitionPending = false;
-export const runWorkspaceTransition = async (
-  pageId: string,
-  action: () => void,
-  targetOnly = false,
-): Promise<void> => {
-  if (transitionPending) return;
-  transitionPending = true;
-  const { activeTabId } = useWorkspaceStore.getState();
-  const pageIds = targetOnly ? [pageId] : new Set([activeTabId, pageId]);
-  try {
-    useWorkspaceStore.setState({ transitionError: null });
-    for (const id of pageIds) {
-      if (id) await flushEditor(id);
+  const editorRefForPage = (pageId: string): { current: PageDraftHandle | null } => {
+    let ref = editorRefs.get(pageId);
+    if (!ref) {
+      ref = { current: null };
+      editorRefs.set(pageId, ref);
     }
-    action();
-  } catch (reason) {
-    useWorkspaceStore.setState({
-      transitionError: reason instanceof Error ? reason.message : '保存失败，请重试',
-    });
-  } finally {
-    transitionPending = false;
-  }
-};
+    return ref;
+  };
 
-export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
-  ...readSession(),
-  projects: [],
-  initialization: { status: 'loading' },
-  transitionError: null,
-  setProjects: (update) =>
-    set((state) => {
-      const projects = typeof update === 'function' ? update(state.projects) : update;
-      return { projects, openPages: reconcileTabs(projects, state.openPages) };
-    }),
-  restoreWorkspace: (projects) =>
-    set((state) => {
-      const openPages = reconcileTabs(projects, state.openPages);
-      const activeLocation = state.activeTabId ? pageLocation(projects, state.activeTabId) : null;
-      if (activeLocation && !openPages.some((tab) => tab.id === state.activeTabId)) {
-        openPages.push({
-          ...activeLocation.page,
-          projectId: activeLocation.project.id,
-          mode: 'chat',
-          status: null,
-        });
+  const flushEditor = async (pageId = useWorkbenchStore.getState().activeTabId): Promise<void> => {
+    if (pageId) await editorRefs.get(pageId)?.current?.flush();
+  };
+
+  let transitionPending = false;
+  const runWorkspaceTransition = async (
+    pageId: string,
+    action: () => void,
+    targetOnly = false,
+  ): Promise<void> => {
+    if (transitionPending) return;
+    transitionPending = true;
+    const { activeTabId } = useWorkbenchStore.getState();
+    const pageIds = targetOnly ? [pageId] : new Set([activeTabId, pageId]);
+    try {
+      useWorkbenchStore.setState({ transitionError: null });
+      for (const id of pageIds) {
+        if (id) await flushEditor(id);
       }
-      return {
-        projects,
-        initialization: { status: 'ready' },
-        activeTabId: activeLocation ? state.activeTabId : null,
-        openPages,
-        conversationDrafts: withoutDrafts(
-          state.conversationDrafts,
-          new Set(projects.flatMap((project) => [...project.pages.map((page) => page.id)])),
-        ),
-      };
-    }),
-  failWorkspaceRestore: (message) =>
-    set((state) =>
-      state.initialization.status === 'loading'
-        ? { initialization: { status: 'error', message } }
-        : state,
-    ),
-  selectPage: (pageId) =>
-    set((state) => {
-      const location = pageLocation(state.projects, pageId);
-      if (!location) return state;
-      const openPages = state.openPages.some((tab) => tab.id === pageId)
-        ? state.openPages
-        : [
-            ...state.openPages,
-            {
-              ...location.page,
-              projectId: location.project.id,
-              mode: 'chat' as const,
-              status: null,
-            },
-          ];
-      return { activeTabId: pageId, openPages };
-    }),
-  closePage: (pageId) =>
-    set((state) => {
-      const index = state.openPages.findIndex((tab) => tab.id === pageId);
-      if (index < 0) return state;
-      const openPages = state.openPages.filter((tab) => tab.id !== pageId);
-      const { [pageId]: _removed, ...conversationDrafts } = state.conversationDrafts;
-      void _removed;
+      action();
+    } catch (reason) {
+      useWorkbenchStore.setState({
+        transitionError: reason instanceof Error ? reason.message : '保存失败，请重试',
+      });
+    } finally {
+      transitionPending = false;
+    }
+  };
+
+  // Reconcile the retained tabs against the authoritative project listing before publishing it.
+  const reconcile = (projects: ProjectItem[]) => {
+    // Server page IDs are unique within one backend. Never resolve an ambiguous tab by list order.
+    const ids = new Set<string>();
+    for (const project of projects) {
+      for (const id of [projectTabId(project.id), ...project.pages.map((page) => page.id)]) {
+        if (!id || ids.has(id)) throw new Error('空间内的项目或页面标识无效或重复，请刷新项目列表');
+        ids.add(id);
+      }
+    }
+    useWorkbenchStore.setState((state) => {
+      const openPages = reconcileTabs(projects, state.openPages);
+      const openIds = new Set(openPages.map((tab) => tab.id));
       return {
         openPages,
-        conversationDrafts,
         activeTabId:
-          state.activeTabId === pageId
-            ? (openPages[Math.min(index, openPages.length - 1)]?.id ?? null)
-            : state.activeTabId,
-      };
-    }),
-  removePages: (pageIds) =>
-    set((state) => {
-      const removed = new Set(pageIds);
-      const openPages = state.openPages.filter((tab) => !removed.has(tab.id));
-      return {
-        openPages,
-        conversationDrafts: Object.fromEntries(
-          Object.entries(state.conversationDrafts).filter(([id]) => !removed.has(id)),
-        ),
-        activeTabId:
-          state.activeTabId && !removed.has(state.activeTabId)
+          state.activeTabId && openIds.has(state.activeTabId)
             ? state.activeTabId
             : (openPages[0]?.id ?? null),
+        conversationDrafts: withoutDrafts(state.conversationDrafts, openIds),
       };
-    }),
-  changePageMode: async (pageId, mode) => {
-    const target = get().openPages.find((tab) => tab.id === pageId);
-    if (!target || target.type === 'project' || target.mode === mode) return;
-    await runWorkspaceTransition(
-      pageId,
-      () =>
-        set((state) => {
-          const current = state.openPages.find((tab) => tab.id === pageId);
-          if (!current || current.projectId !== target.projectId) return state;
-          return {
-            openPages: state.openPages.map((tab) => (tab === current ? { ...tab, mode } : tab)),
-          };
-        }),
-      mode === 'preview',
-    );
-  },
-  setPageStatus: (pageId, status) =>
-    set((state) => {
-      const tab = state.openPages.find((item) => item.id === pageId);
-      if (!tab || tab.status === status) return state;
-      return {
-        openPages: state.openPages.map((item) => (item.id === pageId ? { ...item, status } : item)),
-      };
-    }),
-  setConversationDraft: (pageId, conversationId, draft) =>
-    set((state) => {
-      const drafts = { ...state.conversationDrafts[pageId] };
-      const key = conversationId ?? '';
-      if (draft) drafts[key] = draft;
-      else delete drafts[key];
-      return { conversationDrafts: { ...state.conversationDrafts, [pageId]: drafts } };
-    }),
-  settleConversationDraft: (pageId, sourceConversationId, conversationId, submittedText) =>
-    set((state) => {
-      const existing = state.conversationDrafts[pageId];
-      if (!existing) return state;
-      const key = sourceConversationId ?? '';
-      const draft = existing[key];
-      if (draft === undefined) return state;
-      const sent = submittedText !== undefined && draft.trim() === submittedText;
-      if (!sent && sourceConversationId !== null) return state;
-      const drafts = { ...existing };
-      delete drafts[key];
-      if (!sent && !drafts[conversationId]) drafts[conversationId] = draft;
-      return { conversationDrafts: { ...state.conversationDrafts, [pageId]: drafts } };
-    }),
-}));
+    });
+  };
+  const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
+    projects: [],
+    initialization: { status: 'loading' },
+    setProjects: (update) => {
+      const projects = typeof update === 'function' ? update(get().projects) : update;
+      reconcile(projects);
+      set({ projects });
+    },
+    restoreWorkspace: (projects) => {
+      reconcile(projects);
+      set({ projects, initialization: { status: 'ready' } });
+    },
+    failWorkspaceRestore: (message) =>
+      set((state) =>
+        state.initialization.status === 'loading'
+          ? { initialization: { status: 'error', message } }
+          : state,
+      ),
+  }));
+  const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
+    ...readSession(storageKey),
+    transitionError: null,
+    selectPage: (pageId) =>
+      set((state) => {
+        const location = pageLocation(useWorkspaceStore.getState().projects, pageId);
+        if (!location) return state;
+        const openPages = state.openPages.some((tab) => tab.id === pageId)
+          ? state.openPages
+          : [
+              ...state.openPages,
+              {
+                ...location.page,
+                projectId: location.project.id,
+                mode: 'chat' as const,
+                status: null,
+              },
+            ];
+        return { activeTabId: pageId, openPages };
+      }),
+    closePage: (pageId) =>
+      set((state) => {
+        const index = state.openPages.findIndex((tab) => tab.id === pageId);
+        if (index < 0) return state;
+        const openPages = state.openPages.filter((tab) => tab.id !== pageId);
+        const { [pageId]: _removed, ...conversationDrafts } = state.conversationDrafts;
+        void _removed;
+        return {
+          openPages,
+          conversationDrafts,
+          activeTabId:
+            state.activeTabId === pageId
+              ? (openPages[Math.min(index, openPages.length - 1)]?.id ?? null)
+              : state.activeTabId,
+        };
+      }),
+    changePageMode: async (pageId, mode) => {
+      const target = get().openPages.find((tab) => tab.id === pageId);
+      if (!target || target.type === 'project' || target.mode === mode) return;
+      await runWorkspaceTransition(
+        pageId,
+        () =>
+          set((state) => {
+            const current = state.openPages.find((tab) => tab.id === pageId);
+            if (!current || current.projectId !== target.projectId) return state;
+            return {
+              openPages: state.openPages.map((tab) => (tab === current ? { ...tab, mode } : tab)),
+            };
+          }),
+        mode === 'preview',
+      );
+    },
+    setPageStatus: (pageId, status) =>
+      set((state) => {
+        const tab = state.openPages.find((item) => item.id === pageId);
+        if (!tab || tab.status === status) return state;
+        return {
+          openPages: state.openPages.map((item) =>
+            item.id === pageId ? { ...item, status } : item,
+          ),
+        };
+      }),
+    setConversationDraft: (pageId, conversationId, draft) =>
+      set((state) => {
+        const drafts = { ...state.conversationDrafts[pageId] };
+        const key = conversationId ?? '';
+        if (draft) drafts[key] = draft;
+        else delete drafts[key];
+        return { conversationDrafts: { ...state.conversationDrafts, [pageId]: drafts } };
+      }),
+    settleConversationDraft: (pageId, sourceConversationId, conversationId, submittedText) =>
+      set((state) => {
+        const existing = state.conversationDrafts[pageId];
+        if (!existing) return state;
+        const key = sourceConversationId ?? '';
+        const draft = existing[key];
+        if (draft === undefined) return state;
+        const sent = submittedText !== undefined && draft.trim() === submittedText;
+        // A project retry can settle after the user has composed a different new task.
+        if (!sent && (sourceConversationId !== null || pageId.startsWith('project:'))) return state;
+        const drafts = { ...existing };
+        delete drafts[key];
+        if (!sent && !drafts[conversationId]) drafts[conversationId] = draft;
+        return { conversationDrafts: { ...state.conversationDrafts, [pageId]: drafts } };
+      }),
+  }));
 
-useWorkspaceStore.subscribe((state, previous) => {
-  if (state.openPages !== previous.openPages) {
-    const openIds = new Set(state.openPages.map((tab) => tab.id));
-    for (const pageId of editorRefs.keys()) {
-      if (!openIds.has(pageId)) editorRefs.delete(pageId);
+  useWorkbenchStore.subscribe((state, previous) => {
+    if (state.openPages !== previous.openPages) {
+      const openIds = new Set(state.openPages.map((tab) => tab.id));
+      for (const pageId of editorRefs.keys()) {
+        if (!openIds.has(pageId)) editorRefs.delete(pageId);
+      }
     }
-  }
-  if (
-    state.openPages === previous.openPages &&
-    state.activeTabId === previous.activeTabId &&
-    state.conversationDrafts === previous.conversationDrafts
-  )
-    return;
-  try {
-    const session: WorkspaceSession = {
-      activeTabId: state.activeTabId,
-      openPages: state.openPages.map((tab) => ({ ...tab, status: null })),
-      conversationDrafts: state.conversationDrafts,
-    };
-    sessionStorage.setItem(storageKey, JSON.stringify(session));
-  } catch {
-    // Keep navigation usable when session storage is unavailable.
-  }
-});
+    if (
+      state.openPages === previous.openPages &&
+      state.activeTabId === previous.activeTabId &&
+      state.conversationDrafts === previous.conversationDrafts
+    )
+      return;
+    try {
+      const session: WorkspaceSession = {
+        activeTabId: state.activeTabId,
+        openPages: state.openPages.map((tab) => ({ ...tab, status: null })),
+        conversationDrafts: state.conversationDrafts,
+      };
+      sessionStorage.setItem(storageKey, JSON.stringify(session));
+    } catch {
+      // Keep navigation usable when session storage is unavailable.
+    }
+  });
+
+  return {
+    useWorkspaceStore,
+    useWorkbenchStore,
+    editorRefForPage,
+    flushEditor,
+    runWorkspaceTransition,
+    clearWorkspaceSession,
+    projectConversationKey,
+  };
+};

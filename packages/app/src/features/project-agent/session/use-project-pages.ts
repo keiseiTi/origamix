@@ -1,13 +1,12 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 
-import { pageTaskUpdates } from '@/hooks/project-page-task';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from '@/lib/workbench-toast';
 import { type ProjectAgentRun } from '@origamix/shared';
 
-import { useWorkspaceStore } from '@/store/workspace';
-
 export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
+  const { useWorkspaceStore, pageTaskUpdates } = useWorkbench();
   const { projectsService, notifyProjectPagesChanged } = useBackendServices();
   const refreshVersion = useRef<symbol | null>(null);
   const refreshPages = useCallback(async () => {
@@ -33,9 +32,6 @@ export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
           page.slug !== current.pages[index]?.fileName,
       );
     if (!changed) return true;
-    const available = new Set(pages.map((page) => page.id));
-    const removed = current.pages.filter((page) => !available.has(page.id)).map((page) => page.id);
-    if (removed.length) store.removePages(removed);
     store.setProjects((projects) =>
       projects.map((project) =>
         project.id === projectId
@@ -48,7 +44,7 @@ export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
     );
     notifyProjectPagesChanged(projectId);
     return true;
-  }, [projectId, projectsService, notifyProjectPagesChanged]);
+  }, [useWorkspaceStore, projectsService, projectId, notifyProjectPagesChanged]);
 
   // Pagination keeps existing Run objects. Only a new or changed step can affect the project.
   const previousRuns = useRef(new Map<string, ProjectAgentRun>());
@@ -108,6 +104,6 @@ export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
       if (version === refreshVersion.current)
         toast.add({ type: 'error', title: '页面列表同步失败，请重新打开项目' });
     });
-  }, [runs, projectId, refreshPages]);
+  }, [runs, projectId, refreshPages, pageTaskUpdates]);
   return refreshPages;
 };

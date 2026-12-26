@@ -1,13 +1,14 @@
+import { useWorkbench } from '@/store/workbench';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useWorkspaceStore } from '@/store/workspace';
 
 export const useMountedPages = (): string[] => {
-  const { openPages, activeTabId } = useWorkspaceStore(
+  const { useWorkbenchStore } = useWorkbench();
+  const { openPages, activeTabId } = useWorkbenchStore(
     useShallow((state) => ({ openPages: state.openPages, activeTabId: state.activeTabId })),
   );
   const [visitedPageIds, setVisitedPageIds] = useState<string[]>(() => {
-    const initial = useWorkspaceStore.getState().activeTabId;
+    const initial = useWorkbenchStore.getState().activeTabId;
     return initial ? [initial] : [];
   });
   const openIds = new Set(openPages.map((page) => page.id));
@@ -17,7 +18,7 @@ export const useMountedPages = (): string[] => {
   }
 
   useEffect(() => {
-    return useWorkspaceStore.subscribe((state, previous) => {
+    return useWorkbenchStore.subscribe((state, previous) => {
       if (state.openPages === previous.openPages && state.activeTabId === previous.activeTabId)
         return;
       const nextOpenIds = new Set(state.openPages.map((page) => page.id));
@@ -35,7 +36,7 @@ export const useMountedPages = (): string[] => {
           : next;
       });
     });
-  }, []);
+  }, [useWorkbenchStore]);
 
   return mountedIds;
 };

@@ -2,9 +2,9 @@ import type { BackendServices } from '@/services/backend';
 import { nanoid } from 'nanoid';
 
 import { isMutationRejected } from '@/services/request';
-import { usePendingOperations, type ProjectRunAction } from '@/store/pending-operations';
+import type { ProjectRunAction } from '@/store/pending-operations';
 import type { ProjectAgentRun } from '@origamix/shared';
-import { projectTaskUpdates } from './project-page-task';
+import type { Workbench } from '@/store/workbench';
 
 const hasAdvanced = (action: ProjectRunAction, run: ProjectAgentRun) =>
   run.updatedAt > action.before ||
@@ -16,6 +16,7 @@ const hasAdvanced = (action: ProjectRunAction, run: ProjectAgentRun) =>
       ));
 
 export const observeProjectRunAction = async (
+  workbench: Workbench,
   projectAgentService: BackendServices['projectAgentService'],
   action: ProjectRunAction,
   signal?: AbortSignal,
@@ -23,21 +24,22 @@ export const observeProjectRunAction = async (
   const run = await projectAgentService.getRun(action.input.projectId, action.input.runId, signal);
   signal?.throwIfAborted();
   if (run.updatedAt < action.before) throw new Error('项目运行状态尚未同步，请重试');
-  const operations = usePendingOperations.getState();
+  const operations = workbench.usePendingOperations.getState();
   if (operations.projectRunActions[action.input.projectId] === action && hasAdvanced(action, run)) {
     operations.finishProjectRunAction(action, true);
-    projectTaskUpdates.setState({ run });
+    workbench.projectTaskUpdates.setState({ run });
     return run;
   }
 };
 
 export const sendProjectRunAction = async (
+  workbench: Workbench,
   projectAgentService: BackendServices['projectAgentService'],
   action: ProjectRunAction,
   retry: boolean,
   signal?: AbortSignal,
 ) => {
-  const operations = usePendingOperations.getState();
+  const operations = workbench.usePendingOperations.getState();
   const previous = operations.projectRunActions[action.input.projectId];
   if (
     operations.projectAgents[action.input.projectId] ||
@@ -50,7 +52,7 @@ export const sendProjectRunAction = async (
   let attempted = false;
   try {
     if (retry) {
-      const run = await observeProjectRunAction(projectAgentService, inFlight, signal);
+      const run = await observeProjectRunAction(workbench, projectAgentService, inFlight, signal);
       if (run) return run;
     }
     signal?.throwIfAborted();
@@ -61,7 +63,7 @@ export const sendProjectRunAction = async (
         : await projectAgentService.decide(action.input, signal);
     signal?.throwIfAborted();
     operations.finishProjectRunAction(inFlight, true);
-    projectTaskUpdates.setState({ run });
+    workbench.projectTaskUpdates.setState({ run });
     return run;
   } catch (error) {
     operations.finishProjectRunAction(inFlight, attempted && isMutationRejected(error));
@@ -71,13 +73,14 @@ export const sendProjectRunAction = async (
 
 // A delegated failure belongs to its parent step, even when retried from the page tab.
 export const retryDelegatedPageRun = async (
+  workbench: Workbench,
   projectAgentService: BackendServices['projectAgentService'],
   projectId: string,
   runId: string,
   retryRunId: string,
   current: () => boolean,
 ) => {
-  if (usePendingOperations.getState().projectRunActions[projectId])
+  if (workbench.usePendingOperations.getState().projectRunActions[projectId])
     throw new Error('请先在项目对话中确认上一项操作的结果');
   const run = await projectAgentService.getRun(projectId, runId);
   if (!current()) return;
@@ -87,6 +90,7 @@ export const retryDelegatedPageRun = async (
   )
     throw new Error('页面任务已更新，请查看最新状态');
   await sendProjectRunAction(
+    workbench,
     projectAgentService,
     {
       kind: 'resume',

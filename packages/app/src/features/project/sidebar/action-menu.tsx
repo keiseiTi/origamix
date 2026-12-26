@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import {
   Button,
   DropdownMenu,
@@ -6,7 +7,6 @@ import {
   DropdownMenuTrigger,
 } from '@origamix/ui';
 
-import { workbenchHost } from '@/lib/workbench-host';
 import { Ellipsis, Copy, Download, Pencil, Trash2 } from 'lucide-react';
 
 interface SidebarActionMenuProps {
@@ -24,6 +24,7 @@ export const SidebarActionMenu = ({
   onExport,
   onDuplicate,
 }: SidebarActionMenuProps): React.JSX.Element => {
+  const exportsZip = useWorkbench().capabilities.delivery === 'zip';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -52,7 +53,7 @@ export const SidebarActionMenu = ({
         {onExport && (
           <DropdownMenuItem onClick={onExport}>
             <Download />
-            {workbenchHost() === 'web' ? '导出项目 ZIP' : '项目交付检查'}
+            {exportsZip ? '导出项目 ZIP' : '项目交付检查'}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem variant='destructive' onClick={onDelete}>
