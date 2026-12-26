@@ -9,7 +9,7 @@ export interface Actor {
 
 export type ProjectAccessPolicy = (input: {
   actor: Actor;
-  action: 'create' | 'read' | 'write' | 'delete';
+  action: 'create' | 'read' | 'write' | 'delete' | 'export';
   project: { id: string; workspaceId: string; createdBy: string };
   transaction: WebTransaction;
 }) => boolean | Promise<boolean>;

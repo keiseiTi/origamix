@@ -129,15 +129,19 @@ export const PageEditor = ({
     <>
       {session.error && (
         <div className='flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-xs'>
-          <Button
-            size='sm'
-            variant='outline'
-            onClick={() => void session.flush().catch(() => undefined)}
-          >
-            重试保存草稿
-          </Button>
+          {session.conflict ? (
+            <span role='status'>保存冲突，本地修改已保留。加载最新版本前请先备份修改。</span>
+          ) : (
+            <Button
+              size='sm'
+              variant='outline'
+              onClick={() => void session.flush().catch(() => undefined)}
+            >
+              重试保存草稿
+            </Button>
+          )}
           <Button size='sm' variant='outline' onClick={session.retryLoad}>
-            重试加载
+            {session.conflict ? '加载最新版本' : '重试加载'}
           </Button>
         </div>
       )}

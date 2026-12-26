@@ -5,7 +5,10 @@ import { createWorkbench, type Workbench, useWorkbench } from './workbench';
 export type WorkspaceEntry = { workbench: Workbench; services: AppServices };
 export const activeKey = 'origamix:active-workspace';
 
-export const createWorkbenchEntries = (services: AppServices) => {
+export const createWorkbenchEntries = (
+  services: AppServices,
+  previous: readonly WorkspaceEntry[] = [],
+) => {
   const source = services.workspaces;
   const spaces = source ? source.list() : [defaultWorkspace()];
   if (!spaces.length || spaces.filter((w) => w.kind === 'local').length > 1)
@@ -20,6 +23,10 @@ export const createWorkbenchEntries = (services: AppServices) => {
     keys.add(key);
     const backend = source ? source.backendFor(space) : services.backend;
     if (!backend) throw new Error('空间未绑定后端服务');
+    const retained = previous.find(
+      (entry) => entry.workbench.workspace === space && entry.services.backend === backend,
+    );
+    if (retained) return retained;
     return {
       workbench: createWorkbench(space),
       services: source ? { ...services, backend } : services,

@@ -20,7 +20,7 @@ export const isMysqlDuplicate = (error: unknown): boolean => {
   return false;
 };
 
-const version = 2;
+const version = 1;
 const versionTable = 'version';
 const versionDdl = `CREATE TABLE \`${versionTable}\` (
   id TINYINT PRIMARY KEY, version INT NOT NULL, schema_digest CHAR(64) CHARACTER SET ascii NOT NULL
@@ -170,17 +170,12 @@ const initializeWebDatabase = async (
   connection: PoolConnection,
   extensions: readonly DatabaseExtension[],
 ): Promise<void> => {
+  if (extensions.some((extension) => extension.version !== version))
+    throw new Error('扩展版本必须为 1');
   const extra = extensions.flatMap((extension) => extension.tables);
   if (
     new Set(extensions.map((e) => e.name)).size !== extensions.length ||
-    extensions.some(
-      (e) =>
-        !/^([a-z][a-z0-9_-]{0,63})$/.test(e.name) ||
-        !Number.isSafeInteger(e.version) ||
-        e.version < 1 ||
-        e.version > 2147483647 ||
-        !e.tables.length,
-    ) ||
+    extensions.some((e) => !/^([a-z][a-z0-9_-]{0,63})$/.test(e.name) || !e.tables.length) ||
     new Set(extra).size !== extra.length ||
     extra.some((name) => !/^ext_[a-z][a-z0-9_]{0,59}$/.test(name) || tableNames.includes(name))
   )

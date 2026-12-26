@@ -1,3 +1,4 @@
+import { ApiRequestError } from '@/services/request';
 import { useBackendServices } from '@/services/context';
 import { equalJson } from '@origamix/shared';
 
@@ -52,6 +53,7 @@ export const useWorkingDraft = (
       current: Session;
     };
     message: string;
+    conflict: boolean;
   } | null>(null);
 
   const onWorkingCommittedRef = useRef(onWorkingCommitted);
@@ -208,6 +210,7 @@ export const useWorkingDraft = (
         sessionRef.current.failed = true;
         setFailure({
           sessionRef,
+          conflict: reason instanceof ApiRequestError && reason.status === 409,
           message: reason instanceof Error ? reason.message : '草稿保存失败，编辑内容已保留',
         });
       }
@@ -296,6 +299,7 @@ export const useWorkingDraft = (
       setRetry((value) => value + 1);
     },
     getConfirmedWorking,
+    conflict: failure?.sessionRef === sessionRef && failure.conflict,
     error: failure?.sessionRef === sessionRef ? failure.message : (current?.error ?? null),
     flush,
     onChange,

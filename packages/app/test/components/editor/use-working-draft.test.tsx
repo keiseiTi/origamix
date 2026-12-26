@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ApiRequestError } from '@/services/request';
 import { SCHEMA_VERSION } from '@origamix/shared';
 
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -143,54 +144,59 @@ describe('useWorkingDraft', () => {
   );
 
   // Only the browser owns external refresh sequencing and local draft retention.
-  it('reloads external Working updates without replacing a rejected local draft', async () => {
-    const hook = renderHook(
-      ({ refresh }) => useWorkingDraft('project_one', 'page_one', false, undefined, true, refresh),
-      { initialProps: { refresh: null as number | null } },
-    );
-    await waitFor(() => expect(hook.result.current.initial).not.toBeNull());
-    const oldChange = hook.result.current.onChange;
-    const updated = structuredClone(schema);
-    updated.elements.element_root!.props = { padding: 16 };
-    schemaMocks.workingState.mockResolvedValue({ schema: updated, workingVersion: 5 });
-    hook.rerender({ refresh: 5 });
-    await waitFor(() => expect(hook.result.current.initial?.workingVersion).toBe(5));
-    expect(hook.result.current.initial?.schema).toEqual(updated);
-    // A detached engine may finish cleanup after the new Working is installed.
-    act(() => oldChange(schema));
-    hook.rerender({ refresh: 5 });
-    expect(hook.result.current.snapshot?.schema).toEqual(updated);
-    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
-    const draft = structuredClone(updated);
-    draft.elements.element_root!.props = { padding: 32 };
-    schemaMocks.applyWorkingOperations.mockRejectedValue(new Error('连接中断'));
-    act(() => hook.result.current.onChange(draft));
-    expect(hook.result.current.hasLocalEdits).toBe(true);
-    expect(schemaMocks.applyWorkingOperations).not.toHaveBeenCalled();
-    await act(async () => {
-      await expect(hook.result.current.flush()).rejects.toThrow('连接中断');
-    });
-    hook.rerender({ refresh: 6 });
-    await act(async () => Promise.resolve());
-    expect(schemaMocks.workingState).toHaveBeenCalledTimes(2);
-    expect(hook.result.current.snapshot?.schema).toEqual(draft);
-    expect(hook.result.current.error).toBeTruthy();
-    expect(schemaMocks.applyWorkingOperations).toHaveBeenCalledTimes(1);
-
-    const confirm = vi.fn().mockReturnValue(false);
-    vi.stubGlobal('confirm', confirm);
-    try {
-      act(() => hook.result.current.retryLoad());
-      await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
-      expect(hook.result.current.snapshot?.schema).toEqual(draft);
-      confirm.mockReturnValue(true);
-      act(() => hook.result.current.retryLoad());
-      await waitFor(() => expect(hook.result.current.error).toBeNull());
+  it.each([new Error('连接中断'), new ApiRequestError('版本已变化', 409, 409)])(
+    'keeps a rejected draft until reload is confirmed: %s',
+    async (failure) => {
+      const hook = renderHook(
+        ({ refresh }) =>
+          useWorkingDraft('project_one', 'page_one', false, undefined, true, refresh),
+        { initialProps: { refresh: null as number | null } },
+      );
+      await waitFor(() => expect(hook.result.current.initial).not.toBeNull());
+      const oldChange = hook.result.current.onChange;
+      const updated = structuredClone(schema);
+      updated.elements.element_root!.props = { padding: 16 };
+      schemaMocks.workingState.mockResolvedValue({ schema: updated, workingVersion: 5 });
+      hook.rerender({ refresh: 5 });
+      await waitFor(() => expect(hook.result.current.initial?.workingVersion).toBe(5));
+      expect(hook.result.current.initial?.schema).toEqual(updated);
+      // A detached engine may finish cleanup after the new Working is installed.
+      act(() => oldChange(schema));
+      hook.rerender({ refresh: 5 });
       expect(hook.result.current.snapshot?.schema).toEqual(updated);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+      await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
+      const draft = structuredClone(updated);
+      draft.elements.element_root!.props = { padding: 32 };
+      schemaMocks.applyWorkingOperations.mockRejectedValue(failure);
+      act(() => hook.result.current.onChange(draft));
+      expect(hook.result.current.hasLocalEdits).toBe(true);
+      expect(schemaMocks.applyWorkingOperations).not.toHaveBeenCalled();
+      await act(async () => {
+        await expect(hook.result.current.flush()).rejects.toThrow(failure.message);
+      });
+      expect(hook.result.current.conflict).toBe(failure instanceof ApiRequestError);
+      hook.rerender({ refresh: 6 });
+      await act(async () => Promise.resolve());
+      expect(schemaMocks.workingState).toHaveBeenCalledTimes(2);
+      expect(hook.result.current.snapshot?.schema).toEqual(draft);
+      expect(hook.result.current.error).toBeTruthy();
+      expect(schemaMocks.applyWorkingOperations).toHaveBeenCalledTimes(1);
+
+      const confirm = vi.fn().mockReturnValue(false);
+      vi.stubGlobal('confirm', confirm);
+      try {
+        act(() => hook.result.current.retryLoad());
+        await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+        expect(hook.result.current.snapshot?.schema).toEqual(draft);
+        confirm.mockReturnValue(true);
+        act(() => hook.result.current.retryLoad());
+        await waitFor(() => expect(hook.result.current.error).toBeNull());
+        expect(hook.result.current.snapshot?.schema).toEqual(updated);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   // The extracted view may be rebound to another page while HTTP is pending.
   // Only App can reject that old completion before updating its session projection.

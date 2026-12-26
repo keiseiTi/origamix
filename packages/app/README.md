@@ -61,9 +61,11 @@ export const Workbench = () => <OrigamixApp services={services} />;
 
 扩展组件通过 `useAppServices().backend` 获取当前服务。扩展接口使用该服务的 `client.readRequest('/extensions/catalog/read', input)` 或 `client.request(path, input)`。从 `@origamix/app/http` 直接导入的 `readRequest`、`request` 始终绑定默认客户端。
 
-每个客户端独立管理连接、状态、事件流和下载。自定义连接可提供 `onStatusChanged` 和 `onResponse`，由宿主管理登录与退出。写入结果不确定时需先核对，客户端不会自动重放写请求。挂载时固定空间清单和各空间的服务。只传入 `backend` 时，桌面默认使用唯一本地空间，Web 默认使用自部署空间。
+每个客户端独立管理连接、状态、事件流和下载。自定义连接可提供 `onStatusChanged` 和 `onResponse`，由宿主管理登录与退出。写入结果不确定时需先核对，客户端不会自动重放写请求。宿主可通过 `workspaces.subscribe` 通知工作台重新获取空间清单。保持空间和后端对象引用不变时会保留该空间的编辑器。只传入 `backend` 时，桌面默认使用唯一本地空间，Web 默认使用自部署空间。
 
 ### 多空间工作台
+
+宿主通过 `Workspace.permissions` 指定空间创建权限和各项目的编辑、删除权限与角色标签。只读页面仅挂载沙箱预览。权限由服务端独立校验。多人提交发生 409 冲突时保留本地草稿，用户确认后才加载服务器版本。
 
 宿主可注入 [WorkspaceService](src/services/workspaces.ts)。下面的两个后端实例由宿主在挂载前创建，并分别绑定本地连接和指定云空间的 API。
 

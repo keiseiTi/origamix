@@ -47,8 +47,19 @@ export const WorkbenchProvider = ({
   services: AppServices;
   children: ReactNode;
 }) => {
-  const [entries] = useState(() => createWorkbenchEntries(services));
-  const [active, setActive] = useState(() => initialEntry(entries, services.workspaces?.initial));
+  const [entries, setEntries] = useState(() => createWorkbenchEntries(services));
+  const [selected, setSelected] = useState(
+    () => initialEntry(entries, services.workspaces?.initial).workbench.key,
+  );
+  const active = entries.find((entry) => entry.workbench.key === selected) ?? entries[0];
+  useEffect(() => {
+    const source = services.workspaces;
+    if (!source?.subscribe) return;
+    const update = () => setEntries((previous) => createWorkbenchEntries(services, previous));
+    const unsubscribe = source.subscribe(update);
+    update();
+    return unsubscribe;
+  }, [services]);
   const select = useCallback(
     async (ref: WorkspaceRef, tab?: { id: string; projectId: string }) => {
       const target = entries.find((entry) => entry.workbench.key === workspaceKey(ref));
@@ -66,7 +77,7 @@ export const WorkbenchProvider = ({
             return;
           state.selectPage(tab.id);
         }
-        setActive(target);
+        setSelected(target.workbench.key);
         try {
           sessionStorage.setItem(activeKey, target.workbench.key);
         } catch {

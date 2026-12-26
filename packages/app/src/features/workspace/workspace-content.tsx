@@ -1,3 +1,5 @@
+import { usePreferencesStore } from '@/store/preferences';
+import { PagePreviewFrame } from '../preview/page-preview-frame';
 import { useWorkbench } from '@/store/workbench';
 import type { AgentUsageScope } from '@origamix/shared';
 import { SettingsPanel } from '@/features/project-settings/settings-panel';
@@ -23,7 +25,8 @@ export const WorkspaceContent = ({
   onCreateProject,
   onSelectPage,
 }: WorkspaceContentProps & { visible?: boolean }): React.JSX.Element => {
-  const { useWorkbenchStore, editorRefForPage } = useWorkbench();
+  const { useWorkbenchStore, editorRefForPage, workspace } = useWorkbench();
+  const theme = usePreferencesStore((state) => state.theme);
   const selectedPageId = useWorkbenchStore((state) => state.activeTabId);
   const tabs = useWorkbenchStore((state) => state.openPages);
   const mountedPageIds = useMountedPages();
@@ -37,6 +40,25 @@ export const WorkspaceContent = ({
         const active = visible && pageId === selectedPageId;
         const tab = tabs.find((tab) => tab.id === pageId);
         const isProjectTab = tab?.type === 'project';
+        if (tab && workspace.permissions?.project(tab.projectId).edit === false) {
+          if (!active) return null;
+          return isProjectTab ? (
+            <div key={pageId} className='m-auto text-sm'>
+              此项目为只读，请从侧栏选择页面预览。
+            </div>
+          ) : (
+            <PagePreviewFrame
+              key={pageId}
+              readOnly
+              active
+              projectId={tab.projectId}
+              pageId={pageId}
+              pageName={tab.name}
+              externalWorkingChange={null}
+              theme={theme}
+            />
+          );
+        }
         return (
           <div
             key={pageId}

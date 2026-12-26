@@ -12,7 +12,7 @@ import { Ellipsis, Copy, Download, Pencil, Trash2 } from 'lucide-react';
 interface SidebarActionMenuProps {
   label: string;
   onRename: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   onDuplicate?: () => void;
   onExport?: () => void;
 }
@@ -56,10 +56,12 @@ export const SidebarActionMenu = ({
             {exportsZip ? '导出项目 ZIP' : '项目交付检查'}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem variant='destructive' onClick={onDelete}>
-          <Trash2 />
-          删除
-        </DropdownMenuItem>
+        {onDelete && (
+          <DropdownMenuItem variant='destructive' onClick={onDelete}>
+            <Trash2 />
+            删除
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

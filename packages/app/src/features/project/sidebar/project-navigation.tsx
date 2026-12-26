@@ -31,7 +31,9 @@ const ProjectNavigationRow = ({
   project: ProjectItem;
   activePageId: string | null;
 }): React.JSX.Element => {
-  const { useWorkspaceStore } = useWorkbench();
+  const { useWorkspaceStore, workspace } = useWorkbench();
+  const permission = workspace.permissions?.project(project.id);
+  const editable = permission?.edit ?? true;
   const { projectsService } = useBackendServices();
   const nameColor = project.manifestMissing ? ' text-red-700 dark:text-red-400' : '';
   const [metadataError, setMetadataError] = useState<string>();
@@ -95,27 +97,33 @@ const ProjectNavigationRow = ({
             <span className={`truncate${nameColor}`}>{project.name}</span>
           </Button>
         )}
-        <div>
-          <SidebarActionMenu
-            label={`${project.name} 项目操作`}
-            onExport={onExport && (() => onExport(project))}
-            onRename={() =>
-              onLifecycle({ kind: 'rename-project', id: project.id, name: project.name })
-            }
-            onDelete={() =>
-              onLifecycle({ kind: 'delete-project', id: project.id, name: project.name })
-            }
-          />
-          <Button
-            size='icon-xs'
-            variant='ghost'
-            className='h-6 min-h-6 w-6 min-w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-zinc-200 dark:hover:bg-zinc-800'
-            onClick={() => onCreatePage(project.id)}
-            aria-label={`在 ${project.name} 中新建页面`}
-          >
-            <Plus size={14} />
-          </Button>
-        </div>
+        {permission && <span className='text-xs text-zinc-500'>{permission.label}</span>}
+        {editable && (
+          <div>
+            <SidebarActionMenu
+              label={`${project.name} 项目操作`}
+              onExport={onExport && (() => onExport(project))}
+              onRename={() =>
+                onLifecycle({ kind: 'rename-project', id: project.id, name: project.name })
+              }
+              onDelete={
+                permission?.delete === false
+                  ? undefined
+                  : () =>
+                      onLifecycle({ kind: 'delete-project', id: project.id, name: project.name })
+              }
+            />
+            <Button
+              size='icon-xs'
+              variant='ghost'
+              className='h-6 min-h-6 w-6 min-w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-zinc-200 dark:hover:bg-zinc-800'
+              onClick={() => onCreatePage(project.id)}
+              aria-label={`在 ${project.name} 中新建页面`}
+            >
+              <Plus size={14} />
+            </Button>
+          </div>
+        )}
       </div>
       {metadataError && !project.manifestMissing && (
         <div className='px-3 py-1 text-xs text-destructive'>
@@ -151,26 +159,28 @@ const ProjectNavigationRow = ({
               </span>
               <span className={`truncate${nameColor}`}>{page.name}</span>
             </Button>
-            <SidebarActionMenu
-              label={`${page.name} 页面操作`}
-              onDuplicate={() => onDuplicatePage(project.id, page.id)}
-              onRename={() =>
-                onLifecycle({
-                  kind: 'rename-page',
-                  projectId: project.id,
-                  id: page.id,
-                  name: page.name,
-                })
-              }
-              onDelete={() =>
-                onLifecycle({
-                  kind: 'delete-page',
-                  projectId: project.id,
-                  id: page.id,
-                  name: page.name,
-                })
-              }
-            />
+            {editable && (
+              <SidebarActionMenu
+                label={`${page.name} 页面操作`}
+                onDuplicate={() => onDuplicatePage(project.id, page.id)}
+                onRename={() =>
+                  onLifecycle({
+                    kind: 'rename-page',
+                    projectId: project.id,
+                    id: page.id,
+                    name: page.name,
+                  })
+                }
+                onDelete={() =>
+                  onLifecycle({
+                    kind: 'delete-page',
+                    projectId: project.id,
+                    id: page.id,
+                    name: page.name,
+                  })
+                }
+              />
+            )}
           </div>
         );
       })}

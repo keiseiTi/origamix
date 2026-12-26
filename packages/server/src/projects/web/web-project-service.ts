@@ -175,7 +175,7 @@ export class WebProjectService {
       project: WebProject,
       connection: PoolConnection,
     ) => T | Promise<T>,
-    permission: 'read' | 'write' | 'delete' | 'admit' = 'read',
+    permission: 'read' | 'write' | 'delete' | 'export' | 'admit' = 'read',
   ): Promise<T> {
     return inWebTransaction(this.pool, async (connection) => {
       const repository = new WebProjectRepository(connection);
@@ -242,22 +242,26 @@ export class WebProjectService {
     this.withProject(projectId, (_repository, project) => project.manifest);
 
   exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
-    const snapshot = await this.withProject(projectId, (_repository, project, connection) => {
-      const store = new WebSchemaStore(connection, projectId, () =>
-        this.requireWrite(connection, project.row),
-      );
-      const pages = new Map(project.pages.map((page) => [page.id, page]));
-      const batchSize = 32;
-      return captureProjectExport(project.manifest, async (pageId, index) => {
-        const page = pages.get(pageId);
-        if (!page) throw notFound('页面不存在');
-        if (index % batchSize === 0)
-          await store.preloadExportPages(
-            project.manifest.pages.slice(index, index + batchSize).map((item) => item.pageId),
-          );
-        return readExportPage(pageRef(connection, project, page, store));
-      });
-    });
+    const snapshot = await this.withProject(
+      projectId,
+      (_repository, project, connection) => {
+        const store = new WebSchemaStore(connection, projectId, () =>
+          this.requireWrite(connection, project.row),
+        );
+        const pages = new Map(project.pages.map((page) => [page.id, page]));
+        const batchSize = 32;
+        return captureProjectExport(project.manifest, async (pageId, index) => {
+          const page = pages.get(pageId);
+          if (!page) throw notFound('页面不存在');
+          if (index % batchSize === 0)
+            await store.preloadExportPages(
+              project.manifest.pages.slice(index, index + batchSize).map((item) => item.pageId),
+            );
+          return readExportPage(pageRef(connection, project, page, store));
+        });
+      },
+      'export',
+    );
     return buildProjectSnapshot(snapshot, template);
   };
 

@@ -19,7 +19,9 @@ export const createAppRouter = (extensions: AppExtensions = {}, services = defau
     ids.add(id);
   }
   const file = window.location.protocol === 'file:';
-  const createRouter = file ? createHashRouter : createBrowserRouter;
+  // Desktop IPC trusts only the entry document, including when it is served over HTTP.
+  const createRouter =
+    file || workbenchHost() === 'desktop' ? createHashRouter : createBrowserRouter;
   const element =
     file && workbenchHost() !== 'desktop' ? (
       <p role='alert' className='p-6'>
