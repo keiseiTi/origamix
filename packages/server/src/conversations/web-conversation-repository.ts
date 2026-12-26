@@ -1,3 +1,4 @@
+import { actorKey } from '../actor';
 import { and, desc, eq, gt, lt } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { webConversations, webMessages } from '../database/mysql-schema';
@@ -17,7 +18,13 @@ export class WebConversationRepository {
       await this.db
         .select({ document: webConversations.document })
         .from(webConversations)
-        .where(and(eq(webConversations.projectId, projectId), eq(webConversations.pageId, pageId)))
+        .where(
+          and(
+            eq(webConversations.actorKey, actorKey()),
+            eq(webConversations.projectId, projectId),
+            eq(webConversations.pageId, pageId),
+          ),
+        )
         .orderBy(desc(webConversations.updatedAt), desc(webConversations.id))
         .limit(limit)
         .offset(offset),
@@ -28,7 +35,13 @@ export class WebConversationRepository {
     const query = this.db
       .select({ document: webConversations.document })
       .from(webConversations)
-      .where(and(eq(webConversations.scope, 'page'), eq(webConversations.id, id)));
+      .where(
+        and(
+          eq(webConversations.actorKey, actorKey()),
+          eq(webConversations.scope, 'page'),
+          eq(webConversations.id, id),
+        ),
+      );
     return (await (lock ? query.for('update') : query))[0]?.document as
       ConversationRecord | undefined;
   }
@@ -36,6 +49,7 @@ export class WebConversationRepository {
   async insert(conversation: ConversationRecord) {
     await this.db.insert(webConversations).values({
       id: conversation.id,
+      actorKey: actorKey(),
       projectId: conversation.projectId,
       pageId: conversation.pageId,
       updatedAt: conversation.updatedAt,
@@ -50,7 +64,9 @@ export class WebConversationRepository {
         updatedAt: conversation.updatedAt,
         document: conversation,
       })
-      .where(eq(webConversations.id, conversation.id));
+      .where(
+        and(eq(webConversations.actorKey, actorKey()), eq(webConversations.id, conversation.id)),
+      );
   }
 
   async listMessages(id: string, after: number, limit: number) {
@@ -58,6 +74,13 @@ export class WebConversationRepository {
       await this.db
         .select({ document: webMessages.document })
         .from(webMessages)
+        .innerJoin(
+          webConversations,
+          and(
+            eq(webConversations.id, webMessages.conversationId),
+            eq(webConversations.actorKey, actorKey()),
+          ),
+        )
         .where(and(eq(webMessages.conversationId, id), gt(webMessages.sequence, after)))
         .orderBy(webMessages.sequence)
         .limit(limit),
@@ -69,6 +92,13 @@ export class WebConversationRepository {
       await this.db
         .select({ document: webMessages.document })
         .from(webMessages)
+        .innerJoin(
+          webConversations,
+          and(
+            eq(webConversations.id, webMessages.conversationId),
+            eq(webConversations.actorKey, actorKey()),
+          ),
+        )
         .where(
           and(
             eq(webMessages.conversationId, id),
@@ -85,6 +115,13 @@ export class WebConversationRepository {
       await this.db
         .select({ document: webMessages.document })
         .from(webMessages)
+        .innerJoin(
+          webConversations,
+          and(
+            eq(webConversations.id, webMessages.conversationId),
+            eq(webConversations.actorKey, actorKey()),
+          ),
+        )
         .where(eq(webMessages.id, id))
     )[0]?.document as StoredMessage | undefined;
   }
@@ -94,6 +131,13 @@ export class WebConversationRepository {
       await this.db
         .select({ document: webMessages.document })
         .from(webMessages)
+        .innerJoin(
+          webConversations,
+          and(
+            eq(webConversations.id, webMessages.conversationId),
+            eq(webConversations.actorKey, actorKey()),
+          ),
+        )
         .where(and(eq(webMessages.runId, runId), eq(webMessages.role, 'assistant')))
     )[0]?.document as StoredMessage | undefined;
   }
@@ -102,6 +146,13 @@ export class WebConversationRepository {
     const [row] = await this.db
       .select({ sequence: webMessages.sequence })
       .from(webMessages)
+      .innerJoin(
+        webConversations,
+        and(
+          eq(webConversations.id, webMessages.conversationId),
+          eq(webConversations.actorKey, actorKey()),
+        ),
+      )
       .where(eq(webMessages.conversationId, id))
       .orderBy(desc(webMessages.sequence))
       .limit(1);

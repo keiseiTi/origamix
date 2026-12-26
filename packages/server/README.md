@@ -27,11 +27,14 @@ const extensions: ServerExtensions = {
 
 Web 宿主还可从 `@origamix/server/extensions` 导入 `WebAccess`、`RequestIdentity` 与 `DatabaseExtension` 类型，按需向 `startWebServer` 注入以下参数。
 
-- `identity` 在宿主认证和请求校验后解析请求身份，接收请求 ID 和 Cookie。配置后必须返回含非空 `subject` 的身份，否则返回 401。扩展处理器可读取 `identity`。
-- `accessPolicy` 根据身份、方法、路由模板、路径参数、查询参数和请求体判断是否放行。只有显式返回 `true` 才会执行处理器。策略也覆盖健康检查、事件流与导出。禁止记录 Cookie 或含凭证的请求体。接口授权不会自动过滤列表中的数据。
-- `databaseExtensions` 按顺序声明扩展的 `tables` 和幂等的 `initialize(connection)`。表名以 `ext_` 开头，后接小写字母及小写字母、数字或下划线，总长不超过 64。初始化在 MySQL 建库锁内执行，扩展负责自己的版本与结构校验。每次启动均须声明已有扩展表。核心表结构或表清单不匹配时启动失败，MySQL DDL 不自动回滚。
+- `identity`（`IdentityProvider`）在宿主认证和请求校验后接收请求 ID 和 Cookie。它必须从可信会话解析 `subject` 和可选的 `workspaceId`。标识为 1 到 128 位字母、数字或 `_@.:-`，无效身份返回 401。自部署默认空间为 `default`，未接入身份服务时主体为 `self-hosted`。不要从业务请求体获取项目归属。
+- `accessPolicy` 根据身份、方法、路由模板、路径参数、查询参数和请求体判断是否放行。只有显式返回 `true` 才会执行处理器。策略也覆盖健康检查、事件流与导出。策略及扩展处理器均可读取标准化的 `actor`。禁止记录 Cookie 或含凭证的请求体。
+- `projectAccessPolicy`（`ProjectAccessPolicy`）接收 `actor`、项目归属、`action` 和当前 Drizzle 事务。默认允许同空间访问。接入多用户时由宿主实现空间成员和项目授权。列表逐项检查 `read`，创建检查 `create`，已有项目的修改与删除在锁内检查 `write` 或 `delete`。权限可能被并发撤销时，策略须在该事务内锁定相应授权记录。扩展路由可通过 `router.transaction` 复用 Web 连接池，回调成功时提交，抛错时回滚，回调结束后不得保留事务对象。
+- `databaseExtensions` 按顺序声明唯一的 `name`、正整数 `version`、非空 `tables` 和 `initialize(connection)`。扩展名以小写字母开头，后接小写字母、数字、下划线或短横线，最多 64 位。表名以 `ext_` 开头，后接小写字母及小写字母、数字或下划线，总长不超过 64。建库锁内先检查核心，再检查已有扩展，只为新扩展调用初始化。每次启动必须声明已安装扩展。版本、表清单或物理结构不符均拒绝启动。MySQL DDL 不自动回滚，初始化中断遗留的表需人工核查。
 
-可选的 `onClose` 在 HTTP 服务关闭时释放扩展资源。路由注册之前或注册过程中就可能启动失败，宿主应为自行创建的资源提供幂等清理。扩展代码与核心同进程运行，仅加载可信模块，不向扩展传递核心数据库或连接凭据。
+项目 Code 在空间内唯一。项目记录创建者，Working 和 Revision 记录写入者，归属信息不进入导出 Schema。Agent 会话、运行、候选、模型配置及用量按空间和主体隔离，页面并发限制仍跨主体生效。重启只以原主体核对结果，不重新调用模型。
+
+可选的 `onClose` 在 HTTP 服务关闭时释放扩展资源。路由注册之前或注册过程中就可能启动失败，宿主应为自行创建的资源提供幂等清理。扩展代码与核心同进程运行，仅加载可信模块，初始化连接仅供建表使用，业务代码使用事务回调。
 
 ## 安装与启动
 
@@ -79,7 +82,7 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 | `src/infrastructure/` | 业务复用的按 key 串行队列和原子文件写入；对应测试覆盖失败与恢复                                                                                                                             |
 | `scripts/`            | 构建、开发监听、模板与启动集成检查                                                                                                                                                          |
 
-项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`。会话通过 `scope` 区分项目和页面，项目会话的 `page_id` 为空。页面运行保存在 `page_agent_runs`。项目任务的步骤与页面回执保存在 `project_agent_steps`，与消息、运行状态在同一事务内提交。桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`page_agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；页面会话和消息的接口标识由整数主键编码生成，项目会话使用项目内唯一的 `public_id`。启动从初始化 SQL 推导列和唯一索引的预期结构。SQLite 和 MySQL 均使用 v1。空库直接初始化，已有库的版本或结构不匹配时拒绝启动，保留原数据。
+项目和页面 Agent 共用 `agent_conversations` 和 `agent_messages`。会话通过 `scope` 区分项目和页面，项目会话的 `page_id` 为空。页面运行保存在 `page_agent_runs`。项目任务的步骤与页面回执保存在 `project_agent_steps`，与消息、运行状态在同一事务内提交。桌面 SQLite 使用自增整数主键关联页面 Agent 的业务表。桌面项目 Agent 的 `project_agent_runs` 使用 `(project_id, run_id)` 复合主键。运行状态写入同时核对保留记录的状态和 `updatedAt`，继续执行后的记录可据此拒绝旧结果。`projects.project_id`、`pages.page_id`、`page_agent_runs.run_id` 是独立的唯一字符串标识，供项目清单、`.origamix` 文件与外部请求使用；页面会话和消息的接口标识由整数主键编码生成，项目会话使用对应项目和主体内唯一的 `public_id`。启动从初始化 SQL 推导列和唯一索引的预期结构。SQLite 使用 v1，MySQL 使用 v2。MySQL v1 不会自动迁移，请使用新的空库或先离线迁移。空库直接初始化，已有库的版本或结构不匹配时拒绝启动，保留原数据。
 
 [页面工作区](src/agent/page/page-workspace.ts) 从 Run 开始时的 Working 初始化。简单修改可直接提交，复杂页面按业务模块调用 `apply_page_operations`，传当前 `workspaceVersion` 和增量操作。初始版本为 0。校验后将候选 Schema、基准哈希、变更流程 ID、累计操作数和摘要写入 `agent_page_schema`，通过 Run ID 关联归属和起始版本。可定位的错误只尝试保留一次通过完整校验的前缀，其余部分由模型根据反馈继续生成。无法定位或前缀不合法时保留上一份快照。
 

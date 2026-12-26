@@ -1,6 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { withActor, actorKey } from '../../src/actor';
+import { webAgentUsage } from '../../src/agent/usage/agent-usage-repository';
+import { and, eq } from 'drizzle-orm';
 import {
   webAgentRuns,
+  webSchemaRecords,
+  extensionVersions,
   webProjects,
   webModelSettings,
   modelProviderConfig,
@@ -143,7 +147,7 @@ try {
   host = await startWebServer({ ...startInput, agentEngine: engine });
   seedPool = await openWebDatabase(mysqlUrl);
   const modelSettings = mysqlModelRepository(seedPool, 'development');
-  assert.equal(
+  assert.deepEqual(
     await modelSettings.get(),
     { selection: undefined, configs: [] },
     'Use a test database without model settings',
@@ -155,11 +159,12 @@ try {
   const [stored] = (await modelSettings.get()).configs;
   assert.ok(stored?.encryptedApiKey);
   assert.ok(!stored.encryptedApiKey.includes(apiKey));
+  const code = `agent-test-${Date.now()}`;
   const project = await post<{ id: string }>(
     '/projects/create',
     {
       name: 'MySQL Agent test',
-      code: `agent-test-${Date.now()}`,
+      code,
       pageDirectory: 'pages',
       layoutEnabled: true,
     },
@@ -271,6 +276,53 @@ try {
   const projects = new WebProjectService(seedPool);
   const runs = new WebAgentRunRepository(seedPool);
   const conversations = new WebConversationService(seedPool, projects, runs);
+  const pool = seedPool;
+  const otherMember = { subject: 'colleague', workspaceId: 'default' };
+  const otherSpace = { subject: 'self-hosted', workspaceId: 'second' };
+  await withActor(otherSpace, async () => {
+    assert.ok(!(await projects.listProjects()).some((row) => row.id === project.id));
+    assert.equal(await projects.agentProjects.hasPage(project.id, page.id), false);
+    await assert.rejects(projects.getSettings(project.id), /项目不存在/);
+    const input = { name: 'Second', code, pageDirectory: 'pages' };
+    const second = await projects.createDatabaseProject(input);
+    try {
+      await assert.rejects(projects.createDatabaseProject(input), /项目标识已存在/);
+      assert.ok((await projects.listProjects()).some((row) => row.id === second.id));
+    } finally {
+      await projects.deleteProject(second.id);
+    }
+  });
+  await withActor(otherMember, async () => {
+    assert.equal(await runs.get(completed.runId), undefined);
+    assert.deepEqual(await conversations.list(project.id, page.id), []);
+    assert.deepEqual(await webAgentUsage(pool).list(scope), []);
+    assert.deepEqual(await mysqlModelRepository(pool, 'development').get(), {
+      selection: undefined,
+      configs: [],
+    });
+    const restricted = new WebProjectService(
+      pool,
+      ({ action, project: resource }) => resource.createdBy === 'self-hosted' && action === 'read',
+    );
+    const ref = restricted.resolveSchemaPage(project.id, page.id);
+    await assert.rejects(
+      applyWorkingSchemaOperations(ref, {
+        baseWorkingVersion: applied.workingVersion,
+        operations: [operation(78)],
+      }),
+      /无权修改项目/,
+    );
+    const hidden = new WebProjectService(pool, () => false);
+    assert.deepEqual(await hidden.listProjects(), []);
+    await assert.rejects(hidden.renameProject(project.id, 'Denied'), /项目不存在/);
+  });
+  assert.equal((await working()).workingHash, applied.workingHash);
+  const records = await webQueries(pool)
+    .select({ kind: webSchemaRecords.kind, author: webSchemaRecords.updatedBy })
+    .from(webSchemaRecords)
+    .where(eq(webSchemaRecords.pageId, page.id));
+  for (const kind of ['working', 'revision'])
+    assert.ok(records.some((row) => row.kind === kind && row.author === 'self-hosted'));
   const runService = new AgentRunService(runs);
   const admission = {
     modelRef: 'deepseek-flash',
@@ -324,7 +376,7 @@ try {
     ...admission,
   });
 
-  const projectRuns = mysqlProjectAgentRepository(webQueries(seedPool));
+  const projectRuns = mysqlProjectAgentRepository(seedPool, projects);
   const startedAt = new Date().toISOString();
   const retainedProjectRun: ProjectAgentRun = {
     runId: 'project-test-before-crash',
@@ -337,6 +389,10 @@ try {
     updatedAt: startedAt,
   };
   await projectRuns.insert(retainedProjectRun);
+  await withActor(otherMember, async () => {
+    assert.equal(await projectRuns.get(project.id, retainedProjectRun.runId), undefined);
+    await projectRuns.insert({ ...retainedProjectRun, message: '私有会话' });
+  });
   await host.close();
   host = undefined;
   host = await startWebServer({ ...startInput, agentEngine: engine });
@@ -345,6 +401,12 @@ try {
     runId: retainedProjectRun.runId,
   });
   assert.equal(projectStatus.status, 'interrupted');
+  assert.equal(projectStatus.message, retainedProjectRun.message);
+  await withActor(otherMember, async () => {
+    const recovered = await projectRuns.get(project.id, retainedProjectRun.runId);
+    assert.equal(recovered?.status, 'interrupted');
+    assert.equal(recovered?.message, '私有会话');
+  });
   const resumeInput = {
     projectId,
     runId: projectStatus.runId,
@@ -432,6 +494,27 @@ try {
     1,
   );
   assert.equal(calls, 2);
+  // Use a unique fixture so cleanup never targets a pre-existing extension.
+  const name = 'test_' + Date.now();
+  const table = 'ext_' + name;
+  const extension = {
+    name,
+    version: 1,
+    tables: [table],
+    initialize: async (connection: import('mysql2/promise').PoolConnection) => {
+      await connection.query('CREATE TABLE ' + table + ' (id INT PRIMARY KEY) ENGINE=InnoDB');
+    },
+  };
+  await (await openWebDatabase(mysqlUrl, [extension])).end();
+  try {
+    await (await openWebDatabase(mysqlUrl, [extension])).end();
+    await assert.rejects(openWebDatabase(mysqlUrl, [{ ...extension, version: 2 }]), /扩展版本/);
+    await pool.query('ALTER TABLE ' + table + ' ADD COLUMN drift INT');
+    await assert.rejects(openWebDatabase(mysqlUrl, [extension]), /扩展版本/);
+  } finally {
+    await pool.query('DROP TABLE ' + table);
+    await webQueries(pool).delete(extensionVersions).where(eq(extensionVersions.name, name));
+  }
   console.info(
     'MySQL Agent integration passed: stale-write rejection, durable conversation, receipt recovery and no replay.',
   );
@@ -445,10 +528,20 @@ try {
       if (wroteModelSettings && seedPool) {
         await webQueries(seedPool)
           .delete(webModelSettings)
-          .where(eq(webModelSettings.scope, 'development'));
+          .where(
+            and(
+              eq(webModelSettings.actorKey, actorKey()),
+              eq(webModelSettings.scope, 'development'),
+            ),
+          );
         await webQueries(seedPool)
           .delete(modelProviderConfig)
-          .where(eq(modelProviderConfig.scope, 'development'));
+          .where(
+            and(
+              eq(modelProviderConfig.actorKey, actorKey()),
+              eq(modelProviderConfig.scope, 'development'),
+            ),
+          );
       }
     } finally {
       await seedPool?.end();

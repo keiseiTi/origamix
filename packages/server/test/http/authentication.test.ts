@@ -1,3 +1,4 @@
+import { withActor, currentActor } from '@/actor';
 import { Type } from '@sinclair/typebox';
 import { desktopServices, httpServices } from './services';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -33,10 +34,16 @@ describe('HTTP authentication and responses', () => {
       ...options,
       fallbackApiKey: 'fake-fallback-key',
     });
-    const extension = vi.fn(() => 'ok');
-    const identity = vi.fn(() => ({ subject: 'member' }) as { subject: string } | undefined);
+    const extension = vi.fn(async () => {
+      await Promise.resolve();
+      return currentActor();
+    });
+    const identity = vi.fn(
+      () => ({ subject: 'member' }) as { subject: string; workspaceId?: string } | undefined,
+    );
     const accessPolicy = vi.fn(() => true);
     const server = createHttpServer({
+      withActor,
       identity,
       accessPolicy,
       extensions: {
@@ -78,11 +85,21 @@ describe('HTTP authentication and responses', () => {
       expect(extension).not.toHaveBeenCalled();
       expect((await server.inject({ ...sample, headers })).json()).toMatchObject({
         success: true,
-        data: 'ok',
+        data: { subject: 'member', workspaceId: 'default' },
       });
       expect(extension).toHaveBeenCalledWith(
         expect.objectContaining({ identity: { subject: 'member' } }),
       );
+      identity.mockReturnValueOnce({ subject: 'member', workspaceId: 'invalid/space' });
+      expect((await server.inject({ ...sample, headers })).statusCode).toBe(401);
+      const actors = [
+        { subject: 'alice', workspaceId: 'one' },
+        { subject: 'bob', workspaceId: 'two' },
+      ];
+      for (const actor of actors) identity.mockReturnValueOnce(actor);
+      const results = await Promise.all(actors.map(() => server.inject({ ...sample, headers })));
+      expect(results.map((response) => response.json().data)).toEqual(actors);
+      expect(currentActor().subject).toBe('self-hosted');
       const denied = await server.inject(save);
       expect(denied.statusCode).toBe(401);
       expect(repository.save).not.toHaveBeenCalled();

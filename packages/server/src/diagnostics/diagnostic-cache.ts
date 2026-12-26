@@ -1,3 +1,4 @@
+import { actorKey } from '../actor';
 import type { RuntimeDiagnostic, RuntimeRenderReport } from '@origamix/shared';
 
 type Entry = Pick<
@@ -56,6 +57,6 @@ export class RuntimeDiagnosticCache {
       if (Date.now() - entry.touchedAt > this.ttlMs) this.entries.delete(key);
   }
   private key(projectId: string, pageId: string): string {
-    return `${projectId}\0${pageId}`;
+    return `${projectId}\0${pageId}\0${actorKey()}`;
   }
 }

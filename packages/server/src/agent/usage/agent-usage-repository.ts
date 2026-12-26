@@ -1,3 +1,4 @@
+import { actorKey } from '../../actor';
 import { jsonText, mergeJson } from '../../database/mysql-json';
 import { and, eq, gte, gt, or, sum, sql, type SQLWrapper } from 'drizzle-orm';
 import type { Pool } from 'mysql2/promise';
@@ -127,7 +128,11 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
         )
         .from(webAgentRuns)
         .where(
-          and(eq(webAgentRuns.projectId, scope.projectId), eq(webAgentRuns.pageId, scope.pageId)),
+          and(
+            eq(webAgentRuns.actorKey, actorKey()),
+            eq(webAgentRuns.projectId, scope.projectId),
+            eq(webAgentRuns.pageId, scope.pageId),
+          ),
         );
       return row!;
     },
@@ -135,7 +140,7 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
       await db
         .update(webAgentRuns)
         .set({ document: mergeJson(webAgentRuns.document, { ...usage, modelCalls, modelTurns }) })
-        .where(eq(webAgentRuns.id, runId));
+        .where(and(eq(webAgentRuns.actorKey, actorKey()), eq(webAgentRuns.id, runId)));
     },
     list: async (scope, earliest) => {
       const rows = await db
@@ -152,6 +157,7 @@ export const webAgentUsage = (pool: Pool): AgentUsageRepository => {
         .from(webAgentRuns)
         .where(
           and(
+            eq(webAgentRuns.actorKey, actorKey()),
             scope ? eq(webAgentRuns.projectId, scope.projectId) : undefined,
             scope ? eq(webAgentRuns.pageId, scope.pageId) : undefined,
             earliest ? gte(createdAt, earliest) : undefined,

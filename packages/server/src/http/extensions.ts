@@ -4,14 +4,19 @@ import type { RouteInput, RouteRegistrationContext } from './types';
 type Awaitable<T> = T | Promise<T>;
 export interface RequestIdentity {
   readonly subject: string;
+  readonly workspaceId?: string;
 }
+export type IdentityProvider = (input: {
+  requestId: string;
+  cookie: string | undefined;
+}) => Awaitable<RequestIdentity | undefined>;
+export type { Actor, ProjectAccessPolicy } from '../actor';
 export interface WebAccess {
-  identity?: (input: {
-    requestId: string;
-    cookie: string | undefined;
-  }) => Awaitable<RequestIdentity | undefined>;
+  identity?: IdentityProvider;
+  projectAccessPolicy?: import('../actor').ProjectAccessPolicy;
   accessPolicy?: (input: {
     requestId: string;
+    actor?: import('../actor').Actor;
     identity?: RequestIdentity;
     method: string;
     route: string;
@@ -20,9 +25,12 @@ export interface WebAccess {
     body: unknown;
   }) => Awaitable<boolean>;
 }
-export type { DatabaseExtension } from '../database/mysql-web';
+export type { DatabaseExtension, WebTransaction } from '../database/mysql-web';
 
 export interface ExtensionRouter {
+  transaction?: <T>(
+    action: (transaction: import('../database/mysql-web').WebTransaction) => Promise<T>,
+  ) => Promise<T>;
   post: <Schema extends TObject>(
     name: string,
     schema: Schema,
@@ -43,6 +51,7 @@ export const registerExtensionRoutes = ({
   const extensions = input.extensions;
   if (!extensions) return;
   const router: ExtensionRouter = {
+    transaction: input.host === 'web' ? input.transaction : undefined,
     post: (name, body, handle) => {
       if (!/^[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)*$/.test(name))
         throw new Error('扩展接口必须使用静态路径');

@@ -21,11 +21,17 @@ export const openModelSettings = async (
   repository: ModelRepository,
   input: {
     scope: 'local' | 'development' | 'production';
+    credentialOwner?: string;
     encryptionKey?: Buffer;
     fallbackApiKey?: string;
   },
 ) => {
-  const crypto = input.encryptionKey ? credentials(input.encryptionKey, input.scope) : undefined;
+  const crypto = input.encryptionKey
+    ? credentials(
+        input.encryptionKey,
+        input.credentialOwner ? input.scope + '/' + input.credentialOwner : input.scope,
+      )
+    : undefined;
   const queue = new KeyedQueue();
   const { selection, configs } = await repository.get();
   // A removed provider must never silently route the next request to a different account.

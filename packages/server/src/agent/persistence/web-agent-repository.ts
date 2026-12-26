@@ -1,3 +1,4 @@
+import { actorKey } from '../../actor';
 import { jsonText, mergeJson } from '../../database/mysql-json';
 import { and, eq, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
@@ -21,17 +22,24 @@ export class WebAgentRunRepository implements AgentRunStore {
 
   async loadWorkspace(runId: string) {
     return (
-      await this.db.select().from(webAgentPageSchema).where(eq(webAgentPageSchema.runId, runId))
+      await this.db
+        .select()
+        .from(webAgentPageSchema)
+        .where(
+          and(eq(webAgentPageSchema.actorKey, actorKey()), eq(webAgentPageSchema.runId, runId)),
+        )
     )[0]?.document;
   }
   async saveWorkspace(runId: string, document: string) {
     await this.db
       .insert(webAgentPageSchema)
-      .values({ runId, document })
+      .values({ runId, document, actorKey: actorKey() })
       .onDuplicateKeyUpdate({ set: { document } });
   }
   async removeWorkspace(runId: string) {
-    await this.db.delete(webAgentPageSchema).where(eq(webAgentPageSchema.runId, runId));
+    await this.db
+      .delete(webAgentPageSchema)
+      .where(and(eq(webAgentPageSchema.actorKey, actorKey()), eq(webAgentPageSchema.runId, runId)));
   }
   private async read(condition?: SQL): Promise<AgentRunRecord[]> {
     const rows = await this.db
@@ -41,7 +49,8 @@ export class WebAgentRunRepository implements AgentRunStore {
     return rows.map(({ document }) => document as AgentRunRecord);
   }
 
-  get = async (id: string) => (await this.read(eq(webAgentRuns.id, id)))[0];
+  get = async (id: string) =>
+    (await this.read(and(eq(webAgentRuns.actorKey, actorKey()), eq(webAgentRuns.id, id))))[0];
 
   findByClientRequest = async (projectId: string, pageId: string | undefined, requestId: string) =>
     (
@@ -49,6 +58,7 @@ export class WebAgentRunRepository implements AgentRunStore {
         and(
           eq(webAgentRuns.projectId, projectId),
           eq(webAgentRuns.pageId, pageId ?? ''),
+          eq(webAgentRuns.actorKey, actorKey()),
           eq(webAgentRuns.clientRequestId, requestId),
         ),
       )
@@ -57,11 +67,14 @@ export class WebAgentRunRepository implements AgentRunStore {
   listActive = () => this.read(activeStatus);
   listRecoverable = () =>
     this.read(
-      or(
-        activeStatus,
-        and(
-          eq(webAgentRuns.status, 'failed'),
-          eq(jsonText(webAgentRuns.document, 'errorCode'), 'WORKING_COMMIT_UNCONFIRMED'),
+      and(
+        eq(webAgentRuns.actorKey, actorKey()),
+        or(
+          activeStatus,
+          and(
+            eq(webAgentRuns.status, 'failed'),
+            eq(jsonText(webAgentRuns.document, 'errorCode'), 'WORKING_COMMIT_UNCONFIRMED'),
+          ),
         ),
       ),
     );
@@ -78,7 +91,13 @@ export class WebAgentRunRepository implements AgentRunStore {
         >`MAX(CAST(${jsonText(webAgentRuns.document, 'resultWorkingVersion')} AS UNSIGNED))`,
       })
       .from(webAgentRuns)
-      .where(and(eq(webAgentRuns.projectId, projectId), eq(webAgentRuns.pageId, pageId)));
+      .where(
+        and(
+          eq(webAgentRuns.actorKey, actorKey()),
+          eq(webAgentRuns.projectId, projectId),
+          eq(webAgentRuns.pageId, pageId),
+        ),
+      );
     return {
       activeRun:
         row?.runId && row.conversationId
@@ -91,6 +110,7 @@ export class WebAgentRunRepository implements AgentRunStore {
   async create(run: AgentRunRecord): Promise<void> {
     await this.db.insert(webAgentRuns).values({
       id: run.id,
+      actorKey: actorKey(),
       projectId: run.projectId,
       pageId: run.pageId,
       clientRequestId: run.clientRequestId,
@@ -108,7 +128,13 @@ export class WebAgentRunRepository implements AgentRunStore {
         status: patch.status,
         document: mergeJson(webAgentRuns.document, document),
       })
-      .where(and(eq(webAgentRuns.id, id), inArray(webAgentRuns.status, expected)));
+      .where(
+        and(
+          eq(webAgentRuns.actorKey, actorKey()),
+          eq(webAgentRuns.id, id),
+          inArray(webAgentRuns.status, expected),
+        ),
+      );
     return result.affectedRows > 0;
   }
 
@@ -117,7 +143,7 @@ export class WebAgentRunRepository implements AgentRunStore {
     const [result] = await this.db
       .update(webAgentRuns)
       .set({ document: mergeJson(webAgentRuns.document, document) })
-      .where(eq(webAgentRuns.id, id));
+      .where(and(eq(webAgentRuns.actorKey, actorKey()), eq(webAgentRuns.id, id)));
     return result.affectedRows > 0;
   }
 

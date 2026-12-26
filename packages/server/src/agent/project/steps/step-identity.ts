@@ -1,3 +1,4 @@
+import { actorNamespace } from '../../../actor';
 import { createHash } from 'node:crypto';
 import type { ProjectAgentRun } from '@origamix/shared';
 type Step = ProjectAgentRun['steps'][number];
@@ -7,7 +8,7 @@ export const projectStepKey = (
   step: Pick<Step, 'stepId'>,
 ) =>
   createHash('sha256')
-    .update(JSON.stringify([run.projectId, run.runId, step.stepId]))
+    .update(JSON.stringify([...actorNamespace(), run.projectId, run.runId, step.stepId]))
     .digest('hex')
     .slice(0, 32);
 

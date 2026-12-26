@@ -1,3 +1,9 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { actorKey, withActor } from '../../actor';
+import { eq, notInArray, or } from 'drizzle-orm';
+import { jsonText } from '../../database/mysql-json';
+import { webAgentRuns, webProjectAgentRuns } from '../../database/mysql-schema';
+import { terminalStatuses } from '../../agent/persistence/contracts';
 import { createProjectAgentTools } from '../../agent/project/steps/project-agent-tools';
 import { mysqlProjectAgentRepository } from '../../agent/project/persistence/mysql-project-agent-repository';
 import { createProjectAgentService } from '../../agent/project/project-agent-service';
@@ -8,7 +14,7 @@ import { mysqlModelRepository } from '../../settings/model/repository';
 import { parseModelEncryptionKey } from '../../settings/model/credentials';
 import { createProductionWeb, type ProductionWebOptions } from './production-web';
 import { createLogger } from '../../logging/logger';
-import { createPageAgentRuntime } from '../../agent/page/page-agent-runtime';
+import { createPageAgentRuntime, createPageAgentEngine } from '../../agent/page/page-agent-runtime';
 import { webAgentUsage } from '../../agent/usage/agent-usage-repository';
 import { AgentUsageService } from '../../agent/usage/agent-usage-service';
 import type { RowDataPacket } from 'mysql2/promise';
@@ -16,7 +22,7 @@ import { WebAgentRunRepository } from '../../agent/persistence/web-agent-reposit
 import { DEFAULT_AGENT_RUN_BUDGET } from '../../agent/model/run-budget';
 import type { AgentEngine } from '../../agent/model/agent-engine';
 import { WebConversationService } from '../../conversations/web-conversation-service';
-import { webQueries, openWebDatabase } from '../../database/mysql-web';
+import { inWebTransaction, webQueries, openWebDatabase } from '../../database/mysql-web';
 import { RuntimeDiagnosticCache } from '../../diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
 import { createHttpServer } from '../../http/server';
@@ -65,12 +71,22 @@ export const startWebServer = async (
     );
     if (lock[0]?.acquired !== 1) throw new Error('已有 Web 宿主正在使用这个 MySQL 数据库');
     const scope = productionWeb ? 'production' : 'development';
-    const modelSettings = await openModelSettings(mysqlModelRepository(pool, scope), {
-      scope,
-      encryptionKey,
-      fallbackApiKey: input.model?.fallbackApiKey,
-    });
-    const projects = new WebProjectService(pool);
+    const loadSettings = () =>
+      openModelSettings(mysqlModelRepository(pool, scope), {
+        scope,
+        credentialOwner: actorKey(),
+        encryptionKey,
+        fallbackApiKey: input.model?.fallbackApiKey,
+      });
+    const defaults = input.identity ? undefined : await loadSettings();
+    const settingsContext = new AsyncLocalStorage<Awaited<ReturnType<typeof loadSettings>>>();
+    const settings = () => {
+      if (defaults) return defaults;
+      const scoped = settingsContext.getStore();
+      if (!scoped) throw new Error('缺少模型身份上下文');
+      return scoped;
+    };
+    const projects = new WebProjectService(pool, input.projectAccessPolicy);
     const { agentProjects } = projects;
     const resolvePage = projects.resolveSchemaPage;
     const getWorking = (projectId: string, pageId: string) =>
@@ -89,7 +105,7 @@ export const startWebServer = async (
     const getRunModel = () =>
       injectedEngine
         ? { engine: injectedEngine, modelRef: DEEPSEEK_FLASH_MODEL_ID }
-        : modelSettings.getRunModel();
+        : settings().getRunModel();
     const agent = createPageAgentRuntime({
       logger,
       projects: agentProjects,
@@ -99,15 +115,15 @@ export const startWebServer = async (
       history: conversations,
       diagnostics,
       loadMaterials,
-      getRunModel: input.agentEngine ? undefined : modelSettings.getRunModel,
-      engine: input.agentEngine ?? modelSettings.getRunModel().engine,
+      getRunModel: input.agentEngine ? undefined : getRunModel,
+      engine: input.agentEngine ?? defaults?.getRunModel().engine ?? createPageAgentEngine(),
       audit: (event) => runs.appendAudit(event),
       recordReportedUsage: usageRepository.record,
       budget: DEFAULT_AGENT_RUN_BUDGET,
     });
     const template = input.templateDownload;
     const projectAgent = createProjectAgentService({
-      captureModel: modelSettings.captureModel,
+      captureModel: () => settings().captureModel(),
       authorize: projects.getSettings,
       tools: createProjectAgentTools({
         getSettings: projects.getSettings,
@@ -118,7 +134,7 @@ export const startWebServer = async (
         pageAgent: agent.http.service,
         pageRuns: runs,
       }),
-      repository: mysqlProjectAgentRepository(webQueries(pool)),
+      repository: mysqlProjectAgentRepository(pool, projects),
       answer: createProjectAgent({
         getSettings: projects.getSettings,
         getModel: async () => getRunModel(),
@@ -126,14 +142,24 @@ export const startWebServer = async (
       }),
       logger,
     });
-    await projectAgent.recover();
+
     const server = createHttpServer({
       extensions: input.extensions,
+      withActor,
       identity: input.identity,
       accessPolicy: input.accessPolicy,
       host: 'web',
       productionWeb,
-      modelSettings,
+      transaction: (action) =>
+        inWebTransaction(pool, (connection) => action(webQueries(connection))),
+      prepareModel: input.identity
+        ? async (next) => settingsContext.run(await loadSettings(), next)
+        : undefined,
+      modelSettings: {
+        get: () => settings().get(),
+        test: (body) => settings().test(body),
+        save: (body) => settings().save(body),
+      },
       logger,
       desktopToken: token,
       serviceInstanceId,
@@ -168,7 +194,31 @@ export const startWebServer = async (
       logger,
     });
     dispose = lifecycle.close;
-    await agent.recover();
+    // Restore ownership for settlement only. Recovery never calls a model.
+    const db = webQueries(pool);
+    const owners = await db
+      .selectDistinct({ key: webAgentRuns.actorKey })
+      .from(webAgentRuns)
+      .where(
+        or(
+          notInArray(webAgentRuns.status, [...terminalStatuses]),
+          eq(jsonText(webAgentRuns.document, 'errorCode'), 'WORKING_COMMIT_UNCONFIRMED'),
+        ),
+      )
+      .union(
+        db
+          .selectDistinct({ key: webProjectAgentRuns.actorKey })
+          .from(webProjectAgentRuns)
+          .where(eq(webProjectAgentRuns.status, 'running')),
+      );
+    for (const { key } of owners) {
+      const [workspaceId, subject] = key.split('/');
+      if (key !== workspaceId + '/' + subject) throw new Error('Agent 身份记录无效');
+      await withActor({ workspaceId, subject }, async () => {
+        await projectAgent.recover();
+        await agent.recover();
+      });
+    }
     const port = await lifecycle.listen(input.port ?? 0);
     let heartbeat: ReturnType<typeof setInterval> | undefined;
     const close = (): Promise<void> => {

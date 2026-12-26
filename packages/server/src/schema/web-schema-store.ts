@@ -1,3 +1,4 @@
+import { currentActor } from '../actor';
 import { jsonText } from '../database/mysql-json';
 import { and, or, max, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { PoolConnection } from 'mysql2/promise';
@@ -22,6 +23,7 @@ export class WebSchemaStore implements SchemaStorage {
   constructor(
     connection: PoolConnection,
     private readonly projectId: string,
+    private readonly checkWrite?: () => Promise<void>,
   ) {
     this.db = webQueries(connection);
   }
@@ -97,17 +99,20 @@ export class WebSchemaStore implements SchemaStorage {
   }
 
   private async write(pageId: string, kind: RecordKind, document: object, id = ''): Promise<void> {
+    await this.checkWrite?.();
+    const updatedBy = currentActor().subject;
     this.exportReads.delete(pageId);
     const insert = this.db.insert(webSchemaRecords).values({
       projectId: this.projectId,
       pageId,
       kind,
       recordId: id,
+      updatedBy,
       document,
     });
     // Revisions are append-only. Other records can advance within the transaction.
     if (kind === 'revision') await insert;
-    else await insert.onDuplicateKeyUpdate({ set: { document } });
+    else await insert.onDuplicateKeyUpdate({ set: { document, updatedBy } });
   }
 
   async readWorking(page: WorkingSchemaPageRef) {
@@ -178,6 +183,7 @@ export class WebSchemaStore implements SchemaStorage {
     this.write(page.pageId, 'journal', journal);
 
   async removeJournal(page: WorkingSchemaPageRef): Promise<void> {
+    await this.checkWrite?.();
     await this.db
       .delete(webSchemaRecords)
       .where(and(this.pageScope(page.pageId), eq(webSchemaRecords.kind, 'journal')));
@@ -190,6 +196,7 @@ export class WebSchemaStore implements SchemaStorage {
     this.write(page.pageId, 'agent_commit', receipt, receipt.runId);
 
   async removePage(page: WorkingSchemaPageRef): Promise<void> {
+    await this.checkWrite?.();
     await this.db.delete(webSchemaRecords).where(this.pageScope(page.pageId));
   }
 }

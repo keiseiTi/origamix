@@ -52,6 +52,7 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
   const requireOwnedRun = async (projectId: string, runId: string): Promise<AgentRunRecord> => {
     const run = await agent.runs.get(runId);
     if (run.projectId !== projectId || !run.pageId) throw notFound('Agent Run 不存在');
+    if (input.host === 'web') await input.projectService.getSettings(projectId);
     return run;
   };
 
@@ -190,7 +191,7 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
   );
   server.post(
     `/api/v1/agent/runs/create`,
-    { schema: { body: CreateAgentRunRequestSchema } },
+    { config: { usesModel: true }, schema: { body: CreateAgentRunRequestSchema } },
     route<Static<typeof CreateAgentRunRequestSchema>>(async (request) => {
       const started = await agent.service.start(request.body, request.requestId);
       return {

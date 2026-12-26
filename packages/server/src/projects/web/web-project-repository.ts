@@ -1,3 +1,4 @@
+import { currentActor } from '../../actor';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
@@ -93,30 +94,43 @@ export class WebProjectRepository {
     const [row] = await this.db
       .select()
       .from(webProjects)
-      .where(eq(webProjects.id, id))
+      .where(and(eq(webProjects.workspace_id, currentActor().workspaceId), eq(webProjects.id, id)))
       .for('update');
     return row;
   }
 
   async listProjects(): Promise<ProjectRow[]> {
-    return this.db.select().from(webProjects).orderBy(webProjects.created_at, webProjects.id);
+    return this.db
+      .select()
+      .from(webProjects)
+      .where(eq(webProjects.workspace_id, currentActor().workspaceId))
+      .orderBy(webProjects.created_at, webProjects.id);
   }
 
-  async hasPage(projectId: string, pageId: string): Promise<boolean> {
+  async findPageProject(projectId: string, pageId: string) {
     const [row] = await this.db
-      .select({ id: webPages.id })
-      .from(webPages)
-      .innerJoin(webProjects, eq(webProjects.id, webPages.project_id))
-      .where(and(eq(webPages.project_id, projectId), eq(webPages.id, pageId)))
-      .limit(1);
-    return Boolean(row);
+      .select({ project: webProjects })
+      .from(webProjects)
+      .innerJoin(webPages, eq(webProjects.id, webPages.project_id))
+      .where(
+        and(
+          eq(webProjects.workspace_id, currentActor().workspaceId),
+          eq(webProjects.id, projectId),
+          eq(webPages.id, pageId),
+        ),
+      );
+    return row?.project;
   }
 
-  async listPages(projectId?: string): Promise<PageRow[]> {
+  async listPages(projectId: string | string[]): Promise<PageRow[]> {
     return this.db
       .select()
       .from(webPages)
-      .where(projectId ? eq(webPages.project_id, projectId) : undefined)
+      .where(
+        typeof projectId === 'string'
+          ? eq(webPages.project_id, projectId)
+          : inArray(webPages.project_id, projectId),
+      )
       .orderBy(webPages.created_at, webPages.id);
   }
 

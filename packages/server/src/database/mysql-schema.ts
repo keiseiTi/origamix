@@ -22,32 +22,50 @@ export const webVersion = mysqlTable('version', {
   schemaDigest: char('schema_digest', { length: 64 }).notNull(),
 });
 
+export const extensionVersions = mysqlTable('extension_versions', {
+  name: varchar({ length: 64 }).primaryKey(),
+  version: int().notNull(),
+  digest: char({ length: 64 }).notNull(),
+});
+const owner = () => varchar('actor_key', { length: 257 }).notNull();
 export type WebModelSettingsScope = 'development' | 'production';
 
-export const webModelSettings = mysqlTable('model_settings', {
-  scope: varchar('scope', { length: 16 }).$type<WebModelSettingsScope>().primaryKey(),
-  provider: varchar('provider', { length: 100 }).notNull(),
-  model: varchar('model', { length: 128 }).notNull(),
-  updatedAt: varchar('updated_at', { length: 24 }).notNull(),
-});
+export const webModelSettings = mysqlTable(
+  'model_settings',
+  {
+    actorKey: owner(),
+    scope: varchar('scope', { length: 16 }).$type<WebModelSettingsScope>().notNull(),
+    provider: varchar('provider', { length: 100 }).notNull(),
+    model: varchar('model', { length: 128 }).notNull(),
+    updatedAt: varchar('updated_at', { length: 24 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.actorKey] })],
+);
 export const modelProviderConfig = mysqlTable(
   'model_provider_config',
   {
+    actorKey: owner(),
     scope: varchar('scope', { length: 16 }).$type<WebModelSettingsScope>().notNull(),
     provider: varchar('provider', { length: 100 }).notNull(),
     encryptedApiKey: text('encrypted_api_key').notNull(),
     workspaceId: varchar('workspace_id', { length: 63 }),
     updatedAt: varchar('updated_at', { length: 24 }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.scope, t.provider] })],
+  (t) => [primaryKey({ columns: [t.scope, t.actorKey, t.provider] })],
 );
 
-export const webProjects = mysqlTable('projects', {
-  id: varchar({ length: 64 }).primaryKey(),
-  code: varchar({ length: 128 }).notNull().unique(),
-  configuration: json().$type<object>().notNull(),
-  created_at: varchar({ length: 24 }).notNull(),
-});
+export const webProjects = mysqlTable(
+  'projects',
+  {
+    id: varchar({ length: 64 }).primaryKey(),
+    code: varchar({ length: 128 }).notNull(),
+    workspace_id: varchar({ length: 128 }).notNull(),
+    created_by: varchar({ length: 128 }).notNull(),
+    configuration: json().$type<object>().notNull(),
+    created_at: varchar({ length: 24 }).notNull(),
+  },
+  (t) => [uniqueIndex('workspace_code').on(t.workspace_id, t.code)],
+);
 
 export const webPages = mysqlTable(
   'pages',
@@ -65,6 +83,7 @@ export const webPages = mysqlTable(
 export const webSchemaRecords = mysqlTable(
   'schema_records',
   {
+    updatedBy: varchar('updated_by', { length: 128 }).notNull(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
     pageId: varchar('page_id', { length: 64 }).notNull(),
     kind: mysqlEnum(['working', 'revision', 'journal', 'agent_commit']).notNull(),
@@ -74,13 +93,19 @@ export const webSchemaRecords = mysqlTable(
   (table) => [primaryKey({ columns: [table.projectId, table.pageId, table.kind, table.recordId] })],
 );
 
-export const webAgentPageSchema = mysqlTable('agent_page_schema', {
-  runId: varchar('run_id', { length: 64 }).primaryKey(),
-  document: longtext().notNull(),
-});
+export const webAgentPageSchema = mysqlTable(
+  'agent_page_schema',
+  {
+    actorKey: owner(),
+    runId: varchar('run_id', { length: 64 }).notNull(),
+    document: longtext().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.actorKey] })],
+);
 export const webAgentRuns = mysqlTable(
   'page_agent_runs',
   {
+    actorKey: owner(),
     id: varchar({ length: 64 }).primaryKey(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
     pageId: varchar('page_id', { length: 64 }).notNull(),
@@ -89,7 +114,12 @@ export const webAgentRuns = mysqlTable(
     document: json().notNull(),
   },
   (table) => [
-    uniqueIndex('page_request').on(table.projectId, table.pageId, table.clientRequestId),
+    uniqueIndex('page_request').on(
+      table.projectId,
+      table.actorKey,
+      table.pageId,
+      table.clientRequestId,
+    ),
     index('run_status').on(table.status),
   ],
 );
@@ -97,6 +127,7 @@ export const webAgentRuns = mysqlTable(
 export const webConversations = mysqlTable(
   'agent_conversations',
   {
+    actorKey: owner(),
     id: varchar({ length: 64 }).primaryKey(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
     pageId: varchar('page_id', { length: 64 }),
@@ -107,7 +138,7 @@ export const webConversations = mysqlTable(
     document: json().notNull(),
   },
   (table) => [
-    uniqueIndex('project_thread').on(table.projectId, table.publicId),
+    uniqueIndex('project_thread').on(table.projectId, table.actorKey, table.publicId),
     index('thread_recency').on(table.projectId, table.scope, table.updatedAt, table.publicId),
     index('page_history').on(table.projectId, table.pageId, table.updatedAt),
   ],
@@ -144,6 +175,7 @@ export const webToolAudits = mysqlTable(
 export const webProjectAgentRuns = mysqlTable(
   'project_agent_runs',
   {
+    actorKey: owner(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
     runId: varchar('run_id', { length: 64 }).notNull(),
     conversationId: varchar('conversation_id', { length: 64 }).notNull(),
@@ -153,7 +185,7 @@ export const webProjectAgentRuns = mysqlTable(
     document: json().notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.projectId, table.runId] }),
+    primaryKey({ columns: [table.projectId, table.actorKey, table.runId] }),
     index('project_agent_conversation').on(table.projectId, table.conversationId, table.createdAt),
   ],
 );
@@ -161,6 +193,7 @@ export const webProjectAgentRuns = mysqlTable(
 export const webProjectAgentSteps = mysqlTable(
   'project_agent_steps',
   {
+    actorKey: owner(),
     projectId: varchar('project_id', { length: 64 }).notNull(),
     runId: varchar('run_id', { length: 64 }).notNull(),
     stepId: varchar('step_id', { length: 64 }).notNull(),
@@ -172,7 +205,7 @@ export const webProjectAgentSteps = mysqlTable(
     document: json().notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.projectId, table.runId, table.stepId] }),
+    primaryKey({ columns: [table.projectId, table.actorKey, table.runId, table.stepId] }),
     index('project_step_page').on(table.projectId, table.pageId, table.pageRunId),
   ],
 );

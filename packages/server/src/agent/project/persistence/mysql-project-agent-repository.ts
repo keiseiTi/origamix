@@ -1,3 +1,4 @@
+import { actorKey } from '../../../actor';
 import { jsonText, jsonValue } from '../../../database/mysql-json';
 import { alias } from 'drizzle-orm/mysql-core';
 import { conversationCursor, projectHistoryQueries } from './project-history-queries';
@@ -19,17 +20,23 @@ import {
   webConversations,
   webMessages,
 } from '../../../database/mysql-schema';
-import type { webQueries } from '../../../database/mysql-web';
+import { webQueries, inWebTransaction } from '../../../database/mysql-web';
 
 export const mysqlProjectAgentRepository = (
-  db: Pick<ReturnType<typeof webQueries>, 'transaction' | 'select'>,
+  pool: import('mysql2/promise').Pool,
+  projects: Pick<
+    import('../../../projects/web/web-project-service').WebProjectService,
+    'withAgentWrite'
+  >,
 ): ProjectAgentRepository => {
+  const db = webQueries(pool);
   const runs = webProjectAgentRuns,
     steps = webProjectAgentSteps,
     c = webConversations,
     m = webMessages;
-  const write = (run: Run, expected?: Pick<Run, 'status' | 'updatedAt'>) =>
-    db.transaction(async (tx) => {
+  const write = (run: Run, expected?: Pick<Run, 'status' | 'updatedAt'>) => {
+    const persist = async (connection: import('mysql2/promise').PoolConnection) => {
+      const tx = webQueries(connection);
       const {
         projectId,
         conversationId: publicId,
@@ -38,6 +45,7 @@ export const mysqlProjectAgentRepository = (
         runId: projectRunId,
       } = run;
       const scope = and(
+        eq(c.actorKey, actorKey()),
         eq(c.projectId, projectId),
         eq(c.scope, 'project'),
         eq(c.publicId, publicId),
@@ -49,6 +57,7 @@ export const mysqlProjectAgentRepository = (
           .set(runRow(run))
           .where(
             and(
+              eq(runs.actorKey, actorKey()),
               eq(runs.projectId, projectId),
               eq(runs.runId, projectRunId),
               eq(runs.conversationId, publicId),
@@ -58,11 +67,12 @@ export const mysqlProjectAgentRepository = (
           );
         if (!result.affectedRows) return false;
         if (!existing) throw new Error('项目会话不存在');
-      } else await tx.insert(runs).values(runRow(run));
+      } else await tx.insert(runs).values({ ...runRow(run), actorKey: actorKey() });
       const conversationId = existing?.id ?? 'project_' + nanoid();
       if (!existing)
         await tx.insert(c).values({
           id: conversationId,
+          actorKey: actorKey(),
           scope: 'project',
           projectId,
           publicId,
@@ -112,11 +122,15 @@ export const mysqlProjectAgentRepository = (
           );
         if (!result.affectedRows) throw new Error('项目回复不存在');
       }
-      const filter = and(eq(steps.projectId, projectId), eq(steps.runId, projectRunId));
+      const filter = and(
+        eq(steps.actorKey, actorKey()),
+        eq(steps.projectId, projectId),
+        eq(steps.runId, projectRunId),
+      );
       const previous = await tx.select().from(steps).where(filter);
       const { changes, removed } = stepChanges(run, previous);
       for (const { item, insert } of changes) {
-        if (insert) await tx.insert(steps).values(item);
+        if (insert) await tx.insert(steps).values({ ...item, actorKey: actorKey() });
         else
           await tx
             .update(steps)
@@ -126,7 +140,12 @@ export const mysqlProjectAgentRepository = (
       for (const stepId of removed)
         await tx.delete(steps).where(and(filter, eq(steps.stepId, stepId)));
       return true;
-    });
+    };
+    // Recheck admission and execution under lock. Terminal settlement must survive revocation.
+    return !expected || run.status === 'running'
+      ? projects.withAgentWrite(run.projectId, persist)
+      : inWebTransaction(pool, persist);
+  };
 
   const prompt = alias(m, 'prompt'),
     answer = alias(m, 'answer');
@@ -135,7 +154,7 @@ export const mysqlProjectAgentRepository = (
     const r = db
       .select()
       .from(runs)
-      .where(where)
+      .where(and(eq(runs.actorKey, actorKey()), where))
       .orderBy(desc(runs.createdAt), desc(runs.runId))
       .limit(limit)
       .as('r');
@@ -155,7 +174,12 @@ export const mysqlProjectAgentRepository = (
       .from(r)
       .innerJoin(
         c,
-        and(eq(c.projectId, r.projectId), eq(c.publicId, r.conversationId), eq(c.scope, 'project')),
+        and(
+          eq(c.actorKey, r.actorKey),
+          eq(c.projectId, r.projectId),
+          eq(c.publicId, r.conversationId),
+          eq(c.scope, 'project'),
+        ),
       )
       .leftJoin(
         prompt,
@@ -173,7 +197,14 @@ export const mysqlProjectAgentRepository = (
           eq(answer.role, 'assistant'),
         ),
       )
-      .leftJoin(steps, and(eq(steps.projectId, r.projectId), eq(steps.runId, r.runId)))
+      .leftJoin(
+        steps,
+        and(
+          eq(steps.actorKey, r.actorKey),
+          eq(steps.projectId, r.projectId),
+          eq(steps.runId, r.runId),
+        ),
+      )
       .orderBy(r.createdAt, r.runId, steps.position);
     return decodeRuns(rows);
   };
@@ -186,13 +217,20 @@ export const mysqlProjectAgentRepository = (
       db
         .select({ runId: steps.runId, stepId: steps.stepId })
         .from(steps)
-        .where(and(eq(steps.projectId, projectId), eq(steps.pageId, pageId))),
+        .where(
+          and(
+            eq(steps.actorKey, actorKey()),
+            eq(steps.projectId, projectId),
+            eq(steps.pageId, pageId),
+          ),
+        ),
     listConversations: async (projectId, { after, limit = 2147483647 } = {}) => {
       const rows = await db
         .select({ id: c.publicId, title: jsonText(c.document, 'title'), updatedAt: c.updatedAt })
         .from(c)
         .where(
           and(
+            eq(c.actorKey, actorKey()),
             eq(c.projectId, projectId),
             eq(c.scope, 'project'),
             isNotNull(c.publicId),

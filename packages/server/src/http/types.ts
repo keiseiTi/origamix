@@ -107,6 +107,9 @@ export type HttpServerInput = HttpServerServices &
       }
     | {
         host: 'web';
+        transaction?: import('./extensions').ExtensionRouter['transaction'];
+        withActor?: typeof import('../actor').withActor;
+        prepareModel?: (next: () => void) => Promise<void>;
         identity?: import('./extensions').WebAccess['identity'];
         accessPolicy?: import('./extensions').WebAccess['accessPolicy'];
         projectService: ProjectCommands;
@@ -117,6 +120,7 @@ export type HttpServerInput = HttpServerServices &
   );
 
 export type RouteInput<T> = {
+  actor?: import('../actor').Actor;
   identity?: import('./extensions').RequestIdentity;
   body: T;
   requestId: string;

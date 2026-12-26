@@ -1,3 +1,4 @@
+import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
 import {
@@ -24,7 +25,7 @@ import {
   type PageRecord,
   type OrigamixPageSchema,
 } from '@origamix/shared';
-import { inWebTransaction, isMysqlDuplicate } from '../../database/mysql-web';
+import { webQueries, inWebTransaction, isMysqlDuplicate } from '../../database/mysql-web';
 import { ApiError, conflict, invalid, notFound } from '../../errors';
 import { hashJson } from '../../infrastructure/json-hash';
 import { WebSchemaStore } from '../../schema/web-schema-store';
@@ -139,7 +140,32 @@ const writeConfiguration = async (
 };
 
 export class WebProjectService {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly policy?: ProjectAccessPolicy,
+  ) {}
+
+  private async allowed(
+    connection: PoolConnection,
+    row: ProjectRow,
+    action: Parameters<ProjectAccessPolicy>[0]['action'],
+  ) {
+    const actor = currentActor();
+    if (actor.workspaceId !== row.workspace_id) return false;
+    if (!this.policy) return true;
+    return (
+      (await this.policy({
+        transaction: webQueries(connection),
+        actor,
+        action,
+        project: { id: row.id, workspaceId: row.workspace_id, createdBy: row.created_by },
+      })) === true
+    );
+  }
+
+  private async requireWrite(connection: PoolConnection, row: ProjectRow) {
+    if (!(await this.allowed(connection, row, 'write'))) throw new ApiError('无权修改项目', 403);
+  }
 
   // All schema and lifecycle mutations share the database's project-row lock.
   private withProject<T>(
@@ -149,13 +175,17 @@ export class WebProjectService {
       project: WebProject,
       connection: PoolConnection,
     ) => T | Promise<T>,
-    agentAdmission = false,
+    permission: 'read' | 'write' | 'delete' | 'admit' = 'read',
   ): Promise<T> {
     return inWebTransaction(this.pool, async (connection) => {
       const repository = new WebProjectRepository(connection);
-      if (agentAdmission) await repository.lockAgentAdmission();
+      if (permission === 'admit') await repository.lockAgentAdmission();
       const row = await repository.lockProject(projectId);
-      if (!row) throw notFound('项目不存在');
+      if (
+        !row ||
+        !(await this.allowed(connection, row, permission === 'admit' ? 'write' : permission))
+      )
+        throw notFound('项目不存在');
       return action(
         repository,
         buildProject(row, await repository.listPages(projectId)),
@@ -173,13 +203,20 @@ export class WebProjectService {
       projectId,
       (_repository, project, connection) =>
         action(connection, pageRef(connection, project, findPage(project, pageId))),
-      true,
+      'admit',
     );
   }
 
+  withAgentWrite = <T>(projectId: string, action: (connection: PoolConnection) => Promise<T>) =>
+    this.withProject(projectId, (_repository, _project, connection) => action(connection), 'write');
+
   agentProjects = {
+    // Activity polling must not wait for a concurrent Working transaction.
     hasPage: (projectId: string, pageId: string) =>
-      new WebProjectRepository(this.pool).hasPage(projectId, pageId),
+      inWebTransaction(this.pool, async (connection) => {
+        const row = await new WebProjectRepository(connection).findPageProject(projectId, pageId);
+        return !!row && this.allowed(connection, row, 'read');
+      }),
     getProject: async (projectId: string) =>
       await this.readOptionalProject(projectId, ({ row, manifest }) => ({
         ...toProject(row, manifest),
@@ -206,7 +243,9 @@ export class WebProjectService {
 
   exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
     const snapshot = await this.withProject(projectId, (_repository, project, connection) => {
-      const store = new WebSchemaStore(connection, projectId);
+      const store = new WebSchemaStore(connection, projectId, () =>
+        this.requireWrite(connection, project.row),
+      );
       const pages = new Map(project.pages.map((page) => [page.id, page]));
       const batchSize = 32;
       return captureProjectExport(project.manifest, async (pageId, index) => {
@@ -225,8 +264,11 @@ export class WebProjectService {
   async listProjects() {
     return inWebTransaction(this.pool, async (connection) => {
       const repository = new WebProjectRepository(connection);
-      const rows = await repository.listProjects();
-      const pages = await repository.listPages();
+      const rows: ProjectRow[] = [];
+      for (const row of await repository.listProjects())
+        if (await this.allowed(connection, row, 'read')) rows.push(row);
+      if (!rows.length) return [];
+      const pages = await repository.listPages(rows.map((row) => row.id));
       const byProject = new Map<string, PageRow[]>();
       for (const page of pages) {
         const records = byProject.get(page.project_id) ?? [];
@@ -254,7 +296,10 @@ export class WebProjectService {
     pageId,
     withPersistence: (action) =>
       this.withProject(projectId, (_repository, project, connection) => {
-        const ref = pageRef(connection, project, findPage(project, pageId));
+        const store = new WebSchemaStore(connection, projectId, () =>
+          this.requireWrite(connection, project.row),
+        );
+        const ref = pageRef(connection, project, findPage(project, pageId), store);
         return action(ref.persistence!);
       }),
   });
@@ -277,9 +322,20 @@ export class WebProjectService {
     });
     if (!isProjectManifest(manifest)) throw invalid('项目配置无效');
     const created_at = new Date().toISOString();
-    const row = { id, code: input.code, configuration: configuration(manifest), created_at };
+    const row = {
+      id,
+      workspace_id: currentActor().workspaceId,
+      created_by: currentActor().subject,
+      code: input.code,
+      configuration: configuration(manifest),
+      created_at,
+    };
     try {
-      await new WebProjectRepository(this.pool).insertProject(row);
+      await inWebTransaction(this.pool, async (connection) => {
+        if (!(await this.allowed(connection, row, 'create')))
+          throw new ApiError('无权创建项目', 403);
+        await new WebProjectRepository(connection).insertProject(row);
+      });
     } catch (error) {
       if (isMysqlDuplicate(error)) throw conflict('项目标识已存在');
       throw error;
@@ -321,33 +377,40 @@ export class WebProjectService {
   };
 
   createPage = (projectId: string, input: CreatePage, stepPageId?: string) =>
-    this.withProject(projectId, (repository, project, connection) =>
-      this.insertPage(
-        repository,
-        connection,
-        project,
-        input,
-        createInitialPageSchema(),
-        stepPageId,
-      ),
+    this.withProject(
+      projectId,
+      (repository, project, connection) =>
+        this.insertPage(
+          repository,
+          connection,
+          project,
+          input,
+          createInitialPageSchema(),
+          stepPageId,
+        ),
+      'write',
     );
 
   duplicatePage = (projectId: string, pageId: string) =>
-    this.withProject(projectId, async (repository, project, connection) => {
-      const page = findPage(project, pageId);
-      const { schema } = await getWorkingSchemaState(pageRef(connection, project, page));
-      const slug = await duplicatePageSlug(
-        page.slug.slice(0, 108).replace(/-+$/, ''),
-        (candidate) => project.pages.some((item) => item.slug === candidate),
-      );
-      return this.insertPage(
-        repository,
-        connection,
-        project,
-        { name: duplicatePageName(page.name), slug },
-        schema,
-      );
-    });
+    this.withProject(
+      projectId,
+      async (repository, project, connection) => {
+        const page = findPage(project, pageId);
+        const { schema } = await getWorkingSchemaState(pageRef(connection, project, page));
+        const slug = await duplicatePageSlug(
+          page.slug.slice(0, 108).replace(/-+$/, ''),
+          (candidate) => project.pages.some((item) => item.slug === candidate),
+        );
+        return this.insertPage(
+          repository,
+          connection,
+          project,
+          { name: duplicatePageName(page.name), slug },
+          schema,
+        );
+      },
+      'write',
+    );
 
   getStack = (projectId: string) =>
     this.withProject(projectId, (_repository, { manifest }) =>
@@ -363,40 +426,52 @@ export class WebProjectService {
     );
 
   updateSettings = (input: ProjectSettingsUpdate) =>
-    this.withProject(input.projectId, async (repository, project, connection) => {
-      const { manifest } = project;
-      if (input.expectedHash && input.expectedHash !== hashJson(manifest))
-        throw conflict('项目配置已变化，请先核对最新设置');
-      const next = await prepareSettingsUpdate(
-        manifest,
-        input,
-        async () => !(await repository.assertNoActiveRuns(input.projectId)),
-      );
-      if (next.changed) {
-        await checkVariableChanges(manifest, next.manifest, ({ pageId }) =>
-          pageRef(connection, project, findPage(project, pageId)),
+    this.withProject(
+      input.projectId,
+      async (repository, project, connection) => {
+        const { manifest } = project;
+        if (input.expectedHash && input.expectedHash !== hashJson(manifest))
+          throw conflict('项目配置已变化，请先核对最新设置');
+        const next = await prepareSettingsUpdate(
+          manifest,
+          input,
+          async () => !(await repository.assertNoActiveRuns(input.projectId)),
         );
-        await writeConfiguration(repository, next.manifest);
-      }
-      return projectSettings(next.manifest, hashJson(next.manifest));
-    });
+        if (next.changed) {
+          await checkVariableChanges(manifest, next.manifest, ({ pageId }) =>
+            pageRef(connection, project, findPage(project, pageId)),
+          );
+          await writeConfiguration(repository, next.manifest);
+        }
+        return projectSettings(next.manifest, hashJson(next.manifest));
+      },
+      'write',
+    );
 
   renameProject = (projectId: string, input: string) =>
-    this.withProject(projectId, async (repository, { row, manifest }) => {
-      const name = requireProjectName(input.trim());
-      const next = { ...manifest, name };
-      await writeConfiguration(repository, next);
-      return toProject(row, next);
-    });
+    this.withProject(
+      projectId,
+      async (repository, { row, manifest }) => {
+        const name = requireProjectName(input.trim());
+        const next = { ...manifest, name };
+        await writeConfiguration(repository, next);
+        return toProject(row, next);
+      },
+      'write',
+    );
 
   renamePage = (projectId: string, pageId: string, input: string) =>
-    this.withProject(projectId, async (repository, project) => {
-      const name = requirePageName(input);
-      return toPage(
-        await repository.updatePageName(findPage(project, pageId), name),
-        project.manifest,
-      );
-    });
+    this.withProject(
+      projectId,
+      async (repository, project) => {
+        const name = requirePageName(input);
+        return toPage(
+          await repository.updatePageName(findPage(project, pageId), name),
+          project.manifest,
+        );
+      },
+      'write',
+    );
 
   checkPageDeletion = (projectId: string, pageId: string) =>
     this.processPageDeletion(projectId, pageId, 'check');
@@ -410,31 +485,39 @@ export class WebProjectService {
     mode: 'check' | 'delete',
     expectedHash?: string,
   ) =>
-    this.withProject(projectId, async (repository, project, connection) => {
-      if (expectedHash && !project.pages.some((page) => page.id === pageId)) return;
-      if (expectedHash && expectedHash !== hashJson(project.manifest))
-        throw conflict('项目配置已变化，请重新核对并确认删除');
-      const page = findPage(project, pageId);
-      if (!(await repository.assertNoActiveRuns(projectId, pageId)))
-        throw conflict('请先停止页面 Agent');
-      const { manifest } = project;
-      const next = {
-        ...manifest,
-        pages: await pagesWithout(manifest, pageId, ({ pageId: id }) =>
-          pageRef(connection, project, findPage(project, id)),
-        ),
-      };
-      if (mode === 'check') return;
-      await writeConfiguration(repository, next);
-      await discardInitializedPageSchema(pageRef(connection, project, page));
-      await repository.deleteAgentRecords(projectId, pageId);
-      await repository.deletePage(projectId, pageId);
-    });
+    this.withProject(
+      projectId,
+      async (repository, project, connection) => {
+        if (expectedHash && !project.pages.some((page) => page.id === pageId)) return;
+        if (expectedHash && expectedHash !== hashJson(project.manifest))
+          throw conflict('项目配置已变化，请重新核对并确认删除');
+        const page = findPage(project, pageId);
+        if (!(await repository.assertNoActiveRuns(projectId, pageId)))
+          throw conflict('请先停止页面 Agent');
+        const { manifest } = project;
+        const next = {
+          ...manifest,
+          pages: await pagesWithout(manifest, pageId, ({ pageId: id }) =>
+            pageRef(connection, project, findPage(project, id)),
+          ),
+        };
+        if (mode === 'check') return;
+        await writeConfiguration(repository, next);
+        await discardInitializedPageSchema(pageRef(connection, project, page));
+        await repository.deleteAgentRecords(projectId, pageId);
+        await repository.deletePage(projectId, pageId);
+      },
+      'write',
+    );
 
   deleteProject = (projectId: string) =>
-    this.withProject(projectId, async (repository) => {
-      if (!(await repository.assertNoActiveRuns(projectId))) throw conflict('请先停止项目 Agent');
-      await repository.deleteAgentRecords(projectId);
-      await repository.deleteProject(projectId);
-    });
+    this.withProject(
+      projectId,
+      async (repository) => {
+        if (!(await repository.assertNoActiveRuns(projectId))) throw conflict('请先停止项目 Agent');
+        await repository.deleteAgentRecords(projectId);
+        await repository.deleteProject(projectId);
+      },
+      'delete',
+    );
 }

@@ -17,17 +17,17 @@ export const registerProjectAgentRoutes = ({
   const { projectAgent } = input;
   server.post(
     '/api/v1/projects/agent/runs/start',
-    { schema: { body: ProjectAgentStartSchema } },
+    { config: { usesModel: true }, schema: { body: ProjectAgentStartSchema } },
     route<Static<typeof ProjectAgentStartSchema>>(({ body }) => projectAgent.start(body)),
   );
   server.post(
     '/api/v1/projects/agent/runs/decide',
-    { schema: { body: ProjectAgentDecisionSchema } },
+    { config: { usesModel: true }, schema: { body: ProjectAgentDecisionSchema } },
     route<Static<typeof ProjectAgentDecisionSchema>>(({ body }) => projectAgent.decide(body)),
   );
   server.post(
     '/api/v1/projects/agent/runs/resume',
-    { schema: { body: ProjectAgentResumeSchema } },
+    { config: { usesModel: true }, schema: { body: ProjectAgentResumeSchema } },
     route<Static<typeof ProjectAgentResumeSchema>>(({ body }) => projectAgent.resume(body)),
   );
   server.post(

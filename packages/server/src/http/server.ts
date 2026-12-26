@@ -46,7 +46,15 @@ const failure = (error: unknown, fallbackStatus = 500): ApiResult<never> => {
   };
 };
 
-const identities = new WeakMap<FastifyRequest, RequestIdentity>();
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    usesModel?: boolean;
+  }
+}
+const identities = new WeakMap<
+  FastifyRequest,
+  { identity?: RequestIdentity; actor?: import('../actor').Actor }
+>();
 
 const installRequestBoundary = (server: FastifyInstance, input: HttpServerInput): void => {
   const errors = new WeakMap<FastifyRequest, number>();
@@ -104,25 +112,36 @@ const installRequestBoundary = (server: FastifyInstance, input: HttpServerInput)
       });
   });
   // Host authentication runs first. Authorize the validated route, including ZIP and SSE.
-  if (input.host === 'web' && (input.identity || input.accessPolicy)) {
-    server.addHook('preHandler', async (request) => {
-      const requestId = request.id;
-      const identity = await input.identity?.({ requestId, cookie: request.headers.cookie });
-      if (input.identity && !identity?.subject?.trim()) throw new ApiError('身份验证失败', 401);
-      if (identity) identities.set(request, identity);
-      if (
-        input.accessPolicy &&
-        (await input.accessPolicy({
-          requestId,
-          identity,
-          method: request.method,
-          route: request.routeOptions.url ?? '<unmatched>',
-          params: request.params,
-          query: request.query,
-          body: request.body,
-        })) !== true
-      )
-        throw new ApiError('无权执行该操作', 403);
+  if (input.host === 'web') {
+    server.addHook('preHandler', (request, _reply, done) => {
+      const authorize = async () => {
+        const requestId = request.id;
+        const identity = await input.identity?.({ requestId, cookie: request.headers.cookie });
+        if (input.identity && (typeof identity?.subject !== 'string' || !identity.subject.trim()))
+          throw new ApiError('身份验证失败', 401);
+        const proceed = async (actor?: import('../actor').Actor) => {
+          identities.set(request, { identity, actor });
+          if (
+            input.accessPolicy &&
+            (await input.accessPolicy({
+              requestId,
+              identity,
+              actor,
+              method: request.method,
+              route: request.routeOptions.url ?? '<unmatched>',
+              params: request.params,
+              query: request.query,
+              body: request.body,
+            })) !== true
+          )
+            throw new ApiError('无权执行该操作', 403);
+          if (request.routeOptions.config.usesModel && input.prepareModel)
+            await input.prepareModel(done);
+          else done();
+        };
+        return input.withActor ? input.withActor(identity, proceed) : proceed();
+      };
+      void authorize().catch(done);
     });
   }
   server.addHook('onResponse', async (request, reply) => {
@@ -160,7 +179,7 @@ const route: RouteAdapter =
       code: 200,
       data: await handler({
         body: request.body as T,
-        identity: identities.get(request),
+        ...identities.get(request),
         requestId: request.id,
       }),
     });
@@ -198,16 +217,17 @@ export const createHttpServer = (input: HttpServerInput): FastifyInstance => {
   if (modelSettings) {
     server.post(
       '/api/v1/settings/model/test',
-      { schema: { body: ModelSettingsInputSchema } },
+      { config: { usesModel: true }, schema: { body: ModelSettingsInputSchema } },
       route(({ body }) => modelSettings.test(body)),
     );
     server.post(
       '/api/v1/settings/model/get',
+      { config: { usesModel: true } },
       route(() => modelSettings.get()),
     );
     server.post(
       '/api/v1/settings/model/save',
-      { schema: { body: ModelSettingsInputSchema } },
+      { config: { usesModel: true }, schema: { body: ModelSettingsInputSchema } },
       route(({ body }) => modelSettings.save(body)),
     );
   }

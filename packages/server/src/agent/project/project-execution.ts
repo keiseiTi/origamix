@@ -1,3 +1,4 @@
+import { actorKey } from '../../actor';
 import { PROJECT_EXECUTION_MINUTES } from '../model/run-budget';
 import { equalJson } from '@origamix/shared';
 import type { ProjectAgentRun } from '@origamix/shared';
@@ -33,6 +34,7 @@ export const createProjectExecution = ({
   logger,
 }: ProjectAgentDependencies) => {
   type ActiveRun = {
+    owner: string;
     withModel?: <T>(action: () => T) => T;
     runId: string;
     controller: AbortController;
@@ -185,6 +187,7 @@ export const createProjectExecution = ({
       complete = resolve;
     });
     const task: ActiveRun = {
+      owner: actorKey(),
       withModel: captureModel?.(),
       runId,
       controller: new AbortController(),
@@ -198,6 +201,10 @@ export const createProjectExecution = ({
     return { task, complete, release };
   };
 
+  const ownedTask = (projectId: string) => {
+    const task = active.get(projectId);
+    return task?.owner === actorKey() ? task : undefined;
+  };
   return {
     reserve,
     checkpoint,
@@ -209,13 +216,13 @@ export const createProjectExecution = ({
       const start = () => execute(run, history, task);
       return task.withModel ? task.withModel(start) : start();
     },
-    activeRunId: (projectId: string) => active.get(projectId)?.runId,
+    activeRunId: (projectId: string) => ownedTask(projectId)?.runId,
     cancelIfActive: (projectId: string, runId: string) => {
-      const task = active.get(projectId);
+      const task = ownedTask(projectId);
       if (task?.runId === runId) task.controller.abort();
     },
     persistIfActive: (projectId: string, runId: string) => {
-      const task = active.get(projectId);
+      const task = ownedTask(projectId);
       if (task?.runId === runId) return persistOutcome(task);
     },
     shutdown: async () => {

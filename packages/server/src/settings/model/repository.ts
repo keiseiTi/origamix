@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm';
+import { actorKey } from '../../actor';
+import { and, eq } from 'drizzle-orm';
 import type { Pool } from 'mysql2/promise';
 import type { ApplicationDatabase } from '../../database/database';
 import { modelSettings, modelProviderConfig } from '../../database/schema';
@@ -59,22 +60,29 @@ export const sqliteModelRepository = (database: ApplicationDatabase): ModelRepos
 
 export const mysqlModelRepository = (pool: Pool, scope: WebModelSettingsScope): ModelRepository => {
   const db = webQueries(pool);
+  const owner = actorKey();
   return {
     get: async () => ({
       selection: (
-        await db.select().from(webModelSettings).where(eq(webModelSettings.scope, scope))
+        await db
+          .select()
+          .from(webModelSettings)
+          .where(and(eq(webModelSettings.actorKey, owner), eq(webModelSettings.scope, scope)))
       )[0],
-      configs: await db.select().from(webConfig).where(eq(webConfig.scope, scope)),
+      configs: await db
+        .select()
+        .from(webConfig)
+        .where(and(eq(webConfig.actorKey, owner), eq(webConfig.scope, scope))),
     }),
     save: (selection, config) =>
       inWebTransaction(pool, async (conn) => {
         const tx = webQueries(conn);
         const updatedAt = new Date().toISOString();
         if (config) {
-          const row = { ...config, scope, updatedAt };
+          const row = { ...config, scope, updatedAt, actorKey: owner };
           await tx.insert(webConfig).values(row).onDuplicateKeyUpdate({ set: row });
         }
-        const row = { ...selection, scope, updatedAt };
+        const row = { ...selection, scope, updatedAt, actorKey: owner };
         await tx.insert(webModelSettings).values(row).onDuplicateKeyUpdate({ set: row });
       }),
   };
