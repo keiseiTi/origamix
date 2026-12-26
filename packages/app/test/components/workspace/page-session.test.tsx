@@ -113,8 +113,8 @@ vi.mock('@/materials/use-editor-materials', () => {
   };
   return { useEditorMaterials: () => materials };
 });
-vi.mock('@/services/agent', () => mocks);
-vi.mock('@/services/schema', () => ({ schemaService: mocks }));
+vi.mock('@/services/agent', () => ({ createAgentService: () => mocks }));
+vi.mock('@/services/schema', () => ({ createSchemaService: () => ({ schemaService: mocks }) }));
 vi.mock('@/features/editor/use-page-navigation-metadata', () => ({
   usePageNavigationMetadata: () => undefined,
 }));

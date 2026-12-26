@@ -35,11 +35,33 @@ const extensions: AppExtensions = {
 export const Product = () => <OrigamixApp extensions={extensions} />;
 ```
 
-扩展在挂载时固定。也可以在 React 外调用一次 `createAppRouter(extensions)` 并交给 `RouterProvider`，卸载时由宿主调用 `router.dispose()`。两种入口任选其一。侧边栏还支持 `sidebarHeader` 和 `sidebarFooter`，详见[扩展类型](src/extensions.ts)。
+服务和扩展在挂载时固定。也可以在 React 外调用一次 `createAppRouter(extensions, services)` 并交给 `RouterProvider`，卸载时由宿主调用 `router.dispose()`。两种入口任选其一。侧边栏还支持 `sidebarHeader` 和 `sidebarFooter`，详见[扩展类型](src/extensions.ts)。
 
 页面路径仅接受单段静态路径，以小写字母开头，可包含数字和连字符。路径和设置 ID 分别唯一。通过 React Router 导航，进入扩展页前会等待当前编辑器提交，失败时保留工作台。扩展页面以全屏对话框呈现，关闭后回到工作台。不要用整页跳转代替应用内导航。
 
-从 `@origamix/app/http` 导入 `readRequest` 或 `request`，传入相对 API 前缀的路径，如 `/extensions/catalog/read`。只读请求可使用前者，写入使用后者。宿主继续提供现有 Desktop 连接或 Web 同源会话。
+### 注入后端服务
+
+`<OrigamixApp />` 使用 `defaultAppServices`，从桌面桥或同源 Web 宿主获取连接。独立宿主可以在挂载前创建服务。下例使用同源代理，鉴权由宿主处理。
+
+```tsx
+import {
+  createBackendServices,
+  createHttpClient,
+  OrigamixApp,
+  type AppServices,
+} from '@origamix/app';
+
+const client = createHttpClient({
+  getConnection: async () => ({ baseUrl: '/api/v1', token: '', serviceInstanceId: '' }),
+});
+const services: AppServices = { backend: createBackendServices(client) };
+
+export const Workbench = () => <OrigamixApp services={services} />;
+```
+
+扩展组件通过 `useAppServices().backend` 获取当前服务。扩展接口使用该服务的 `client.readRequest('/extensions/catalog/read', input)` 或 `client.request(path, input)`。从 `@origamix/app/http` 直接导入的 `readRequest`、`request` 始终绑定默认客户端。
+
+每个客户端独立管理连接、状态、事件流和下载。自定义连接可提供 `onStatusChanged` 和 `onResponse`，由宿主管理登录与退出。写入结果不确定时需先核对，客户端不会自动重放写请求。工作台挂载期间使用固定的一套服务，同一窗口的工作区和待确认操作仍共享 Zustand 状态。
 
 ## 代码入口
 

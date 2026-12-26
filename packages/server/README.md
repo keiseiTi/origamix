@@ -25,6 +25,12 @@ const extensions: ServerExtensions = {
 
 [注册接口](src/http/extensions.ts)只允许同步注册静态 POST 路径，示例对应 `/api/v1/extensions/catalog/read`。每段以小写字母开头，可包含小写字母、数字和连字符。重复路径或非法路径导致启动失败。处理器接收校验后的 `body` 与 `requestId`，直接返回业务数据，沿用核心的宿主认证、响应封装和错误处理。扩展负责自身的业务授权。
 
+Web 宿主还可从 `@origamix/server/extensions` 导入 `WebAccess`、`RequestIdentity` 与 `DatabaseExtension` 类型，按需向 `startWebServer` 注入以下参数。
+
+- `identity` 在宿主认证和请求校验后解析请求身份，接收请求 ID 和 Cookie。配置后必须返回含非空 `subject` 的身份，否则返回 401。扩展处理器可读取 `identity`。
+- `accessPolicy` 根据身份、方法、路由模板、路径参数、查询参数和请求体判断是否放行。只有显式返回 `true` 才会执行处理器。策略也覆盖健康检查、事件流与导出。禁止记录 Cookie 或含凭证的请求体。接口授权不会自动过滤列表中的数据。
+- `databaseExtensions` 按顺序声明扩展的 `tables` 和幂等的 `initialize(connection)`。表名以 `ext_` 开头，后接小写字母及小写字母、数字或下划线，总长不超过 64。初始化在 MySQL 建库锁内执行，扩展负责自己的版本与结构校验。每次启动均须声明已有扩展表。核心表结构或表清单不匹配时启动失败，MySQL DDL 不自动回滚。
+
 可选的 `onClose` 在 HTTP 服务关闭时释放扩展资源。路由注册之前或注册过程中就可能启动失败，宿主应为自行创建的资源提供幂等清理。扩展代码与核心同进程运行，仅加载可信模块，不向扩展传递核心数据库或连接凭据。
 
 ## 安装与启动

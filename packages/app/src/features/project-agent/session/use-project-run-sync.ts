@@ -1,6 +1,8 @@
+import type { BackendServices } from '@/services/backend';
+import { useBackendServices } from '@/services/context';
 import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { projectTaskUpdates } from '@/hooks/project-page-task';
-import { projectAgentService } from '@/services/project-agent';
+
 import type { ProjectAgentRun } from '@origamix/shared';
 
 export const projectHistoryPageSize = 20;
@@ -12,7 +14,9 @@ type SyncOptions = {
   runs: ProjectAgentRun[];
   setRuns: Update<ProjectAgentRun[]>;
   setFailure: Update<string | undefined>;
-  setConversations: Update<Awaited<ReturnType<typeof projectAgentService.listConversations>>>;
+  setConversations: Update<
+    Awaited<ReturnType<BackendServices['projectAgentService']['listConversations']>>
+  >;
 };
 
 // Polls need a newer checkpoint. An action can refresh receipt data at the same timestamp.
@@ -44,6 +48,7 @@ export const useProjectRunSync = ({
   setFailure,
   setConversations,
 }: SyncOptions) => {
+  const { projectAgentService } = useBackendServices();
   const [pollAttempt, setPollAttempt] = useState(0);
   useEffect(
     () =>
@@ -85,7 +90,15 @@ export const useProjectRunSync = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [projectId, activeRunId, pollAttempt, setRuns, setFailure, setConversations]);
+  }, [
+    projectId,
+    activeRunId,
+    pollAttempt,
+    setRuns,
+    setFailure,
+    setConversations,
+    projectAgentService,
+  ]);
 
   // Refresh only loaded receipts on tab return. A poll or resume may have superseded the response.
   const latestRuns = useRef(runs);
@@ -133,7 +146,7 @@ export const useProjectRunSync = ({
     };
     void refresh().catch(() => undefined);
     return () => controller.abort();
-  }, [active, projectId, conversationId, setRuns]);
+  }, [active, projectId, conversationId, setRuns, projectAgentService]);
 
   return () => setPollAttempt((value) => value + 1);
 };

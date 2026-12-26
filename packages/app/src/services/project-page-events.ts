@@ -1,10 +1,16 @@
-const eventName = 'origamix:project-pages-changed';
-export const notifyProjectPagesChanged = (projectId: string) =>
-  window.dispatchEvent(new CustomEvent(eventName, { detail: projectId }));
-export const subscribeProjectPagesChanged = (projectId: string, listener: () => void) => {
-  const receive = (event: Event) => {
-    if ((event as CustomEvent).detail === projectId) listener();
+export const createProjectPageEvents = () => {
+  const listeners = new Set<(projectId: string) => void>();
+  const notifyProjectPagesChanged = (projectId: string) => {
+    for (const listener of listeners) listener(projectId);
   };
-  window.addEventListener(eventName, receive);
-  return () => window.removeEventListener(eventName, receive);
+  const subscribeProjectPagesChanged = (projectId: string, listener: () => void) => {
+    const receive = (changed: string) => {
+      if (changed === projectId) listener();
+    };
+    listeners.add(receive);
+    return () => {
+      listeners.delete(receive);
+    };
+  };
+  return { notifyProjectPagesChanged, subscribeProjectPagesChanged };
 };

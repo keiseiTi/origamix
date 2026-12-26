@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import {
@@ -14,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@origamix/ui';
-import { getModelSettings, saveModelSettings } from '@/services/model-settings';
+
 import { usePreferencesStore } from '@/store/preferences';
 import { toast } from '@/lib/workbench-toast';
 
@@ -54,6 +55,7 @@ const ModelChoice = ({
   onContinue,
   progress,
 }: Omit<Props, 'disabled'> & { close: () => void }) => {
+  const { getModelSettings, saveModelSettings } = useBackendServices();
   const [config, setConfig] = useState<Awaited<ReturnType<typeof getModelSettings>>>();
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
@@ -78,7 +80,7 @@ const ModelChoice = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [getModelSettings]);
   const options =
     config?.providers
       .filter((p) => p.hasApiKey)

@@ -1,13 +1,17 @@
+import type { BackendServices } from '@/services/backend';
+import { useBackendServices } from '@/services/context';
 import { useProjectRunSync, projectHistoryPageSize as pageSize } from './use-project-run-sync';
 import { useEffect, useRef, useState } from 'react';
 import type { ProjectAgentRun } from '@origamix/shared';
 import { usePendingOperations } from '@/store/pending-operations';
-import { ApiRequestError, subscribeBackendStatus } from '@/services/request';
-import { projectAgentService } from '@/services/project-agent';
+import { ApiRequestError } from '@/services/request';
 
-type ConversationList = Awaited<ReturnType<typeof projectAgentService.listConversations>>;
+type ConversationList = Awaited<
+  ReturnType<BackendServices['projectAgentService']['listConversations']>
+>;
 
 const readPage = (
+  projectAgentService: BackendServices['projectAgentService'],
   projectId: string,
   conversationId: string,
   signal: AbortSignal,
@@ -31,6 +35,10 @@ const pageWindow = (items: ProjectAgentRun[]) => {
 };
 
 export const useProjectHistory = (projectId: string, active: boolean) => {
+  const {
+    projectAgentService,
+    client: { subscribeBackendStatus },
+  } = useBackendServices();
   const [before, setBefore] = useState<Pick<ProjectAgentRun, 'createdAt' | 'runId'>>();
   const [cursor, setCursor] = useState<Pick<ConversationList[number], 'updatedAt' | 'id'>>();
   const [loadingMore, setLoadingMore] = useState(false);
@@ -99,11 +107,12 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       let restored: ProjectAgentRun[] = [];
       if (selected) {
         try {
-          restored = await readPage(projectId, selected, controller.signal);
+          restored = await readPage(projectAgentService, projectId, selected, controller.signal);
         } catch (error) {
           if (retained || !(error instanceof ApiRequestError) || error.status !== 404) throw error;
           selected = items[0]?.id;
-          if (selected) restored = await readPage(projectId, selected, controller.signal);
+          if (selected)
+            restored = await readPage(projectAgentService, projectId, selected, controller.signal);
         }
       }
       controller.signal.throwIfAborted();
@@ -126,7 +135,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, selectionKey, attempt]);
+  }, [projectId, selectionKey, attempt, projectAgentService]);
 
   useEffect(
     () =>
@@ -143,7 +152,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
           setFailure('后端暂不可用，请重新加载确认项目运行状态');
         }
       }),
-    [],
+    [subscribeBackendStatus],
   );
 
   useEffect(() => {
@@ -179,7 +188,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     requestInFlightRef.current = controller;
     setLoading(true);
     try {
-      const items = await readPage(projectId, id, controller.signal);
+      const items = await readPage(projectAgentService, projectId, id, controller.signal);
       controller.signal.throwIfAborted();
       setConversationId(id);
       acceptPage(items);
@@ -222,7 +231,13 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     setLoading(true);
     setFailure(undefined);
     try {
-      const items = await readPage(projectId, conversationId, controller.signal, before);
+      const items = await readPage(
+        projectAgentService,
+        projectId,
+        conversationId,
+        controller.signal,
+        before,
+      );
       controller.signal.throwIfAborted();
       const { recent: older, before: next } = pageWindow(items);
       setBefore(next);

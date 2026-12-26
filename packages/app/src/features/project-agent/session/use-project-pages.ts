@@ -1,12 +1,14 @@
-import { notifyProjectPagesChanged } from '@/services/project-page-events';
+import { useBackendServices } from '@/services/context';
+
 import { pageTaskUpdates } from '@/hooks/project-page-task';
 import { useCallback, useEffect, useRef } from 'react';
 import { toast } from '@/lib/workbench-toast';
 import { type ProjectAgentRun } from '@origamix/shared';
-import { projectsService } from '@/services/projects';
+
 import { useWorkspaceStore } from '@/store/workspace';
 
 export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
+  const { projectsService, notifyProjectPagesChanged } = useBackendServices();
   const refreshVersion = useRef<symbol | null>(null);
   const refreshPages = useCallback(async () => {
     const version = Symbol();
@@ -46,7 +48,7 @@ export const useProjectPages = (projectId: string, runs: ProjectAgentRun[]) => {
     );
     notifyProjectPagesChanged(projectId);
     return true;
-  }, [projectId]);
+  }, [projectId, projectsService, notifyProjectPagesChanged]);
 
   // Pagination keeps existing Run objects. Only a new or changed step can affect the project.
   const previousRuns = useRef(new Map<string, ProjectAgentRun>());

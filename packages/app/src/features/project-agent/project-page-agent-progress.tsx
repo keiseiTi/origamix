@@ -1,7 +1,7 @@
+import { useBackendServices } from '@/services/context';
 import { Button } from '@origamix/ui';
 import { useEffect, useState } from 'react';
 import { agentProgressEntry } from '@/features/page-agent/agent-chat-state';
-import { subscribeAgentEvents } from '@/services/agent';
 
 const terminalLabels = new Map([
   ['run.completed', '处理完成'],
@@ -17,6 +17,7 @@ type PageRunIdentity = {
 };
 
 const PageRunProgress = ({ projectId, pageId, runId }: PageRunIdentity) => {
+  const { subscribeAgentEvents } = useBackendServices();
   const [messages, setMessages] = useState<string[]>([]);
   const [terminal, setTerminal] = useState<string>();
   const [disconnected, setDisconnected] = useState(false);
@@ -45,7 +46,7 @@ const PageRunProgress = ({ projectId, pageId, runId }: PageRunIdentity) => {
       onClose: onDisconnect,
       onError: onDisconnect,
     });
-  }, [projectId, pageId, runId, attempt]);
+  }, [projectId, pageId, runId, attempt, subscribeAgentEvents]);
 
   return (
     <div className='mt-2 space-y-2 border-l border-border pl-3 text-xs text-muted-foreground'>

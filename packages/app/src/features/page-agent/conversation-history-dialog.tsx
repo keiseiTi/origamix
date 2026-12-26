@@ -1,10 +1,11 @@
+import { useBackendServices } from '@/services/context';
 import { ToolbarTooltip } from '@/features/workspace/toolbar/toolbar-icon-button';
 import { Button, Dialog, DialogTrigger } from '@origamix/ui';
 import { History } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListConversationsResponse } from '@origamix/shared';
 import { ConversationHistoryContent } from '../../components/chat/conversation-history-content';
-import { listConversations } from '@/services/agent';
+
 import type { AgentChatSession } from './use-agent-chat';
 
 type ConversationActionsProps = {
@@ -14,6 +15,7 @@ type ConversationActionsProps = {
 };
 
 const ConversationHistory = ({ projectId, pageId, agent }: ConversationActionsProps) => {
+  const { listConversations } = useBackendServices();
   const [history, setHistory] = useState<ListConversationsResponse | null>(null);
   const [offset, setOffset] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
@@ -42,7 +44,7 @@ const ConversationHistory = ({ projectId, pageId, agent }: ConversationActionsPr
     return () => {
       disposed = true;
     };
-  }, [projectId, pageId, offset, attempt]);
+  }, [projectId, pageId, offset, attempt, listConversations]);
 
   const nextOffset = history?.nextOffset;
   const loading = !failure && (!history || nextOffset === offset);

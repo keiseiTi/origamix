@@ -3,9 +3,11 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PROJECT_SETTINGS_AGENT_ACTIVE, type ProjectSettings } from '@origamix/shared';
 const mocks = vi.hoisted(() => ({ settings: vi.fn(), updateSettings: vi.fn() }));
-vi.mock('@/services/projects', () => ({ projectsService: mocks }));
+vi.mock('@/services/projects', () => ({
+  createProjectsService: () => ({ projectsService: mocks }),
+}));
 import { ApiRequestError } from '@/services/request';
-import { notifyProjectPagesChanged } from '@/services/project-page-events';
+import { defaultAppServices } from '@/services/backend';
 import { useProjectSettingsSession } from '@/features/project-settings/use-project-session';
 
 afterEach(() => {
@@ -116,7 +118,7 @@ it('refreshes page choices while preserving the unsaved layout settings', async 
     pages: [{ pageId: 'page_new', name: 'New', slug: 'new' }],
   };
   mocks.settings.mockResolvedValue(latest);
-  await act(async () => notifyProjectPagesChanged(settings.projectId));
+  await act(async () => defaultAppServices.backend.notifyProjectPagesChanged(settings.projectId));
 
   expect(hook.result.current.baseline?.manifestHash).toBe(latest.manifestHash);
   expect(hook.result.current.draft?.pages).toEqual(latest.pages);

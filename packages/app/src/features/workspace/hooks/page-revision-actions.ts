@@ -1,26 +1,30 @@
+import type { BackendServices } from '@/services/backend';
 import { toast } from '@/lib/workbench-toast';
-import { schemaService } from '@/services/schema';
+
 import { ApiRequestError, isMutationRejected } from '@/services/request';
 import type { useWorkingDraft } from '@/features/editor/use-working-draft';
 
-export const createRevisionActions = ({
-  projectId,
-  pageId,
-  working,
-  isCurrent,
-  onSchemaCommitted,
-  refreshApplyState,
-}: {
-  projectId: string;
-  pageId: string;
-  working: Pick<
-    ReturnType<typeof useWorkingDraft>,
-    'flush' | 'getConfirmedWorking' | 'acknowledgeWorking'
-  >;
-  isCurrent: () => boolean;
-  onSchemaCommitted: (signal: number | symbol) => void;
-  refreshApplyState: () => Promise<void>;
-}) => {
+export const createRevisionActions = (
+  schemaService: BackendServices['schemaService'],
+  {
+    projectId,
+    pageId,
+    working,
+    isCurrent,
+    onSchemaCommitted,
+    refreshApplyState,
+  }: {
+    projectId: string;
+    pageId: string;
+    working: Pick<
+      ReturnType<typeof useWorkingDraft>,
+      'flush' | 'getConfirmedWorking' | 'acknowledgeWorking'
+    >;
+    isCurrent: () => boolean;
+    onSchemaCommitted: (signal: number | symbol) => void;
+    refreshApplyState: () => Promise<void>;
+  },
+) => {
   const saveVersion = async (): Promise<void> => {
     await working.flush();
     if (!isCurrent()) return;

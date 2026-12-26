@@ -1,8 +1,10 @@
-import { getModelSettings } from '@/services/model-settings';
+import { useBackendServices } from '@/services/context';
+
 import { useEffect } from 'react';
 import { usePreferencesStore } from '@/store/preferences';
 
 export const useAppPreferences = (): void => {
+  const { getModelSettings } = useBackendServices();
   const theme = usePreferencesStore((state) => state.theme);
 
   useEffect(() => {
@@ -12,13 +14,23 @@ export const useAppPreferences = (): void => {
   }, [theme]);
 
   useEffect(() => {
+    let active = true;
     window.api?.settings
       ?.getProfile?.()
-      .then(usePreferencesStore.getState().setUserProfile)
+      .then((profile) => {
+        if (active) usePreferencesStore.getState().setUserProfile(profile);
+      })
       .catch(() => undefined);
 
     getModelSettings()
-      .then(({ settings }) => usePreferencesStore.getState().setHasModelApiKey(settings.hasApiKey))
-      .catch(() => usePreferencesStore.getState().setHasModelApiKey(undefined));
-  }, []);
+      .then(({ settings }) => {
+        if (active) usePreferencesStore.getState().setHasModelApiKey(settings.hasApiKey);
+      })
+      .catch(() => {
+        if (active) usePreferencesStore.getState().setHasModelApiKey(undefined);
+      });
+    return () => {
+      active = false;
+    };
+  }, [getModelSettings]);
 };

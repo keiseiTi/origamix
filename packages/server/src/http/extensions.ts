@@ -1,6 +1,27 @@
 import type { Static, TObject } from '@sinclair/typebox';
 import type { RouteInput, RouteRegistrationContext } from './types';
 
+type Awaitable<T> = T | Promise<T>;
+export interface RequestIdentity {
+  readonly subject: string;
+}
+export interface WebAccess {
+  identity?: (input: {
+    requestId: string;
+    cookie: string | undefined;
+  }) => Awaitable<RequestIdentity | undefined>;
+  accessPolicy?: (input: {
+    requestId: string;
+    identity?: RequestIdentity;
+    method: string;
+    route: string;
+    params: unknown;
+    query: unknown;
+    body: unknown;
+  }) => Awaitable<boolean>;
+}
+export type { DatabaseExtension } from '../database/mysql-web';
+
 export interface ExtensionRouter {
   post: <Schema extends TObject>(
     name: string,

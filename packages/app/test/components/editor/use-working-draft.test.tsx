@@ -10,7 +10,9 @@ const schemaMocks = vi.hoisted(() => ({
   applyWorkingOperations: vi.fn(),
 }));
 
-vi.mock('@/services/schema', () => ({ schemaService: schemaMocks }));
+vi.mock('@/services/schema', () => ({
+  createSchemaService: () => ({ schemaService: schemaMocks }),
+}));
 import { useWorkingDraft } from '@/features/editor/use-working-draft';
 
 const schema: OrigamixPageSchema = {

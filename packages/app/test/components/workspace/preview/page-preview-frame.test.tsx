@@ -10,9 +10,11 @@ const mocks = vi.hoisted(() => ({
   stack: vi.fn(),
   report: vi.fn(),
 }));
-vi.mock('@/services/schema', () => ({ schemaService: mocks }));
-vi.mock('@/services/projects', () => ({ projectsService: mocks }));
-vi.mock('@/services/runtime', () => ({ runtimeService: mocks }));
+vi.mock('@/services/schema', () => ({ createSchemaService: () => ({ schemaService: mocks }) }));
+vi.mock('@/services/projects', () => ({
+  createProjectsService: () => ({ projectsService: mocks }),
+}));
+vi.mock('@/services/runtime', () => ({ createRuntimeService: () => ({ runtimeService: mocks }) }));
 import { PagePreviewFrame } from '@/features/preview/page-preview-frame';
 
 const deferred = <T,>() => {

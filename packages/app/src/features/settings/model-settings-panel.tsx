@@ -1,5 +1,6 @@
+import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
-import { getModelSettings, saveModelSettings, testModelSettings } from '@/services/model-settings';
+
 import {
   Badge,
   Button,
@@ -17,6 +18,7 @@ import type { ModelProviderOption } from '@origamix/shared';
 import { usePreferencesStore } from '@/store/preferences';
 
 export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
+  const { getModelSettings, testModelSettings, saveModelSettings } = useBackendServices();
   const setHasModelApiKey = usePreferencesStore((state) => state.setHasModelApiKey);
   const [apiKey, setApiKey] = useState('');
   const [providers, setProviders] = useState<
@@ -52,7 +54,7 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
     return () => {
       active = false;
     };
-  }, [setHasModelApiKey]);
+  }, [getModelSettings, setHasModelApiKey]);
 
   const submit = async (test: boolean): Promise<void> => {
     setTesting(test);

@@ -1,4 +1,4 @@
-import { signOutWebSession } from '@/services/web-session';
+import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { isMacDesktop, workbenchHost } from '@/lib/workbench-host';
 import { ProjectExportDialog } from '../dialogs/project-export-dialog';
@@ -41,6 +41,9 @@ export const Sidebar = ({
     sidebarNavigation: Navigation,
     sidebarFooter: Footer,
   } = useAppExtensions().slots ?? {};
+  const {
+    client: { webSession },
+  } = useBackendServices();
   const isTemporary = usePreferencesStore((state) => state.sidebarCollapsed);
   const supportsNativeProjectDirectories = Boolean(window.api?.dialog);
   const webHost = workbenchHost() === 'web';
@@ -79,11 +82,12 @@ export const Sidebar = ({
   };
 
   const signOut = async () => {
+    if (!webSession) return;
     setIsSigningOut(true);
     setActionError(null);
     try {
       await flushEditor();
-      await signOutWebSession();
+      await webSession.signOutWebSession();
       clearWorkspaceSession();
       window.location.replace('/auth/login');
     } catch (error) {
@@ -195,7 +199,7 @@ export const Sidebar = ({
             <span className='min-w-0 flex-1 truncate text-left'>{userProfile.name}</span>
             <Settings size={14} className='text-zinc-400' />
           </Button>
-          {isProductionWeb() && (
+          {webSession && isProductionWeb() && (
             <Button
               variant='ghost'
               size='icon'

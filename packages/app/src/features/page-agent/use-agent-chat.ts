@@ -1,8 +1,9 @@
+import { useBackendServices } from '@/services/context';
 import { pageTaskUpdates, useTaskNavigation } from '@/hooks/project-page-task';
 import { useAgentChanges, type AgentBaseline, type AgentChanges } from './use-agent-changes';
 import { type RuntimeRepairEvidence } from '@origamix/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { cancelAgentRun } from '@/services/agent';
+
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
 
 import {
@@ -10,7 +11,7 @@ import {
   observeProjectRunAction,
   sendProjectRunAction,
 } from '@/hooks/project-run-action';
-import { schemaService } from '@/services/schema';
+
 import { type AgentChatState, resolveChatRetry, isRunActive } from './agent-chat-state';
 import { nanoid } from 'nanoid';
 import { useAgentSession } from './use-agent-session';
@@ -47,6 +48,7 @@ export const useAgentChat = (
 ): AgentChatSession & {
   repair: (evidence: RuntimeRepairEvidence, workingVersion: number) => Promise<void>;
 } => {
+  const { projectAgentService, schemaService, cancelAgentRun } = useBackendServices();
   const sendingRef = useRef(false);
   const pageKey = pageOperationKey(projectId, pageId);
   const pending = usePendingOperations((value) => value.agents[pageKey]);
@@ -165,7 +167,7 @@ export const useAgentChat = (
   useEffect(() => {
     if (!active || !pendingProjectRetry || pendingProjectRetry.inFlight) return;
     const controller = new AbortController();
-    void observeProjectRunAction(pendingProjectRetry, controller.signal)
+    void observeProjectRunAction(projectAgentService, pendingProjectRetry, controller.signal)
       .then((run) => {
         if (run && !controller.signal.aborted) {
           setHistoryReady(null);
@@ -174,7 +176,14 @@ export const useAgentChat = (
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [setHistoryReady, active, pendingProjectRetry, loadAuthority, refreshPageActivity]);
+  }, [
+    setHistoryReady,
+    active,
+    pendingProjectRetry,
+    loadAuthority,
+    refreshPageActivity,
+    projectAgentService,
+  ]);
 
   useEffect(() => {
     if (!active || task?.status !== 'running') return;
@@ -268,7 +277,7 @@ export const useAgentChat = (
         },
       });
     },
-    [authorityRequestRef, pageId, projectId, state.run, submit, captureSession],
+    [state.run, authorityRequestRef, captureSession, schemaService, projectId, pageId, submit],
   );
 
   const cancel = useCallback(async (): Promise<void> => {
@@ -276,7 +285,15 @@ export const useAgentChat = (
     const isSessionCurrent = captureSession();
     await cancelAgentRun(projectId, state.run.runId, nanoid());
     if (isSessionCurrent()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
-  }, [captureSession, loadAuthority, projectId, refreshPageActivity, state.run, state.stage]);
+  }, [
+    cancelAgentRun,
+    captureSession,
+    loadAuthority,
+    projectId,
+    refreshPageActivity,
+    state.run,
+    state.stage,
+  ]);
 
   const { retryRunId, retryText, delegated } = resolveChatRetry(state);
   const retry = useCallback(async (): Promise<void> => {
@@ -307,27 +324,35 @@ export const useAgentChat = (
     setHistoryReady(null);
     const current = captureSession();
     try {
-      if (pendingProjectRetry) await sendProjectRunAction(pendingProjectRetry, true);
+      if (pendingProjectRetry)
+        await sendProjectRunAction(projectAgentService, pendingProjectRetry, true);
       else if (task && retryRunId)
-        await retryDelegatedPageRun(projectId, task.runId, retryRunId, current);
+        await retryDelegatedPageRun(
+          projectAgentService,
+          projectId,
+          task.runId,
+          retryRunId,
+          current,
+        );
     } finally {
       sendingRef.current = false;
       if (current()) await Promise.all([loadAuthority(), refreshPageActivity(true)]);
     }
   }, [
-    setHistoryReady,
-    canSend,
-    pendingProjectRetry,
     pageKey,
+    pendingProjectRetry,
+    retryRunId,
+    setHistoryReady,
+    captureSession,
+    submit,
     loadAuthority,
     refreshPageActivity,
-    retryRunId,
-    retryText,
-    submit,
+    canSend,
     delegated,
     task,
+    retryText,
+    projectAgentService,
     projectId,
-    captureSession,
   ]);
 
   const selectConversation = (id: string | null): boolean => {

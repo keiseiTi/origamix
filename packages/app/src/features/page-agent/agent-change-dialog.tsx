@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { useState, useRef } from 'react';
 import {
   Button,
@@ -8,7 +9,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@origamix/ui';
-import { schemaService, type ChangeTarget } from '@/services/schema';
+import { type ChangeTarget } from '@/services/schema';
 import { SchemaChanges } from '../history/schema-changes';
 
 export type UndoChange = (conversationId: string, runId: string, version: number) => Promise<void>;
@@ -21,6 +22,7 @@ export const AgentChangeDialog = ({
   onUndo: UndoChange;
   disabled: boolean;
 }) => {
+  const { schemaService } = useBackendServices();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Awaited<ReturnType<typeof schemaService.agentChange>>>();
   const [notice, setNotice] = useState('');

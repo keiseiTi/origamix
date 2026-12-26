@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { SchemaChanges } from './schema-changes';
 import { CodeEditor } from '@origamix/editor';
@@ -12,7 +13,7 @@ import {
   DialogTitle,
   Spinner,
 } from '@origamix/ui';
-import { schemaService } from '@/services/schema';
+
 import { type RevisionHistoryItem, type OrigamixPageSchema } from '@origamix/shared';
 import { Braces, History, RotateCcw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -37,6 +38,7 @@ const useRevisionHistory = ({
   onClose,
   onRestore,
 }: RevisionHistoryProps) => {
+  const { schemaService } = useBackendServices();
   const [revisions, setRevisions] = useState<RevisionHistoryItem[]>([]);
   const [selected, setSelected] = useState<RevisionHistoryItem | null>(null);
   const [draft, setDraft] = useState<Awaited<ReturnType<typeof schemaService.workingState>> | null>(
@@ -88,7 +90,7 @@ const useRevisionHistory = ({
     return () => {
       active = false;
     };
-  }, [projectId, pageId, listAttempt, offset]);
+  }, [projectId, pageId, listAttempt, offset, schemaService]);
 
   useEffect(() => {
     if (!selected) return;
@@ -109,7 +111,7 @@ const useRevisionHistory = ({
     return () => {
       active = false;
     };
-  }, [projectId, pageId, selected, viewAttempt]);
+  }, [projectId, pageId, selected, viewAttempt, schemaService]);
 
   const view = (revision: RevisionHistoryItem): void => {
     setSelected(revision);

@@ -1,6 +1,6 @@
 import { ModelSettingsInputSchema } from '@origamix/shared';
 import { createServer } from 'node:http';
-import { registerExtensionRoutes } from './extensions';
+import { registerExtensionRoutes, type RequestIdentity } from './extensions';
 import { registerProjectExportRoutes } from './project-export-routes';
 import Fastify, {
   type FastifyInstance,
@@ -45,6 +45,8 @@ const failure = (error: unknown, fallbackStatus = 500): ApiResult<never> => {
           : '服务器内部错误',
   };
 };
+
+const identities = new WeakMap<FastifyRequest, RequestIdentity>();
 
 const installRequestBoundary = (server: FastifyInstance, input: HttpServerInput): void => {
   const errors = new WeakMap<FastifyRequest, number>();
@@ -101,6 +103,28 @@ const installRequestBoundary = (server: FastifyInstance, input: HttpServerInput)
         message: '桌面会话无效',
       });
   });
+  // Host authentication runs first. Authorize the validated route, including ZIP and SSE.
+  if (input.host === 'web' && (input.identity || input.accessPolicy)) {
+    server.addHook('preHandler', async (request) => {
+      const requestId = request.id;
+      const identity = await input.identity?.({ requestId, cookie: request.headers.cookie });
+      if (input.identity && !identity?.subject?.trim()) throw new ApiError('身份验证失败', 401);
+      if (identity) identities.set(request, identity);
+      if (
+        input.accessPolicy &&
+        (await input.accessPolicy({
+          requestId,
+          identity,
+          method: request.method,
+          route: request.routeOptions.url ?? '<unmatched>',
+          params: request.params,
+          query: request.query,
+          body: request.body,
+        })) !== true
+      )
+        throw new ApiError('无权执行该操作', 403);
+    });
+  }
   server.addHook('onResponse', async (request, reply) => {
     const route = request.routeOptions.url ?? '<unmatched>';
     const statusCode = reply.statusCode;
@@ -136,6 +160,7 @@ const route: RouteAdapter =
       code: 200,
       data: await handler({
         body: request.body as T,
+        identity: identities.get(request),
         requestId: request.id,
       }),
     });

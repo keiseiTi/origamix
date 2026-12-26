@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 import {
   Button,
@@ -19,7 +20,7 @@ import {
 import { Info } from 'lucide-react';
 import { useState } from 'react';
 import { useWorkspaceStore } from '@/store/workspace';
-import { projectsService } from '@/services/projects';
+
 import { workbenchHost } from '@/lib/workbench-host';
 
 interface CreateProjectModalProps {
@@ -31,6 +32,7 @@ export const CreateProjectModal = ({
   isOpen,
   onClose,
 }: CreateProjectModalProps): React.JSX.Element => {
+  const { projectsService } = useBackendServices();
   const isWeb = workbenchHost() === 'web';
   const setProjects = useWorkspaceStore((state) => state.setProjects);
   const [layoutEnabled, setLayoutEnabled] = useState(false);

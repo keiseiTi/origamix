@@ -1,10 +1,12 @@
+import { defaultAppServices } from './services/backend';
+import { AppServicesContext } from './services/context';
 import { createBrowserRouter, createHashRouter } from 'react-router';
 import App from './app';
 import { ExtensionPage } from './extension-page';
 import { ExtensionContext, type AppExtensions } from './extensions';
 import { workbenchHost } from './lib/workbench-host';
 
-export const createAppRouter = (extensions: AppExtensions = {}) => {
+export const createAppRouter = (extensions: AppExtensions = {}, services = defaultAppServices) => {
   const paths = new Set<string>();
   for (const { path } of extensions.routes ?? []) {
     if (!/^\/[a-z][a-z0-9-]*$/.test(path) || paths.has(path))
@@ -24,9 +26,13 @@ export const createAppRouter = (extensions: AppExtensions = {}) => {
         桌面工作台初始化失败。请退出并重新打开 Origamix。
       </p>
     ) : (
-      <ExtensionContext.Provider value={extensions}>
-        <App>{extensions.routes?.length ? <ExtensionPage pages={extensions.routes} /> : null}</App>
-      </ExtensionContext.Provider>
+      <AppServicesContext.Provider value={services}>
+        <ExtensionContext.Provider value={extensions}>
+          <App>
+            {extensions.routes?.length ? <ExtensionPage pages={extensions.routes} /> : null}
+          </App>
+        </ExtensionContext.Provider>
+      </AppServicesContext.Provider>
     );
   return createRouter([{ path: '*', element }]);
 };

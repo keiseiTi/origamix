@@ -9,8 +9,11 @@ import { usePendingOperations } from '@/store/pending-operations';
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/services/request', async (original) => ({
   ...(await original<typeof import('@/services/request')>()),
-  request,
-  readRequest: request,
+  defaultHttpClient: {
+    ...(await original<typeof import('@/services/request')>()).defaultHttpClient,
+    request,
+    readRequest: request,
+  },
 }));
 
 afterEach(() => {

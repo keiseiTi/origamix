@@ -107,6 +107,8 @@ export type HttpServerInput = HttpServerServices &
       }
     | {
         host: 'web';
+        identity?: import('./extensions').WebAccess['identity'];
+        accessPolicy?: import('./extensions').WebAccess['accessPolicy'];
         projectService: ProjectCommands;
         productionWeb?: ProductionWebBoundary;
         createDatabaseProject: WebProjectService['createDatabaseProject'];
@@ -115,6 +117,7 @@ export type HttpServerInput = HttpServerServices &
   );
 
 export type RouteInput<T> = {
+  identity?: import('./extensions').RequestIdentity;
   body: T;
   requestId: string;
 };

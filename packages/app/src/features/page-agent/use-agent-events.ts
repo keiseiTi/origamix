@@ -1,6 +1,7 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useEffectEvent, useState, type Dispatch } from 'react';
 import type { AgentEvent } from '@origamix/shared';
-import { subscribeAgentEvents } from '@/services/agent';
+
 import type { AgentChatAction } from './agent-chat-state';
 
 const terminalEvents = new Set(['run.completed', 'run.failed', 'run.cancelled', 'run.interrupted']);
@@ -22,6 +23,7 @@ export const useAgentEvents = ({
   reconcile: (terminal: boolean) => Promise<void>;
   onWorkingCommitted: (version: number) => void;
 }) => {
+  const { subscribeAgentEvents } = useBackendServices();
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const cursor = useEffectEvent(() => lastEventId);
   const recheck = useEffectEvent(reconcile);
@@ -76,5 +78,13 @@ export const useAgentEvents = ({
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [dispatch, onWorkingCommitted, pageId, projectId, reconnectAttempt, runId]);
+  }, [
+    dispatch,
+    onWorkingCommitted,
+    pageId,
+    projectId,
+    reconnectAttempt,
+    runId,
+    subscribeAgentEvents,
+  ]);
 };

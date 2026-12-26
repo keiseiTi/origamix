@@ -1,10 +1,11 @@
+import { useBackendServices } from '@/services/context';
 import type { AgentBaseline } from './use-agent-changes';
 import { type CreateAgentRunRequest, type RuntimeRepairEvidence } from '@origamix/shared';
 import { useCallback } from 'react';
-import { createAgentRun } from '@/services/agent';
+
 import { usePendingOperations } from '@/store/pending-operations';
 import { isMutationRejected } from '@/services/request';
-import { schemaService } from '@/services/schema';
+
 import { isRunActive } from './agent-chat-state';
 import { nanoid } from 'nanoid';
 import { useWorkspaceStore } from '@/store/workspace';
@@ -52,6 +53,7 @@ export const useAgentSubmission = ({
   setHistoryReady,
   dispatch,
 }: SubmissionOptions) => {
+  const { schemaService, createAgentRun } = useBackendServices();
   const submit = useCallback(
     async (
       submission: {
@@ -194,22 +196,24 @@ export const useAgentSubmission = ({
     },
     [
       sendingRef,
-      selectionRef,
-      authorityRequestRef,
-      setConversationId,
-      setHistoryReady,
-      dispatch,
-      acceptRun,
-      pageId,
-      projectId,
       pageKey,
       canSend,
-      setBaseline,
-      loadAuthority,
+      dispatch,
+      authorityRequestRef,
+      setHistoryReady,
       captureSession,
+      selectionRef,
+      schemaService,
+      projectId,
+      pageId,
+      createAgentRun,
+      setBaseline,
+      setConversationId,
+      acceptRun,
       readMessages,
-      refreshPageActivity,
       retainMessages,
+      loadAuthority,
+      refreshPageActivity,
     ],
   );
 

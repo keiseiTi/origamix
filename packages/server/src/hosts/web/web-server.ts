@@ -27,25 +27,30 @@ import { getManifestMaterials } from '../../projects/shared/project-materials';
 import { getWorkingSchemaState } from '../../schema/schema-service';
 import { createServerLifecycle } from '../server-lifecycle';
 
-export const startWebServer = async (input: {
-  mysqlUrl: string;
-  auth: { token: string; serviceInstanceId: string };
-  extensions?: import('../../http/extensions').ServerExtensions;
-  port?: number;
-  productionWeb?: ProductionWebOptions;
-  model?: { encryptionKey?: string; fallbackApiKey?: string };
-  templateDownload?: TemplateDownload;
-  agentEngine?: AgentEngine;
-}) => {
+export const startWebServer = async (
+  input: import('../../http/extensions').WebAccess & {
+    databaseExtensions?: readonly import('../../database/mysql-web').DatabaseExtension[];
+    mysqlUrl: string;
+    auth: { token: string; serviceInstanceId: string };
+    extensions?: import('../../http/extensions').ServerExtensions;
+    port?: number;
+    productionWeb?: ProductionWebOptions;
+    model?: { encryptionKey?: string; fallbackApiKey?: string };
+    templateDownload?: TemplateDownload;
+    agentEngine?: AgentEngine;
+  },
+) => {
   const { token, serviceInstanceId } = input.auth;
   const encryptionKey = parseModelEncryptionKey(input.model?.encryptionKey);
   const productionWeb = input.productionWeb && (await createProductionWeb(input.productionWeb));
   const logger = createLogger('web', serviceInstanceId);
-  const pool = await openWebDatabase(input.mysqlUrl).catch((error: unknown) => {
-    productionWeb?.close();
-    logger.error({ event: 'server.start.failed', stage: 'database' });
-    throw error;
-  });
+  const pool = await openWebDatabase(input.mysqlUrl, input.databaseExtensions).catch(
+    (error: unknown) => {
+      productionWeb?.close();
+      logger.error({ event: 'server.start.failed', stage: 'database' });
+      throw error;
+    },
+  );
   let owner: Awaited<ReturnType<typeof pool.getConnection>> | undefined;
   let dispose: (() => Promise<void>) | undefined;
   const closeStorage = async () => {
@@ -124,6 +129,8 @@ export const startWebServer = async (input: {
     await projectAgent.recover();
     const server = createHttpServer({
       extensions: input.extensions,
+      identity: input.identity,
+      accessPolicy: input.accessPolicy,
       host: 'web',
       productionWeb,
       modelSettings,

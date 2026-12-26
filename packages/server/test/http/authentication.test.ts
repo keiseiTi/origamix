@@ -34,7 +34,11 @@ describe('HTTP authentication and responses', () => {
       fallbackApiKey: 'fake-fallback-key',
     });
     const extension = vi.fn(() => 'ok');
+    const identity = vi.fn(() => ({ subject: 'member' }) as { subject: string } | undefined);
+    const accessPolicy = vi.fn(() => true);
     const server = createHttpServer({
+      identity,
+      accessPolicy,
       extensions: {
         routes: [({ post }) => post('sample/read', Type.Object({ id: Type.String() }), extension)],
       },
@@ -56,11 +60,29 @@ describe('HTTP authentication and responses', () => {
       const sample = { ...save, url: '/api/v1/extensions/sample/read', payload: { id: 'one' } };
       expect((await server.inject(sample)).statusCode).toBe(401);
       expect((await server.inject({ ...sample, headers, payload: {} })).statusCode).toBe(400);
+      expect(identity).not.toHaveBeenCalled();
+      identity.mockReturnValueOnce(undefined);
+      expect((await server.inject({ ...sample, headers })).statusCode).toBe(401);
+      accessPolicy.mockReturnValueOnce(false);
+      expect((await server.inject({ ...sample, headers })).statusCode).toBe(403);
+      expect(accessPolicy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          identity: { subject: 'member' },
+          route: sample.url,
+          body: sample.payload,
+        }),
+      );
+      accessPolicy.mockReturnValueOnce(false);
+      expect((await server.inject({ ...save, headers })).statusCode).toBe(403);
+      expect(repository.save).not.toHaveBeenCalled();
       expect(extension).not.toHaveBeenCalled();
       expect((await server.inject({ ...sample, headers })).json()).toMatchObject({
         success: true,
         data: 'ok',
       });
+      expect(extension).toHaveBeenCalledWith(
+        expect.objectContaining({ identity: { subject: 'member' } }),
+      );
       const denied = await server.inject(save);
       expect(denied.statusCode).toBe(401);
       expect(repository.save).not.toHaveBeenCalled();

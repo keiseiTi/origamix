@@ -1,9 +1,10 @@
+import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
 import { Activity, ChevronUp } from 'lucide-react';
 import { Button, HoverCard, HoverCardContent, HoverCardTrigger } from '@origamix/ui';
 import type { AgentPageUsage, AgentUsageScope } from '@origamix/shared';
-import { agentUsageService } from '@/services/agent-usage';
+
 import { compactTokens, formatTokens, totalTokens } from './format';
 
 export const PageUsage = ({
@@ -17,6 +18,7 @@ export const PageUsage = ({
   runStatus?: string;
   onOpenUsage: (scope: AgentUsageScope) => void;
 }): React.JSX.Element => {
+  const { agentUsageService } = useBackendServices();
   const [result, setResult] = useState<AgentPageUsage>();
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -44,7 +46,7 @@ export const PageUsage = ({
       active = false;
       window.removeEventListener('focus', refresh);
     };
-  }, [projectId, pageId, runId, runStatus, attempt]);
+  }, [projectId, pageId, runId, runStatus, attempt, agentUsageService]);
 
   const total = result && totalTokens(result.total);
 

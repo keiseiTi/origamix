@@ -1,11 +1,16 @@
+import { useBackendServices } from '@/services/context';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { AgentRun } from '@origamix/shared';
-import { getAgentRun, listConversations } from '@/services/agent';
-import { subscribeBackendStatus } from '@/services/request';
+
 import { agentChatReducer, initialAgentChatState } from './agent-chat-state';
 import { useConversationMessages } from './use-conversation-messages';
 
 export const useAgentSession = (projectId: string, pageId: string, pageKey: string) => {
+  const {
+    listConversations,
+    getAgentRun,
+    client: { subscribeBackendStatus },
+  } = useBackendServices();
   const [state, dispatch] = useReducer(agentChatReducer, initialAgentChatState);
   const sessionToken = useRef<symbol | null>(null);
   const authorityRequestRef = useRef(0);
@@ -69,7 +74,16 @@ export const useAgentSession = (projectId: string, pageId: string, pageKey: stri
         });
       }
     }
-  }, [projectId, pageId, pageKey, captureSession, readMessages, retainMessages]);
+  }, [
+    captureSession,
+    readMessages,
+    getAgentRun,
+    projectId,
+    listConversations,
+    pageId,
+    pageKey,
+    retainMessages,
+  ]);
 
   useEffect(() => {
     sessionToken.current = Symbol();
@@ -96,7 +110,7 @@ export const useAgentSession = (projectId: string, pageId: string, pageKey: stri
         if (status === 'ready') void loadAuthority();
         else dispatch({ type: 'connection.changed', connection: 'recovering' });
       }),
-    [loadAuthority],
+    [loadAuthority, subscribeBackendStatus],
   );
 
   return {

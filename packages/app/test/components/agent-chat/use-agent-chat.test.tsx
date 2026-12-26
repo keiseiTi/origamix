@@ -16,9 +16,11 @@ const mocks = vi.hoisted(() => ({
   subscribeAgentEvents: vi.fn(),
   workingState: vi.fn(),
 }));
-vi.mock('@/services/agent', () => mocks);
+vi.mock('@/services/agent', () => ({ createAgentService: () => mocks }));
 vi.mock('@/services/schema', () => ({
-  schemaService: { workingState: mocks.workingState },
+  createSchemaService: () => ({
+    schemaService: { workingState: mocks.workingState },
+  }),
 }));
 import { useAgentChat } from '@/features/page-agent/use-agent-chat';
 

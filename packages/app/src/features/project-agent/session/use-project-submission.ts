@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useState } from 'react';
 import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
@@ -5,7 +6,7 @@ import { type ProjectAgentResume, type ProjectAgentDecision } from '@origamix/sh
 import { usePreferencesStore } from '@/store/preferences';
 import { usePendingOperations, type ProjectRunAction } from '@/store/pending-operations';
 import { ApiRequestError, isMutationRejected } from '@/services/request';
-import { projectAgentService } from '@/services/project-agent';
+
 import { observeProjectRunAction, sendProjectRunAction } from '@/hooks/project-run-action';
 import type { useProjectHistory } from './use-project-history';
 
@@ -14,6 +15,7 @@ export const useProjectSubmission = (
   active: boolean,
   history: ReturnType<typeof useProjectHistory>,
 ) => {
+  const { projectAgentService } = useBackendServices();
   const {
     runs,
     acceptStart,
@@ -111,13 +113,13 @@ export const useProjectSubmission = (
   useEffect(() => {
     if (!active || !historyReady || !pendingAction || pendingAction.inFlight) return;
     const controller = new AbortController();
-    void observeProjectRunAction(pendingAction, controller.signal)
+    void observeProjectRunAction(projectAgentService, pendingAction, controller.signal)
       .then((run) => {
         if (run && !controller.signal.aborted) setFailure(undefined);
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [active, historyReady, pendingAction, setFailure]);
+  }, [active, historyReady, pendingAction, projectAgentService, setFailure]);
 
   const runAction = async (action: ProjectRunAction, retry = false) => {
     if (requestInFlightRef.current || activeRun || loading || !historyReady || unresolved) return;
@@ -127,7 +129,7 @@ export const useProjectSubmission = (
     setFailure(undefined);
     try {
       // Both tabs receive the result through the same projectTaskUpdates subscription.
-      await sendProjectRunAction(action, retry, controller.signal);
+      await sendProjectRunAction(projectAgentService, action, retry, controller.signal);
     } catch (error) {
       if (!controller.signal.aborted)
         setFailure(error instanceof Error ? error.message : '无法提交项目操作');

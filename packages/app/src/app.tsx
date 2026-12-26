@@ -1,7 +1,8 @@
+import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 import type { AgentUsageScope } from '@origamix/shared';
 import { WebSessionNotice } from '@/components/web-session-notice';
-import { watchBackendConnection } from '@/services/request';
+
 import { Toaster, TooltipProvider } from '@origamix/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -17,6 +18,9 @@ import { useWorkspacePageController } from '@/features/workspace/hooks/use-works
 import { AppLayout } from '@/features/workspace/app-layout';
 
 const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element => {
+  const {
+    client: { watchBackendConnection },
+  } = useBackendServices();
   const sidebarRef = useRef<SidebarNavigationHandle>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');
@@ -24,7 +28,7 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
   const [isHomeProjectModalOpen, setIsHomeProjectModalOpen] = useState(false);
 
   useAppPreferences();
-  useEffect(() => watchBackendConnection(), []);
+  useEffect(() => watchBackendConnection(), [watchBackendConnection]);
 
   const pages = useWorkspacePageController({
     onPageSelected: () => sidebarRef.current?.closePeek(),

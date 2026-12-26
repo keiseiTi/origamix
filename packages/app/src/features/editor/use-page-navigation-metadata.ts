@@ -1,9 +1,9 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useState } from 'react';
 import type { PageNavigationMetadata } from '@origamix/shared';
-import { projectsService } from '@/services/projects';
-import { subscribeProjectPagesChanged } from '@/services/project-page-events';
 
 export const usePageNavigationMetadata = (projectId: string, active: boolean) => {
+  const { projectsService, subscribeProjectPagesChanged } = useBackendServices();
   const [result, setResult] = useState<{
     projectId: string;
     value?: PageNavigationMetadata;
@@ -42,7 +42,7 @@ export const usePageNavigationMetadata = (projectId: string, active: boolean) =>
       current = false;
       unsubscribe();
     };
-  }, [projectId, active]);
+  }, [projectId, active, projectsService, subscribeProjectPagesChanged]);
 
   return result?.projectId === projectId ? result : undefined;
 };

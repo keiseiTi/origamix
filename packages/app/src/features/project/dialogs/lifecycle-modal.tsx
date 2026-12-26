@@ -1,5 +1,6 @@
+import { useBackendServices } from '@/services/context';
 import { PageDeletionWarning } from '@/components/page-deletion-warning';
-import { projectsService } from '@/services/projects';
+
 import { toast } from '@/lib/workbench-toast';
 import { workbenchHost } from '@/lib/workbench-host';
 import {
@@ -32,6 +33,7 @@ export const LifecycleModal = ({
   onClose: () => void;
   onConfirm: (target: LifecycleTarget, name?: string) => Promise<void>;
 }): React.JSX.Element => {
+  const { projectsService } = useBackendServices();
   const [name, setName] = useState(target?.name ?? '');
   const [submitting, setSubmitting] = useState(false);
   const web = workbenchHost() === 'web';
@@ -57,7 +59,7 @@ export const LifecycleModal = ({
     return () => {
       active = false;
     };
-  }, [page, attempt]);
+  }, [page, attempt, projectsService]);
 
   const submit = async (): Promise<void> => {
     if (!target || submitting || (page && check !== 'ready')) return;

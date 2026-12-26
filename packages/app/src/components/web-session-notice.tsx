@@ -1,17 +1,21 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useState } from 'react';
-import { checkWebSession, isProductionWeb, subscribeWebSession } from '@/services/web-session';
+import { isProductionWeb } from '@/services/web-session';
 
 export const WebSessionNotice = () => {
+  const {
+    client: { webSession },
+  } = useBackendServices();
   const [expired, setExpired] = useState(false);
 
   useEffect(() => {
-    if (!isProductionWeb()) return;
-    const unsubscribe = subscribeWebSession(setExpired);
+    if (!webSession || !isProductionWeb()) return;
+    const unsubscribe = webSession.subscribeWebSession(setExpired);
     let check: AbortController | undefined;
     const resume = () => {
       check?.abort();
       check = new AbortController();
-      void checkWebSession(check.signal).catch(() => undefined);
+      void webSession.checkWebSession(check.signal).catch(() => undefined);
     };
     window.addEventListener('focus', resume);
     return () => {
@@ -19,7 +23,7 @@ export const WebSessionNotice = () => {
       check?.abort();
       window.removeEventListener('focus', resume);
     };
-  }, []);
+  }, [webSession]);
 
   if (!expired) return null;
 

@@ -1,10 +1,10 @@
+import { useBackendServices } from '@/services/context';
 import { equalJson } from '@origamix/shared';
-import { subscribeBackendReady } from '@/services/request';
+
 import type { OrigamixPageSchema } from '@origamix/shared';
 import type { WorkingSnapshot } from './working-transaction';
 import { flushWorkingDraft, type Session, type WorkingState } from './working-draft-sync';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { schemaService } from '@/services/schema';
 
 export const useWorkingDraft = (
   projectId: string,
@@ -14,6 +14,10 @@ export const useWorkingDraft = (
   readyToEdit = true,
   externalWorkingChange: number | symbol | null = null,
 ) => {
+  const {
+    schemaService,
+    client: { subscribeBackendReady },
+  } = useBackendServices();
   // A new ref cell per scope isolates queues even when an old request is pending.
   const sessionRef = useMemo<{
     current: Session;
@@ -163,7 +167,15 @@ export const useWorkingDraft = (
       unsubscribe();
       active = false;
     };
-  }, [projectId, pageId, sessionRef, externalWorkingChange, retry]);
+  }, [
+    projectId,
+    pageId,
+    sessionRef,
+    externalWorkingChange,
+    retry,
+    subscribeBackendReady,
+    schemaService,
+  ]);
 
   useEffect(() => {
     if (!readyToEdit || loaded?.sessionRef !== sessionRef || !loaded.initial) return;
@@ -183,7 +195,7 @@ export const useWorkingDraft = (
       sessionRef.current.timer = null;
     }
     try {
-      await flushWorkingDraft(sessionRef.current, readOnly, {
+      await flushWorkingDraft(schemaService, sessionRef.current, readOnly, {
         onConfirmed: (working) => {
           setDirtySession(equalJson(sessionRef.current.draft, working.schema) ? null : sessionRef);
           onWorkingCommittedRef.current?.(working.workingVersion, working);
@@ -201,7 +213,7 @@ export const useWorkingDraft = (
       }
       throw reason;
     }
-  }, [readOnly, sessionRef]);
+  }, [readOnly, schemaService, sessionRef]);
 
   const generation = sessionRef.current.generation;
   const onChange = (

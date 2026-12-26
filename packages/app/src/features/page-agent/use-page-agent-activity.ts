@@ -1,12 +1,16 @@
+import { useBackendServices } from '@/services/context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentRun, GetPageAgentActivityResponse } from '@origamix/shared';
-import { getPageAgentActivity } from '@/services/agent';
-import { subscribeBackendStatus } from '@/services/request';
+
 import { isRunActive } from './agent-chat-state';
 
 type ActivitySnapshot = Omit<GetPageAgentActivityResponse, 'version'>;
 
 export const usePageAgentActivity = (projectId: string, pageId: string, active: boolean) => {
+  const {
+    getPageAgentActivity,
+    client: { subscribeBackendStatus },
+  } = useBackendServices();
   const scope = useMemo(() => ({ projectId, pageId }), [projectId, pageId]);
   const transport = useRef<{
     scope: typeof scope;
@@ -56,7 +60,7 @@ export const usePageAgentActivity = (projectId: string, pageId: string, active: 
       owned.pending = read;
       return read;
     },
-    [scope],
+    [getPageAgentActivity, scope],
   );
 
   useEffect(() => {
@@ -74,7 +78,7 @@ export const usePageAgentActivity = (projectId: string, pageId: string, active: 
       window.clearTimeout(initial);
       unsubscribe();
     };
-  }, [refresh, scope]);
+  }, [refresh, scope, subscribeBackendStatus]);
 
   useEffect(() => {
     if (!active) return;

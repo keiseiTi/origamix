@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
@@ -31,6 +32,7 @@ export const ApplicationPreviewFrame = ({
   initialPageId: string;
   onExit: () => void;
 }) => {
+  const backend = useBackendServices();
   const { projectId, pages, shell, layout } = settings;
   const [requestedPageId, requestPage] = useState(initialPageId);
   const [attempt, setAttempt] = useState(0);
@@ -129,6 +131,7 @@ export const ApplicationPreviewFrame = ({
         await flushEditor(requestedPageId);
         if (discarded) return;
         const snapshot = await loadPagePreviewSnapshot(
+          backend,
           projectId,
           requestedPageId,
           usePreferencesStore.getState().theme,
@@ -182,6 +185,7 @@ export const ApplicationPreviewFrame = ({
     shell,
     settings.application,
     simulation,
+    backend,
   ]);
 
   const snapshotId = page?.snapshot.snapshotId;

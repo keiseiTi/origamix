@@ -1,7 +1,8 @@
+import type { BackendServices } from '@/services/backend';
+import { useBackendServices } from '@/services/context';
 import { useCallback, useRef, useState, type Dispatch } from 'react';
 import type { AgentChatAction } from './agent-chat-state';
 import type { AgentMessage } from '@origamix/shared';
-import { listMessages } from '@/services/agent';
 
 type ConversationMessages = {
   conversationId: string;
@@ -16,6 +17,7 @@ const mergeMessages = (existing: AgentMessage[], incoming: AgentMessage[]): Agen
 };
 
 const readConversationMessages = async (
+  listMessages: BackendServices['listMessages'],
   projectId: string,
   pageId: string,
   conversationId: string,
@@ -47,6 +49,7 @@ export const useConversationMessages = (
   captureSession: () => () => boolean,
   dispatch: Dispatch<AgentChatAction>,
 ) => {
+  const { listMessages } = useBackendServices();
   const messages = useRef<ConversationMessages | null>(null);
   const olderRequest = useRef<symbol | null>(null);
   const [hasOlderMessages, setHasOlderMessages] = useState(false);
@@ -54,8 +57,8 @@ export const useConversationMessages = (
 
   const readMessages = useCallback(
     (id: string, current: () => boolean) =>
-      readConversationMessages(projectId, pageId, id, messages.current, current),
-    [pageId, projectId],
+      readConversationMessages(listMessages, projectId, pageId, id, messages.current, current),
+    [listMessages, pageId, projectId],
   );
 
   const retainMessages = useCallback((history: ConversationMessages) => {

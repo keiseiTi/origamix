@@ -1,6 +1,6 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useState } from 'react';
 import type { AgentRun, OrigamixPageSchema } from '@origamix/shared';
-import { schemaService } from '@/services/schema';
 
 export interface AgentBaseline {
   runId: string;
@@ -24,6 +24,7 @@ export const useAgentChanges = (
   run: AgentRun | null,
   baseline: AgentBaseline | null,
 ): AgentChanges | undefined => {
+  const { schemaService } = useBackendServices();
   const [result, setResult] = useState<{
     baseline: AgentBaseline;
     hash: string;
@@ -61,6 +62,6 @@ export const useAgentChanges = (
     return () => {
       active = false;
     };
-  }, [source, hash, version, pageId, projectId, result]);
+  }, [source, hash, version, pageId, projectId, result, schemaService]);
   return source && result?.baseline === source && result.hash === hash ? result.changes : undefined;
 };

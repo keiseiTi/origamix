@@ -240,7 +240,9 @@ describe('renderer transport', () => {
     vi.stubGlobal('fetch', fetch);
     const transport = await import('@/services/request');
     const stopWatch = transport.watchBackendConnection();
-    const { subscribeAgentEvents } = await import('@/services/agent');
+    const { subscribeAgentEvents } = (await import('@/services/agent')).createAgentService(
+      transport.defaultHttpClient,
+    );
     const onEvent = vi.fn();
     const onOpen = vi.fn();
     const onError = vi.fn();
@@ -282,4 +284,60 @@ describe('renderer transport', () => {
     oldStream.close();
     newStream.close();
   });
+});
+
+it('isolates concurrent clients when a service restarts during a write and ZIP download', async () => {
+  const { createHttpClient, BackendConnectionChangedError } = await import('@/services/request');
+  const { createBackendServices } = await import('@/services/backend');
+  let restart!: () => void;
+  const authority = (name: string) => ({
+    baseUrl: '/' + name,
+    serviceInstanceId: name,
+    token: name,
+  });
+  const local = createBackendServices(
+    createHttpClient({
+      getConnection: async () => authority('local'),
+      onStatusChanged: (listener) => {
+        restart = () => listener('restarting');
+        return () => undefined;
+      },
+    }),
+  );
+  const loadRemote = vi.fn(async () => authority('remote'));
+  const remote = createBackendServices(createHttpClient({ getConnection: loadRemote }));
+  const stop = local.client.watchBackendConnection();
+  let resolve!: () => void;
+  const release = new Promise<void>((done) => {
+    resolve = done;
+  });
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    const name = url.split('/')[1];
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + name);
+    if (name === 'local') await release;
+    return Response.json({ success: true, code: 200, data: [] });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const changed = vi.fn();
+  remote.subscribeProjectPagesChanged('same', changed);
+  const write = local.projectsService.deletePage('same', 'p');
+  const download = local.downloadProjectZip('same');
+  await remote.projectsService.list();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+  restart();
+  resolve();
+  await Promise.all([
+    expect(write).rejects.toBeInstanceOf(BackendConnectionChangedError),
+    expect(download).rejects.toBeInstanceOf(BackendConnectionChangedError),
+  ]);
+  await expect(remote.projectsService.list()).resolves.toEqual([]);
+  expect(changed).not.toHaveBeenCalled();
+  expect(loadRemote).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls.map(([url]) => url).sort()).toEqual([
+    '/local/pages/delete',
+    '/local/projects/export/zip',
+    '/remote/projects/list',
+    '/remote/projects/list',
+  ]);
+  stop();
 });

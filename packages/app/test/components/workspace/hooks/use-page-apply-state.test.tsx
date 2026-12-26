@@ -12,7 +12,9 @@ const schemaMocks = vi.hoisted(() => ({
   reloadFromProject: vi.fn(),
 }));
 
-vi.mock('@/services/schema', () => ({ schemaService: schemaMocks }));
+vi.mock('@/services/schema', () => ({
+  createSchemaService: () => ({ schemaService: schemaMocks }),
+}));
 
 import { ApiRequestError } from '@/services/request';
 import { usePendingOperations } from '@/store/pending-operations';

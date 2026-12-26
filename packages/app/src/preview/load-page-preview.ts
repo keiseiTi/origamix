@@ -1,16 +1,16 @@
+import type { BackendServices } from '@/services/backend';
 import { nanoid } from 'nanoid';
 import { isPagePreviewSnapshot, type PagePreviewSnapshot } from '@origamix/shared';
-import { projectsService } from '@/services/projects';
-import { schemaService } from '@/services/schema';
 
 export const loadPagePreviewSnapshot = async (
+  backend: BackendServices,
   projectId: string,
   pageId: string,
   theme: 'light' | 'dark',
 ): Promise<PagePreviewSnapshot> => {
   const [working, stack] = await Promise.all([
-    schemaService.workingState(projectId, pageId),
-    projectsService.stack(projectId),
+    backend.schemaService.workingState(projectId, pageId),
+    backend.projectsService.stack(projectId),
   ]);
   const snapshot = {
     snapshotId: nanoid(),

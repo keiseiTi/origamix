@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
 import {
@@ -13,7 +14,7 @@ import {
   Switch,
 } from '@origamix/ui';
 import type { ProjectSettings } from '@origamix/shared';
-import { projectsService } from '@/services/projects';
+
 import { useWorkspaceStore } from '@/store/workspace';
 
 export const EditProjectModal = ({
@@ -25,6 +26,7 @@ export const EditProjectModal = ({
   initialName: string;
   onClose: () => void;
 }) => {
+  const { projectsService } = useBackendServices();
   const [name, setName] = useState(initialName);
   const [settings, setSettings] = useState<ProjectSettings>();
   const [external, setExternal] = useState(false);
@@ -56,7 +58,7 @@ export const EditProjectModal = ({
     return () => {
       current = false;
     };
-  }, [projectId, attempt]);
+  }, [projectId, attempt, projectsService]);
 
   const save = async () => {
     if (busy || (!settings && !external)) return;

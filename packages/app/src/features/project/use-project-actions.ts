@@ -1,6 +1,7 @@
+import { useBackendServices } from '@/services/context';
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { projectsService } from '@/services/projects';
+
 import {
   flushEditor,
   projectTabId,
@@ -22,6 +23,7 @@ export interface PendingProjectInitialization {
 }
 
 export const useProjectActions = (input: ProjectActionsInput) => {
+  const { projectsService } = useBackendServices();
   const { projects, setProjects, removePages } = useWorkspaceStore(
     useShallow((state) => ({
       projects: state.projects,

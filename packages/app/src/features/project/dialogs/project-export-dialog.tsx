@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 import {
   Button,
@@ -8,11 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@origamix/ui';
-import { schemaService } from '@/services/schema';
-import { projectsService } from '@/services/projects';
+
 import { useState, useRef, useEffect } from 'react';
 import { ApiRequestError } from '@/services/request';
-import { downloadProjectZip } from '@/services/project-export';
 
 export const ProjectExportDialog = ({
   webHost,
@@ -29,6 +28,7 @@ export const ProjectExportDialog = ({
   onClose: () => void;
   onSelectPage: (pageId: string) => void;
 }) => {
+  const { projectsService, schemaService, downloadProjectZip } = useBackendServices();
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState<{ pageId: string; name: string }[]>([]);
 
@@ -67,7 +67,7 @@ export const ProjectExportDialog = ({
     return () => {
       active = false;
     };
-  }, [projectId, attempt]);
+  }, [projectId, attempt, projectsService, schemaService]);
   const blocked = report?.filter((row) => row.issues.length).length;
   const download = async () => {
     setBusy(true);

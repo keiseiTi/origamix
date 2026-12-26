@@ -1,11 +1,12 @@
+import { useBackendServices } from '@/services/context';
 import { createRevisionActions } from './page-revision-actions';
 import { toast } from '@/lib/workbench-toast';
 import { nanoid } from 'nanoid';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { schemaService } from '@/services/schema';
+
 import type { ReloadFromProjectRequest } from '@origamix/shared';
 import { pageOperationKey, usePendingOperations } from '@/store/pending-operations';
-import { isMutationRejected, subscribeBackendReady } from '@/services/request';
+import { isMutationRejected } from '@/services/request';
 import type { useWorkingDraft } from '@/features/editor/use-working-draft';
 
 export type PageApplyStatus =
@@ -43,6 +44,10 @@ export const usePageApplyState = ({
   onSchemaCommitted: (signal: number | symbol) => void;
   onWorkingObserved?: (version: number) => void;
 }) => {
+  const {
+    schemaService,
+    client: { subscribeBackendReady },
+  } = useBackendServices();
   const pageKey = pageOperationKey(projectId, pageId);
   const pendingApply = usePendingOperations((state) => state.applies[pageKey]);
   const [applyState, setApplyState] = useState<{
@@ -114,7 +119,7 @@ export const usePageApplyState = ({
     } catch {
       publish('error');
     }
-  }, [isWeb, onWorkingObserved, pageId, projectId, setApplyStatus]);
+  }, [isWeb, onWorkingObserved, pageId, projectId, schemaService, setApplyStatus]);
 
   useEffect(() => {
     if (!active) return;
@@ -143,7 +148,7 @@ export const usePageApplyState = ({
   useEffect(() => {
     if (!active) return;
     return subscribeBackendReady(() => void refreshApplyState());
-  }, [active, refreshApplyState]);
+  }, [active, refreshApplyState, subscribeBackendReady]);
 
   const applyPage = async (): Promise<void> => {
     const requestPageKey = pageOperationKey(projectId, pageId);
@@ -215,7 +220,7 @@ export const usePageApplyState = ({
     applyStatus,
     refreshApplyState,
     // eslint-disable-next-line react-hooks/refs
-    ...createRevisionActions({
+    ...createRevisionActions(schemaService, {
       projectId,
       pageId,
       working,

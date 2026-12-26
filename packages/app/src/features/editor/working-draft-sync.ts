@@ -1,9 +1,10 @@
+import type { BackendServices } from '@/services/backend';
 import { equalJson, type OrigamixPageSchema } from '@origamix/shared';
-import { schemaService } from '@/services/schema';
+
 import { isMutationRejected } from '@/services/request';
 import { createWorkingTransaction } from './create-working-transaction';
 
-export type WorkingState = Awaited<ReturnType<typeof schemaService.workingState>>;
+export type WorkingState = Awaited<ReturnType<BackendServices['schemaService']['workingState']>>;
 
 export type Session = {
   scope: {
@@ -47,6 +48,7 @@ const confirmWorking = (session: Session, working: WorkingState, events: DraftEv
 };
 
 const reconcileWrite = async (
+  schemaService: BackendServices['schemaService'],
   session: Session,
   candidate: OrigamixPageSchema,
   events: DraftEvents,
@@ -61,7 +63,12 @@ const reconcileWrite = async (
   session.uncertainSchema = null;
 };
 
-const commitDraft = async (session: Session, draft: OrigamixPageSchema, events: DraftEvents) => {
+const commitDraft = async (
+  schemaService: BackendServices['schemaService'],
+  session: Session,
+  draft: OrigamixPageSchema,
+  events: DraftEvents,
+) => {
   const candidate = structuredClone(draft);
   const transaction = createWorkingTransaction(
     {
@@ -90,6 +97,7 @@ const commitDraft = async (session: Session, draft: OrigamixPageSchema, events: 
 
 // Each waiter rechecks the latest draft after the shared operation settles.
 export const flushWorkingDraft = async (
+  schemaService: BackendServices['schemaService'],
   session: Session,
   readOnly: boolean,
   events: DraftEvents,
@@ -100,11 +108,12 @@ export const flushWorkingDraft = async (
       continue;
     }
     let work: Promise<void>;
-    if (session.uncertainSchema) work = reconcileWrite(session, session.uncertainSchema, events);
+    if (session.uncertainSchema)
+      work = reconcileWrite(schemaService, session, session.uncertainSchema, events);
     else {
       if (!session.draft || equalJson(session.draft, session.confirmedWorkingSchema)) return;
       if (readOnly) throw new Error('当前页面暂时只读，请稍后再试');
-      work = commitDraft(session, session.draft, events);
+      work = commitDraft(schemaService, session, session.draft, events);
     }
     const pending = work
       .then(() => {

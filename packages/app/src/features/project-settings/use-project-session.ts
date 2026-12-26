@@ -1,7 +1,5 @@
-import {
-  notifyProjectPagesChanged,
-  subscribeProjectPagesChanged,
-} from '@/services/project-page-events';
+import { useBackendServices } from '@/services/context';
+
 import { toast } from '@/lib/workbench-toast';
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import {
@@ -13,7 +11,7 @@ import {
   projectShellIssue,
   type ProjectSettings,
 } from '@origamix/shared';
-import { projectsService } from '@/services/projects';
+
 import { ApiRequestError } from '@/services/request';
 import { useWorkspaceStore } from '@/store/workspace';
 import { reconcileProjectSettings } from './reconcile-project';
@@ -26,6 +24,8 @@ const hasChanges = ({ draft, baseline }: { draft: ProjectSettings; baseline: Pro
 
 /** One retained draft shared by the form and layout renderer. */
 export const useProjectSettingsSession = (projectId: string) => {
+  const { projectsService, notifyProjectPagesChanged, subscribeProjectPagesChanged } =
+    useBackendServices();
   const [form, renderForm] = useState<{
     draft: ProjectSettings;
     baseline: ProjectSettings;
@@ -75,14 +75,14 @@ export const useProjectSettingsSession = (projectId: string) => {
       generation.current += 1;
       controller.abort();
     };
-  }, [projectId, attempt, publish]);
+  }, [projectId, attempt, publish, projectsService]);
 
   const hasDraft = Boolean(draft);
   const [pageChanges, setPageChanges] = useState(0);
   const observedPageChanges = useRef(0);
   useEffect(
     () => subscribeProjectPagesChanged(projectId, () => setPageChanges((value) => value + 1)),
-    [projectId],
+    [projectId, subscribeProjectPagesChanged],
   );
   useEffect(() => {
     if (busy || !hasDraft || pageChanges === observedPageChanges.current) return;
@@ -113,7 +113,7 @@ export const useProjectSettingsSession = (projectId: string) => {
     return () => {
       disposed = true;
     };
-  }, [busy, hasDraft, pageChanges, projectId, publish]);
+  }, [busy, hasDraft, pageChanges, projectId, projectsService, publish]);
 
   const readDraft = () => {
     const form = formRef.current;

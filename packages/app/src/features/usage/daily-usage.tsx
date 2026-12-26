@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, type BarRectangleItem } from 'recharts';
@@ -12,7 +13,7 @@ import {
   Spinner,
 } from '@origamix/ui';
 import type { AgentDailyUsage, AgentTokenUsage, AgentUsageScope } from '@origamix/shared';
-import { agentUsageService, usageTimeZone } from '@/services/agent-usage';
+import { usageTimeZone } from '@/services/agent-usage';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from './chart';
 import { compactTokens, formatTokens, totalTokens } from './format';
 
@@ -43,6 +44,7 @@ export const DailyUsage = ({
 }: {
   initialScope?: AgentUsageScope;
 }): React.JSX.Element => {
+  const { agentUsageService } = useBackendServices();
   const [scope, setScope] = useState(initialScope);
   const [days, setDays] = useState<1 | 7 | 30>(7);
   const [detailDate, setDetailDate] = useState<string>();
@@ -74,7 +76,7 @@ export const DailyUsage = ({
     return () => {
       active = false;
     };
-  }, [days, timeZone, scope, detailDate, chartKey, queryKey]);
+  }, [days, timeZone, scope, detailDate, chartKey, queryKey, agentUsageService]);
 
   const summary = response?.chartKey === chartKey ? response.data : undefined;
   const details = response?.queryKey === queryKey ? response.data.projects : undefined;

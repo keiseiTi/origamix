@@ -1,6 +1,7 @@
+import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState } from 'react';
-import { projectsService } from '@/services/projects';
+
 import { useEffect } from 'react';
 import { Folder, File, LogIn, Plus } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -29,6 +30,7 @@ const ProjectNavigationRow = ({
   project: ProjectItem;
   activePageId: string | null;
 }): React.JSX.Element => {
+  const { projectsService } = useBackendServices();
   const nameColor = project.manifestMissing ? ' text-red-700 dark:text-red-400' : '';
   const [metadataError, setMetadataError] = useState<string>();
   const [metadataAttempt, setMetadataAttempt] = useState(0);
@@ -61,7 +63,7 @@ const ProjectNavigationRow = ({
     return () => {
       current = false;
     };
-  }, [project.id, project.manifestMissing, project.runtime, metadataAttempt]);
+  }, [project.id, project.manifestMissing, project.runtime, metadataAttempt, projectsService]);
 
   useErrorToast(project.manifestMissing ? undefined : metadataError);
 

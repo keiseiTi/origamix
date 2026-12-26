@@ -1,9 +1,11 @@
+import { useBackendServices } from '@/services/context';
 import { useEffect, useMemo, useState } from 'react';
 import type { EditorMaterialRegistration } from '@origamix/editor';
-import { projectsService } from '@/services/projects';
+
 import { loadEditorMaterials, loadRuntimeMaterials } from './loaders';
 
 export const useEditorMaterials = (projectId: string, enabled: boolean) => {
+  const { projectsService } = useBackendServices();
   const [attempt, setAttempt] = useState(0);
   const scope = useMemo(() => ({ projectId, attempt }), [projectId, attempt]);
   const [result, setResult] = useState<{
@@ -37,7 +39,7 @@ export const useEditorMaterials = (projectId: string, enabled: boolean) => {
     return () => {
       active = false;
     };
-  }, [scope, enabled]);
+  }, [scope, enabled, projectsService]);
 
   return {
     registration: result?.scope === scope ? result.registration : undefined,

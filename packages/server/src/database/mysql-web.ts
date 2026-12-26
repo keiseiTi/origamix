@@ -141,33 +141,61 @@ const schemaDigest = async (connection: PoolConnection): Promise<string> => {
   return hash.digest('hex');
 };
 
-const initializeWebDatabase = async (connection: PoolConnection): Promise<void> => {
+export interface DatabaseExtension {
+  readonly tables: readonly string[];
+  initialize: (connection: PoolConnection) => Promise<void>;
+}
+
+const listTables = async (connection: PoolConnection) => {
   const [found] = await connection.query<(RowDataPacket & { name: string })[]>(
     `SELECT TABLE_NAME AS name FROM INFORMATION_SCHEMA.TABLES
      WHERE TABLE_SCHEMA = DATABASE()`,
   );
-  const names = found.map(({ name }) => name).sort();
-  if (!names.length) {
+  return found.map(({ name }) => name).sort();
+};
+const initializeWebDatabase = async (
+  connection: PoolConnection,
+  extensions: readonly DatabaseExtension[],
+): Promise<void> => {
+  const extra = extensions.flatMap((extension) => extension.tables);
+  if (
+    new Set(extra).size !== extra.length ||
+    extra.some((name) => !/^ext_[a-z][a-z0-9_]{0,59}$/.test(name) || tableNames.includes(name))
+  )
+    throw new Error('扩展数据表名称无效或重复');
+  const existing = await listTables(connection);
+  const names = existing.filter((name) => !extra.includes(name));
+
+  if (!existing.length) {
     await connection.query(versionDdl);
     for (const sql of tables) await connection.query(sql);
     await webQueries(connection)
       .insert(webVersion)
       .values({ id: 1, version, schemaDigest: await schemaDigest(connection) });
-    return;
+  } else {
+    if (!names.includes(versionTable)) throw new Error('Web MySQL 数据库缺少版本信息');
+    const [marker] = await webQueries(connection)
+      .select()
+      .from(webVersion)
+      .where(eq(webVersion.id, 1));
+    if (!marker) throw new Error('Web MySQL 数据库缺少版本信息');
+    if (marker.version !== version) throw new Error('Web MySQL 数据库版本不受当前应用支持');
+    if (
+      JSON.stringify(names) !== JSON.stringify(tableNames) ||
+      marker.schemaDigest !== (await schemaDigest(connection))
+    )
+      throw new Error('Web MySQL 数据库结构与当前版本不一致');
   }
-
-  if (!names.includes(versionTable)) throw new Error('Web MySQL 数据库缺少版本信息');
-  const [marker] = await webQueries(connection)
-    .select()
-    .from(webVersion)
-    .where(eq(webVersion.id, 1));
-  if (!marker) throw new Error('Web MySQL 数据库缺少版本信息');
-  if (marker.version !== version) throw new Error('Web MySQL 数据库版本不受当前应用支持');
+  if (!extensions.length) return;
+  // Only declared extension tables may coexist with the exact core schema.
+  const before = await schemaDigest(connection);
+  for (const extension of extensions) await extension.initialize(connection);
   if (
-    JSON.stringify(names) !== JSON.stringify(tableNames) ||
-    marker.schemaDigest !== (await schemaDigest(connection))
+    JSON.stringify(await listTables(connection)) !==
+      JSON.stringify([...tableNames, ...extra].sort()) ||
+    before !== (await schemaDigest(connection))
   )
-    throw new Error('Web MySQL 数据库结构与当前版本不一致');
+    throw new Error('Web MySQL 扩展数据库结构不一致');
 };
 
 const databaseStartupError = (error: unknown): unknown => {
@@ -175,7 +203,10 @@ const databaseStartupError = (error: unknown): unknown => {
   return code ? new Error(`无法初始化 Web MySQL 数据库（${code}）`) : error;
 };
 
-export const openWebDatabase = async (uri: string): Promise<Pool> => {
+export const openWebDatabase = async (
+  uri: string,
+  extensions: readonly DatabaseExtension[] = [],
+): Promise<Pool> => {
   let url: URL;
   try {
     url = new URL(uri);
@@ -199,7 +230,7 @@ export const openWebDatabase = async (uri: string): Promise<Pool> => {
         [lock],
       );
       if (rows[0].acquired !== 1) throw new Error('Web MySQL 数据库正在初始化');
-      await initializeWebDatabase(connection);
+      await initializeWebDatabase(connection, extensions);
     } finally {
       connection.destroy();
     }

@@ -1,9 +1,14 @@
-import { BackendConnectionChangedError, subscribeBackendStatus } from '@/services/request';
+import { useBackendServices } from '@/services/context';
+import { BackendConnectionChangedError } from '@/services/request';
 import { useEffect } from 'react';
-import { projectsService } from '@/services/projects';
+
 import { useWorkspaceStore } from '@/store/workspace';
 
 export const useWorkspaceInitialization = (): void => {
+  const {
+    projectsService,
+    client: { subscribeBackendStatus },
+  } = useBackendServices();
   useEffect(() => {
     let active = true;
     let sequence = 0;
@@ -50,5 +55,5 @@ export const useWorkspaceInitialization = (): void => {
       unsubscribe();
       active = false;
     };
-  }, []);
+  }, [projectsService, subscribeBackendStatus]);
 };

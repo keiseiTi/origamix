@@ -1,3 +1,4 @@
+import { useBackendServices } from '@/services/context';
 import type { RuntimeObservation } from '@origamix/runtime';
 import { parsePreviewObservation } from '@/preview/observation-protocol';
 import { nanoid } from 'nanoid';
@@ -9,7 +10,7 @@ import {
   closePreviewPort,
   readPreviewFrameMessage,
 } from '@/preview/frame-channel';
-import { runtimeService } from '@/services/runtime';
+
 import { loadPagePreviewSnapshot } from '@/preview/load-page-preview';
 import type { AppTheme } from '@/store/preferences';
 
@@ -46,6 +47,8 @@ export const usePreviewChannel = ({
   externalWorkingChange,
   theme,
 }: PreviewChannelOptions) => {
+  const backend = useBackendServices();
+  const { runtimeService } = backend;
   const [frameKey, setFrameKey] = useState<string | null>(active ? '' : null);
   if (active && frameKey === null) setFrameKey('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -128,7 +131,7 @@ export const usePreviewChannel = ({
       const requestGeneration = ++generation.current;
       setRefreshing(true);
       try {
-        const next = await loadPagePreviewSnapshot(projectId, pageId, theme);
+        const next = await loadPagePreviewSnapshot(backend, projectId, pageId, theme);
         if (requestGeneration !== generation.current) return;
         apply(next);
         setError(null);
@@ -140,7 +143,7 @@ export const usePreviewChannel = ({
         if (requestGeneration === generation.current) setRefreshing(false);
       }
     },
-    [pageId, projectId, theme],
+    [backend, pageId, projectId, theme],
   );
 
   const refresh = () => readSnapshot(replaceSnapshot);
@@ -209,7 +212,7 @@ export const usePreviewChannel = ({
           setError(reason instanceof Error ? reason.message : '无法记录页面渲染状态');
       }
     },
-    [projectId],
+    [projectId, runtimeService],
   );
 
   useEffect(() => {
