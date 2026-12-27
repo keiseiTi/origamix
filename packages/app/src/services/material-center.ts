@@ -7,11 +7,11 @@ export const createMaterialCenter = ({ readRequest, request }: HttpClient) => {
     list: () =>
       readRequest<{ builtin: MaterialPackage[]; items: MaterialPackage[] }>(path + 'list'),
     publish: (item: MaterialPackage) => request(path + 'publish', { item }),
-    remove: (key: string) => request(path + 'remove', { key }),
+    remove: (item: MaterialPackage) => request(path + 'remove', { item }),
     installed: (projectId: string) =>
       readRequest<MaterialPackage[]>(path + 'installed', { projectId }),
-    install: async (projectId: string, key: string) => {
-      await request(path + 'install', { projectId, key });
+    install: async (projectId: string, item: MaterialPackage) => {
+      await request(path + 'install', { projectId, item });
       for (const notify of listeners) notify(projectId);
     },
     subscribe: (notify: (projectId: string) => void) => {

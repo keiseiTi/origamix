@@ -434,3 +434,13 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 物料中心使用 v1 的 material_library 表。桌面端存于本地 SQLite，Web 按当前用户隔离。使用匹配当前定义的空库初始化，未提供升级脚本。物料接口统一由 /api/v1/extensions/materials/ 下的 list、publish、remove、installed、install 处理。
 
 安装会固定物料包副本。桌面项目写入 src/components/origamix，Web 导出时生成相同文件。页面保存时校验引用内容与已安装版本，运行依赖页面中的副本。直接编辑导出脚本不会改写已保存的页面。需要更新时应发布新版本、安装并替换页面引用。
+
+### 源码交付回归
+
+在仓库根目录完成公共包构建后执行 `pnpm --filter @origamix/server test:delivery`。检查使用两个独立 SQLite 数据库，覆盖物料安装、未保存草稿拦截、历史版本恢复、模板完整性、项目 ZIP 导出、桌面重开和导出源码构建。临时目录在结束后移除。
+
+默认使用模板工作区已安装的依赖进行离线构建。执行 `pnpm --filter @origamix/server test:delivery --registry` 可验证包源安装，需要对应版本的公共包已发布。该检查不启动 HTTP 服务。
+
+### 物料副本与项目互斥
+
+`materials/install` 接收 `{ projectId, item }`，`materials/remove` 接收 `{ item }`。传入列表中选中的完整物料包。若同名同版本已被替换，服务端返回 409，客户端应刷新列表并让用户重新选择。安装物料和删除项目与同一项目的 Project Agent 执行互斥。

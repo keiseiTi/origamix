@@ -93,7 +93,9 @@ export const MaterialCenter = () => {
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   );
-  const canInstall = project && workspace.permissions?.project(project).edit !== false;
+  const canInstall =
+    projects.some((p) => p.id === project) &&
+    workspace.permissions?.project(project).edit !== false;
   return (
     <main className='mx-auto max-w-6xl space-y-5 p-5 text-foreground'>
       <header className='flex flex-wrap items-center justify-between gap-3'>
@@ -276,7 +278,7 @@ export const MaterialCenter = () => {
                     size='sm'
                     disabled={busy || !canInstall || exists}
                     onClick={() =>
-                      void run(() => api.install(project, key), '安装完成，已有页面保持原版本')
+                      void run(() => api.install(project, item), '安装完成，已有页面保持原版本')
                     }
                   >
                     {exists ? '已安装' : '安装到项目'}
@@ -313,7 +315,7 @@ export const MaterialCenter = () => {
                     onClick={() => {
                       if (window.confirm('从中心删除 ' + key + '？已安装的项目不受影响。'))
                         void run(async () => {
-                          await api.remove(key);
+                          await api.remove(item);
                         }, '已从中心删除');
                     }}
                   >

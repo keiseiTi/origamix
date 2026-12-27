@@ -1,6 +1,11 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
-import { instantiateBlock, BlockDefinitionSchema, type BlockDefinition } from '../block/block.ts';
+import {
+  validBlockParameters,
+  instantiateBlock,
+  BlockDefinitionSchema,
+  type BlockDefinition,
+} from '../block/block.ts';
 import {
   type OrigamixPageSchema,
   MaterialImportSchema,
@@ -38,6 +43,7 @@ export const isMaterialPackage = (input: unknown): input is MaterialPackage => {
   if (input.kind === 'schema')
     return (
       isPageSchema(input.block.schema) &&
+      validBlockParameters(input.block) &&
       !input.block.schema.imports?.length &&
       JSON.stringify(input.block).length <= 262144
     );
@@ -148,6 +154,16 @@ export const expandMaterialReferences = (page: OrigamixPageSchema): OrigamixPage
     )
       throw Error('Schema 引用无效');
     const values = props.parameters as Record<string, string>;
+    if (
+      !values ||
+      typeof values !== 'object' ||
+      Array.isArray(values) ||
+      Object.keys(values).length !== block.parameters.length ||
+      block.parameters.some(
+        (_, i) => typeof values['p' + i] !== 'string' || !values['p' + i]?.trim(),
+      )
+    )
+      throw Error('引用参数缺失或无效');
     const parameters = Object.fromEntries(
       block.parameters.map((p, i) => [p.name, values['p' + i]]),
     );

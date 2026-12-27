@@ -8,7 +8,7 @@ type Pages = NonNullable<AppExtensions['routes']>;
 
 // A single route keeps the workbench, including unsaved tab-local state, mounted on Back/Forward.
 export const ExtensionPage = ({ pages }: { pages: Pages }) => {
-  const { runWorkspaceTransition } = useWorkbench();
+  const { runWorkspaceTransition, instanceId } = useWorkbench();
   const location = useLocation();
   const navigate = useNavigate();
   const page = pages.find((item) => item.path === location.pathname);
@@ -47,7 +47,7 @@ export const ExtensionPage = ({ pages }: { pages: Pages }) => {
       <DialogContent className='flex h-dvh w-screen max-w-none flex-col rounded-none sm:max-w-none'>
         <DialogTitle>{page.label}</DialogTitle>
         <div className='min-h-0 flex-1 overflow-auto'>
-          <page.component />
+          <page.component key={instanceId} />
         </div>
       </DialogContent>
     </Dialog>

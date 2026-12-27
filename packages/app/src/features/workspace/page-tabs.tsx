@@ -51,7 +51,12 @@ export const PageTabs = ({ onSelect, onClose }: PageTabsProps): React.JSX.Elemen
         />
       )}
       {navigation?.entries.map(({ workbench }) => (
-        <TabGroup key={workbench.key} workbench={workbench} onSelect={onSelect} onClose={onClose} />
+        <TabGroup
+          key={workbench.instanceId}
+          workbench={workbench}
+          onSelect={onSelect}
+          onClose={onClose}
+        />
       ))}
       <span
         aria-hidden='true'

@@ -68,7 +68,14 @@ it('settles a project deadline as a failure and releases the project for the nex
       clientRequestId: 'deadline',
       message: '创建列表',
     });
+    const install = vi.fn(async () => {});
+    await expect(service.withIdleProject(projectId, install)).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    expect(install).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(90 * 60_000);
+    await service.withIdleProject(projectId, install);
+    expect(install).toHaveBeenCalledTimes(1);
     await expect(service.getRun(projectId, first.runId)).resolves.toMatchObject({
       status: 'failed',
       error: expect.stringContaining('90 分钟'),

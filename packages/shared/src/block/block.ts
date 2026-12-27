@@ -35,6 +35,25 @@ interface BlockInput {
   createId: () => string;
   createElementId: (type: string, isTaken: (id: string) => boolean) => string;
 }
+const parameterTarget = (schema: OrigamixPageSchema, path: string[]) => {
+  let target: unknown = schema;
+  for (const [index, key] of path.entries()) {
+    if (
+      ['__proto__', 'constructor', 'prototype'].includes(key) ||
+      !target ||
+      typeof target !== 'object' ||
+      !Object.hasOwn(target, key)
+    )
+      return;
+    const record = target as Record<string, unknown>;
+    if (index === path.length - 1) return record;
+    target = record[key];
+  }
+};
+export const validBlockParameters = (block: BlockDefinition) =>
+  new Set(block.parameters.map((p) => p.name)).size === block.parameters.length &&
+  block.parameters.every((p) => p.paths.every((path) => !!parameterTarget(block.schema, path)));
+
 const prepareFragment = (input: BlockInput) => {
   const { block, schema, parentId } = input;
   if (!Check(BlockDefinitionSchema, block) || !isPageSchema(block.schema) || !isPageSchema(schema))
@@ -53,26 +72,9 @@ const prepareFragment = (input: BlockInput) => {
     const value = input.parameters[parameter.name]?.trim();
     if (!value) throw new Error(`请配置${parameter.label}`);
     for (const path of parameter.paths) {
-      let target: unknown = fragment;
-      for (const key of path.slice(0, -1)) {
-        if (
-          ['__proto__', 'constructor', 'prototype'].includes(key) ||
-          !target ||
-          typeof target !== 'object' ||
-          !Object.hasOwn(target, key)
-        )
-          throw new Error('模块参数路径无效');
-        target = (target as Record<string, unknown>)[key];
-      }
-      const key = path.at(-1)!;
-      if (
-        ['__proto__', 'constructor', 'prototype'].includes(key) ||
-        !target ||
-        typeof target !== 'object' ||
-        !Object.hasOwn(target, key)
-      )
-        throw new Error('模块参数路径无效');
-      (target as Record<string, unknown>)[key] = value;
+      const target = parameterTarget(fragment, path);
+      if (!target) throw new Error('模块参数路径无效');
+      target[path.at(-1)!] = value;
     }
   }
   return fragment;

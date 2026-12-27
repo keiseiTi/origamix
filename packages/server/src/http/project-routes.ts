@@ -81,7 +81,7 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     '/api/v1/projects/delete',
     { schema: { body: ProjectScopeSchema } },
     route<Static<typeof ProjectScopeSchema>>(async ({ body }) => {
-      await projectAgent.deleteProject(body.projectId, () =>
+      await projectAgent.withIdleProject(body.projectId, () =>
         projectService.deleteProject(body.projectId),
       );
       return { deleted: true as const };

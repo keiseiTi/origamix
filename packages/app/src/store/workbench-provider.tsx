@@ -90,7 +90,7 @@ export const WorkbenchProvider = ({
   return (
     <NavigationContext.Provider value={{ active, entries, select }}>
       {entries.map((entry) => (
-        <WorkspaceScope key={entry.workbench.key} entry={entry}>
+        <WorkspaceScope key={entry.workbench.instanceId} entry={entry}>
           <InitializeWorkspace entry={entry} />
         </WorkspaceScope>
       ))}

@@ -11,7 +11,6 @@ import {
   resolveMaterial,
   resolveInstalledMaterials,
   expandMaterialReferences,
-  materialKey,
   validatePage,
   schemaMaterial,
   type MaterialPackage,
@@ -24,7 +23,10 @@ import { ProjectService } from '@/projects/desktop/project-service';
 import { ProjectManifestStore } from '@/projects/desktop/project-manifest-store';
 import { createInitialPageSchema } from '@/projects/shared/page-creation';
 import { applySchemaOperationBatch } from '@/schema/schema-operation-engine';
-import { validatePageAgainstMaterials } from '@/schema/validation/material-validation';
+import {
+  defaultMaterialValidationRuntime,
+  validatePageAgainstMaterials,
+} from '@/schema/validation/material-validation';
 import { getManifestMaterials } from '@/projects/shared/project-materials';
 import { buildProjectSnapshot } from '@/projects/export/project-export-snapshot';
 import { buildProjectZip } from '@/projects/export/project-export-zip';
@@ -76,6 +78,28 @@ describe('material center', () => {
     expect(second.imports).toHaveLength(1);
     expect(Object.values(resolved.elements).some((e) => e.type === 'list')).toBe(true);
   });
+  it('rejects unusable parameters before a material reaches preview', () => {
+    const block = antdBlocks.find((b) => b.id === 'basic-list')!;
+    const item = schemaMaterial(block, '1.0.0');
+    const { schema, rootId } = insert(resolveMaterial(item, 'reference'));
+    const materials = { ...defaultMaterialValidationRuntime, installed: [item] };
+    const validate = () => validatePageAgainstMaterials(schema, [materials.materialSet], materials);
+    expect(validate().errors).toEqual([]);
+    schema.elements[rootId]!.props.bundle = JSON.stringify({
+      ...block,
+      parameters: [
+        { name: 'title', label: '标题', paths: [['elements', 'missing', 'props', 'title']] },
+      ],
+    });
+    const malformed = schemaMaterial(
+      JSON.parse(String(schema.elements[rootId]!.props.bundle)),
+      '1.0.0',
+    );
+    expect(isMaterialPackage(malformed)).toBe(false);
+    schema.elements[rootId]!.props.bundle = JSON.stringify(block);
+    schema.elements[rootId]!.props.parameters = { unknown: 'ignored' };
+    expect(validate().valid).toBe(false);
+  });
   it('retains project copies after center removal and exports a desktop-readable snapshot', async () => {
     const root = await mkdtemp(join(tmpdir(), 'om-center-'));
     const database = new ApplicationDatabase(':memory:');
@@ -98,7 +122,13 @@ describe('material center', () => {
           ),
         ).toBe(widget.source);
       }
-      await library.remove(materialKey(widget));
+      await library.remove(widget);
+      const replacement = { ...widget, title: '替换版本' };
+      await library.publish(replacement);
+      await expect(library.selected(widget)).rejects.toThrow('内容已变化');
+      await expect(library.remove(widget)).rejects.toThrow('内容已变化');
+      expect(await library.selected(replacement)).toEqual(replacement);
+      await library.remove(replacement);
       expect(await library.list()).toEqual([]);
       const manifest = await new ProjectManifestStore().readManifest(join(root, 'alpha'));
       expect(await service.installedMaterials(manifest.projectId)).toEqual([widget]);
@@ -123,6 +153,9 @@ describe('material center', () => {
       expect(JSON.parse(strFromU8(files['origamix.project.json']!)).installedMaterials).toEqual([
         widget,
       ]);
+      schema.elements[rootId]!.props.settings = '[]';
+      expect(validate().valid).toBe(false);
+      schema.elements[rootId]!.props.settings = '{}';
       schema.elements[rootId]!.props.bundle = 'other';
       expect(validate().valid).toBe(false);
     } finally {

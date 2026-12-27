@@ -16,6 +16,16 @@ import {
 import type { AgentMessage, AgentRunStatus } from '@origamix/shared';
 
 // mysql-web.ts owns bootstrapping and the physical DDL checks.
+export const webMaterialLibrary = mysqlTable(
+  'material_library',
+  {
+    owner: varchar({ length: 128 }).notNull(),
+    id: varchar({ length: 165 }).notNull(),
+    document: longtext().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.owner, t.id] })],
+);
+
 export const webVersion = mysqlTable('version', {
   id: tinyint().primaryKey(),
   version: int().notNull(),

@@ -148,7 +148,12 @@ export const startWebServer = async (
     });
 
     const server = createHttpServer({
-      extensions: withMaterialRoutes(webLibrary(pool), projects, input.extensions),
+      extensions: withMaterialRoutes(
+        webLibrary(pool),
+        projects,
+        projectAgent.withIdleProject,
+        input.extensions,
+      ),
       withActor,
       identity: input.identity,
       accessPolicy: input.accessPolicy,

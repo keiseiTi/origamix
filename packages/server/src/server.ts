@@ -120,7 +120,12 @@ export const startServer = async (input: {
     });
     await projectAgent.recover();
     const server = createHttpServer({
-      extensions: withMaterialRoutes(localLibrary(database), projectService, input.extensions),
+      extensions: withMaterialRoutes(
+        localLibrary(database),
+        projectService,
+        projectAgent.withIdleProject,
+        input.extensions,
+      ),
       desktopToken: input.desktopToken,
       serviceInstanceId: input.serviceInstanceId,
       allowedOrigins: input.allowedOrigins,

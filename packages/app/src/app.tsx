@@ -18,7 +18,7 @@ import { useWorkspacePageController } from '@/features/workspace/hooks/use-works
 import { AppLayout } from '@/features/workspace/app-layout';
 
 const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element => {
-  const { key } = useWorkbench();
+  const { instanceId: key } = useWorkbench();
   const sidebarRef = useRef<SidebarNavigationHandle>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('profile');

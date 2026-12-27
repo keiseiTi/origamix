@@ -33,7 +33,7 @@ export const Workspace = ({
       </header>
       <div className='relative flex min-h-0 min-w-0 flex-1'>
         {navigation?.entries.map((entry) => (
-          <WorkspaceScope key={entry.workbench.key} entry={entry}>
+          <WorkspaceScope key={entry.workbench.instanceId} entry={entry}>
             <RetainedContent {...contentProps} visible={entry === navigation.active} />
           </WorkspaceScope>
         ))}

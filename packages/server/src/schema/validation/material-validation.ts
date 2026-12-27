@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { loadProjectMaterials } from '../../projects/desktop/load-project-materials';
-import { isFlowNodeProps, type FlowNodeType, type OrigamixPageSchema } from '@origamix/shared';
+import {
+  expandMaterialReferences,
+  isFlowNodeProps,
+  type FlowNodeType,
+  type OrigamixPageSchema,
+} from '@origamix/shared';
 import { validateFlowReferences } from './flow-reference-validation';
 import { builtinProjectMaterials } from '../../projects/shared/project-materials';
 import {
@@ -33,6 +38,24 @@ export const validatePageAgainstMaterials = (
   errors.push(
     ...validateFlowReferences(schema, runtime.registry, executableFlowIds, runtime.navigation),
   );
+  // Validate the same expanded tree the runtime executes, including parameter substitutions.
+  if (!errors.length && Object.values(schema.elements).some((e) => e.type === 'schemaReference')) {
+    try {
+      const expanded = expandMaterialReferences(schema);
+      if (Object.values(expanded.elements).some((e) => e.type === 'schemaReference'))
+        throw Error('不支持嵌套引用');
+      return validatePageAgainstMaterials(
+        expanded,
+        projectMaterialSets,
+        runtime,
+        executableFlowIds,
+      );
+    } catch {
+      errors.push(
+        error('INVALID_MATERIAL_PROPS', '/elements', 'Schema 物料无法展开，请检查参数和引用内容'),
+      );
+    }
+  }
   return { valid: errors.length === 0, errors };
 };
 
@@ -86,8 +109,7 @@ const validateElementProps = (
   for (const [elementId, element] of Object.entries(schema.elements)) {
     if (
       (element.type === 'umd' || element.type === 'schemaReference') &&
-      runtime.installed &&
-      !runtime.installed.some(
+      !runtime.installed?.some(
         (m) =>
           (m.kind === 'umd' ? element.type === 'umd' : element.type === 'schemaReference') &&
           m.name === element.props.materialName &&
@@ -106,6 +128,27 @@ const validateElementProps = (
           element.type,
         ),
       );
+    }
+    if (element.type === 'umd') {
+      const settings = element.props.settings;
+      try {
+        if (
+          typeof settings !== 'string' ||
+          settings.length > 16384 ||
+          !isRecord(JSON.parse(settings))
+        )
+          throw Error();
+      } catch {
+        errors.push(
+          error(
+            'INVALID_MATERIAL_PROPS',
+            '/elements/' + elementId + '/props/settings',
+            'UMD 参数必须是 JSON 对象',
+            elementId,
+            element.type,
+          ),
+        );
+      }
     }
     if (element.type === 'basicPage') {
       if (elementId !== schema.layout.root)

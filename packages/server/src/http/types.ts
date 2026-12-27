@@ -85,7 +85,7 @@ interface HttpServerServices {
     | 'listConversations'
     | 'getConversation'
     | 'findPageTask'
-    | 'deleteProject'
+    | 'withIdleProject'
     | 'shutdown'
   >;
   agent: {

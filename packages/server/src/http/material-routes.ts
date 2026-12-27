@@ -8,11 +8,12 @@ import {
 } from '@origamix/shared';
 import { antdBlocks } from '@origamix/materials/antd/manifest';
 import type { ServerExtensions } from './extensions';
+import type { ProjectAgentService } from '../agent/project/project-agent-service';
 import type { Library } from '../materials/repository';
-import { invalid, notFound } from '../errors';
+import { invalid } from '../errors';
 
 const builtin = antdBlocks.map((block) => schemaMaterial(block, MATERIAL_CONTRACT_VERSION));
-const key = Type.String({ minLength: 1, maxLength: 165 });
+const item = Type.Unknown();
 const projectId = Type.String({ pattern: '^project_[A-Za-z0-9_-]+$' });
 const strict = { additionalProperties: false };
 export const withMaterialRoutes = (
@@ -21,6 +22,7 @@ export const withMaterialRoutes = (
     installedMaterials: (id: string) => Promise<MaterialPackage[]>;
     installMaterial: (id: string, item: MaterialPackage) => Promise<void>;
   },
+  withIdleProject: ProjectAgentService['withIdleProject'],
   extensions?: ServerExtensions,
 ): ServerExtensions => ({
   ...extensions,
@@ -37,17 +39,20 @@ export const withMaterialRoutes = (
         await library.publish(item);
         return { key: materialKey(item) };
       });
-      post('materials/remove', Type.Object({ key }, strict), async ({ body }) => {
-        await library.remove(body.key);
+      post('materials/remove', Type.Object({ item }, strict), async ({ body }) => {
+        if (!isMaterialPackage(body.item)) throw invalid('物料包无效');
+        await library.remove(body.item);
         return { removed: true };
       });
       post('materials/installed', Type.Object({ projectId }, strict), ({ body }) =>
         projects.installedMaterials(body.projectId),
       );
-      post('materials/install', Type.Object({ projectId, key }, strict), async ({ body }) => {
-        const item = (await library.list()).find((m) => materialKey(m) === body.key);
-        if (!item) throw notFound('物料版本不存在');
-        await projects.installMaterial(body.projectId, item);
+      post('materials/install', Type.Object({ projectId, item }, strict), async ({ body }) => {
+        if (!isMaterialPackage(body.item)) throw invalid('物料包无效');
+        const selected = await library.selected(body.item);
+        await withIdleProject(body.projectId, () =>
+          projects.installMaterial(body.projectId, selected),
+        );
         return { installed: true };
       });
     },

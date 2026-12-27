@@ -6,7 +6,11 @@ import type { Pool } from 'mysql2/promise';
 import type { ApplicationDatabase } from '../database/database';
 import { currentActor } from '../actor';
 import { conflict, invalid } from '../errors';
-import { isMysqlDuplicate } from '../database/mysql-web';
+import { and, eq, sql } from 'drizzle-orm';
+import { isDeepStrictEqual } from 'node:util';
+import { materialLibrary as local } from '../database/schema';
+import { webMaterialLibrary as web } from '../database/mysql-schema';
+import { webQueries, isMysqlDuplicate } from '../database/mysql-web';
 import { materialKey, isMaterialPackage, type MaterialPackage } from '@origamix/shared';
 
 const decode = (document: string) => {
@@ -18,53 +22,87 @@ const duplicate = () => conflict('版本已发布，请使用新版本号');
 export interface Library {
   list: () => Promise<MaterialPackage[]>;
   publish: (item: MaterialPackage) => Promise<void>;
-  remove: (key: string) => Promise<void>;
+  selected: (item: MaterialPackage) => Promise<MaterialPackage>;
+  remove: (item: MaterialPackage) => Promise<void>;
 }
-export const localLibrary = ({ connection: db }: ApplicationDatabase): Library => ({
-  list: async () =>
+const stale = () => conflict('该物料版本已删除或内容已变化，请刷新后重试');
+const match = (row: { document: string } | undefined, item: MaterialPackage) => {
+  if (!row) throw stale();
+  const stored = decode(row.document);
+  if (!isDeepStrictEqual(stored, item)) throw stale();
+  return stored;
+};
+export const localLibrary = ({ orm: db }: ApplicationDatabase): Library => {
+  const read = (item: MaterialPackage) =>
     db
-      .prepare('SELECT document FROM material_library ORDER BY id')
-      .all()
-      .map((row) => decode(String(row.document))),
-  publish: async (item) => {
-    validate(item);
-    const result = db
-      .prepare('INSERT INTO material_library (id,document) VALUES(?,?) ON CONFLICT(id) DO NOTHING')
-      .run(materialKey(item), JSON.stringify(item));
-    if (!result.changes) throw duplicate();
-  },
-  remove: async (key) => {
-    db.prepare('DELETE FROM material_library WHERE id=?').run(key);
-  },
-});
-export const webLibrary = (pool: Pool): Library => ({
-  list: async () => {
-    const [rows] = await pool.execute<import('mysql2/promise').RowDataPacket[]>(
-      'SELECT document FROM material_library WHERE owner=? ORDER BY id',
-      [currentActor().subject],
-    );
-    return rows.map((row) => decode(row.document));
-  },
-  publish: async (item) => {
-    validate(item);
-    try {
-      await pool.execute('INSERT INTO material_library (owner,id,document) VALUES(?,?,?)', [
-        currentActor().subject,
-        materialKey(item),
-        JSON.stringify(item),
-      ]);
-    } catch (e) {
-      if (isMysqlDuplicate(e)) throw duplicate();
-      throw e;
-    }
-  },
-  remove: async (key) => {
-    await pool.execute('DELETE FROM material_library WHERE owner=? AND id=?', [
-      currentActor().subject,
-      key,
-    ]);
-  },
-});
+      .select()
+      .from(local)
+      .where(eq(local.id, materialKey(item)))
+      .get();
+  return {
+    list: async () =>
+      db
+        .select()
+        .from(local)
+        .orderBy(local.id)
+        .all()
+        .map((row) => decode(row.document)),
+    selected: async (item) => match(read(item), item),
+    publish: async (item) => {
+      validate(item);
+      const result = db
+        .insert(local)
+        .values({ id: materialKey(item), document: JSON.stringify(item) })
+        .onConflictDoNothing()
+        .run();
+      if (!result.changes) throw duplicate();
+    },
+    remove: async (item) => {
+      const stored = match(read(item), item);
+      if (
+        !db
+          .delete(local)
+          .where(and(eq(local.id, materialKey(item)), eq(local.document, JSON.stringify(stored))))
+          .run().changes
+      )
+        throw stale();
+    },
+  };
+};
+export const webLibrary = (pool: Pool): Library => {
+  const db = webQueries(pool);
+  const scope = () => eq(web.owner, currentActor().subject);
+  const where = (item: MaterialPackage) => and(scope(), eq(web.id, materialKey(item)));
+  const selected = async (item: MaterialPackage) =>
+    match((await db.select({ document: web.document }).from(web).where(where(item)))[0], item);
+  return {
+    list: async () =>
+      (await db.select({ document: web.document }).from(web).where(scope()).orderBy(web.id)).map(
+        (row) => decode(row.document),
+      ),
+    selected,
+    publish: async (item) => {
+      validate(item);
+      try {
+        await db.insert(web).values({
+          owner: currentActor().subject,
+          id: materialKey(item),
+          document: JSON.stringify(item),
+        });
+      } catch (e) {
+        if (isMysqlDuplicate(e)) throw duplicate();
+        throw e;
+      }
+    },
+    remove: async (item) => {
+      const stored = await selected(item);
+      const [result] = await db
+        .delete(web)
+        .where(and(where(item), sql`BINARY ${web.document} = ${JSON.stringify(stored)}`));
+      if (!result.affectedRows) throw stale();
+    },
+  };
+};
 
 const validate = (item: MaterialPackage) => {
   if (item.kind === 'schema') {

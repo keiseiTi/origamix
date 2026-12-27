@@ -19,7 +19,7 @@ export const createProjectAgentService = (dependencies: ProjectAgentDependencies
     },
     recover: () => dependencies.repository.recover(new Date().toISOString()),
     shutdown: execution.shutdown,
-    deleteProject: execution.deleteProject,
+    withIdleProject: execution.withIdleProject,
   };
 };
 

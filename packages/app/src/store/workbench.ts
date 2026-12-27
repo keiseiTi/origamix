@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid';
 import { createContext, useContext } from 'react';
 import { create } from 'zustand';
 import { createWorkspaceStores } from './workspace';
@@ -15,6 +16,7 @@ export const createWorkbench = (workspace: Workspace) => {
   return {
     workspace,
     key,
+    instanceId: nanoid(),
     capabilities: projectCapabilities(workspace),
     ...createWorkspaceStores(key),
     ...createTaskSignals(),

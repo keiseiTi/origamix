@@ -42,7 +42,7 @@ export const createProjectExecution = ({
     settlement?: { outcome: ProjectAgentRun; previous: ProjectAgentRun; pending?: Promise<void> };
   };
   const active = new Map<string, ActiveRun>();
-  const deleting = new Set<string>();
+  const mutating = new Set<string>();
   let closing = false;
 
   const wasWritten = async (next: ProjectAgentRun): Promise<boolean> =>
@@ -180,7 +180,7 @@ export const createProjectExecution = ({
   };
 
   const reserve = (projectId: string, runId: string) => {
-    if (closing || deleting.has(projectId) || active.has(projectId))
+    if (closing || mutating.has(projectId) || active.has(projectId))
       throw conflict('当前项目暂时无法启动新对话');
     let complete = () => {};
     const done = new Promise<void>((resolve) => {
@@ -230,13 +230,14 @@ export const createProjectExecution = ({
       for (const task of active.values()) task.controller.abort();
       await Promise.all([...active.values()].map(({ done }) => done));
     },
-    deleteProject: async (projectId: string, remove: () => Promise<void>) => {
-      if (active.has(projectId) || deleting.has(projectId)) throw conflict('请先停止项目助手');
-      deleting.add(projectId);
+    withIdleProject: async (projectId: string, mutate: () => Promise<void>) => {
+      if (closing || active.has(projectId) || mutating.has(projectId))
+        throw conflict('请先停止项目助手');
+      mutating.add(projectId);
       try {
-        await remove();
+        await mutate();
       } finally {
-        deleting.delete(projectId);
+        mutating.delete(projectId);
       }
     },
   };
