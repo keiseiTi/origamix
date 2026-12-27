@@ -19,7 +19,37 @@ const RenameProjectBodySchema = withProjectScope(RenameProjectSchema);
 
 export const registerProjectRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
   const { projectAgent, projectService } = input;
-  const update = withProjectScope(Type.Object({ document: ProjectApiDocumentSchema }));
+  const review = withProjectScope(Type.Object({ document: ProjectApiDocumentSchema }));
+  const update = withProjectScope(
+    Type.Object({
+      document: ProjectApiDocumentSchema,
+      confirmation: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
+    }),
+  );
+  const parse = withProjectScope(
+    Type.Object({ text: Type.String({ minLength: 1, maxLength: 1048576 }) }),
+  );
+  server.post(
+    '/api/v1/projects/api/catalog',
+    { schema: { body: ProjectScopeSchema } },
+    route<Static<typeof ProjectScopeSchema>>(({ body }) =>
+      projectService.apiCatalog.load(body.projectId),
+    ),
+  );
+  server.post(
+    '/api/v1/projects/api/parse',
+    { schema: { body: parse } },
+    route<Static<typeof parse>>(({ body }) =>
+      projectService.apiCatalog.parse(body.projectId, body.text),
+    ),
+  );
+  server.post(
+    '/api/v1/projects/api/review',
+    { schema: { body: review } },
+    route<Static<typeof review>>(({ body }) =>
+      projectService.reviewProjectApi(body.projectId, body.document),
+    ),
+  );
   const assets = withProjectScope(
     Type.Object({
       apiIds: Type.Array(ApiRequestReferenceSchema.properties.apiId, {
@@ -40,7 +70,7 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     '/api/v1/projects/api/update',
     { schema: { body: update } },
     route<Static<typeof update>>(({ body }) =>
-      projectService.updateProjectApi(body.projectId, body.document),
+      projectService.updateProjectApi(body.projectId, body.document, body.confirmation),
     ),
   );
   server.post(

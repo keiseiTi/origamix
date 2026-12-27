@@ -40,11 +40,15 @@ const service = Type.Object(
   },
   strict,
 );
+const contract = Type.Record(Type.String(), Type.Unknown());
 const operation = Type.Object(
   {
     apiId: id,
     serviceId: id,
     name,
+    source: Type.Optional(name),
+    requestSchema: Type.Optional(contract),
+    responseSchema: Type.Optional(contract),
     operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     tags: Type.Array(name, { maxItems: 32, uniqueItems: true }),
     method: Type.Union(
@@ -66,6 +70,79 @@ export const ProjectApiDocumentSchema = Type.Object(
   strict,
 );
 export type ProjectApiDocument = Static<typeof ProjectApiDocumentSchema>;
+export type ProjectApiOperation = ProjectApiDocument['operations'][number];
+export type ApiImportPreview = {
+  operations: Omit<ProjectApiOperation, 'serviceId' | 'apiId' | 'source'>[];
+  warnings: string[];
+  failures: string[];
+};
+export type ApiReview = {
+  confirmation: string;
+  impacts: { apiId: string; location: string; blocked: boolean }[];
+};
+
+const safeContractData = (value: unknown, depth = 0): boolean => {
+  if (depth > 64) return false;
+  if (!value || typeof value !== 'object')
+    return typeof value !== 'number' || Number.isFinite(value);
+  return Object.entries(value).every(
+    ([key, entry]) =>
+      !['$ref', '$dynamicRef', '__proto__', 'constructor', 'prototype'].includes(key) &&
+      safeContractData(entry, depth + 1),
+  );
+};
+
+// Contracts are data, never executable validators or remote references.
+export const isApiSchema = (value: unknown, depth = 0): value is Record<string, unknown> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 24) return false;
+  if (!depth && !safeContractData(value)) return false;
+  const schema = value as Record<string, unknown>;
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (
+    schema.type !== undefined &&
+    (!types.length ||
+      !types.every((t) =>
+        ['number', 'integer', 'boolean', 'string', 'null', 'object', 'array'].includes(t),
+      ))
+  )
+    return false;
+  for (const [key, entry] of Object.entries(schema)) {
+    if (key === 'enum' && (!Array.isArray(entry) || !entry.length)) return false;
+    if (['description', 'title', 'format', 'pattern'].includes(key) && typeof entry !== 'string')
+      return false;
+    if (
+      ['nullable', 'readOnly', 'writeOnly', 'uniqueItems'].includes(key) &&
+      typeof entry !== 'boolean'
+    )
+      return false;
+    if (
+      ['minLength', 'maxLength', 'minItems', 'maxItems'].includes(key) &&
+      (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < 0)
+    )
+      return false;
+    if (['minimum', 'maximum', 'multipleOf'].includes(key) && typeof entry !== 'number')
+      return false;
+    if (key === 'required' && (!Array.isArray(entry) || !entry.every((v) => typeof v === 'string')))
+      return false;
+    if (
+      key === 'properties' &&
+      (!entry ||
+        typeof entry !== 'object' ||
+        Array.isArray(entry) ||
+        !Object.values(entry).every((child) => isApiSchema(child, depth + 1)))
+    )
+      return false;
+    if (key === 'items' || (key === 'additionalProperties' && typeof entry !== 'boolean')) {
+      if (!isApiSchema(entry, depth + 1)) return false;
+    }
+    if (
+      ['allOf', 'anyOf', 'oneOf'].includes(key) &&
+      (!Array.isArray(entry) || !entry.every((child) => isApiSchema(child, depth + 1)))
+    )
+      return false;
+  }
+  return true;
+};
 export const emptyProjectApi = (projectId: string): ProjectApiDocument => ({
   version: 1,
   projectId,
@@ -118,6 +195,8 @@ export const isProjectApiDocument = (input: unknown): input is ProjectApiDocumen
   }
   return operations.every(
     (o) =>
+      (o.requestSchema === undefined || isApiSchema(o.requestSchema)) &&
+      (o.responseSchema === undefined || isApiSchema(o.responseSchema)) &&
       serviceIds.has(o.serviceId) &&
       !/[{}]/.test(o.path.replace(/\{[A-Za-z_][A-Za-z0-9_.-]*\}/g, '')) &&
       !o.path.split('/').some((part) => /^(?:\.|%2e){1,2}$/i.test(part)),

@@ -1,3 +1,4 @@
+import { createApiCatalog } from './api-catalog';
 import type { ProjectNavigationInfo } from '@origamix/shared';
 import {
   type ProjectSettings,
@@ -25,6 +26,7 @@ export const createProjectsService = (
 ) => {
   const { readRequest, request } = client;
   const projectsService = {
+    apiCatalog: createApiCatalog(client),
     settings: (projectId: string): Promise<ProjectSettings> =>
       readRequest('/projects/settings/get', { projectId }),
     updateSettings: (input: ProjectSettingsUpdate): Promise<ProjectSettings> =>

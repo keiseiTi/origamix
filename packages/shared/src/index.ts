@@ -483,6 +483,10 @@ export {
   emptyProjectApi,
   type ApiRequestReference,
   type ProjectApiDocument,
+  type ProjectApiOperation,
+  type ApiImportPreview,
+  type ApiReview,
+  isApiSchema,
 } from './project/api-catalog.ts';
 export {
   MaterialInstanceReferenceSchema,

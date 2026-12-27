@@ -1,3 +1,5 @@
+import { createApiCatalog } from '../shared/api-catalog';
+import { reviewApi } from '../shared/api-review';
 import type { ProjectApiDocument } from '@origamix/shared';
 import { resolveProjectAssets, type AssetRequest } from '../shared/project-assets';
 import { installMaterial } from '../../materials/install';
@@ -435,10 +437,38 @@ export class WebProjectService {
 
   getProjectApi = (projectId: string) =>
     this.withProject(projectId, (repository) => repository.apiDocument(projectId));
-  updateProjectApi = (projectId: string, document: ProjectApiDocument) =>
+  readonly apiCatalog = createApiCatalog(this.getProjectApi);
+  private reviewCatalog = async (
+    repository: WebProjectRepository,
+    project: WebProject,
+    connection: PoolConnection,
+    document: ProjectApiDocument,
+    save?: { confirmation?: string },
+  ) => {
+    const { projectId } = project.manifest;
+    return reviewApi(
+      project.manifest,
+      await repository.apiDocument(projectId),
+      document,
+      !(await repository.assertNoActiveRuns(projectId)),
+      ({ pageId }) => pageRef(connection, project, findPage(project, pageId)),
+      save,
+    );
+  };
+  reviewProjectApi = (projectId: string, document: ProjectApiDocument) =>
     this.withProject(
       projectId,
-      (repository) => repository.updateApiDocument(projectId, document),
+      (repository, project, connection) =>
+        this.reviewCatalog(repository, project, connection, document),
+      'write',
+    );
+  updateProjectApi = (projectId: string, document: ProjectApiDocument, confirmation?: string) =>
+    this.withProject(
+      projectId,
+      async (repository, project, connection) => {
+        await this.reviewCatalog(repository, project, connection, document, { confirmation });
+        return repository.updateApiDocument(projectId, document);
+      },
       'write',
     );
   resolveAssets = (request: AssetRequest) =>

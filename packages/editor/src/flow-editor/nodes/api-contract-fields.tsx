@@ -3,7 +3,7 @@ import { Button, Input, Textarea, FieldLabel } from '@origamix/ui';
 import { getFlowNodeManifest, isFlowNodeProps } from '@origamix/shared';
 import { FlowSelect } from '../flow-select';
 import { useFlowEditorSession } from '../flow-editor-context';
-import { importOperations, type Source, type Contract } from './api-contract';
+import type { Source, Contract } from './api-contract';
 
 export const ApiContractFields = ({
   properties,
@@ -18,8 +18,6 @@ export const ApiContractFields = ({
   const [response, setResponse] = useState<string>(stored?.response ?? 'any');
   const [required, setRequired] = useState(stored?.required.join(', ') ?? '');
   const [mock, setMock] = useState(stored?.mockJson ?? '');
-  const [spec, setSpec] = useState('');
-  const [sources, setSources] = useState<Source[]>([]);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<Source>();
   const available = Object.values(schema.flows).flatMap((flow) =>
@@ -98,53 +96,17 @@ export const ApiContractFields = ({
         数据源与契约 · {stored?.name ?? '未设置'} {stored?.mockJson ? '（模拟）' : ''}
       </summary>
       <div className='mt-3 space-y-2'>
-        <p>
-          复用本页固定地址或导入 OpenAPI 3 JSON。只读取首个服务地址、固定路径、方法和首个成功 JSON
-          响应的类型及必填字段，不导入凭据。
-        </p>
-        <Textarea
-          aria-label='OpenAPI JSON'
-          placeholder='粘贴 OpenAPI 3 JSON'
-          value={spec}
-          onChange={(e) => setSpec(e.target.value)}
-        />
-        <Button
-          size='sm'
-          variant='outline'
-          disabled={!spec.trim()}
-          onClick={() => {
-            try {
-              setSources(importOperations(spec));
-              setError('');
-              setSpec('');
-            } catch (e) {
-              setSources([]);
-              setError(e instanceof SyntaxError ? 'JSON 格式错误' : (e as Error).message);
-            }
-          }}
-        >
-          读取接口
-        </Button>
-
-        {(
-          [
-            ['导入的接口', sources],
-            ['本页数据源', available],
-          ] as const
-        ).map(
-          ([label, items]) =>
-            items.length > 0 && (
-              <FlowSelect
-                key={label}
-                label={label}
-                value=''
-                options={items.map((item, i) => ({
-                  value: String(i),
-                  label: item.contract.name + ' · ' + item.method.toUpperCase() + ' ' + item.url,
-                }))}
-                onChange={(i) => choose(items[Number(i)]!)}
-              />
-            ),
+        <p>可复用本页固定地址。Swagger / OpenAPI 文档请在项目 API 中心导入。</p>
+        {available.length > 0 && (
+          <FlowSelect
+            label='本页数据源'
+            value=''
+            options={available.map((item, i) => ({
+              value: String(i),
+              label: item.contract.name + ' · ' + item.method.toUpperCase() + ' ' + item.url,
+            }))}
+            onChange={(i) => choose(available[Number(i)]!)}
+          />
         )}
         {selected && (
           <div className='break-all'>

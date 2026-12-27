@@ -1,3 +1,5 @@
+import { createApiCatalog } from '../shared/api-catalog';
+import { reviewApi } from '../shared/api-review';
 import { loadApi, saveApi } from './api-document';
 import { resolveProjectAssets, type AssetRequest } from '../shared/project-assets';
 import type { ProjectApiDocument, ProjectManifest } from '@origamix/shared';
@@ -216,9 +218,40 @@ export class ProjectService {
   }
   getProjectApi = (projectId: string) =>
     this.withAssets(projectId, false, async (path) => (await loadApi(path, projectId)).document);
-  updateProjectApi = (projectId: string, document: ProjectApiDocument) =>
-    this.withAssets(projectId, true, (path, _manifest, verify) =>
-      saveApi(path, projectId, document, verify),
+  readonly apiCatalog = createApiCatalog(this.getProjectApi);
+  private reviewCatalog = (
+    manifest: ProjectManifest,
+    current: ProjectApiDocument,
+    document: ProjectApiDocument,
+    save?: { confirmation?: string },
+  ) => {
+    const { projectId } = manifest;
+    const project = this.projects.getProject(projectId);
+    if (!project) throw notFound('项目不可用');
+    return reviewApi(
+      manifest,
+      current,
+      document,
+      this.projects.hasActiveRuns(projectId),
+      async ({ pageId, slug }) => {
+        await resolvePageDirectory(project.path, manifest.pageDirectory, slug);
+        const ref = requireFileSchemaPage(project, this.projects.getPage(projectId, pageId));
+        if (ref.relativePath !== join('src', manifest.pageDirectory, slug) || ref.slug !== slug)
+          throw conflict('页面路径已变化，请重新打开项目');
+        return ref;
+      },
+      save,
+    );
+  };
+  reviewProjectApi = (projectId: string, document: ProjectApiDocument) =>
+    this.withAssets(projectId, true, async (path, manifest) =>
+      this.reviewCatalog(manifest, (await loadApi(path, projectId)).document, document),
+    );
+  updateProjectApi = (projectId: string, document: ProjectApiDocument, confirmation?: string) =>
+    this.withAssets(projectId, true, (path, manifest, verify) =>
+      saveApi(path, projectId, document, verify, (current) =>
+        this.reviewCatalog(manifest, current, document, { confirmation }),
+      ),
     );
   resolveAssets = (request: AssetRequest) =>
     this.withAssets(request.projectId, false, async (path, manifest) =>

@@ -178,7 +178,48 @@ export const inspectDelivery = (page: SchemaPageRef) =>
     return { issues };
   });
 
+export const inspectApiNodes = (
+  nodes: Record<string, { type: string; props: object }>,
+  source: string,
+  visit: (apiId: string, location: string) => void,
+) => {
+  for (const [nodeId, node] of Object.entries(nodes)) {
+    if (
+      node.type === 'interfaceRequest' &&
+      'apiId' in node.props &&
+      typeof node.props.apiId === 'string'
+    )
+      visit(node.props.apiId, source + ' / 节点 ' + nodeId);
+  }
+};
+
 /** Inspect live references without importing previously unopened file-backed pages. */
+export const inspectApiReferences = (
+  page: SchemaPageRef,
+  visit: (apiId: string, location: string) => void,
+) =>
+  withSchemaPageQueue(page, async (resolved) => {
+    const inspect = (schema: OrigamixPageSchema, source: string) => {
+      for (const [flowId, flow] of Object.entries(schema.flows))
+        inspectApiNodes(flow.nodes, source + ' · 流程 ' + flowId, visit);
+    };
+    const recovered = await commitsFor(resolved).recoverWithSnapshot(resolved);
+    if (recovered) inspect(validateWorkingRecord(resolved, recovered.working).schema, '工作副本');
+    if (isFileSchemaPage(resolved))
+      inspect(requireCompatibleSchema(await readTargetSchema(resolved)), '已应用文件');
+    else if (!recovered) throw conflict('无法核对页面工作副本');
+    const store = storeFor(resolved);
+    for (let offset = 0; ; offset += 100) {
+      const revisions = await store.listRevisions(resolved, 100, offset);
+      for (const { revisionId } of revisions) {
+        const snapshot = await store.readRevision(resolved, revisionId);
+        validateSnapshot(snapshot, revisionId);
+        inspect(snapshot.schema, '保留版本 ' + revisionId);
+      }
+      if (revisions.length < 100) break;
+    }
+  });
+
 export const inspectPageReferences = (
   page: SchemaPageRef,
   target: { pageId: string } | { variables: ReadonlySet<string> },

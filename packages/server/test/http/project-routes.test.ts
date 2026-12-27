@@ -101,6 +101,45 @@ describe('Project and Schema HTTP flows', () => {
     expect(createPage.statusCode).toBe(201);
     const page = createPage.json().data as { id: string; slug: string };
     expect(page.slug).toBe('customer-list');
+    const api = (action: string, fields: Record<string, unknown> = {}) =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/projects/api/' + action,
+        headers,
+        payload: { projectId, ...fields },
+      });
+    const catalog = (await api('catalog')).json().data;
+    expect(catalog.document.revision).toBe(1);
+    const parsed = await api('parse', {
+      text: JSON.stringify({
+        openapi: '3.1.0',
+        paths: {
+          '/users/{id}': {
+            get: {
+              summary: '用户',
+              responses: {
+                200: { content: { 'application/json': { schema: { type: 'string' } } } },
+              },
+            },
+          },
+        },
+      }),
+    });
+    expect(parsed.statusCode).toBe(200);
+    const document = patientApi(projectId);
+    document.revision = 1;
+    document.operations[0] = {
+      ...parsed.json().data.operations[0],
+      apiId: document.operations[0]!.apiId,
+      serviceId: 'users',
+      source: 'test',
+    };
+    const preview = await api('review', { document });
+    expect(preview.statusCode).toBe(200);
+    const { confirmation } = preview.json().data;
+    expect((await api('update', { document })).statusCode).toBe(409);
+    expect((await api('update', { document, confirmation })).statusCode).toBe(200);
+    expect((await api('get')).json().data.operations[0].responseSchema).toEqual({ type: 'string' });
     const { layout } = await service.getSettings(project.id);
     const chat = await server.inject({
       method: 'POST',

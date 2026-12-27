@@ -35,8 +35,10 @@ export const saveApi = async (
   projectId: string,
   input: ProjectApiDocument,
   verify: () => Promise<void>,
+  review: (current: ProjectApiDocument) => Promise<unknown>,
 ) => {
   const { path, document, draft } = await loadApi(root, projectId);
+  await review(document);
   const next = reviseApiDocument(document, input);
   const text = JSON.stringify(next) + '\n';
   if (Buffer.byteLength(text) > 2 * 1024 * 1024) throw invalid('项目 API 文档过大');

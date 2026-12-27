@@ -1,3 +1,4 @@
+import { ApiCenter } from '@/features/api-center';
 import { Link } from 'react-router';
 import { Boxes } from 'lucide-react';
 import { WorkspaceSwitcher } from '@/features/workspace/workspace-switcher';
@@ -54,6 +55,7 @@ export const Sidebar = ({
   const exportsZip = delivery === 'zip';
 
   const userProfile = usePreferencesStore((state) => state.userProfile);
+  const [apiProject, setApiProject] = useState<ProjectItem | null>(null);
   const [exportProject, setExportProject] = useState<ProjectItem | null>(null);
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
   const [pageForm, setPageForm] = useState<{ projectId: string; page?: PageItem } | null>(null);
@@ -171,6 +173,10 @@ export const Sidebar = ({
         </div>
         {Navigation && <Navigation />}
         <ProjectNavigation
+          onOpenApi={(project) => {
+            keepSidebarOpen();
+            setApiProject(project);
+          }}
           onCreatePage={openPageModal}
           onDuplicatePage={(projectId, pageId) => {
             void projectActions
@@ -225,6 +231,13 @@ export const Sidebar = ({
           )}
         </div>
       </aside>
+      {apiProject && (
+        <ApiCenter
+          project={apiProject}
+          flushEditor={flushEditor}
+          onClose={() => setApiProject(null)}
+        />
+      )}
       {exportProject && (
         <ProjectExportDialog
           key={exportProject.id}
