@@ -117,6 +117,7 @@ export interface RunExecutorDependencies {
   createTools: (
     input: {
       runId: string;
+      conversationId: string;
       messageId: string;
       projectId: string;
       pageId: string;
@@ -207,6 +208,7 @@ export class RunExecutor {
       for (const entry of this.dependencies.createTools(
         {
           runId,
+          conversationId: started.conversation.id,
           messageId: started.message.messageId,
           projectId: input.projectId,
           pageId: input.pageId,

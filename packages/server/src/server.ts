@@ -1,3 +1,5 @@
+import { withMaterialRoutes } from './http/material-routes';
+import { localLibrary } from './materials/repository';
 import { createProjectAgentTools } from './agent/project/steps/project-agent-tools';
 import { sqliteProjectAgentRepository } from './agent/project/persistence/sqlite-project-agent-repository';
 import { createProjectAgentService } from './agent/project/project-agent-service';
@@ -118,7 +120,7 @@ export const startServer = async (input: {
     });
     await projectAgent.recover();
     const server = createHttpServer({
-      extensions: input.extensions,
+      extensions: withMaterialRoutes(localLibrary(database), projectService, input.extensions),
       desktopToken: input.desktopToken,
       serviceInstanceId: input.serviceInstanceId,
       allowedOrigins: input.allowedOrigins,

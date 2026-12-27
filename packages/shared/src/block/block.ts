@@ -1,6 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
-import { PageSchema, type OrigamixPageSchema } from '../page/page-schema.ts';
+import { PageSchema, syncMaterialImports, type OrigamixPageSchema } from '../page/page-schema.ts';
 import { isPageSchema } from '../page/page-validation.ts';
 import type { SchemaOperation } from '../page/schema-operation.ts';
 import { createBlockReferences, expandBlockFlows } from './block-references.ts';
@@ -165,6 +165,7 @@ export const instantiateBlock = (
     bindElements: [...schema.bindElements, ...bindings],
     context: { globalVariables },
   };
+  syncMaterialImports(candidate);
   if (!isPageSchema(candidate)) throw new Error('组合模块展开结果无效');
   const operations: SchemaOperation[] = [
     {

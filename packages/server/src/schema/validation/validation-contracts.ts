@@ -28,6 +28,7 @@ export interface MaterialValidationResult {
 }
 
 export interface MaterialValidationRuntime {
+  installed?: readonly import('@origamix/shared').MaterialPackage[];
   navigation?: import('@origamix/shared').PageNavigationMetadata;
   validateSemantics?: (schema: OrigamixPageSchema) => MaterialValidationError[];
   materialSet: { id: string; version: string };

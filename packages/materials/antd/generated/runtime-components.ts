@@ -15,6 +15,7 @@ import modalComponent from '../modal';
 import numberComponent from '../number';
 import progressComponent from '../progress';
 import radioComponent from '../radio';
+import schemaReferenceComponent from '../schema-reference';
 import selectComponent from '../select';
 import sliderComponent from '../slider';
 import switchComponent from '../switch';
@@ -25,6 +26,7 @@ import textareaComponent from '../textarea';
 import timePickerComponent from '../time-picker';
 import treeComponent from '../tree';
 import treeSelectComponent from '../tree-select';
+import umdComponent from '../umd';
 import uploadComponent from '../upload';
 import {
   basicPageManifest,
@@ -43,6 +45,7 @@ import {
   numberManifest,
   progressManifest,
   radioManifest,
+  schemaReferenceManifest,
   selectManifest,
   sliderManifest,
   switchManifest,
@@ -53,6 +56,7 @@ import {
   timePickerManifest,
   treeManifest,
   treeSelectManifest,
+  umdManifest,
   uploadManifest,
 } from './manifests';
 export default {
@@ -72,6 +76,7 @@ export default {
   number: [numberComponent, numberManifest],
   progress: [progressComponent, progressManifest],
   radio: [radioComponent, radioManifest],
+  schemaReference: [schemaReferenceComponent, schemaReferenceManifest],
   select: [selectComponent, selectManifest],
   slider: [sliderComponent, sliderManifest],
   switch: [switchComponent, switchManifest],
@@ -82,5 +87,6 @@ export default {
   timePicker: [timePickerComponent, timePickerManifest],
   tree: [treeComponent, treeManifest],
   treeSelect: [treeSelectComponent, treeSelectManifest],
+  umd: [umdComponent, umdManifest],
   upload: [uploadComponent, uploadManifest],
 } as const;

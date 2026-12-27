@@ -89,6 +89,16 @@ export const createDefaultAgentToolEntries = (
   tools: readonly AgentEngineTool[],
 ): RegisteredAgentTool[] => {
   return tools.map((tool) => {
+    if (tool.name === 'generate_component_draft')
+      return {
+        tool,
+        policy: {
+          toolName: tool.name,
+          scope: 'page_write',
+          risk: 'medium',
+          requiresConfirmation: false,
+        },
+      };
     if (READ_TOOL_NAMES.has(tool.name)) {
       return {
         tool,

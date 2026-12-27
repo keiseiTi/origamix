@@ -1,6 +1,11 @@
 import { removeElement } from '../schema/remove-element';
 import { setElementProps } from '../schema/element-mutations';
-import { equalJson, isPageSchema, type OrigamixPageSchema } from '@origamix/shared';
+import {
+  equalJson,
+  syncMaterialImports,
+  isPageSchema,
+  type OrigamixPageSchema,
+} from '@origamix/shared';
 
 import { historyPlugin } from '../plugins/history-plugin';
 import { createEditorEvents } from './editor-events';
@@ -105,6 +110,14 @@ export const createDocumentSlice = (
           transforming = false;
         }
         if (equalJson(current, next)) return;
+      }
+      if (
+        current.imports ||
+        Object.values(next.elements).some((e) => e.type === 'umd' || e.type === 'schemaReference')
+      ) {
+        const updated = structuredClone(next) as OrigamixPageSchema;
+        syncMaterialImports(updated);
+        next = updated;
       }
       validate(next);
       history.record(current, next, options.historyGroup);

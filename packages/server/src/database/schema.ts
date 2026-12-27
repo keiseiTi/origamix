@@ -7,6 +7,10 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+export const materialLibrary = sqliteTable('material_library', {
+  id: text().primaryKey(),
+  document: text().notNull(),
+});
 export const modelSettings = sqliteTable('model_settings', {
   scope: text('scope').primaryKey(),
   provider: text('provider').notNull(),

@@ -43,10 +43,12 @@ export const prepareEditorMaterials = (
     return extended;
   });
 
-  const groups = registration.groups.map(({ title, children }) => ({
-    title,
-    children: children.map(({ type }) => registered.get(type)!),
-  }));
+  const groups = registration.groups
+    .filter((group) => !group.hidden)
+    .map(({ title, children }) => ({
+      title,
+      children: children.map(({ type }) => registered.get(type)!),
+    }));
 
   const validateSchema = (schema: OrigamixPageSchema) => {
     const root = schema.layout.root;

@@ -67,6 +67,7 @@ const prepareTurnContext = (
     if (!results.length) {
       for (const name of [
         'allocate_element_ids',
+        'generate_component_draft',
         'prepare_block',
         'validate_page_operations',
         'get_material_manifest',

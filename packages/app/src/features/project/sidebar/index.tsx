@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+import { Boxes } from 'lucide-react';
 import { WorkspaceSwitcher } from '@/features/workspace/workspace-switcher';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
@@ -125,6 +127,13 @@ export const Sidebar = ({
           <strong className='truncate text-[15px] leading-none font-semibold'>Origamix</strong>
         </header>
         <WorkspaceSwitcher />
+        <Link
+          className='flex h-9 items-center gap-2 rounded-md px-2.5 text-sm hover:bg-muted'
+          to='/materials'
+        >
+          <Boxes size={15} />
+          物料中心
+        </Link>
         {Header && <Header />}
 
         <Button

@@ -1,3 +1,4 @@
+import { resolveInstalledMaterials } from '@origamix/shared';
 import { useBackendServices } from '@/services/context';
 import { useEffect, useMemo, useState } from 'react';
 import type { EditorMaterialRegistration } from '@origamix/editor';
@@ -5,8 +6,15 @@ import type { EditorMaterialRegistration } from '@origamix/editor';
 import { loadEditorMaterials, loadRuntimeMaterials } from './loaders';
 
 export const useEditorMaterials = (projectId: string, enabled: boolean) => {
-  const { projectsService } = useBackendServices();
+  const { projectsService, materialCenter } = useBackendServices();
   const [attempt, setAttempt] = useState(0);
+  useEffect(
+    () =>
+      materialCenter.subscribe((id) => {
+        if (id === projectId) setAttempt((n) => n + 1);
+      }),
+    [materialCenter, projectId],
+  );
   const scope = useMemo(() => ({ projectId, attempt }), [projectId, attempt]);
   const [result, setResult] = useState<{
     scope: typeof scope;
@@ -24,10 +32,21 @@ export const useEditorMaterials = (projectId: string, enabled: boolean) => {
         Promise.all([
           loadEditorMaterials(stack.materialSet),
           loadRuntimeMaterials(stack.materialSet),
+          materialCenter.installed(projectId),
         ]),
       )
-      .then(([registration, runtime]) => {
-        if (active) setResult({ scope, registration, Provider: runtime.Provider });
+      .then(([registration, runtime, items]) => {
+        if (active)
+          setResult({
+            scope,
+            registration: !items.length
+              ? registration
+              : {
+                  ...registration,
+                  blocks: [...resolveInstalledMaterials(items), ...(registration.blocks ?? [])],
+                },
+            Provider: runtime.Provider,
+          });
       })
       .catch((reason: unknown) => {
         if (active)
@@ -39,7 +58,7 @@ export const useEditorMaterials = (projectId: string, enabled: boolean) => {
     return () => {
       active = false;
     };
-  }, [scope, enabled, projectsService]);
+  }, [scope, enabled, projectsService, materialCenter, projectId]);
 
   return {
     registration: result?.scope === scope ? result.registration : undefined,

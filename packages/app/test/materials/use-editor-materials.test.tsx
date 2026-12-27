@@ -5,6 +5,9 @@ import { BUILTIN_PROJECT_STACK } from '@origamix/shared';
 import type { EditorMaterialRegistration } from '@origamix/editor';
 
 const mocks = vi.hoisted(() => ({ stack: vi.fn(), load: vi.fn(), runtime: vi.fn() }));
+vi.mock('@/services/material-center', () => ({
+  createMaterialCenter: () => ({ subscribe: () => () => {}, installed: async () => [] }),
+}));
 vi.mock('@/services/projects', () => ({
   createProjectsService: () => ({ projectsService: { stack: mocks.stack } }),
 }));

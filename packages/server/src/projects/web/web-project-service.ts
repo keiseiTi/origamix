@@ -1,3 +1,4 @@
+import { installMaterial } from '../../materials/install';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
@@ -64,6 +65,7 @@ const configuration = ({
   framework,
   materialSet,
   pageDirectory,
+  installedMaterials,
   name,
   shell,
   layout,
@@ -74,6 +76,7 @@ const configuration = ({
   framework,
   materialSet,
   pageDirectory,
+  ...(installedMaterials ? { installedMaterials } : {}),
   name,
   shell,
   layout,
@@ -424,6 +427,17 @@ export class WebProjectService {
   getNavigation = (projectId: string) =>
     this.withProject(projectId, (_repository, { manifest }) => projectNavigation(manifest));
 
+  installedMaterials = async (projectId: string) =>
+    (await this.readManifest(projectId)).installedMaterials ?? [];
+  installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>
+    this.withProject(
+      projectId,
+      async (repository, { manifest }) => {
+        if (!(await repository.assertNoActiveRuns(projectId))) throw conflict('请先停止项目 Agent');
+        await writeConfiguration(repository, installMaterial(manifest, item));
+      },
+      'write',
+    );
   getSettings = (projectId: string) =>
     this.withProject(projectId, (_repository, { manifest }) =>
       projectSettings(manifest, hashJson(manifest)),

@@ -1,3 +1,5 @@
+import { materialPayloads } from '../tools/material-payload';
+import { createComponentDraftTool, type ComponentDraftProvider } from '../tools/component-draft';
 import { createPageSubmissionTools } from '../tools/page-preflight';
 import type { DiagnosticLogger } from '../../logging/logger';
 import { AgentService } from './agent-service';
@@ -39,6 +41,7 @@ export const createPageAgentEngine = (
 };
 
 export const createPageAgentRuntime = (input: {
+  componentDraft?: ComponentDraftProvider;
   logger?: DiagnosticLogger;
   projects: AgentProjects;
   resolvePage: AgentSchemaPage;
@@ -102,28 +105,31 @@ export const createPageAgentRuntime = (input: {
         scope,
         ids,
       );
-      return createDefaultAgentToolEntries([
-        workspace.tool(ids),
-        ...createReadOnlyAgentTools(
-          {
-            runId: scope.runId,
-            projectId: scope.projectId,
-            pageId: scope.pageId,
-            workingVersion: scope.baseWorkingVersion,
-            workspaceVersion: () => workspace.current.version,
-          },
-          readSnapshot,
-          ids,
-        ),
-        ...createDomainAgentTools(scope, { projects, docs, diagnostics }),
-        ...createPageSubmissionTools(
-          scope.runId,
-          createValidatePageOperationsTool(projects, scope, ids, resolvePage),
-          complete,
-          logger,
-          () => workspace.current.version,
-        ),
-      ]);
+      return createDefaultAgentToolEntries(
+        [
+          workspace.tool(ids),
+          ...(input.componentDraft ? [createComponentDraftTool(input.componentDraft, scope)] : []),
+          ...createReadOnlyAgentTools(
+            {
+              runId: scope.runId,
+              projectId: scope.projectId,
+              pageId: scope.pageId,
+              workingVersion: scope.baseWorkingVersion,
+              workspaceVersion: () => workspace.current.version,
+            },
+            readSnapshot,
+            ids,
+          ),
+          ...createDomainAgentTools(scope, { projects, docs, diagnostics }),
+          ...createPageSubmissionTools(
+            scope.runId,
+            createValidatePageOperationsTool(projects, scope, ids, resolvePage),
+            complete,
+            logger,
+            () => workspace.current.version,
+          ),
+        ].map(materialPayloads()),
+      );
     },
     audit: async (audit) => {
       await input.audit(audit);

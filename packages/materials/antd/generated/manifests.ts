@@ -1957,6 +1957,48 @@ export const radioManifest = withMaterialManifestDefaults({
     required: [],
   },
 });
+export const schemaReferenceManifest = withMaterialManifestDefaults({
+  type: 'schemaReference',
+  title: 'Schema 引用',
+  description: '固定版本的组合模块引用',
+  keywords: ['组合模块', '引用'],
+  role: 'display',
+  layout: {
+    display: 'block',
+  },
+  acceptsChildren: false,
+  usage: '通过 prepare_block 插入已安装的 Schema 物料引用。',
+  constraints: ['引用内容仅在运行时展开'],
+  context: {
+    variables: [],
+    writable: [],
+    events: [],
+    actions: [],
+  },
+  defaultProps: {},
+  propsSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      materialName: {
+        type: 'string',
+      },
+      materialVersion: {
+        type: 'string',
+      },
+      bundle: {
+        type: 'string',
+      },
+      parameters: {
+        type: 'object',
+        additionalProperties: {
+          type: 'string',
+        },
+      },
+    },
+    required: [],
+  },
+});
 export const selectManifest = withMaterialManifestDefaults({
   type: 'select',
   layout: {
@@ -3625,6 +3667,60 @@ export const treeSelectManifest = withMaterialManifestDefaults({
     required: [],
   },
 });
+export const umdManifest = withMaterialManifestDefaults({
+  type: 'umd',
+  title: '自定义组件',
+  description: '物料中心安装的独立业务组件',
+  keywords: ['UMD', '自定义组件'],
+  role: 'display',
+  layout: {
+    display: 'block',
+  },
+  acceptsChildren: false,
+  usage: '通过 prepare_block 展开已安装物料，仅编辑 settings 和 height。',
+  constraints: ['保持物料名、版本和代码不变'],
+  context: {
+    variables: [],
+    writable: [],
+    events: [],
+    actions: [],
+  },
+  defaultProps: {
+    height: 180,
+    settings: '{}',
+  },
+  propsSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      materialName: {
+        type: 'string',
+      },
+      materialVersion: {
+        type: 'string',
+      },
+      css: {
+        type: 'string',
+      },
+      bundle: {
+        type: 'string',
+      },
+      settings: {
+        type: 'string',
+        title: '参数 JSON',
+        default: '{}',
+      },
+      height: {
+        type: 'number',
+        minimum: 1,
+        maximum: 4096,
+        title: '高度（px）',
+        default: 180,
+      },
+    },
+    required: [],
+  },
+});
 export const uploadManifest = withMaterialManifestDefaults({
   type: 'upload',
   layout: {
@@ -3773,6 +3869,7 @@ export default [
   numberManifest,
   progressManifest,
   radioManifest,
+  schemaReferenceManifest,
   selectManifest,
   sliderManifest,
   switchManifest,
@@ -3783,5 +3880,6 @@ export default [
   timePickerManifest,
   treeManifest,
   treeSelectManifest,
+  umdManifest,
   uploadManifest,
 ] as const;

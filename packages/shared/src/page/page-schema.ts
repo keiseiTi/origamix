@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import type { Static } from '@sinclair/typebox';
 import { PageFlowSchema, FlowIdSchema, ElementEventBindingSchema } from '../flow/flow-schema.ts';
-import { SCHEMA_VERSION } from '../version.ts';
+import { SCHEMA_VERSION, SEMVER_PATTERN } from '../version.ts';
 
 // Element identities remain stable across editor commands and persisted drafts.
 export const ElementIdSchema = Type.String({ pattern: '^[A-Za-z][A-Za-z0-9_-]*$' });
@@ -22,8 +22,16 @@ export const GlobalVariableSchema = Type.Object({
 
 export type GlobalVariable = Static<typeof GlobalVariableSchema>;
 
+export const MaterialImportSchema = Type.Object(
+  {
+    name: Type.String({ pattern: '^[a-z][a-z0-9-]{0,63}$' }),
+    version: Type.String({ pattern: SEMVER_PATTERN, maxLength: 100 }),
+  },
+  { additionalProperties: false },
+);
 export const PageSchema = Type.Object(
   {
+    imports: Type.Optional(Type.Array(MaterialImportSchema)),
     elements: Type.Record(ElementIdSchema, PageElementSchema),
     layout: Type.Object(
       {
@@ -78,4 +86,30 @@ export const getAgentElementLabel = (
     : element?.type
       ? `${elementId}（${materialTitle || element.type}）`
       : elementId;
+};
+
+export const materialImports = (page: OrigamixPageSchema) => {
+  const entries = new Map<string, { version: string; bundle: string }>();
+  for (const { type, props } of Object.values(page.elements)) {
+    if (type !== 'umd' && type !== 'schemaReference') continue;
+    const { materialName: name, materialVersion: version, bundle } = props;
+    if (
+      typeof name !== 'string' ||
+      typeof version !== 'string' ||
+      typeof bundle !== 'string' ||
+      !bundle.trim() ||
+      bundle.length > 262144
+    )
+      throw new Error('缺少有效的物料快照');
+    const previous = entries.get(name);
+    if (previous && (previous.version !== version || previous.bundle !== bundle))
+      throw new Error('同一页面的物料版本或内容冲突');
+    entries.set(name, { version, bundle });
+  }
+  return [...entries.keys()].sort().map((name) => ({ name, version: entries.get(name)!.version }));
+};
+export const syncMaterialImports = (page: OrigamixPageSchema) => {
+  const imports = materialImports(page);
+  if (imports.length) page.imports = imports;
+  else delete page.imports;
 };

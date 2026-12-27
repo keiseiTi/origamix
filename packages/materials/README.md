@@ -156,3 +156,17 @@ Materials 保持一个包，通过 `antd`、`antd/editor`、`antd/manifest` 区�
 ## 源码阅读入口
 
 [运行时注册](antd/register-material.tsx) 连接物料与表单。[字段组件](antd/form/runtime-field.tsx) 注册时只同步当前字段。批量赋值和重置仍通过 [Form](antd/form/index.tsx) 同步整表。
+
+## 自包含 UMD 物料
+
+导入脚本时将依赖一起打包，默认参数可填写 `{"amount":18}`。例如下面的脚本可作为「销售卡」导入。
+
+```js
+globalThis.OrigamixMaterial = {
+  mount(root, props) {
+    root.textContent = '销售额 ' + props.amount;
+  },
+};
+```
+
+编辑和预览均使用仅启用脚本的沙箱 iframe，独立加载样式。组件不共享工作台的 React、存储和桌面桥。组件可以发送 HTTPS 请求，请避免向物料传递密钥。使用属性面板配置 JSON 参数和高度。

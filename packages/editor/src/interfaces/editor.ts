@@ -11,7 +11,7 @@ export type EditorMaterialRegistration = Readonly<{
   catalog: MaterialManifestCatalog;
   blocks?: readonly EditorBlock[];
   plugins?: readonly EditorPlugin[];
-  groups: readonly Readonly<{ title: string; children: readonly Material[] }>[];
+  groups: readonly Readonly<{ title: string; hidden?: boolean; children: readonly Material[] }>[];
   rootMaterials?: readonly Material[];
 }>;
 

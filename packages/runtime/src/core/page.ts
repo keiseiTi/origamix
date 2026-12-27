@@ -1,3 +1,4 @@
+import { expandMaterialReferences, isPageSchema } from '@origamix/shared';
 import { createEngine } from './engine';
 import { withFlowEngine } from './flow';
 import { createLogicNodes } from './logic-nodes';
@@ -7,7 +8,7 @@ import { bindPageNavigation, type PageNavigation } from './page-navigation';
 import type { RuntimeEngine, RuntimeSchema } from './types';
 
 export const createPageEngine = ({
-  schema,
+  schema: source,
   app,
   navigation,
   materials,
@@ -21,6 +22,8 @@ export const createPageEngine = ({
   observer?: RuntimeObserver;
   onError?: (error: unknown) => void;
 }): RuntimeEngine => {
+  const schema =
+    source.imports?.length && isPageSchema(source) ? expandMaterialReferences(source) : source;
   const engine = createEngine(schema, app);
   bindPageNavigation(engine, navigation);
   installMaterialState(engine, materials);

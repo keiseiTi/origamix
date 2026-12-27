@@ -1,3 +1,4 @@
+import { syncMaterialImports } from '@origamix/shared';
 import {
   type OrigamixPageSchema,
   type WorkingSchemaOperation,
@@ -385,6 +386,11 @@ export const applySchemaOperationBatch = (
       operation: operation.operation,
       summary: executeOperation(schema, operation, operationIndex),
     });
+  }
+  try {
+    syncMaterialImports(schema);
+  } catch {
+    fail('INVALID_RESULT', '页面物料依赖无效或版本冲突', operations.length - 1);
   }
   const validation = validatePage(schema);
   if (!validation.valid) {

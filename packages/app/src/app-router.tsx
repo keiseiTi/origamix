@@ -1,3 +1,4 @@
+import { MaterialCenter } from './features/material-center';
 import { defaultAppServices } from './services/backend';
 import { WorkbenchProvider } from './store/workbench-provider';
 import { createBrowserRouter, createHashRouter } from 'react-router';
@@ -7,8 +8,12 @@ import { ExtensionContext, type AppExtensions } from './extensions';
 import { workbenchHost } from './lib/workbench-host';
 
 export const createAppRouter = (extensions: AppExtensions = {}, services = defaultAppServices) => {
+  const routes = [
+    { path: '/materials', label: '物料中心', component: MaterialCenter },
+    ...(extensions.routes ?? []),
+  ];
   const paths = new Set<string>();
-  for (const { path } of extensions.routes ?? []) {
+  for (const { path } of routes) {
     if (!/^\/[a-z][a-z0-9-]*$/.test(path) || paths.has(path))
       throw new Error('扩展页面路径无效或重复：' + path);
     paths.add(path);
@@ -31,7 +36,7 @@ export const createAppRouter = (extensions: AppExtensions = {}, services = defau
       <WorkbenchProvider services={services}>
         <ExtensionContext.Provider value={extensions}>
           <App>
-            {extensions.routes?.length ? <ExtensionPage pages={extensions.routes} /> : null}
+            <ExtensionPage pages={routes} />
           </App>
         </ExtensionContext.Provider>
       </WorkbenchProvider>

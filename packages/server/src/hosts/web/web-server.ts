@@ -1,5 +1,7 @@
+import { withMaterialRoutes } from '../../http/material-routes';
+import { webLibrary } from '../../materials/repository';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { actorKey, withActor } from '../../actor';
+import { actorKey, withActor, currentActor } from '../../actor';
 import { eq, notInArray, or } from 'drizzle-orm';
 import { jsonText } from '../../database/mysql-json';
 import { webAgentRuns, webProjectAgentRuns } from '../../database/mysql-schema';
@@ -106,7 +108,9 @@ export const startWebServer = async (
       injectedEngine
         ? { engine: injectedEngine, modelRef: DEEPSEEK_FLASH_MODEL_ID }
         : settings().getRunModel();
+    const draft = input.extensions?.componentDraft;
     const agent = createPageAgentRuntime({
+      componentDraft: draft ? (...args) => draft(currentActor(), ...args) : undefined,
       logger,
       projects: agentProjects,
       resolvePage,
@@ -144,7 +148,7 @@ export const startWebServer = async (
     });
 
     const server = createHttpServer({
-      extensions: input.extensions,
+      extensions: withMaterialRoutes(webLibrary(pool), projects, input.extensions),
       withActor,
       identity: input.identity,
       accessPolicy: input.accessPolicy,

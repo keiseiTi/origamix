@@ -428,3 +428,9 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 开发启动器按依赖顺序构建 Shared、Runtime、Materials 和 Server，成功后重启 Server 进程。根 `pnpm dev:web` 在 Server 就绪后启动独立 App 开发进程。生产 `pnpm start:web` 只运行 Server。App 单独运行的配置见 [App README](../app/README.md#浏览器开发配置)。
 
 工作区通过 `/api/v1/projects/list` 同时获取项目、页面和可用的导航配置。Web 的页面 Agent 状态查询按项目与页面确认归属，无需获取项目写锁。
+
+## 物料存储与交付
+
+物料中心使用 v1 的 material_library 表。桌面端存于本地 SQLite，Web 按当前用户隔离。使用匹配当前定义的空库初始化，未提供升级脚本。物料接口统一由 /api/v1/extensions/materials/ 下的 list、publish、remove、installed、install 处理。
+
+安装会固定物料包副本。桌面项目写入 src/components/origamix，Web 导出时生成相同文件。页面保存时校验引用内容与已安装版本，运行依赖页面中的副本。直接编辑导出脚本不会改写已保存的页面。需要更新时应发布新版本、安装并替换页面引用。

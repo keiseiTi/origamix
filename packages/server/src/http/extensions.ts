@@ -39,6 +39,10 @@ export interface ExtensionRouter {
 }
 
 export interface ServerExtensions {
+  componentDraft?: (
+    actor: import('../actor').Actor,
+    ...args: Parameters<import('../agent/tools/component-draft').ComponentDraftProvider>
+  ) => ReturnType<import('../agent/tools/component-draft').ComponentDraftProvider>;
   routes?: readonly ((router: ExtensionRouter) => void)[];
   onClose?: () => void | Promise<void>;
 }

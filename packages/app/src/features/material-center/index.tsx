@@ -1,0 +1,335 @@
+import { useEffect, useState } from 'react';
+import { isMaterialPackage, materialKey, type MaterialPackage } from '@origamix/shared';
+import { Button, Input } from '@origamix/ui';
+import { Boxes, Download, Trash2 } from 'lucide-react';
+import { useWorkbench } from '@/store/workbench';
+import { useBackendServices } from '@/services/context';
+
+const download = (item: MaterialPackage) => {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = materialKey(item) + '.json';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+const message = (e: unknown) => (e instanceof Error ? e.message : '操作失败');
+const selectStyle = 'rounded-md border border-border bg-background px-3 py-2 text-sm';
+export const MaterialCenter = () => {
+  const { workspace, useWorkspaceStore } = useWorkbench();
+  const projects = useWorkspaceStore((s) => s.projects).filter(
+    (p) => p.runtime !== 'external' && !p.manifestMissing,
+  );
+  const { materialCenter: api } = useBackendServices();
+  const [catalog, setCatalog] = useState<{ builtin: MaterialPackage[]; items: MaterialPackage[] }>({
+    builtin: [],
+    items: [],
+  });
+  const [project, setProject] = useState('');
+  const [installed, setInstalled] = useState<MaterialPackage[]>([]);
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState('全部');
+  const [error, report] = useState('');
+  const [notice, tell] = useState('');
+  const [busy, lock] = useState(false);
+  const [revision, refresh] = useState(0);
+  const [source, setSource] = useState('');
+  const [format, setFormat] = useState('package');
+  const [upload, toggle] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api
+      .list()
+      .then((result) => {
+        if (active) setCatalog(result);
+      })
+      .catch((e) => {
+        if (active) report(message(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, revision]);
+  useEffect(() => {
+    let active = true;
+    if (project)
+      api
+        .installed(project)
+        .then((items) => {
+          if (active) setInstalled(items);
+        })
+        .catch((e) => {
+          if (active) report(message(e));
+        });
+    return () => {
+      active = false;
+    };
+  }, [api, revision, project]);
+  const run = async (task: () => Promise<void>, success: string) => {
+    report('');
+    tell('');
+    lock(true);
+    try {
+      await task();
+      tell(success);
+      refresh((n) => n + 1);
+    } catch (e) {
+      report(message(e));
+    } finally {
+      lock(false);
+    }
+  };
+  const visible = (
+    tab === '项目已安装' ? installed : [...catalog.items, ...catalog.builtin]
+  ).filter(
+    (item) =>
+      (tab !== '我的物料' || catalog.items.includes(item)) &&
+      (tab !== 'Schema' || item.kind === 'schema') &&
+      (tab !== 'UMD' || item.kind === 'umd') &&
+      [item.title, item.description, item.name, item.version]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
+  const canInstall = project && workspace.permissions?.project(project).edit !== false;
+  return (
+    <main className='mx-auto max-w-6xl space-y-5 p-5 text-foreground'>
+      <header className='flex flex-wrap items-center justify-between gap-3'>
+        <div>
+          <h1 className='text-xl font-semibold'>
+            {workspace.kind === 'local' ? '本地物料' : '我的物料库'}
+          </h1>
+          <p className='mt-1 text-sm text-muted-foreground'>
+            跨项目管理物料。安装后在编辑器的「组合模块」中使用。
+          </p>
+        </div>
+        <Button onClick={() => toggle(!upload)}>{upload ? '收起' : '导入物料'}</Button>
+      </header>
+      {upload && (
+        <form
+          className='space-y-3 rounded-xl border border-border p-4'
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            void run(async () => {
+              const item: unknown =
+                form.get('format') === 'package'
+                  ? JSON.parse(source)
+                  : format === 'schema'
+                    ? {
+                        kind: 'schema',
+                        name: form.get('name'),
+                        version: form.get('version'),
+                        title: form.get('title'),
+                        description: form.get('description'),
+                        block: {
+                          id: form.get('name'),
+                          title: form.get('title'),
+                          description: form.get('description'),
+                          parameters: [],
+                          schema: JSON.parse(source),
+                        },
+                      }
+                    : {
+                        kind: 'umd',
+                        name: form.get('name'),
+                        version: form.get('version'),
+                        title: form.get('title'),
+                        description: form.get('description'),
+                        source,
+                        css: form.get('css'),
+                        settings: form.get('settings'),
+                      };
+              if (!isMaterialPackage(item)) throw Error('请检查名称、版本、物料包和 JSON 参数');
+              await api.publish(item);
+              setSource('');
+              toggle(false);
+              setTab('我的物料');
+            }, '物料已加入中心');
+          }}
+        >
+          <select
+            className={selectStyle}
+            name='format'
+            value={format}
+            onChange={(e) => setFormat(e.target.value)}
+            aria-label='文件类型'
+          >
+            <option value='package'>物料包 JSON</option>
+            <option value='schema'>页面 Schema</option>
+            <option value='umd'>UMD 脚本</option>
+          </select>
+          <input
+            className='ml-3 text-sm'
+            aria-label='选择文件'
+            type='file'
+            accept='.json,.js,.umd'
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file)
+                void file
+                  .text()
+                  .then(setSource)
+                  .catch((e) => report(message(e)));
+            }}
+          />
+          <textarea
+            className='block min-h-24 w-full rounded-md border border-border bg-background p-3 font-mono text-xs'
+            aria-label='物料内容'
+            placeholder='粘贴物料包、页面 Schema 或 UMD 源码'
+            value={source}
+            onChange={(e) => setSource(e.target.value)}
+            required
+          />
+          <p className='text-xs text-muted-foreground'>
+            {format === 'package'
+              ? '编辑 JSON 后请使用新版本号发布，已安装的版本保持不变。'
+              : format === 'schema'
+                ? '填写名称、标题和版本。可在物料包中继续配置参数。'
+                : '脚本须暴露 OrigamixMaterial.mount(root, props)。'}
+          </p>
+          <div className='grid gap-2 sm:grid-cols-3'>
+            {format !== 'package' && (
+              <>
+                <Input name='name' placeholder='名称，如 sales-card' />
+                <Input name='title' placeholder='显示标题' />
+                <Input name='version' defaultValue='1.0.0' aria-label='版本' />
+                <Input name='description' placeholder='用途说明' />
+              </>
+            )}
+            {format === 'umd' && (
+              <>
+                <Input name='css' placeholder='组件 CSS（可选）' />
+                <Input name='settings' defaultValue='{}' aria-label='默认参数 JSON' />
+              </>
+            )}
+            <Button disabled={busy} type='submit'>
+              确认导入
+            </Button>
+          </div>
+        </form>
+      )}
+      <div className='flex flex-wrap items-center gap-2'>
+        {['全部', '我的物料', 'Schema', 'UMD', '项目已安装'].map((t) => (
+          <Button key={t} variant={tab === t ? 'default' : 'ghost'} onClick={() => setTab(t)}>
+            {t}
+          </Button>
+        ))}
+        <div className='ml-auto w-44'>
+          <Input placeholder='搜索物料' value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        <select
+          className={selectStyle}
+          aria-label='目标项目'
+          value={project}
+          onChange={(e) => {
+            setProject(e.target.value);
+            setInstalled([]);
+            tell('');
+            report('');
+          }}
+        >
+          <option value=''>选择目标项目</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {error && (
+        <p role='alert' className='text-sm text-destructive'>
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role='status' className='text-sm'>
+          {notice}
+        </p>
+      )}
+      <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
+        {visible.map((item) => {
+          const key = materialKey(item);
+          const builtin = catalog.builtin.includes(item);
+          const exists = installed.some((m) => materialKey(m) === key);
+          return (
+            <article
+              key={key}
+              className='flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4'
+            >
+              <div className='flex items-center gap-2'>
+                <Boxes size={18} />
+                <strong className='truncate'>{item.title}</strong>
+                <span className='ml-auto rounded bg-muted px-2 py-1 text-xs'>
+                  {item.kind === 'schema' ? 'Schema' : 'UMD'}
+                </span>
+              </div>
+              <code className='truncate text-xs text-muted-foreground'>{key}</code>
+              <p className='flex-1 text-sm break-words'>{item.description}</p>
+              <div className='flex items-center gap-2'>
+                {builtin ? (
+                  <span className='text-xs text-muted-foreground'>内置 · 全部项目可用</span>
+                ) : (
+                  <Button
+                    size='sm'
+                    disabled={busy || !canInstall || exists}
+                    onClick={() =>
+                      void run(() => api.install(project, key), '安装完成，已有页面保持原版本')
+                    }
+                  >
+                    {exists ? '已安装' : '安装到项目'}
+                  </Button>
+                )}
+                {!builtin && (
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    onClick={() => {
+                      setFormat('package');
+                      setSource(JSON.stringify(item, null, 2));
+                      toggle(true);
+                    }}
+                  >
+                    编辑新版
+                  </Button>
+                )}
+                <Button
+                  className='ml-auto'
+                  size='icon-sm'
+                  variant='ghost'
+                  aria-label={'下载 ' + key}
+                  onClick={() => download(item)}
+                >
+                  <Download />
+                </Button>
+                {catalog.items.includes(item) && (
+                  <Button
+                    size='icon-sm'
+                    variant='ghost'
+                    disabled={busy}
+                    aria-label={'删除 ' + key}
+                    onClick={() => {
+                      if (window.confirm('从中心删除 ' + key + '？已安装的项目不受影响。'))
+                        void run(async () => {
+                          await api.remove(key);
+                        }, '已从中心删除');
+                    }}
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {!visible.length && (
+        <p className='p-10 text-center text-muted-foreground'>
+          {tab === '项目已安装' && !project ? '请先选择目标项目' : '没有匹配的物料'}
+        </p>
+      )}
+    </main>
+  );
+};

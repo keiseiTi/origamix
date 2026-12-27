@@ -1,3 +1,4 @@
+import { installMaterial } from '../../materials/install';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
 import {
@@ -50,7 +51,7 @@ import { ApiError, conflict, invalid, notFound, ProjectManifestMissingError } fr
 import { ProjectManifestStore } from './project-manifest-store';
 import { DirectoryGrants } from './directory-grants';
 import { ProjectScaffoldService } from './project-scaffold';
-import { ProjectSourceService } from './project-source';
+import { withMaterialFiles, ProjectSourceService } from './project-source';
 import { ProjectApplyService } from '../../schema/project-apply-service';
 
 const now = (): string => new Date().toISOString();
@@ -177,6 +178,28 @@ export class ProjectService {
     return resolveProjectStack(await this.manifest.requireEditable(project.path));
   }
 
+  installedMaterials = async (projectId: string) => {
+    const project = this.projects.getProject(projectId);
+    if (!project || project.status !== 0) throw notFound('项目不可用');
+    const manifest = await this.manifest.readManifest(project.path);
+    if (manifest.projectId !== projectId) throw conflict('项目标识已变化');
+    return manifest.installedMaterials ?? [];
+  };
+  installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>
+    withProjectQueue(projectId, async () => {
+      const project = this.projects.getProject(projectId);
+      if (!project || project.status !== 0) throw notFound('项目不可用');
+      await withExclusiveProjectActivity(project.path, async () => {
+        const source = await this.manifest.readSource(project.path);
+        const manifest = this.manifest.parseManifest(source);
+        if (manifest.projectId !== projectId || this.projects.hasActiveRuns(projectId))
+          throw conflict('项目标识已变化或 Agent 正在运行');
+        const updated = installMaterial(manifest, item);
+        await withMaterialFiles(project.path, item, () =>
+          this.manifest.writeManifest(project.path, updated, source),
+        );
+      });
+    });
   getSettings = (projectId: string): Promise<ProjectSettings> =>
     withProjectQueue(projectId, async () => {
       const project = this.projects.getProject(projectId);

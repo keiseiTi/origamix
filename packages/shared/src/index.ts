@@ -458,3 +458,15 @@ export {
   previewApplicationProposal,
   type ApplicationProposal,
 } from './project/application-proposal.ts';
+
+export {
+  MaterialPackageSchema,
+  isMaterialPackage,
+  materialKey,
+  schemaMaterial,
+  resolveMaterial,
+  type MaterialPackage,
+} from './material/package.ts';
+export { syncMaterialImports, materialImports } from './page/page-schema.ts';
+
+export { resolveInstalledMaterials, expandMaterialReferences } from './material/package.ts';

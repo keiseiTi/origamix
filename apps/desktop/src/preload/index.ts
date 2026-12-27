@@ -33,4 +33,4 @@ const api: DesktopApi = {
   },
 };
 
-contextBridge.exposeInMainWorld('api', api);
+if (process.isMainFrame) contextBridge.exposeInMainWorld('api', api);

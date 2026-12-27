@@ -1,3 +1,5 @@
+import SchemaReference from './schema-reference/material-config';
+import Umd from './umd/material-config';
 import type { EditorPlugin } from '@origamix/editor';
 import BasicPage from './basic-page/material-config';
 import { basicPageManifest } from './manifest';
@@ -29,6 +31,7 @@ import DatePickerRange from './date-picker-range/material-config';
 import Slider from './slider/material-config';
 
 export const materialGroups = [
+  { title: '已安装组件', hidden: true, children: [Umd, SchemaReference] },
   {
     title: '布局容器',
     children: [Container, Form, Modal, Drawer],
@@ -75,3 +78,5 @@ export const antdBlocks: readonly import('@origamix/editor').EditorBlock[] = [
   ...loginBlocks,
   ...staticBlocks,
 ];
+
+export { default as SandboxedMaterial } from './umd/index';

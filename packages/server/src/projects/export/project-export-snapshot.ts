@@ -1,3 +1,4 @@
+import { materialFiles } from '../../materials/install';
 import { createHash } from 'node:crypto';
 import {
   resolveProjectStack,
@@ -52,6 +53,8 @@ export const buildProjectSnapshot = (
       file(`${directory}/schema.json`, `${JSON.stringify(schema, null, 2)}\n`),
     ];
   });
+  for (const item of manifest.installedMaterials ?? [])
+    for (const asset of materialFiles(item)) files.push(file(asset.path, asset.text));
   files.push(file('origamix.project.json', `${JSON.stringify(manifest, null, 2)}\n`));
   return { projectId: manifest.projectId, code, template, files };
 };

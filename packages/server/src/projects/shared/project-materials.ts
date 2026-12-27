@@ -9,6 +9,7 @@ import {
   antdValidationMaterialRegistry,
 } from '@origamix/materials/antd/manifest';
 import {
+  resolveInstalledMaterials,
   BUILTIN_PROJECT_STACK,
   validateResolvedProjectStack,
   type ProjectStack,
@@ -50,5 +51,11 @@ export const getManifestMaterials = (manifest: ProjectManifest) => {
           pages: manifest.pages.map(({ pageId, name }) => ({ pageId, name })),
         }
       : undefined;
-  return { ...materials, navigation, validation: { ...materials.validation, navigation } };
+  const installed = manifest.installedMaterials ?? [];
+  return {
+    ...materials,
+    blocks: [...materials.blocks, ...resolveInstalledMaterials(installed)],
+    navigation,
+    validation: { ...materials.validation, navigation, installed },
+  };
 };

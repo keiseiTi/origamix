@@ -3,7 +3,7 @@ import type { ErrorObject, ValidateFunction } from 'ajv';
 import { validateFlowSemantics, flowPointer } from '../flow/flow-validation.ts';
 import type { FlowSemanticError } from '../flow/flow-validation.ts';
 import addFormats from 'ajv-formats';
-import { PageSchema } from './page-schema.ts';
+import { PageSchema, materialImports } from './page-schema.ts';
 import type { OrigamixPageSchema } from './page-schema.ts';
 import { SchemaOperationSchema, SchemaOperationBatchSchema } from './schema-operation.ts';
 import type { SchemaOperation, SchemaOperationBatch } from './schema-operation.ts';
@@ -24,7 +24,7 @@ export type SemanticError =
   | LayoutSemanticError
   | FlowSemanticError
   | {
-      code: 'INVALID_BINDING';
+      code: 'INVALID_BINDING' | 'INVALID_IMPORT';
       path: string;
       message: string;
     };
@@ -153,6 +153,22 @@ const validatePageSemantics = (page: OrigamixPageSchema): SemanticError[] => {
   const errors: SemanticError[] = [];
   const elementIds = new Set(Object.keys(page.elements));
 
+  try {
+    const expected = materialImports(page);
+    if (
+      expected.length !== (page.imports?.length ?? 0) ||
+      expected.some(
+        (m, i) => m.name !== page.imports?.[i]?.name || m.version !== page.imports[i]?.version,
+      )
+    )
+      throw new Error('物料依赖与页面不一致');
+  } catch (e) {
+    errors.push({
+      code: 'INVALID_IMPORT',
+      path: '/imports',
+      message: e instanceof Error ? e.message : '物料依赖无效',
+    });
+  }
   validateLayout(page, elementIds, errors);
   for (const [flowId, flow] of Object.entries(page.flows))
     errors.push(...validateFlowSemantics(flow, `/flows/${flowPointer(flowId)}`));

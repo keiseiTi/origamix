@@ -1,3 +1,4 @@
+import { MaterialPackageSchema, isMaterialPackage } from '../material/package.ts';
 import { ApplicationConfigSchema, applicationIssue } from './application.ts';
 import { ProjectShellSchema, projectShellIssue } from './project-shell.ts';
 
@@ -22,6 +23,7 @@ export const ProjectLayoutConfigSchema = Type.Object(
 
 export const ProjectManifestSchema = Type.Object(
   {
+    installedMaterials: Type.Optional(Type.Array(MaterialPackageSchema, { maxItems: 100 })),
     shell: ProjectShellSchema,
     application: Type.Optional(ApplicationConfigSchema),
     runtime: Type.Union([Type.Literal('origamix'), Type.Literal('external')]),
@@ -44,6 +46,12 @@ export type ProjectManifest = Static<typeof ProjectManifestSchema>;
 
 export const isProjectManifest = (value: unknown): value is ProjectManifest => {
   if (!Value.Check(ProjectManifestSchema, value)) return false;
+  const installed = value.installedMaterials ?? [];
+  if (
+    !installed.every(isMaterialPackage) ||
+    new Set(installed.map((m) => m.name + '@' + m.version)).size !== installed.length
+  )
+    return false;
   try {
     if (value.application && applicationIssue(value.application, value.pages)) return false;
     if (projectShellIssue(value.shell, value.pages)) return false;

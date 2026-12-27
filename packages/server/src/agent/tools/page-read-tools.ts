@@ -1,3 +1,4 @@
+import { compactMaterial } from './material-payload';
 import { Type } from '@sinclair/typebox';
 import type { AgentEngineTool } from '../model/agent-engine';
 import { assertInput, strictObject, type ReadContext } from './read-context';
@@ -22,7 +23,7 @@ const elementSummary = (
     id: elementId,
     label: getAgentElementLabel(elementId, element, title),
     type: element.type,
-    props: compactValue(element.props),
+    props: compactValue(compactMaterial(element).props),
     childIds: schema.layout.structure[elementId] ?? [],
   };
 };

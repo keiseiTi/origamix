@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { loadProjectMaterials } from '../../projects/desktop/load-project-materials';
 import { isFlowNodeProps, type FlowNodeType, type OrigamixPageSchema } from '@origamix/shared';
 import { validateFlowReferences } from './flow-reference-validation';
@@ -33,6 +34,15 @@ export const validatePageAgainstMaterials = (
     ...validateFlowReferences(schema, runtime.registry, executableFlowIds, runtime.navigation),
   );
   return { valid: errors.length === 0, errors };
+};
+
+const sameBlock = (block: unknown, bundle: unknown) => {
+  if (typeof bundle !== 'string') return false;
+  try {
+    return isDeepStrictEqual(block, JSON.parse(bundle));
+  } catch {
+    return false;
+  }
 };
 
 const validateMaterialVersions = (
@@ -74,6 +84,29 @@ const validateElementProps = (
   errors: MaterialValidationError[],
 ): void => {
   for (const [elementId, element] of Object.entries(schema.elements)) {
+    if (
+      (element.type === 'umd' || element.type === 'schemaReference') &&
+      runtime.installed &&
+      !runtime.installed.some(
+        (m) =>
+          (m.kind === 'umd' ? element.type === 'umd' : element.type === 'schemaReference') &&
+          m.name === element.props.materialName &&
+          m.version === element.props.materialVersion &&
+          (m.kind === 'umd'
+            ? m.source === element.props.bundle && (m.css ?? '') === element.props.css
+            : sameBlock(m.block, element.props.bundle)),
+      )
+    ) {
+      errors.push(
+        error(
+          'INVALID_MATERIAL_PROPS',
+          '/elements/' + elementId,
+          '引用物料未安装或版本内容不一致',
+          elementId,
+          element.type,
+        ),
+      );
+    }
     if (element.type === 'basicPage') {
       if (elementId !== schema.layout.root)
         errors.push(

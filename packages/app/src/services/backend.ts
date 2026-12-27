@@ -1,3 +1,4 @@
+import { createMaterialCenter } from './material-center';
 import { createProjectPageEvents } from './project-page-events';
 import { defaultHttpClient, type HttpClient } from './request';
 import { createProjectsService } from './projects';
@@ -14,6 +15,7 @@ export const createBackendServices = (client: HttpClient) => {
   return {
     ...events,
     client,
+    materialCenter: createMaterialCenter(client),
     ...createProjectsService(client, events.notifyProjectPagesChanged),
     ...createSchemaService(client),
     ...createProjectAgentService(client),

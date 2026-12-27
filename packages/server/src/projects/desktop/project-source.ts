@@ -1,12 +1,13 @@
 import { pageComponentSource } from '../shared/page-component';
-import { writeFileAtomically } from '../../infrastructure/atomic-file';
+import { createFileAtomically, writeFileAtomically } from '../../infrastructure/atomic-file';
 import { conflict } from '../../errors';
 import { metadataPath } from '../../schema/metadata-path';
-import { lstat, mkdir, readFile, readdir, rename } from 'node:fs/promises';
-import { join } from 'node:path';
-import type { ProjectStack } from '@origamix/shared';
+import { unlink, lstat, mkdir, readFile, readdir, rename } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import type { MaterialPackage, ProjectStack } from '@origamix/shared';
 import { copyTemplate } from '../../templates/copy-template';
-import { resolvePageDirectory } from './page-directory';
+import { materialFiles } from '../../materials/install';
+import { ensurePageDirectory, resolvePageDirectory } from './page-directory';
 
 export class ProjectSourceService {
   constructor(private readonly templatePath: string) {}
@@ -107,3 +108,35 @@ export class ProjectSourceService {
     }
   }
 }
+
+export const withMaterialFiles = async (
+  root: string,
+  item: MaterialPackage,
+  commit: () => Promise<void>,
+) => {
+  const dir = await ensurePageDirectory(root, 'components/origamix');
+  const created = new Map<string, string>();
+  try {
+    for (const file of materialFiles(item)) {
+      const path = join(dir, basename(file.path));
+      try {
+        await createFileAtomically(path, file.text);
+        created.set(path, file.text);
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+        if (!(await lstat(path)).isFile() || (await readFile(path, 'utf8')) !== file.text)
+          throw conflict('物料文件已存在且内容不同');
+      }
+    }
+    await commit();
+  } catch (error) {
+    for (const [path, content] of created) {
+      if (
+        (await lstat(path).catch(() => null))?.isFile() &&
+        (await readFile(path, 'utf8').catch(() => null)) === content
+      )
+        await unlink(path).catch(() => undefined);
+    }
+    throw error;
+  }
+};
