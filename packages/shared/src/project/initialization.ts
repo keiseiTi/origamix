@@ -68,6 +68,7 @@ export const initializationIssue = (
     if (
       type === 'interfaceRequest' &&
       isFlowNodeProps('interfaceRequest', props) &&
+      'url' in props &&
       props.url.type === 'string' &&
       !props.url.value.trim() &&
       props.apiContract?.mockJson === undefined

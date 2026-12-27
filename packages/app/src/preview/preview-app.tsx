@@ -2,7 +2,7 @@ import { useErrorToast } from '@/hooks/use-error-toast';
 import { Spinner } from '@origamix/ui';
 import { RuntimePreview } from '@/preview/runtime-preview';
 import { LayoutEffect } from './layout-effect';
-import { PreviewSession } from './preview-session';
+import { PageApiSession, PreviewSession } from './preview-session';
 import { useEffect, useState, useRef } from 'react';
 import {
   isHostToPreviewMessage,
@@ -130,6 +130,7 @@ export const PreviewApp = (): React.JSX.Element | null => {
     return (
       <div className='h-screen overflow-auto bg-background text-foreground'>
         <PreviewSession
+          snapshot={snapshot}
           layout={layout}
           pageId={snapshot.pageId}
           navigate={navigate}
@@ -158,7 +159,15 @@ export const PreviewApp = (): React.JSX.Element | null => {
   }
   return (
     <main className='flex h-screen flex-col bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100'>
-      <div className='min-h-0 flex-1 overflow-auto'>{runtime}</div>
+      <div className='min-h-0 flex-1 overflow-auto'>
+        {snapshot.api ? (
+          <PageApiSession key={snapshot.snapshotId} snapshot={snapshot}>
+            {runtime}
+          </PageApiSession>
+        ) : (
+          runtime
+        )}
+      </div>
     </main>
   );
 };

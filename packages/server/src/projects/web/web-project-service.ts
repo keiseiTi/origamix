@@ -1,7 +1,11 @@
 import { createApiCatalog } from '../shared/api-catalog';
 import { reviewApi } from '../shared/api-review';
 import type { ProjectApiDocument } from '@origamix/shared';
-import { resolveProjectAssets, type AssetRequest } from '../shared/project-assets';
+import {
+  checkApplicationApis,
+  resolveProjectAssets,
+  type AssetRequest,
+} from '../shared/project-assets';
 import { installMaterial } from '../../materials/install';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
@@ -134,6 +138,7 @@ const pageRef = (
   pageId: page.id,
   persistence: {
     manifest: project.manifest,
+    apiDocument: () => new WebProjectRepository(connection).apiDocument(project.row.id),
     store,
   },
 });
@@ -504,6 +509,7 @@ export class WebProjectService {
           async () => !(await repository.assertNoActiveRuns(input.projectId)),
         );
         if (next.changed) {
+          checkApplicationApis(next.manifest, await repository.apiDocument(input.projectId));
           await checkVariableChanges(manifest, next.manifest, ({ pageId }) =>
             pageRef(connection, project, findPage(project, pageId)),
           );

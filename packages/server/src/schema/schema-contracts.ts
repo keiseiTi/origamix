@@ -21,6 +21,7 @@ export interface WorkingDraftWriteOptions extends Pick<SchemaWriteOptions, 'befo
   afterWorkingStage?: (stage: WorkingDraftWriteStage) => void | Promise<void>;
 }
 export interface SchemaPersistence {
+  apiDocument?: () => Promise<import('@origamix/shared').ProjectApiDocument>;
   store: SchemaStorage;
   manifest: ProjectManifest;
 }

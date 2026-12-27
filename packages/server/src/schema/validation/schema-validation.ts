@@ -1,3 +1,5 @@
+import { loadApi } from '../../projects/desktop/load-project-api';
+import { ProjectManifestStore } from '../../projects/desktop/project-manifest-store';
 import { validatePage, type OrigamixPageSchema } from '@origamix/shared';
 import { ApiError } from '../../errors';
 import { getManifestMaterials } from '../../projects/shared/project-materials';
@@ -40,6 +42,31 @@ export const validateWritableSchema = async (
     });
   }
   if (!isFileSchemaPage(page) && !page.persistence) throw new Error('页面数据库事务尚未绑定');
+  const references = Object.values(schema.flows).flatMap((flow) =>
+    Object.values(flow.nodes).flatMap((node) =>
+      node.type === 'interfaceRequest' && typeof node.props.apiId === 'string'
+        ? [node.props.apiId]
+        : [],
+    ),
+  );
+  if (references.length) {
+    const document = isFileSchemaPage(page)
+      ? (
+          await loadApi(
+            page.projectPath,
+            (await new ProjectManifestStore().readManifest(page.projectPath)).projectId,
+          )
+        ).document
+      : await page.persistence?.apiDocument?.();
+    const ids = new Set(document?.operations.map((o) => o.apiId));
+    const missing = references.find((id) => !ids.has(id));
+    if (missing)
+      throw new SchemaValidationError({
+        code: 'MISSING_API',
+        path: '/flows',
+        message: '项目接口不存在：' + missing,
+      });
+  }
   const persistedMaterials = page.persistence && getManifestMaterials(page.persistence.manifest);
   const material = persistedMaterials
     ? validatePageAgainstMaterials(

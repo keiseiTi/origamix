@@ -107,7 +107,8 @@ export type HttpServerInput = HttpServerServices &
   (
     | {
         host: 'desktop';
-        projectService: ProjectCommands & Pick<ProjectService, 'createProject' | 'openProject'>;
+        projectService: ProjectCommands &
+          Pick<ProjectService, 'createProject' | 'openProject' | 'applyProjectApi'>;
         projectApplyService: Pick<ProjectApplyService, 'apply' | 'getState' | 'reloadFromProject'>;
       }
     | {

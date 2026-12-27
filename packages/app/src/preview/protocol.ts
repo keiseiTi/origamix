@@ -37,6 +37,7 @@ export const isHostToPreviewMessage = (value: unknown): value is HostToPreviewMe
   value.type === 'origamix.preview.snapshot' &&
   isPagePreviewSnapshot(value.snapshot) &&
   value.snapshot.pageId === value.pageId &&
+  (!value.snapshot.api || value.snapshot.api.projectId === value.projectId) &&
   (value.layout === undefined ||
     (isApplicationPreviewLayout(value.layout) &&
       value.layout.pages.some((page) => page.pageId === value.pageId)));

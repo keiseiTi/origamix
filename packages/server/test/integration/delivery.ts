@@ -1,4 +1,4 @@
-import { patientApi } from '../fixtures/patients';
+import { bindPatientActions, patientApi, patientServices } from '../fixtures/patients';
 import { measureProject } from './project-baseline';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +9,7 @@ import { join, dirname } from 'node:path';
 import { unzipSync } from 'fflate';
 import { antdBlocks } from '@origamix/materials/antd/manifest';
 import {
+  defaultApplicationConfig,
   isMaterialPackage,
   resolveMaterial,
   schemaMaterial,
@@ -17,7 +18,10 @@ import {
 } from '@origamix/shared';
 import { prepareWebTemplate } from '../../scripts/template-download';
 import { ApplicationDatabase } from '../../src/database/database';
-import { ProjectService } from '../../src/projects/desktop/project-service';
+import {
+  createProjectApplyService,
+  ProjectService,
+} from '../../src/projects/desktop/project-service';
 import { ProjectRepository } from '../../src/projects/desktop/project-repository';
 import { ProjectManifestStore } from '../../src/projects/desktop/project-manifest-store';
 import {
@@ -85,22 +89,91 @@ try {
       createElementId: next,
     }).schema;
   }
+  const api = process.argv.includes('--patients')
+    ? await service.updateProjectApi(project.id, patientApi(project.id))
+    : await service.getProjectApi(project.id);
+  const references = new Map([[page.id, ref]]);
+  if (api.revision) {
+    const login = await service.createPage(project.id, { name: 'Login', slug: 'login' });
+    const loginRef = {
+      ...ref,
+      pageId: login.id,
+      slug: login.slug,
+      relativePath: login.relativePath,
+    };
+    references.set(login.id, loginRef);
+    const application = defaultApplicationConfig();
+    Object.assign(application.auth, { enabled: true, loginApiId: 'login', userApiId: 'me' });
+    const { shell } = await service.getSettings(project.id);
+    await service.updateSettings({
+      projectId: project.id,
+      application,
+      shell: { ...shell, loginPageId: login.id, homePageId: page.id },
+    });
+    const loginPage = await getWorkingSchemaState(loginRef);
+    const signIn = loginPage.schema;
+    signIn.elements.form_login = { type: 'form', props: {} };
+    signIn.layout.structure.form_login = ['input_user'];
+    signIn.elements.input_user = { type: 'input', props: { fieldName: 'user' } };
+    signIn.elements.button_login = { type: 'button', props: { text: '登录' } };
+    signIn.layout.structure[signIn.layout.root]!.push('form_login', 'button_login');
+    signIn.flows.login = {
+      startId: 'start',
+      nodes: {
+        start: { id: 'start', type: 'start', props: {}, prev: [], next: ['request'] },
+        request: {
+          id: 'request',
+          type: 'interfaceRequest',
+          props: {
+            apiId: 'login',
+            bodyFields: { user: { type: 'contextValue', value: 'state.input_user.value' } },
+          },
+          prev: ['start'],
+          next: [],
+        },
+      },
+    };
+    signIn.bindElements.push({ id: 'button_login', event: 'onClick', flowId: 'login' });
+    const signed = await retainWorkingFixture(loginRef, {
+      schema: signIn,
+      baseWorkingVersion: loginPage.workingVersion,
+    });
+    await saveWorkingRevision(loginRef, signed.workingVersion);
+    bindPatientActions(schema);
+  }
   const draft = await retainWorkingFixture(ref, {
     baseWorkingVersion: initial.workingVersion,
     schema,
   });
   const manifest = await new ProjectManifestStore().readManifest(project.path);
   await measureProject(initial.schema, manifest, widget);
-  const api = process.argv.includes('--patients')
-    ? await service.updateProjectApi(project.id, patientApi(project.id))
-    : await service.getProjectApi(project.id);
-  const capture = () => captureProjectExport(manifest, () => getWorkingSchemaState(ref), api);
+  const capture = () =>
+    captureProjectExport(manifest, (id) => getWorkingSchemaState(references.get(id)!), api);
   await assert.rejects(capture(), /先保存/);
+  if (api.revision) {
+    const review = await service.reviewProjectApi(project.id, {
+      ...api,
+      operations: api.operations.filter((o) => o.apiId !== 'list'),
+    });
+    assert.ok(review.impacts.some((i) => i.blocked && i.location.includes('query')));
+  }
   await saveWorkingRevision(ref, draft.workingVersion);
   const saved = await getWorkingSchemaState(ref);
   const restored = await restoreRevisionToWorking(ref, initial.revisionId, saved.workingVersion);
   assert.deepEqual(restored.schema, initial.schema);
   await restoreRevisionToWorking(ref, saved.revisionId, restored.workingVersion);
+  if (api.revision) {
+    const working = await getWorkingSchemaState(ref);
+    await createProjectApplyService(new ProjectRepository(source)).apply(project.id, page.id, {
+      expectedRevisionId: working.revisionId,
+      expectedWorkingVersion: working.workingVersion,
+      clientRequestId: 'apply_patients',
+    });
+    assert.deepEqual(
+      JSON.parse(await readFile(join(project.path, 'origamix.api.json'), 'utf8')),
+      api,
+    );
+  }
   const artifact = await prepareWebTemplate();
   const snapshot = buildProjectSnapshot(await capture(), {
     version: artifact.version,
@@ -122,7 +195,7 @@ try {
   assert.equal(opened.status, 'opened');
   assert.deepEqual(await desktop.installedMaterials(opened.project.id), items);
   assert.deepEqual(await desktop.getProjectApi(opened.project.id), api);
-  const [copy] = desktop.listPages(opened.project.id);
+  const copy = desktop.listPages(opened.project.id).find((item) => item.id === page.id);
   assert.ok(copy);
   const reopened = await getWorkingSchemaState({
     projectPath: folder,
@@ -152,6 +225,50 @@ try {
     );
     await writeFile(join(folder, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }));
     run(['install', '--offline', '--no-frozen-lockfile']);
+  }
+  if (api.revision) {
+    // Resolve the package installed in the extracted project, not a Server dependency.
+    const entry = execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', "console.log(import.meta.resolve('@origamix/runtime'))"],
+      { cwd: folder, encoding: 'utf8' },
+    ).trim();
+    const { createOrigamixApp } = await import(entry);
+    const delivered = JSON.parse(await readFile(join(folder, 'origamix.project.json'), 'utf8'));
+    const app = createOrigamixApp(delivered.application, {
+      origin: 'https://delivery.test',
+      environmentId: 'test',
+      api: JSON.parse(await readFile(join(folder, 'origamix.api.json'), 'utf8')),
+    });
+    const endpoints = patientServices();
+    const original = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input));
+      assert.equal(url.origin, 'https://delivery.test');
+      const match = /^\/test\/(clinic|users)(\/.*)$/.exec(url.pathname);
+      assert.ok(match);
+      url.pathname = match[2]!;
+      return (match[1] === 'users' ? endpoints.users : endpoints.clinic)(new Request(url, init));
+    };
+    try {
+      await app.initialize();
+      assert.equal((await app.apiRequest('list')).status, 401);
+      await app.apiRequest('login', { body: { user: 'alice' } });
+      assert.equal(app.auth.isAuthenticated(), true);
+      assert.equal((await app.apiRequest('me')).data.user, 'alice');
+      assert.deepEqual((await app.apiRequest('list', { query: { page: 2 } })).data.records, [
+        { id: 'p2', name: '样例乙' },
+      ]);
+      const { id } = (await app.apiRequest('create', { body: { name: '样例丙' } })).data;
+      await app.apiRequest('edit', { path: { id }, body: { name: '样例丁' } });
+      assert.equal((await app.apiRequest('detail', { path: { id } })).data.name, '样例丁');
+      await app.apiRequest('remove', { path: { id } });
+      assert.equal((await app.apiRequest('detail', { path: { id } })).status, 404);
+      console.log('Delivered patient API workflow passed');
+    } finally {
+      globalThis.fetch = original;
+      app.dispose();
+    }
   }
   run(['build']);
   console.log(

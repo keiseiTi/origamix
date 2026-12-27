@@ -23,6 +23,8 @@ export const createApiCatalog = ({ readRequest, request }: HttpClient) => ({
       preferenceKey: 'origamix:api:' + preferenceKey,
     };
   },
+  apply: async (projectId: string, revision: number) =>
+    checked(await request('/projects/api/apply', { projectId, revision }), projectId),
   parse: (projectId: string, text: string) =>
     readRequest<ApiImportPreview>('/projects/api/parse', { projectId, text }),
   review: (document: ProjectApiDocument) =>

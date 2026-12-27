@@ -1,35 +1,13 @@
-import { lstat, mkdir, readFile } from 'node:fs/promises';
+import { hashJson } from '../../infrastructure/json-hash';
+import { mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import type { ProjectApiDocument } from '@origamix/shared';
 import { metadataPath } from '../../schema/metadata-path';
 import { createFileAtomically, writeFileAtomically } from '../../infrastructure/atomic-file';
 import { conflict, invalid } from '../../errors';
-import { readApiDocument, reviseApiDocument } from '../shared/project-assets';
+import { reviseApiDocument } from '../shared/project-assets';
 
-const read = async (path: string) => {
-  const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error;
-  });
-  if (!stat) return;
-  if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw invalid('项目 API 必须是有效的普通文件');
-  return readFile(path, 'utf8');
-};
-
-// A downloaded document seeds Working. Only a later explicit Apply may change the target.
-export const loadApi = async (root: string, projectId: string) => {
-  const path = await metadataPath(root, 'api.json');
-  const draft = await read(path);
-  const source = draft ?? (await read(join(root, 'origamix.api.json')));
-  let value: unknown;
-  if (source !== undefined) {
-    try {
-      value = JSON.parse(source);
-    } catch {
-      throw invalid('项目 API 文档不是有效 JSON');
-    }
-  }
-  return { document: readApiDocument(projectId, value), draft, path };
-};
+import { loadApi, readApiFile as read } from './load-project-api';
 export const saveApi = async (
   root: string,
   projectId: string,
@@ -55,10 +33,54 @@ export const saveApi = async (
   };
   if (draft === undefined) {
     await recheck();
+    const baseline = await metadataPath(root, 'api-baseline');
+    const target = await read(join(root, 'origamix.api.json'));
+    await writeFileAtomically(baseline, hashJson(target ?? null), recheck);
+    await recheck();
     await createFileAtomically(path, text).catch((e: NodeJS.ErrnoException) => {
       if (e.code === 'EEXIST') throw conflict('项目 API 文件已存在，请重新读取');
       throw e;
     });
   } else await writeFileAtomically(path, text, recheck);
   return next;
+};
+
+export const applyApi = async (
+  root: string,
+  projectId: string,
+  revision: number,
+  verify: () => Promise<void>,
+) => {
+  const { document, draft } = await loadApi(root, projectId);
+  if (!revision || revision !== document.revision) throw conflict('API 修订号已变化，请重新打开');
+  const path = join(root, 'origamix.api.json');
+  const target = await read(path);
+  if (!draft) return document;
+  const baseline = await metadataPath(root, 'api-baseline');
+  const expected = await read(baseline);
+  const recheck = async () => {
+    await verify();
+    if (
+      (await loadApi(root, projectId)).draft !== draft ||
+      (await metadataPath(root, 'api-baseline')) !== baseline
+    )
+      throw conflict('项目 API 工作副本已变化');
+  };
+  if (target !== draft) {
+    if ((expected ?? hashJson(null)) !== hashJson(target ?? null))
+      throw conflict('项目 API 文件已被外部修改，请先核对');
+    await recheck();
+    if (target === undefined) await createFileAtomically(path, draft);
+    else
+      await writeFileAtomically(path, draft, async () => {
+        await recheck();
+        if ((await read(path)) !== target) throw conflict('项目 API 文件已变化');
+      });
+  }
+  // Retry after interruption between target publication and baseline update.
+  await writeFileAtomically(baseline, hashJson(draft), async () => {
+    await recheck();
+    if ((await read(path)) !== draft) throw conflict('项目 API 应用后校验失败');
+  });
+  return document;
 };

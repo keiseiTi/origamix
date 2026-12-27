@@ -1,7 +1,8 @@
 import { useWorkbench } from '@/store/workbench';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { usePageNavigationMetadata } from './use-page-navigation-metadata';
-import { Editor, EditorView, useEditor } from '@origamix/editor';
+import { useProjectApi } from '../api-center/use-project-api';
+import { ProjectApiContext, Editor, EditorView, useEditor } from '@origamix/editor';
 import type { CreateEditorOptions, EditorMode, EditorTargetSelection } from '@origamix/editor';
 import { Spinner, Button } from '@origamix/ui';
 import { useState, type ReactNode } from 'react';
@@ -54,6 +55,7 @@ export const PageEditor = ({
   viewportWidth,
 }: EditorProps) => {
   const { useWorkbenchStore } = useWorkbench();
+  const api = useProjectApi(projectId, visible);
   const navigation = usePageNavigationMetadata(projectId, visible);
   const changePageMode = useWorkbenchStore((state) => state.changePageMode);
   const [initialMode, setMode] = useState<EditorMode>('view');
@@ -146,25 +148,27 @@ export const PageEditor = ({
         </div>
       )}
       <MaterialProvider mode={theme}>
-        <OrigamixEditor
-          key={`${session.snapshot.sessionKey}:${registration.catalog.materialSet.id}@${registration.catalog.materialSet.version}`}
-          toolbar={toolbar}
-          viewportWidth={viewportWidth}
-          options={{
-            initialSchema: session.snapshot.schema,
-            materials: registration,
-            initialMode,
-            beforeViewChange: session.flush,
-            onViewChange: setMode,
-            pageNavigation: navigation?.value,
-            theme,
-            readOnlyMessage: session.refreshing ? '正在加载最新页面，请稍候' : readOnlyMessage,
-            readOnly: readOnly || session.refreshing,
-            targetSelection,
-            onChange: (schema, { mode }) =>
-              session.onChange(schema, { immediate: mode === 'logic' }),
-          }}
-        />
+        <ProjectApiContext.Provider value={api}>
+          <OrigamixEditor
+            key={`${session.snapshot.sessionKey}:${registration.catalog.materialSet.id}@${registration.catalog.materialSet.version}`}
+            toolbar={toolbar}
+            viewportWidth={viewportWidth}
+            options={{
+              initialSchema: session.snapshot.schema,
+              materials: registration,
+              initialMode,
+              beforeViewChange: session.flush,
+              onViewChange: setMode,
+              pageNavigation: navigation?.value,
+              theme,
+              readOnlyMessage: session.refreshing ? '正在加载最新页面，请稍候' : readOnlyMessage,
+              readOnly: readOnly || session.refreshing,
+              targetSelection,
+              onChange: (schema, { mode }) =>
+                session.onChange(schema, { immediate: mode === 'logic' }),
+            }}
+          />
+        </ProjectApiContext.Provider>
       </MaterialProvider>
     </>
   );

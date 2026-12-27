@@ -25,6 +25,7 @@ export const ApiContractFields = ({
       type === 'interfaceRequest' &&
       isFlowNodeProps('interfaceRequest', props) &&
       props.apiContract &&
+      'url' in props &&
       props.url.type === 'string'
         ? [{ contract: props.apiContract, method: props.method, url: props.url.value }]
         : [],
@@ -79,7 +80,7 @@ export const ApiContractFields = ({
         required: keys,
         ...(mock.trim() ? { mockJson: mock.trim() } : {}),
       },
-      ...(selected
+      ...(selected && !properties.apiId
         ? {
             ...structuredClone(getFlowNodeManifest('interfaceRequest')!.defaultProps),
             url: { type: 'string', value: selected.url },

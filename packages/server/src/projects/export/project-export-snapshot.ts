@@ -1,4 +1,4 @@
-import { checkPageAssets } from '../shared/project-assets';
+import { checkApplicationApis, checkPageAssets } from '../shared/project-assets';
 import { materialFiles } from '../../materials/install';
 import { createHash } from 'node:crypto';
 import {
@@ -26,6 +26,7 @@ export const captureProjectExport = async (
   api: ProjectApiDocument = emptyProjectApi(manifest.projectId),
 ) => {
   if (api.projectId !== manifest.projectId) throw invalid('项目 API 归属不一致');
+  checkApplicationApis(manifest, api);
   const pages: { slug: string; schema: OrigamixPageSchema }[] = [];
   const unsaved: { pageId: string; name: string }[] = [];
   for (const [index, page] of manifest.pages.entries()) {

@@ -43,10 +43,12 @@ const TextField = ({
 
 export const ApplicationFields = ({
   tab,
+  api,
   config,
   pages,
   onChange,
 }: {
+  api?: import('@origamix/shared').ProjectApiDocument;
   tab: Exclude<keyof ApplicationConfig, 'onInit'>;
   config: ApplicationConfig;
   pages: { pageId: string; name: string }[];
@@ -213,6 +215,46 @@ export const ApplicationFields = ({
                 items={choices({ token: 'Token', cookie: 'Cookie' })}
                 onChange={(value) => setAuth({ mode: value as typeof auth.mode })}
               />
+              <div className={card}>
+                <h3 className='text-sm font-medium'>认证接口</h3>
+                <p className={hint}>
+                  在流程中显式调用。登录、刷新成功后更新内存凭证，退出成功后清除。用户信息可在初始化时绑定到应用变量。需携带凭证的服务请在
+                  API 中心开启认证继承。
+                </p>
+                {(
+                  [
+                    ['loginApiId', '登录'],
+                    ['refreshApiId', '刷新凭证'],
+                    ['logoutApiId', '退出'],
+                    ['userApiId', '用户信息'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <SettingsChoice
+                    key={key}
+                    label={label + '接口'}
+                    value={auth[key] ?? ''}
+                    items={[
+                      { value: '', label: '未绑定' },
+                      ...(api?.operations ?? []).map((op) => ({
+                        value: op.apiId,
+                        label:
+                          (api?.services.find((s) => s.serviceId === op.serviceId)?.name ?? '') +
+                          ' · ' +
+                          op.name,
+                      })),
+                    ]}
+                    onChange={(id) => setAuth({ [key]: id || undefined })}
+                  />
+                ))}
+                {auth.mode === 'token' && (
+                  <TextField
+                    label='Token 路径（原始响应）'
+                    value={auth.tokenPath ?? ''}
+                    placeholder='data.token'
+                    onChange={(value) => setAuth({ tokenPath: value || undefined })}
+                  />
+                )}
+              </div>
               {auth.mode === 'token' ? (
                 <>
                   <TextField
@@ -226,7 +268,7 @@ export const ApplicationFields = ({
                     onChange={(prefix) => setAuth({ prefix })}
                   />
                   <p className={hint}>
-                    在自定义 JS 中调用 app.auth.setToken(value)。刷新后内存凭证会清空。
+                    也可在自定义 JS 中调用 app.auth.setToken(value)。刷新后内存凭证会清空。
                   </p>
                 </>
               ) : (

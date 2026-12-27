@@ -1,7 +1,8 @@
 import { Eye } from 'lucide-react';
 import { defaultApplicationConfig, type ProjectSettings } from '@origamix/shared';
 import type { useProjectSettingsSession } from './use-project-session';
-import { ApplicationFlowEditor } from '@origamix/editor';
+import { ApplicationFlowEditor, ProjectApiContext } from '@origamix/editor';
+import { useProjectApi } from '../api-center/use-project-api';
 import { ApplicationFields } from './application-fields';
 import { usePreferencesStore } from '@/store/preferences';
 import { LayoutEffect } from '@/preview/layout-effect';
@@ -63,6 +64,7 @@ export const SettingsEditor = ({
   previewPages,
   setSelectedPage,
 }: SettingsEditorProps) => {
+  const api = useProjectApi(draft.projectId);
   const theme = usePreferencesStore((state) => state.theme);
   const application = draft.application ?? defaultApplicationConfig();
   const pageOptions = draft.pages.map((page) => ({
@@ -131,19 +133,21 @@ export const SettingsEditor = ({
                   </p>
                 </DialogHeader>
                 {editingInit && (
-                  <ApplicationFlowEditor
-                    initial={application.onInit}
-                    variables={application.variables}
-                    theme={theme}
-                    onConfirm={(onInit) => {
-                      const next = { ...application };
-                      if (onInit) next.onInit = onInit;
-                      else delete next.onInit;
-                      setDraft({ ...draft, application: next });
-                      setEditingInit(false);
-                    }}
-                    onCancel={() => setEditingInit(false)}
-                  />
+                  <ProjectApiContext.Provider value={api}>
+                    <ApplicationFlowEditor
+                      initial={application.onInit}
+                      variables={application.variables}
+                      theme={theme}
+                      onConfirm={(onInit) => {
+                        const next = { ...application };
+                        if (onInit) next.onInit = onInit;
+                        else delete next.onInit;
+                        setDraft({ ...draft, application: next });
+                        setEditingInit(false);
+                      }}
+                      onCancel={() => setEditingInit(false)}
+                    />
+                  </ProjectApiContext.Provider>
                 )}
               </DialogContent>
             </Dialog>
@@ -316,6 +320,7 @@ export const SettingsEditor = ({
             <TabsContent key={tab} value={tab} className='min-h-0 overflow-y-auto p-4'>
               <fieldset disabled={locked} className='grid min-w-0 gap-4 disabled:opacity-60'>
                 <ApplicationFields
+                  api={api}
                   tab={tab}
                   pages={draft.pages}
                   config={application}

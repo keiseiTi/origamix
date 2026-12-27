@@ -1,4 +1,5 @@
-import type { FlowNodeProps } from '@origamix/shared';
+import { readResponse } from './app/project-request';
+import type { FlowNodeProps, HyperValue } from '@origamix/shared';
 import type { FlowExecuteContext } from './types';
 import { resolveRequestURL } from './app/request';
 import { executeHyperValue } from './execute';
@@ -26,6 +27,7 @@ const matchesContract = (
 
 const prepareRequest = async (context: FlowExecuteContext<FlowNodeProps<'interfaceRequest'>>) => {
   const { data } = context;
+  if ('apiId' in data) throw new Error('请选择自定义请求');
   const app = context.engine.app;
   const url = (app?.resolveURL ?? resolveRequestURL)(
     String(await executeHyperValue(context, data.url)),
@@ -52,15 +54,6 @@ const prepareRequest = async (context: FlowExecuteContext<FlowNodeProps<'interfa
   return { app, url, method, headers, body };
 };
 
-const readResponse = async (response: Response): Promise<unknown> => {
-  const text = await response.text();
-  try {
-    return text ? JSON.parse(text) : null;
-  } catch {
-    return text;
-  }
-};
-
 export const interfaceRequest = async (
   context: FlowExecuteContext<FlowNodeProps<'interfaceRequest'>>,
 ) => {
@@ -78,10 +71,46 @@ export const interfaceRequest = async (
       context.observeRequest?.({
         status: 'completed',
         statusCode: 200,
-        method: data.method.toUpperCase(),
+        method:
+          'apiId' in data ? context.engine.app?.apiMethod(data.apiId) : data.method.toUpperCase(),
         durationMs: performance.now() - configuredAt,
       });
       return { ok: true, status: 200, data: sample, error: null };
+    }
+    if ('apiId' in data) {
+      const app = context.engine.app;
+      if (!app) throw new Error('缺少项目接口上下文');
+      const resolve = async (entries: Record<string, HyperValue> = {}) => {
+        const result: Record<string, unknown> = Object.create(null);
+        for (const [key, value] of Object.entries(entries))
+          result[key] = await executeHyperValue(context, value);
+        return result;
+      };
+      if (data.bodyParams && data.bodyFields) throw new Error('请求体绑定重复');
+      const input = {
+        path: await resolve(data.pathParams),
+        query: await resolve(data.queryParams),
+        header: await resolve(data.headers),
+        body: data.bodyParams
+          ? await executeHyperValue(context, data.bodyParams)
+          : data.bodyFields
+            ? await resolve(data.bodyFields)
+            : undefined,
+      };
+      requestSignal = context.signal ?? context.engine.signal;
+      requestMethod = app.apiMethod(data.apiId);
+      started = performance.now();
+      const result = await app.apiRequest(data.apiId, input, requestSignal);
+      const mismatch = result.ok && !matchesContract(contract, result.data);
+      context.observeRequest?.({
+        status: mismatch ? 'configuration_error' : result.ok ? 'completed' : 'http_error',
+        method: requestMethod,
+        statusCode: result.status,
+        durationMs: performance.now() - started,
+      });
+      return mismatch
+        ? { ok: false, status: result.status, data: null, error: '响应与 API 契约不匹配' }
+        : result;
     }
     const { app, url, method, headers, body } = await prepareRequest(context);
     timeout = app ? undefined : AbortSignal.timeout(10000);
@@ -129,7 +158,7 @@ export const interfaceRequest = async (
       (timeout?.aborted && requestSignal?.reason === timeout.reason) ||
       (error instanceof Error && error.name === 'TimeoutError')
         ? 'timeout'
-        : context.signal?.aborted
+        : requestSignal?.aborted || context.signal?.aborted
           ? 'cancelled'
           : requestSignal
             ? 'network_error'

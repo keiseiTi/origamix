@@ -4,11 +4,12 @@ import {
   PageNavigationProvider,
   type OrigamixApp,
 } from '@origamix/runtime';
-import { applicationAccess } from '@origamix/shared';
+import { applicationAccess, type PagePreviewSnapshot } from '@origamix/shared';
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ApplicationPreviewLayout } from './application-layout';
 
 type Props = {
+  snapshot?: PagePreviewSnapshot;
   layout: ApplicationPreviewLayout;
   pageId: string;
   navigate: (id: string) => void;
@@ -19,7 +20,11 @@ type Props = {
 // Each opaque frame owns one app. Only the page subtree changes on navigation.
 export const PreviewSession = (props: Props) => {
   const [app, setApp] = useState<OrigamixApp>();
-  const [initial] = useState(props.layout);
+  const [initial] = useState({
+    ...props.layout,
+    api: props.snapshot?.api,
+    environmentId: props.snapshot?.environmentId,
+  });
   const fail = useEffectEvent(props.fail);
   useEffect(() => {
     let current: OrigamixApp | undefined;
@@ -27,6 +32,8 @@ export const PreviewSession = (props: Props) => {
     void (async () => {
       try {
         current = createOrigamixApp(initial.application, {
+          api: initial.api,
+          environmentId: initial.environmentId,
           preview: { workbenchOrigin: location.origin, simulateLogin: !!initial.simulation },
         });
         await current.initialize();
@@ -78,4 +85,29 @@ const Guard = ({ layout, pageId, navigate, fail, children, app }: Props & { app:
       </PageNavigationProvider>
     </OrigamixAppProvider>
   ) : null;
+};
+
+export const PageApiSession = ({
+  snapshot,
+  children,
+}: {
+  snapshot: PagePreviewSnapshot;
+  children: ReactNode;
+}) => {
+  const [app, setApp] = useState<OrigamixApp>();
+  useEffect(() => {
+    const current = createOrigamixApp(
+      snapshot.application ? { ...snapshot.application, onInit: undefined } : undefined,
+      {
+        api: snapshot.api,
+        environmentId: snapshot.environmentId,
+        preview: { workbenchOrigin: location.origin, simulateLogin: false },
+      },
+    );
+    queueMicrotask(() => {
+      if (current.status !== 'disposed') setApp(current);
+    });
+    return () => current.dispose();
+  }, [snapshot.api, snapshot.environmentId, snapshot.application]);
+  return app ? <OrigamixAppProvider app={app}>{children}</OrigamixAppProvider> : null;
 };

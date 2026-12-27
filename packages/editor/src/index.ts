@@ -2,6 +2,7 @@
 /// <reference path="./worker-imports.d.ts" />
 /// <reference path="./styles.d.ts" />
 /* eslint-enable @typescript-eslint/triple-slash-reference */
+export { ProjectApiContext } from './flow-editor/api-context';
 export { Editor } from './editor';
 export { EditorView } from './editor-view';
 export { useEditor } from './hooks/use-editor';

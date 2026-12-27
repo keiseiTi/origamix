@@ -1,7 +1,12 @@
 import { createApiCatalog } from '../shared/api-catalog';
 import { reviewApi } from '../shared/api-review';
-import { loadApi, saveApi } from './api-document';
-import { resolveProjectAssets, type AssetRequest } from '../shared/project-assets';
+import { loadApi } from './load-project-api';
+import { applyApi, saveApi } from './api-document';
+import {
+  checkApplicationApis,
+  resolveProjectAssets,
+  type AssetRequest,
+} from '../shared/project-assets';
 import type { ProjectApiDocument, ProjectManifest } from '@origamix/shared';
 import { installMaterial } from '../../materials/install';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
@@ -63,6 +68,8 @@ const now = (): string => new Date().toISOString();
 const projectQueue = new KeyedQueue();
 const withProjectQueue = <T>(projectId: string, action: () => Promise<T>): Promise<T> =>
   projectQueue.run(projectId, action);
+export const createProjectApplyService = (projects: ProjectRepository) =>
+  new ProjectApplyService(projects, undefined, { publishApi: applyApi });
 export class ProjectService {
   private readonly grants = new DirectoryGrants();
   private readonly manifest = new ProjectManifestStore();
@@ -71,7 +78,7 @@ export class ProjectService {
   constructor(
     private readonly projects: ProjectRepository,
     templatePath: string,
-    private readonly projectApply = new ProjectApplyService(projects),
+    private readonly projectApply = createProjectApplyService(projects),
     private readonly clearDiagnostics?: (projectId: string, pageId?: string) => void,
     private readonly logger?: DiagnosticLogger,
   ) {
@@ -216,6 +223,11 @@ export class ProjectService {
       });
     });
   }
+  applyProjectApi = (projectId: string, revision: number) =>
+    this.withAssets(projectId, true, async (path, manifest, verify) => {
+      checkApplicationApis(manifest, (await loadApi(path, projectId)).document);
+      return applyApi(path, projectId, revision, verify);
+    });
   getProjectApi = (projectId: string) =>
     this.withAssets(projectId, false, async (path) => (await loadApi(path, projectId)).document);
   readonly apiCatalog = createApiCatalog(this.getProjectApi);
@@ -301,6 +313,10 @@ export class ProjectService {
           this.projects.hasActiveRuns(input.projectId),
         );
         if (next.changed) {
+          checkApplicationApis(
+            next.manifest,
+            (await loadApi(project.path, input.projectId)).document,
+          );
           await checkVariableChanges(manifest, next.manifest, async ({ pageId, slug }) => {
             await resolvePageDirectory(project.path, manifest.pageDirectory, slug);
             const ref = requireFileSchemaPage(

@@ -85,6 +85,15 @@ it('resolves only retained project copies and serializes API updates across reop
   await expect(readFile(join(a.path, 'origamix.api.json'))).rejects.toMatchObject({
     code: 'ENOENT',
   });
+  const target = join(a.path, 'origamix.api.json');
+  await expect(reopened.applyProjectApi(a.id, 1)).rejects.toThrow('修订号');
+  const applied = await reopened.applyProjectApi(a.id, 2);
+  expect(JSON.parse(await readFile(target, 'utf8'))).toEqual(applied);
+  expect(await reopened.applyProjectApi(a.id, 2)).toEqual(applied);
+  await reopened.updateProjectApi(a.id, applied);
+  await writeFile(target, 'external');
+  await expect(reopened.applyProjectApi(a.id, 3)).rejects.toThrow('外部修改');
+  expect(await readFile(target, 'utf8')).toBe('external');
   const outside = join(root, 'outside.json');
   await writeFile(outside, '{}');
   await symlink(outside, join(b.path, '.origamix', 'api.json'));
@@ -95,6 +104,13 @@ it('resolves only retained project copies and serializes API updates across reop
 it('keeps bindings separate and rejects ambiguous routes or credential-bearing endpoints', () => {
   const catalog = patientApi('project_clinic');
   expect(isApiRequestReference(patientDetail)).toBe(true);
+  expect(
+    isApiRequestReference({
+      ...patientDetail,
+      bodyFields: {},
+      bodyParams: { type: 'string', value: 'duplicate' },
+    }),
+  ).toBe(false);
   expect(isApiRequestReference({ ...patientDetail, method: 'GET', path: '/patients' })).toBe(false);
   const alias = {
     ...catalog.operations[3]!,

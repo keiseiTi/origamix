@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { DebugRequest } from './debug';
+import type { OrigamixApp } from '@origamix/runtime';
+import { useRef, useEffect, useState } from 'react';
 import { Button, Dialog, DialogContent, DialogTitle, Input } from '@origamix/ui';
 import { ArrowLeft, Plus, Search, Settings2, Upload } from 'lucide-react';
 import {
@@ -62,6 +64,7 @@ export const ApiCenter = ({ project, onClose, flushEditor }: Props) => {
   const { workspace } = useWorkbench();
   const {
     projectsService: { apiCatalog },
+    notifyProjectPagesChanged,
   } = useBackendServices();
   const editable = workspace.permissions?.project(project.id).edit ?? true;
   const [doc, setDoc] = useState<ProjectApiDocument>();
@@ -93,6 +96,15 @@ export const ApiCenter = ({ project, onClose, flushEditor }: Props) => {
       ignore = true;
     };
   }, [apiCatalog, scope, project.id, attempt]);
+  const sessionRef = useRef<OrigamixApp | undefined>(undefined);
+  const [applied, setApplied] = useState<number>();
+  useEffect(
+    () => () => {
+      sessionRef.current?.dispose();
+      sessionRef.current = undefined;
+    },
+    [doc, preference.id, scope],
+  );
   const active = doc?.services.find((v) => v.serviceId === service) ?? doc?.services[0];
   const env = doc?.environments.find((v) => v.environmentId === preference.id);
   const operations = doc?.operations.filter((o) => o.serviceId === active?.serviceId) ?? [];
@@ -137,6 +149,7 @@ export const ApiCenter = ({ project, onClose, flushEditor }: Props) => {
     void run(async () => {
       if (!review || !editable) return;
       setDoc(await apiCatalog.save(review.next, review.confirmation));
+      notifyProjectPagesChanged(project.id);
       setScreen('list');
       setReview(undefined);
       setTag('');
@@ -214,6 +227,14 @@ export const ApiCenter = ({ project, onClose, flushEditor }: Props) => {
                   <h3 className='mb-3 font-medium'>
                     {active.name} · {operation ? '接口详情' : '新建接口'}
                   </h3>
+                  {operation && (
+                    <DebugRequest
+                      op={operation}
+                      doc={doc}
+                      environmentId={preference.id}
+                      sessionRef={sessionRef}
+                    />
+                  )}
                   <OperationForm
                     doc={doc}
                     editable={editable}
@@ -250,6 +271,20 @@ export const ApiCenter = ({ project, onClose, flushEditor }: Props) => {
                         ))}
                       </select>
                     </label>
+                    {editable && workspace.kind === 'local' && doc.revision > 0 && (
+                      <Button
+                        variant='outline'
+                        onClick={() =>
+                          void run(async () => {
+                            setApplied(undefined);
+                            const applied = await apiCatalog.apply(project.id, doc.revision);
+                            setApplied(applied.revision);
+                          })
+                        }
+                      >
+                        {applied === doc.revision ? '已应用至项目' : '应用 API 至项目'}
+                      </Button>
+                    )}
                     {editable && (
                       <Button
                         variant='outline'

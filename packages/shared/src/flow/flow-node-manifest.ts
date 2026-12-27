@@ -1,3 +1,4 @@
+import { ApiRequestReferenceSchema } from '../project/api-catalog.ts';
 import { SCHEMA_VERSION } from '../version.ts';
 import { Type } from '@sinclair/typebox';
 import type { TSchema, TProperties, Static } from '@sinclair/typebox';
@@ -39,6 +40,23 @@ const props = <T extends TProperties>(properties: T) =>
 const target = () =>
   Type.String({ description: '当前页面的真实元素 ID；执行前必须选择有效目标。' });
 
+const apiContract = Type.Optional(
+  Type.Union([
+    Type.Null(),
+    Type.Object(
+      {
+        name: Type.String({ minLength: 1, maxLength: 100 }),
+        response: Type.Union([Type.Literal('any'), Type.Literal('object'), Type.Literal('array')]),
+        required: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), {
+          maxItems: 64,
+          uniqueItems: true,
+        }),
+        mockJson: Type.Optional(Type.String({ minLength: 1, maxLength: 32768 })),
+      },
+      { additionalProperties: false },
+    ),
+  ]),
+);
 const sequence = { acceptsInput: true, outputs: ['next'] } as const;
 
 export const flowNodeManifests = [
@@ -65,42 +83,27 @@ export const flowNodeManifests = [
       queryParams: { type: 'function', value: { params: [], body: 'return {};' } },
       bodyParams: { type: 'function', value: { params: [], body: 'return null;' } },
     },
-    propsSchema: props({
-      apiContract: Type.Optional(
-        Type.Union([
-          Type.Null(),
-          Type.Object(
-            {
-              name: Type.String({ minLength: 1, maxLength: 100 }),
-              response: Type.Union([
-                Type.Literal('any'),
-                Type.Literal('object'),
-                Type.Literal('array'),
-              ]),
-              required: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), {
-                maxItems: 64,
-                uniqueItems: true,
-              }),
-              mockJson: Type.Optional(Type.String({ minLength: 1, maxLength: 32768 })),
-            },
-            { additionalProperties: false },
+    propsSchema: Type.Union([
+      props({ ...ApiRequestReferenceSchema.properties, apiContract }),
+      props({
+        apiContract,
+        credentials: Type.Optional(
+          Type.Union([Type.Literal('omit'), Type.Literal('same-origin'), Type.Literal('include')], {
+            description: '是否携带浏览器业务 Cookie，省略时继承应用请求配置。',
+          }),
+        ),
+        url: value('HTTP(S) URL, resolved through HyperValue.'),
+        method: Type.Union(
+          (['get', 'post', 'put', 'patch', 'delete'] as const).map((method) =>
+            Type.Literal(method),
           ),
-        ]),
-      ),
-      credentials: Type.Optional(
-        Type.Union([Type.Literal('omit'), Type.Literal('same-origin'), Type.Literal('include')], {
-          description: '是否携带浏览器业务 Cookie，省略时继承应用请求配置。',
-        }),
-      ),
-      url: value('HTTP(S) URL, resolved through HyperValue.'),
-      method: Type.Union(
-        (['get', 'post', 'put', 'patch', 'delete'] as const).map((method) => Type.Literal(method)),
-        { description: 'HTTP 请求方法。' },
-      ),
-      headers: FunctionValueSchema,
-      queryParams: FunctionValueSchema,
-      bodyParams: FunctionValueSchema,
-    }),
+          { description: 'HTTP 请求方法。' },
+        ),
+        headers: FunctionValueSchema,
+        queryParams: FunctionValueSchema,
+        bodyParams: FunctionValueSchema,
+      }),
+    ]),
     returnsSchema: Type.Object(
       {
         ok: Type.Boolean(),
@@ -286,5 +289,14 @@ export const isFlowNodeProps = <T extends FlowNodeType>(
   data: unknown,
 ): data is FlowNodeProps<T> => {
   const manifest = getFlowNodeManifest(type);
-  return manifest !== undefined && Check(manifest.propsSchema, data);
+  if (!manifest || !Check(manifest.propsSchema, data)) return false;
+  return !(
+    type === 'interfaceRequest' &&
+    data &&
+    typeof data === 'object' &&
+    'bodyParams' in data &&
+    data.bodyParams &&
+    'bodyFields' in data &&
+    data.bodyFields
+  );
 };

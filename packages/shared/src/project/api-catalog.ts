@@ -6,7 +6,7 @@ const strict = { additionalProperties: false } as const;
 const id = Type.String({ pattern: '^[A-Za-z][A-Za-z0-9_-]{0,63}$' });
 const name = Type.String({ minLength: 1, maxLength: 100, pattern: '^\\S(?:.*\\S)?$' });
 const bindings = Type.Record(
-  Type.String({ pattern: '^[A-Za-z0-9_.-]{1,100}$' }),
+  Type.String({ pattern: '^(?!(?:constructor|prototype|__proto__)$)[A-Za-z0-9_.-]{1,100}$' }),
   HyperValueSchema,
   { additionalProperties: false },
 );
@@ -18,18 +18,36 @@ export const ApiRequestReferenceSchema = Type.Object(
     pathParams: Type.Optional(bindings),
     queryParams: Type.Optional(bindings),
     headers: Type.Optional(bindings),
+    bodyFields: Type.Optional(bindings),
     bodyParams: Type.Optional(HyperValueSchema),
   },
   strict,
 );
 export type ApiRequestReference = Static<typeof ApiRequestReferenceSchema>;
 export const isApiRequestReference = (value: unknown): value is ApiRequestReference =>
-  Check(ApiRequestReferenceSchema, value);
+  Check(ApiRequestReferenceSchema, value) && !(value.bodyParams && value.bodyFields);
 
 const service = Type.Object(
   {
     serviceId: id,
     name,
+    auth: Type.Optional(Type.Union([Type.Literal('inherit'), Type.Literal('none')])),
+    responsePolicy: Type.Optional(
+      Type.Object(
+        {
+          successPath: Type.Optional(name),
+          successValues: Type.Optional(
+            Type.Array(Type.Union([Type.String(), Type.Number(), Type.Boolean()]), {
+              minItems: 1,
+              maxItems: 32,
+            }),
+          ),
+          dataPath: Type.Optional(name),
+          messagePath: Type.Optional(name),
+        },
+        strict,
+      ),
+    ),
     endpoints: Type.Array(
       Type.Object(
         { environmentId: id, baseUrl: Type.String({ minLength: 1, maxLength: 2048 }) },
@@ -186,7 +204,17 @@ export const isProjectApiDocument = (input: unknown): input is ProjectApiDocumen
     )
   )
     return false;
-  for (const { endpoints } of services) {
+  for (const { endpoints, responsePolicy: policy } of services) {
+    if (
+      policy &&
+      (!!policy.successPath !== !!policy.successValues ||
+        [policy.successPath, policy.dataPath, policy.messagePath].some((path) =>
+          path
+            ?.split('.')
+            .some((part) => !part || ['constructor', 'prototype', '__proto__'].includes(part)),
+        ))
+    )
+      return false;
     if (
       !unique(endpoints.map((e) => e.environmentId)) ||
       endpoints.some((e) => !envIds.has(e.environmentId) || !validBase(e.baseUrl))

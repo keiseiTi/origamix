@@ -10,7 +10,11 @@ export const defaultNodeProps = (type: string, application = false): Record<stri
     : structuredClone(getNodeDefinition(type)?.defaultProps ?? {});
 
 export const getNodePropertySchema = (type: string, field: string): Record<string, unknown> =>
-  getNodeDefinition(type)?.propsSchema.properties?.[field] ?? {};
+  getNodeDefinition(type)?.propsSchema.properties?.[field] ??
+  getNodeDefinition(type)?.propsSchema.anyOf?.find(
+    (schema: { properties?: Record<string, unknown> }) => schema.properties?.[field],
+  )?.properties[field] ??
+  {};
 
 export const getNodePropertyChoices = (type: string, field: string): string[] => {
   const schema = getNodePropertySchema(type, field);

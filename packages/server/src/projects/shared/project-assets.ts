@@ -1,7 +1,7 @@
 import {
   emptyProjectApi,
   isProjectApiDocument,
-  isApiRequestReference,
+  isFlowNodeProps,
   materialKey,
   resolvePageMaterials,
   type ProjectApiDocument,
@@ -57,6 +57,24 @@ export const resolveProjectAssets = (
   };
 };
 
+export const checkApplicationApis = (manifest: ProjectManifest, document: ProjectApiDocument) => {
+  const application = manifest.application;
+  if (!application) return;
+  const { loginApiId, refreshApiId, logoutApiId, userApiId } = application.auth;
+  const ids = new Set(document.operations.map((o) => o.apiId));
+  for (const id of [loginApiId, refreshApiId, logoutApiId, userApiId]) {
+    if (id && !ids.has(id)) throw invalid('认证接口不存在：' + id);
+  }
+  for (const node of Object.values(application.onInit?.flow.nodes ?? {})) {
+    if (
+      node.type === 'interfaceRequest' &&
+      typeof node.props.apiId === 'string' &&
+      !ids.has(node.props.apiId)
+    )
+      throw invalid('初始化接口不存在：' + node.props.apiId);
+  }
+};
+
 export const checkPageAssets = (
   manifest: ProjectManifest,
   document: ProjectApiDocument,
@@ -67,7 +85,8 @@ export const checkPageAssets = (
   for (const flow of Object.values(schema.flows)) {
     for (const { type, props } of Object.values(flow.nodes)) {
       if (type !== 'interfaceRequest' || !('apiId' in props)) continue;
-      if (!isApiRequestReference(props)) throw invalid('页面 ' + slug + ' 的 API 绑定无效');
+      if (!isFlowNodeProps('interfaceRequest', props) || !('apiId' in props))
+        throw invalid('页面 ' + slug + ' 的 API 绑定无效');
       apiIds.add(props.apiId);
     }
   }

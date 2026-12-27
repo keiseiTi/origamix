@@ -1,17 +1,72 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defaultApplicationConfig, defaultProjectShell } from '@origamix/shared';
+import {
+  defaultApplicationConfig,
+  defaultProjectShell,
+  type PagePreviewSnapshot,
+  SCHEMA_VERSION,
+  BUILTIN_PROJECT_STACK,
+} from '@origamix/shared';
 import { useOrigamixApp, type OrigamixApp } from '@origamix/runtime';
 import { PreviewSession } from '@/preview/preview-session';
 import type { ApplicationPreviewLayout } from '@/preview/application-layout';
 import { useLayoutEffect } from 'react';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 it('never mounts a protected page before authorization, retains the app across navigation and disposes on reset', async () => {
   const application = defaultApplicationConfig();
   application.auth.enabled = true;
+  application.auth.loginApiId = 'login';
+  const request = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(Response.json({ data: { token: 'fixture' } }));
+  const snapshot: PagePreviewSnapshot = {
+    snapshotId: 'preview',
+    workingVersion: 1,
+    revisionId: 'revision_test',
+    hash: '1'.repeat(64),
+    pageId: 'page_home',
+    theme: 'dark',
+    stack: BUILTIN_PROJECT_STACK,
+    environmentId: 'dev',
+    schema: {
+      elements: { root: { type: 'container', props: {} } },
+      layout: { root: 'root', structure: { root: [] } },
+      flows: {},
+      bindElements: [],
+      context: { globalVariables: [] },
+      extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
+    },
+    api: {
+      version: 1,
+      projectId: 'project_demo',
+      revision: 1,
+      environments: [{ environmentId: 'dev', name: '开发' }],
+      services: [
+        {
+          serviceId: 'users',
+          name: '用户',
+          auth: 'inherit',
+          endpoints: [{ environmentId: 'dev', baseUrl: 'https://users.example.test' }],
+        },
+      ],
+      operations: [
+        {
+          apiId: 'login',
+          serviceId: 'users',
+          name: '登录',
+          method: 'POST',
+          path: '/login',
+          tags: [],
+        },
+      ],
+    },
+  };
   application.variables = [{ name: 'user', type: 'object', defaultValue: 'null' }];
   const layout: ApplicationPreviewLayout = {
     application,
@@ -34,6 +89,7 @@ it('never mounts a protected page before authorization, retains the app across n
   const view = (pageId: string, simulation?: ApplicationPreviewLayout['simulation']) => (
     <PreviewSession
       key={simulation ? 'second' : 'first'}
+      snapshot={{ ...snapshot, pageId }}
       layout={{ ...layout, simulation }}
       pageId={pageId}
       navigate={navigate}
@@ -47,10 +103,15 @@ it('never mounts a protected page before authorization, retains the app across n
   expect(mounted).not.toHaveBeenCalled();
   frame.rerender(view('page_login'));
   const app: OrigamixApp = mounted.mock.calls[0]![1];
-  act(() => {
+  expect(request).not.toHaveBeenCalled();
+  await act(async () => {
     app.store.set('user', { name: 'fixture' });
-    app.auth.setToken('fixture');
+    await app.apiRequest('login', { body: { user: 'alice' } });
   });
+  expect(request).toHaveBeenCalledWith(
+    'https://users.example.test/login',
+    expect.objectContaining({ credentials: 'omit' }),
+  );
   expect(navigate).toHaveBeenLastCalledWith('page_home');
   frame.rerender(view('page_home'));
   frame.rerender(view('page_detail'));

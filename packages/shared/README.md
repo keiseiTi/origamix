@@ -104,4 +104,4 @@ pnpm --filter @origamix/shared build
 
 ## 项目 API 目录
 
-[目录与绑定协议](src/project/api-catalog.ts)使用数字版本 1。emptyProjectApi(projectId) 创建修订号为 0 的空目录。isProjectApiDocument 检查服务、环境、操作身份以及方法和路径冲突。isApiRequestReference 验证 apiId 和 HyperValue 绑定。独立契约样例见[患者项目](../server/test/fixtures/patients.ts)。运行时请求解析和编辑器绑定入口另行接入。
+[目录与绑定协议](src/project/api-catalog.ts)使用数字版本 1。emptyProjectApi(projectId) 创建修订号为 0 的空目录。isProjectApiDocument 检查服务、环境、操作身份以及方法和路径冲突。isApiRequestReference 验证 apiId 和 HyperValue 绑定。独立契约样例见[患者项目](../server/test/fixtures/patients.ts)。流程节点通过 `apiId` 引用目录。路径、查询、请求头分别绑定 `pathParams`、`queryParams`、`headers`，JSON 使用 `bodyFields` 逐字段绑定或 `bodyParams` 整体绑定。服务可指定 `auth` 和 `responsePolicy`。

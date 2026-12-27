@@ -121,6 +121,16 @@ export const registerProjectRoutes = ({ server, input, route }: RouteRegistratio
     );
   } else {
     const desktop = input.projectService;
+    const apply = withProjectScope(
+      Type.Object({ revision: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }) }),
+    );
+    server.post(
+      '/api/v1/projects/api/apply',
+      { schema: { body: apply } },
+      route<Static<typeof apply>>(({ body }) =>
+        desktop.applyProjectApi(body.projectId, body.revision),
+      ),
+    );
     server.post(
       '/api/v1/projects/create',
       { schema: { body: CreateProjectSchema } },

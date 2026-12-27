@@ -1,3 +1,4 @@
+import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import type { RuntimeObservation } from '@origamix/runtime';
 import { parsePreviewObservation } from '@/preview/observation-protocol';
@@ -47,6 +48,7 @@ export const usePreviewChannel = ({
   externalWorkingChange,
   theme,
 }: PreviewChannelOptions) => {
+  const { workspace } = useWorkbench();
   const backend = useBackendServices();
   const { runtimeService } = backend;
   const [frameKey, setFrameKey] = useState<string | null>(active ? '' : null);
@@ -131,7 +133,7 @@ export const usePreviewChannel = ({
       const requestGeneration = ++generation.current;
       setRefreshing(true);
       try {
-        const next = await loadPagePreviewSnapshot(backend, projectId, pageId, theme);
+        const next = await loadPagePreviewSnapshot(backend, projectId, pageId, theme, workspace);
         if (requestGeneration !== generation.current) return;
         apply(next);
         setError(null);
@@ -143,7 +145,7 @@ export const usePreviewChannel = ({
         if (requestGeneration === generation.current) setRefreshing(false);
       }
     },
-    [backend, pageId, projectId, theme],
+    [backend, pageId, projectId, theme, workspace],
   );
 
   const refresh = () => readSnapshot(replaceSnapshot);
@@ -156,6 +158,9 @@ export const usePreviewChannel = ({
           retained &&
           retained.workingVersion === next.workingVersion &&
           retained.hash === next.hash &&
+          retained.api?.revision === next.api?.revision &&
+          retained.environmentId === next.environmentId &&
+          equalJson(retained.application ?? null, next.application ?? null) &&
           equalJson(retained.stack, next.stack)
         ) {
           // Keep the runtime alive while updating the revision used for reports.

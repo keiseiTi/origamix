@@ -1,4 +1,6 @@
 import {
+  type ProjectApiDocument,
+  isProjectApiDocument,
   applicationIssue,
   initializationDocument,
   defaultApplicationConfig,
@@ -8,11 +10,17 @@ import { createEngine } from '../engine';
 import { withFlowEngine } from '../flow';
 import { logicNodes } from '../logic-nodes';
 import { createAppStore } from './store';
+import { createApiRequest } from './project-request';
 import { createTransport } from './request';
 
 export const createOrigamixApp = (
   input: ApplicationConfig = defaultApplicationConfig(),
-  options: { origin?: string; preview?: { workbenchOrigin: string; simulateLogin: boolean } } = {},
+  options: {
+    api?: ProjectApiDocument;
+    environmentId?: string;
+    origin?: string;
+    preview?: { workbenchOrigin: string; simulateLogin: boolean };
+  } = {},
 ) => {
   const config = structuredClone(input);
   const issue = applicationIssue(config);
@@ -20,12 +28,23 @@ export const createOrigamixApp = (
   const controller = new AbortController();
   const { signal } = controller;
   const store = createAppStore(config.variables, signal);
-  const { auth, resolveURL, timeout, send, simulateLogin } = createTransport(
+  const api = structuredClone(options.api);
+  if (api && !isProjectApiDocument(api)) throw new Error('项目 API 文档无效');
+  const transport = createTransport(
     config,
     signal,
     options.preview ? undefined : options.origin,
     options.preview?.workbenchOrigin,
   );
+  const { auth, resolveURL, timeout, send, simulateLogin } = transport;
+  const apiRequest = createApiRequest(
+    transport,
+    config.auth,
+    api,
+    options.environmentId,
+    options.preview ? undefined : options.origin,
+  );
+  const methods = new Map(api?.operations.map((op) => [op.apiId, op.method]));
   let status: 'created' | 'initializing' | 'ready' | 'error' = 'created';
   let pending: Promise<void> | undefined;
 
@@ -97,6 +116,8 @@ export const createOrigamixApp = (
     store,
     auth,
     request,
+    apiRequest,
+    apiMethod: (id: string) => methods.get(id),
     resolveURL,
     timeout,
     initialize,

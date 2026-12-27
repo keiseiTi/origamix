@@ -1,3 +1,5 @@
+import { ProjectApiDocumentSchema, isProjectApiDocument } from '../project/api-catalog.ts';
+import { ApplicationConfigSchema } from '../project/application.ts';
 import { MaterialPackageSchema } from '../material/package.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
@@ -12,6 +14,9 @@ const snapshotId = Type.String({ minLength: 1, maxLength: 128 });
 
 export const PagePreviewSnapshotSchema = Type.Object(
   {
+    api: Type.Optional(ProjectApiDocumentSchema),
+    environmentId: Type.Optional(Type.String({ maxLength: 64 })),
+    application: Type.Optional(ApplicationConfigSchema),
     snapshotId,
     pageId: PageIdSchema,
     stack: ProjectStackSchema,
@@ -26,7 +31,9 @@ export const PagePreviewSnapshotSchema = Type.Object(
 );
 export type PagePreviewSnapshot = Static<typeof PagePreviewSnapshotSchema>;
 export const isPagePreviewSnapshot = (value: unknown): value is PagePreviewSnapshot =>
-  Value.Check(PagePreviewSnapshotSchema, value) && isPageSchema(value.schema);
+  Value.Check(PagePreviewSnapshotSchema, value) &&
+  isPageSchema(value.schema) &&
+  (!value.api || isProjectApiDocument(value.api));
 
 export const PagePreviewReportSchema = Type.Object(
   {

@@ -455,6 +455,6 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 | `/api/v1/projects/api/update`     | `{ projectId, document }`                                                                        | document.projectId 必须一致，document.revision 必须是读取值。成功递增，过期返回 409 |
 | `/api/v1/projects/assets/resolve` | `{ projectId, apiIds: ['detail'], materials: [{ name: 'patient-selector', version: '1.0.0' }] }` | 同项目目录修订号、命中的服务、操作和安装副本，缺失时整体失败                        |
 
-[患者样例](test/fixtures/patients.ts)提供两个隔离的 Fetch 处理器、两套环境及详情绑定。Desktop 优先读 `.origamix/api.json`，首次可读取交付包中的 `origamix.api.json`。更新只写内部草稿，目标文件的显式 Apply 留待接入。Web 使用独立的 `project_api` 记录，在项目锁内校验权限和修订号，随项目删除。导出在同一事务中读取目录、清单和已保存页面，释放锁后打包。未配置的项目不生成 API 文件。
+[患者样例](test/fixtures/patients.ts)提供两个隔离的 Fetch 处理器、两套环境及详情绑定。Desktop 优先读 `.origamix/api.json`，首次可读取交付包中的 `origamix.api.json`。保存只更新内部草稿。桌面端可通过 `POST /api/v1/projects/api/apply` 按修订号应用，页面 Apply 也会同步 API 文件。应用时检查工作副本和上次目标文件摘要，检测到外部改动时停止。API 和页面分别原子写入，发生中断时请核对两份文件后重试。Web 使用独立的 `project_api` 记录，在项目锁内校验权限和修订号，随项目删除。导出在同一事务中读取目录、清单和已保存页面，释放锁后打包。未配置的项目不生成 API 文件。
 
 新建空测试库执行 v1 初始化。已有 MySQL 表结构不一致时服务会拒绝启动，不会升级、重建或清空已有库。

@@ -598,3 +598,125 @@ it('scopes credentials to the API base, honors exclusions and ignores stale unau
   expect(cookie.auth.isAuthenticated()).toBe(false);
   cookie.dispose();
 });
+
+it('binds project inputs, applies service policy and isolates login, refresh and logout by app', async () => {
+  const config = defaultApplicationConfig();
+  Object.assign(config.auth, {
+    enabled: true,
+    loginApiId: 'login',
+    refreshApiId: 'refresh',
+    logoutApiId: 'logout',
+    userApiId: 'me',
+  });
+  const api: import('@origamix/shared').ProjectApiDocument = {
+    version: 1,
+    projectId: 'project_demo',
+    revision: 1,
+    environments: [{ environmentId: 'test', name: 'test' }],
+    services: [
+      {
+        serviceId: 'users',
+        name: 'users',
+        responsePolicy: { dataPath: 'data' },
+        auth: 'inherit',
+        endpoints: [{ environmentId: 'test', baseUrl: '/users' }],
+      },
+      {
+        serviceId: 'patients',
+        name: 'patients',
+        auth: 'inherit',
+        responsePolicy: {
+          successPath: 'code',
+          successValues: [0],
+          dataPath: 'data',
+          messagePath: 'message',
+        },
+        endpoints: [{ environmentId: 'test', baseUrl: 'https://clinic.test/api' }],
+      },
+      {
+        serviceId: 'public',
+        name: 'public',
+        endpoints: [{ environmentId: 'test', baseUrl: '/public' }],
+      },
+    ],
+    operations: [
+      ...['login', 'refresh', 'logout', 'me'].map((apiId) => ({
+        apiId,
+        name: apiId,
+        method: 'POST' as const,
+        serviceId: 'users',
+        path: '/' + apiId,
+        tags: [],
+      })),
+      {
+        apiId: 'edit',
+        name: 'edit',
+        method: 'PUT',
+        path: '/patients/{id}',
+        tags: [],
+        serviceId: 'patients',
+        requestSchema: {
+          properties: {
+            body: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+          },
+          required: ['body'],
+        },
+      },
+      {
+        apiId: 'public',
+        name: 'public',
+        method: 'GET',
+        path: '/test',
+        tags: [],
+        serviceId: 'public',
+      },
+    ],
+  };
+  const send = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+    if (String(url).endsWith('/login')) return Response.json({ data: { token: 'first' } });
+    if (String(url).endsWith('/refresh')) return Response.json({ data: { token: 'second' } });
+    return Response.json({ code: 0, data: { total: 2 } });
+  });
+  vi.stubGlobal('fetch', send);
+  const options = { api, environmentId: 'test', origin: 'https://demo.test' };
+  const app = createOrigamixApp(config, options);
+  const engine = createEngine(schema, app);
+  const run = (data: Record<string, unknown>) =>
+    logicNodes.interfaceRequest!({ engine, data, event: { payload: { id: 'p 2', name: '样例' } } });
+  await run({ apiId: 'login' });
+  expect(app.auth.isAuthenticated()).toBe(true);
+  await run({ apiId: 'refresh' });
+  const authAt = (index: number) =>
+    new Headers(send.mock.calls[index]![1]?.headers).get('authorization');
+  expect(authAt(1)).toBe('Bearer first');
+  const edit = {
+    apiId: 'edit',
+    pathParams: { id: { type: 'contextValue', value: 'event.payload.id' } },
+    queryParams: { page: { type: 'number', value: 2 } },
+    headers: { 'X-Trace': { type: 'string', value: 'ok' } },
+    bodyFields: { name: { type: 'contextValue', value: 'event.payload.name' } },
+  };
+  expect(await run(edit)).toMatchObject({ ok: true, data: { total: 2 } });
+  expect(send.mock.calls[2]![0]).toBe('https://clinic.test/api/patients/p%202?page=2');
+  expect(send.mock.calls[2]![1]?.body).toBe(JSON.stringify({ name: '样例' }));
+  expect(authAt(2)).toBe('Bearer second');
+  expect(new Headers(send.mock.calls[2]![1]?.headers).get('x-trace')).toBe('ok');
+  await run({ apiId: 'public' });
+  expect(authAt(3)).toBeNull();
+  send.mockResolvedValueOnce(Response.json({ code: 1, message: '拒绝' }));
+  expect(await run(edit)).toMatchObject({ ok: false, status: 200, error: '拒绝' });
+  expect(await run({ apiId: 'edit' })).toMatchObject({ ok: false, status: 0 });
+  expect(send).toHaveBeenCalledTimes(5);
+  const preview = createOrigamixApp(config, {
+    ...options,
+    preview: { workbenchOrigin: options.origin, simulateLogin: false },
+  });
+  await expect(preview.apiRequest('me')).rejects.toThrow('独立');
+  expect(preview.auth.isAuthenticated()).toBe(false);
+  send.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  expect(await run({ apiId: 'logout' })).toMatchObject({ ok: true, status: 204, data: null });
+  expect(app.auth.isAuthenticated()).toBe(false);
+  engine.dispose();
+  app.dispose();
+  preview.dispose();
+});

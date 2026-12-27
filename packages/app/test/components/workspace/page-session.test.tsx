@@ -116,6 +116,7 @@ vi.mock('@/materials/use-editor-materials', () => {
 });
 vi.mock('@/services/agent', () => ({ createAgentService: () => mocks }));
 vi.mock('@/services/schema', () => ({ createSchemaService: () => ({ schemaService: mocks }) }));
+vi.mock('@/features/api-center/use-project-api', () => ({ useProjectApi: () => undefined }));
 vi.mock('@/features/editor/use-page-navigation-metadata', () => ({
   usePageNavigationMetadata: () => undefined,
 }));

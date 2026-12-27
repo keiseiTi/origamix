@@ -14,6 +14,21 @@ export type EditProps = {
 export const ServiceForm = ({ doc, review }: EditProps) => {
   const [draft, set] = useState(doc);
   const { services, environments } = draft;
+  const [policies, setPolicies] = useState<Record<string, string>>({});
+  const [invalid, setInvalid] = useState('');
+  const submit = () => {
+    try {
+      const next = services.map((s) => {
+        if (!Object.hasOwn(policies, s.serviceId)) return s;
+        const text = policies[s.serviceId]!.trim();
+        return { ...s, responsePolicy: text ? JSON.parse(text) : undefined };
+      });
+      setInvalid('');
+      review({ ...draft, services: next });
+    } catch {
+      setInvalid('响应策略需要填写 JSON 对象或留空');
+    }
+  };
   const update = (item: ProjectApiDocument['services'][number]) =>
     set({ ...draft, services: services.map((s) => (s.serviceId === item.serviceId ? item : s)) });
   return (
@@ -51,6 +66,7 @@ export const ServiceForm = ({ doc, review }: EditProps) => {
                 })
               }
             />
+            <code className='self-center text-xs'>{env.environmentId}</code>
             <Button
               variant='ghost'
               onClick={() =>
@@ -103,6 +119,28 @@ export const ServiceForm = ({ doc, review }: EditProps) => {
                   {used ? '需先移除接口' : '移除服务'}
                 </Button>
               </div>
+              <label className='flex items-center gap-2'>
+                业务认证
+                <select
+                  className={selectStyle}
+                  value={s.auth ?? 'none'}
+                  onChange={(e) =>
+                    update({ ...s, auth: e.target.value === 'inherit' ? 'inherit' : 'none' })
+                  }
+                >
+                  <option value='none'>不携带凭证</option>
+                  <option value='inherit'>信任服务并继承应用认证</option>
+                </select>
+              </label>
+              <label className='block text-xs text-muted-foreground'>
+                响应策略（可选，留空返回原始响应）
+                <Textarea
+                  className='mt-1 font-mono text-xs'
+                  placeholder='{"successPath":"code","successValues":[200],"dataPath":"data","messagePath":"message"}'
+                  value={policies[s.serviceId] ?? JSON.stringify(s.responsePolicy, null, 2) ?? ''}
+                  onChange={(e) => setPolicies({ ...policies, [s.serviceId]: e.target.value })}
+                />
+              </label>
               {environments.map(({ name, environmentId }) => (
                 <label className='grid grid-cols-[25%_1fr] items-center gap-2' key={environmentId}>
                   <span className='truncate'>{name || '未命名环境'}</span>
@@ -126,7 +164,8 @@ export const ServiceForm = ({ doc, review }: EditProps) => {
           );
         })}
       </section>
-      <Button onClick={() => review(draft)}>核对变更</Button>
+      {invalid && <p role='alert'>{invalid}</p>}
+      <Button onClick={submit}>核对变更</Button>
     </div>
   );
 };

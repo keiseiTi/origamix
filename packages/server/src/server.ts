@@ -14,8 +14,7 @@ import { ProjectRepository } from './projects/desktop/project-repository';
 import { AgentRunRepository } from './agent/persistence/run-repository';
 import { ConversationRepository } from './conversations/conversation-repository';
 import { ConversationService } from './conversations/conversation-service';
-import { ProjectService } from './projects/desktop/project-service';
-import { ProjectApplyService } from './schema/project-apply-service';
+import { createProjectApplyService, ProjectService } from './projects/desktop/project-service';
 import { fileSchemaPageResolver, getWorkingSchemaState } from './schema/schema-service';
 import { createHttpServer } from './http/server';
 import { RuntimeDiagnosticCache } from './diagnostics/diagnostic-cache';
@@ -69,7 +68,7 @@ export const startServer = async (input: {
       new RuntimeDiagnosticCache(),
       getWorking,
     );
-    const projectApplyService = new ProjectApplyService(projects);
+    const projectApplyService = createProjectApplyService(projects);
     const projectService = new ProjectService(
       projects,
       input.templatePath,

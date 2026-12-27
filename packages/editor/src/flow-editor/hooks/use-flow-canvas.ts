@@ -97,6 +97,19 @@ export const useFlowCanvas = (target: EventTarget | null) => {
   const update = (patch: Record<string, unknown>): void => {
     if (!selected) return;
     const lf = lfRef.current!;
+    // Switching source replaces the request shape. LogicFlow otherwise merges obsolete bindings.
+    if (selected.type === 'interfaceRequest' && Object.hasOwn(patch, 'apiId')) {
+      for (const key of Object.keys(selected.properties ?? {})) {
+        if (!['title', 'width', 'height'].includes(key)) lf.deleteProperty(selected.id, key);
+      }
+      if (!patch.apiId) patch = defaultNodeProps('interfaceRequest');
+    }
+    if (selected.type === 'interfaceRequest') {
+      for (const key of Object.keys(patch)) {
+        if (patch[key] === undefined) lf.deleteProperty(selected.id, key);
+      }
+      patch = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    }
     lf.setProperties(selected.id, patch);
     setSelected(lf.getNodeDataById(selected.id) ?? null);
   };

@@ -2,6 +2,8 @@ import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { InitializationSchema, initializationIssue } from './initialization.ts';
 
+import { ApiRequestReferenceSchema } from './api-catalog.ts';
+const apiId = ApiRequestReferenceSchema.properties.apiId;
 const strict = { additionalProperties: false };
 const text = Type.String({ maxLength: 2048 });
 const variable = Type.Object(
@@ -48,6 +50,17 @@ export const ApplicationConfigSchema = Type.Object(
     ),
     auth: Type.Object(
       {
+        loginApiId: Type.Optional(apiId),
+        refreshApiId: Type.Optional(apiId),
+        logoutApiId: Type.Optional(apiId),
+        userApiId: Type.Optional(apiId),
+        tokenPath: Type.Optional(
+          Type.String({
+            minLength: 1,
+            maxLength: 150,
+            pattern: '^[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+)*$',
+          }),
+        ),
         enabled: Type.Boolean(),
         mode: Type.Union([Type.Literal('token'), Type.Literal('cookie')]),
         header: text,
@@ -104,6 +117,10 @@ export const applicationIssue = (
   if (!Check(ApplicationConfigSchema, config))
     return '应用配置无效，请检查变量名、请求超时和失效状态码';
   const { variables, request, auth } = config;
+  const roles = [auth.loginApiId, auth.logoutApiId, auth.refreshApiId, auth.userApiId].filter(
+    Boolean,
+  );
+  if (new Set(roles).size !== roles.length) return '认证接口不能重复使用';
   const names = new Set<string>();
   for (const entry of variables) {
     if (names.has(entry.name) || ['__proto__', 'prototype', 'constructor'].includes(entry.name))

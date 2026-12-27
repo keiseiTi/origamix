@@ -191,3 +191,9 @@ import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 ## 源码阅读入口
 
 [流程入口](src/core/flow.ts) 在每次回调开始时复制事件首参。节点从本次执行上下文读取 event.payload 和节点结果。引擎销毁时取消请求并清理[属性绑定](src/core/property-binding.ts)。
+
+## 项目接口请求
+
+`createOrigamixApp(application, { api, environmentId, origin })` 使用指定环境的服务地址。`app.apiRequest(apiId, { path, query, header, body }, signal)` 与项目接口节点共用请求实现。HTTP 或业务失败返回 `{ ok: false, status, data, error }`。参数错误、网络错误和中止会拒绝 Promise，流程节点捕获后返回状态码 0。应用销毁时取消请求并清除内存凭据。
+
+只有明确设置 `auth: "inherit"` 的服务才继承应用请求头和认证策略。登录和刷新成功时从原始响应的 `tokenPath` 读取凭据，默认取 `data.token`。刷新由流程显式触发，不自动重放写请求。预览使用独立 HTTP(S) 地址，禁止向工作台同源发送请求，始终省略浏览器 Cookie。

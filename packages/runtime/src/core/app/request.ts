@@ -78,16 +78,25 @@ export const createTransport = (
     },
   });
 
-  const send = async (url: URL, options: RequestInit = {}) => {
+  const send = async (
+    url: URL,
+    options: RequestInit = {},
+    service?: { inherit: boolean; login: boolean; path: string },
+  ) => {
     if (workbenchOrigin !== undefined && url.origin === workbenchOrigin)
       throw new Error('应用预览不能访问工作台地址');
     const method = (options.method ?? 'GET').toUpperCase();
-    const trusted =
-      base &&
-      url.origin === base.origin &&
-      url.pathname.startsWith(base.pathname) &&
-      !/%(?:2f|5c|25)/i.test(url.pathname);
-    const path = trusted ? url.pathname.slice(base.pathname.length - 1) : '';
+    const trusted = service
+      ? service.inherit
+      : !!base &&
+        url.origin === base.origin &&
+        url.pathname.startsWith(base.pathname) &&
+        !/%(?:2f|5c|25)/i.test(url.pathname);
+    const path = service
+      ? service.path
+      : trusted && base
+        ? url.pathname.slice(base.pathname.length - 1)
+        : '';
     const matches = auth.rules.some((rule) => {
       if (rule.method && rule.method !== method) return false;
       if (!rule.path.endsWith('/**')) return rule.path === path;
@@ -95,7 +104,10 @@ export const createTransport = (
       return path === prefix || path.startsWith(prefix + '/');
     });
     const protectedRequest =
-      trusted && auth.enabled && (auth.policy === 'include' ? matches : !matches);
+      trusted &&
+      !service?.login &&
+      auth.enabled &&
+      (auth.policy === 'include' ? matches : !matches);
     const headers = new Headers();
     if (trusted) for (const entry of request.headers) headers.set(entry.name, entry.value);
     new Headers(options.headers).forEach((value, key) => headers.set(key, value));
@@ -112,6 +124,7 @@ export const createTransport = (
         trusted && workbenchOrigin === undefined
           ? (options.credentials ?? request.credentials)
           : 'omit',
+      referrerPolicy: 'no-referrer',
       redirect: 'error',
       signal: combined,
     });
@@ -126,6 +139,7 @@ export const createTransport = (
   };
 
   return {
+    epoch: () => generation,
     auth: session,
     simulateLogin: () => change('', true),
     resolveURL: (path: string) => resolveRequestURL(path, base),

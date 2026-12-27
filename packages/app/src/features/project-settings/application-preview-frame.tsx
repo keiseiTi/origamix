@@ -32,7 +32,7 @@ export const ApplicationPreviewFrame = ({
   initialPageId: string;
   onExit: () => void;
 }) => {
-  const { flushEditor } = useWorkbench();
+  const { flushEditor, workspace } = useWorkbench();
   const backend = useBackendServices();
   const { projectId, pages, shell, layout } = settings;
   const [requestedPageId, requestPage] = useState(initialPageId);
@@ -136,8 +136,18 @@ export const ApplicationPreviewFrame = ({
           projectId,
           requestedPageId,
           usePreferencesStore.getState().theme,
+          workspace,
+          true,
         );
         if (discarded) return;
+        const previous = current.current?.snapshot;
+        if (
+          previous &&
+          (previous.api?.revision !== snapshot.api?.revision ||
+            previous.environmentId !== snapshot.environmentId)
+        ) {
+          throw new Error('接口配置或调试环境已变更，请重新打开应用预览。');
+        }
         const next: HostToPreviewMessage = {
           type: 'origamix.preview.snapshot',
           projectId,
@@ -177,6 +187,7 @@ export const ApplicationPreviewFrame = ({
     };
   }, [
     attempt,
+    workspace,
     issue,
     layout,
     pages,

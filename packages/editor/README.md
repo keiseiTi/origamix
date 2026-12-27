@@ -79,6 +79,10 @@ const PageEditor = () => {
 
 [PageEditor](../app/src/features/editor/index.tsx) 提供会话 key、工具栏、模式切换前的 flush 和物料注册。App 从接收编辑后的快照派生 Operation Batch，维护 Working 提交队列、Revision 和 Apply，参见 [App 说明](../app/README.md)。
 
+### 绑定项目接口
+
+在页面和应用初始化流程外层通过 `ProjectApiContext.Provider` 注入项目 API 文档。接口请求节点按服务选择操作，按请求 Schema 生成 HyperInput，后续节点可选择经服务响应策略提取的数据字段。切换请求来源会重置当前节点的旧绑定和模拟契约。
+
 ## HyperInput
 
 流程节点的取值字段统一使用 Shared 的 HyperValue。HyperInput 提供字符串、数字、布尔值、空值、上下文、表达式和函数。函数弹窗支持参数绑定、代码编辑、确认、取消和校验；编辑过程不执行代码。请求参数、条件、属性与变量设置、方法参数、显隐和自定义 JS 共用该输入与 Runtime 求值器；元素 ID、事件和连线等结构字段继续使用选择器。只有当前契约版本的 Schema 可以进入编辑会话。

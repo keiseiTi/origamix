@@ -59,7 +59,7 @@ pnpm preview
 新建项目的入口在路由外创建一个 OrigamixApp 实例。`origamix.project.json` 的 `application` 保存变量声明、请求选项和身份认证规则。修改后重启开发服务。旧项目的入口源码不会被自动替换。
 
 - `variables` 声明跨页面共享的数据。字符串默认值直接使用，数字、布尔值、对象和数组的默认值按 JSON 解析。刷新页面会恢复默认值。
-- `request.baseURL` 设为 `/api` 时，节点路径 `/login` 会请求 `/api/login`。项目公共请求头及认证仅用于同一来源、同一路径范围。节点可以覆盖默认 Cookie 策略。
+- `request.baseURL` 设为 `/api` 时，节点路径 `/login` 会请求 `/api/login`。自定义 HTTP 请求只在该来源和路径范围内继承公共请求头与认证。项目接口使用各自服务的基址，只有明确选择继承认证的服务才会使用应用凭据。节点可以覆盖默认 Cookie 策略。
 - `auth.rules` 使用相对于 BaseURL 的路径，可选择 HTTP 方法，支持完整路径和 `/public/**`。排除名单控制 Token 自动注入与认证失效处理。Cookie 收发由请求的 credentials 单独控制。
 - 开启 `auth.enabled` 后，匿名用户只能访问登录页和 `auth.publicPageIds` 中的页面。访问其他项目页面会跳转到登录页。登录成功后，登录页自动跳转到首页。受保护请求返回配置的失效状态码或业务脚本调用 `app.auth.clear()` 时，守卫重新判断当前页面。服务端仍需校验请求权限。
 
@@ -72,3 +72,13 @@ pnpm preview
 3. 成功分支调用 `app.auth.setAuthenticated(true)`。Token 模式则通过函数参数绑定接口返回的凭证，调用 `app.auth.setToken(token)`。会话失效时让失败分支结束，保持匿名。
 
 应用启动或刷新时先执行 `application.onInit`，完成后才创建路由。配置的失效状态码可交给条件节点处理。网络异常、其他 HTTP 错误、契约不匹配或脚本抛错时，应用清除凭证、重置变量并显示重试入口。重试会从头执行流程。没有配置初始化流程时，刷新后从匿名状态开始。
+
+## 项目 API 环境
+
+如项目根目录有 `origamix.api.json`，模板会在构建时读取并校验项目 ID。只有一个环境时可以省略环境变量。多个环境时，在项目根目录的 `.env.local` 填入目标环境的 ID，例如
+
+```dotenv
+VITE_ORIGAMIX_API_ENV=test
+```
+
+使用 API 中心显示的环境 ID，勿填写显示名称。更换后重启 `pnpm dev`，部署前重新运行 `pnpm build`。可用 `pnpm preview` 检查构建产物。相对服务地址由部署站点提供反向代理。接口目录和 Vite 变量会进入客户端产物，不要写入令牌、密码或私钥。

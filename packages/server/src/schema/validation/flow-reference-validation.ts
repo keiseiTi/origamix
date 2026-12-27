@@ -326,6 +326,7 @@ const validateRequestAddress = (node: FlowNode, { path, complete, report }: Node
   if (
     complete &&
     isFlowNodeProps('interfaceRequest', node.props) &&
+    'url' in node.props &&
     node.props.url.type === 'string'
   ) {
     try {

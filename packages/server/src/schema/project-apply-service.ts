@@ -1,3 +1,5 @@
+import { checkPageAssets, checkApplicationApis } from '../projects/shared/project-assets';
+import { loadApi } from '../projects/desktop/load-project-api';
 import { withProjectActivity } from '../projects/project-activity';
 import { ProjectManifestStore } from '../projects/desktop/project-manifest-store';
 import { writeJsonAtomically } from '../infrastructure/atomic-file';
@@ -31,6 +33,12 @@ interface ApplyReceipt extends ApplyPageResult {
 }
 
 export interface ProjectApplyOptions {
+  publishApi?: (
+    root: string,
+    projectId: string,
+    revision: number,
+    verify: () => Promise<void>,
+  ) => Promise<unknown>;
   /** Test/host hook used to simulate interruption after a durable apply stage. */
   afterStage?: (stage: 'prepared' | 'target' | 'receipt') => void | Promise<void>;
 }
@@ -165,6 +173,20 @@ export class ProjectApplyService {
           );
           if (!validation.valid)
             throw invalid(validation.errors[0]?.message ?? 'Schema 物料校验失败');
+          const api = (await loadApi(page.projectPath, projectId)).document;
+          checkApplicationApis(projectManifest, api);
+          checkPageAssets(projectManifest, api, working.schema, page.slug);
+          if (api.revision) {
+            if (!this.options.publishApi) throw invalid('请通过项目服务应用 API');
+            await this.options.publishApi(page.projectPath, projectId, api.revision, async () => {
+              const current = await new ProjectManifestStore().requireEditable(page.projectPath);
+              if (
+                current.projectId !== projectId ||
+                this.resolve(projectId, pageId).projectPath !== page.projectPath
+              )
+                throw conflict('项目路径或标识已变化');
+            });
+          }
           if (targetHash !== working.schemaHash)
             await this.targets.write(page, working.schema, async () => {
               if (hashSchema(await this.readTarget(page)) !== targetHash)
