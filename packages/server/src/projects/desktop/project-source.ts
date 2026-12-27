@@ -42,10 +42,11 @@ export class ProjectSourceService {
     pageDirectory: string,
     slug: string,
     stack: ProjectStack,
+    runtime: 'origamix' | 'external',
   ): Promise<void> {
     await writeFileAtomically(
       join(await resolvePageDirectory(projectPath, pageDirectory, slug), 'index.tsx'),
-      pageComponentSource(slug, stack),
+      pageComponentSource(slug, stack, runtime === 'origamix' ? pageDirectory : undefined),
     );
   }
 
@@ -54,6 +55,7 @@ export class ProjectSourceService {
     pageDirectory: string,
     slug: string,
     stack: ProjectStack,
+    runtime: 'origamix' | 'external',
     resume: boolean,
     pageId: string,
   ): Promise<void> {
@@ -83,7 +85,7 @@ export class ProjectSourceService {
     if (
       entries.some((entry) => entry.name === 'index.tsx') &&
       (await readFile(join(directory, 'index.tsx'), 'utf8')).replaceAll('\r\n', '\n') !==
-        pageComponentSource(slug, stack)
+        pageComponentSource(slug, stack, runtime === 'origamix' ? pageDirectory : undefined)
     )
       throw conflict('页面入口 index.tsx 已修改，请先备份并移出自定义源码');
   }

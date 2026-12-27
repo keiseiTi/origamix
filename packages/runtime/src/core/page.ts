@@ -1,4 +1,4 @@
-import { expandMaterialReferences, isPageSchema } from '@origamix/shared';
+import { resolveRuntimePage, type MaterialPackage } from '@origamix/shared';
 import { createEngine } from './engine';
 import { withFlowEngine } from './flow';
 import { createLogicNodes } from './logic-nodes';
@@ -9,6 +9,7 @@ import type { RuntimeEngine, RuntimeSchema } from './types';
 
 export const createPageEngine = ({
   schema: source,
+  installedMaterials = [],
   app,
   navigation,
   materials,
@@ -16,14 +17,20 @@ export const createPageEngine = ({
   onError,
 }: {
   schema: RuntimeSchema;
+  installedMaterials?: readonly MaterialPackage[];
   app?: RuntimeEngine['app'];
   navigation: PageNavigation | null;
   materials: Record<string, unknown>;
   observer?: RuntimeObserver;
   onError?: (error: unknown) => void;
 }): RuntimeEngine => {
-  const schema =
-    source.imports?.length && isPageSchema(source) ? expandMaterialReferences(source) : source;
+  let schema = source;
+  if (
+    source.imports?.length ||
+    Object.values(source.elements).some((e) => e.type === 'umd' || e.type === 'schemaReference')
+  ) {
+    schema = resolveRuntimePage(source, installedMaterials);
+  }
   const engine = createEngine(schema, app);
   bindPageNavigation(engine, navigation);
   installMaterialState(engine, materials);

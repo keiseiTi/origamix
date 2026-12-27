@@ -28,7 +28,7 @@ export const PatientPage = () => {
 };
 ```
 
-页面结构校验不能确认物料全部安装。排查空白页面时，先核对物料集版本，再检查未知物料、样式扫描路径和渲染诊断。
+含引用物料的页面需向 `OrigamixPage` 传入当前项目的 `installedMaterials`。使用 `@origamix/shared` 的 `resolvePageMaterials(schema, installedMaterials)` 可选出所需版本。页面结构校验不能确认物料全部安装。排查空白页面时，先核对物料集版本，再检查未知物料、样式扫描路径和渲染诊断。
 
 ## 应用生命周期
 

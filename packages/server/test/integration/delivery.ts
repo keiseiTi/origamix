@@ -1,3 +1,5 @@
+import { patientApi } from '../fixtures/patients';
+import { measureProject } from './project-baseline';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises';
@@ -11,7 +13,7 @@ import {
   resolveMaterial,
   schemaMaterial,
   instantiateBlock,
-  expandMaterialReferences,
+  resolveRuntimePage,
 } from '@origamix/shared';
 import { prepareWebTemplate } from '../../scripts/template-download';
 import { ApplicationDatabase } from '../../src/database/database';
@@ -88,7 +90,11 @@ try {
     schema,
   });
   const manifest = await new ProjectManifestStore().readManifest(project.path);
-  const capture = () => captureProjectExport(manifest, () => getWorkingSchemaState(ref));
+  await measureProject(initial.schema, manifest, widget);
+  const api = process.argv.includes('--patients')
+    ? await service.updateProjectApi(project.id, patientApi(project.id))
+    : await service.getProjectApi(project.id);
+  const capture = () => captureProjectExport(manifest, () => getWorkingSchemaState(ref), api);
   await assert.rejects(capture(), /先保存/);
   await saveWorkingRevision(ref, draft.workingVersion);
   const saved = await getWorkingSchemaState(ref);
@@ -102,6 +108,7 @@ try {
   });
   await assert.rejects(buildProjectZip(snapshot, Buffer.from('invalid')), /校验失败/);
   const files = unzipSync(await buildProjectZip(snapshot, artifact.body));
+  assert.equal(Object.hasOwn(files, 'origamix.api.json'), api.revision > 0);
   const folder = join(tmp, 'export');
   for (const [path, data] of Object.entries(files)) {
     assert.ok(path.split('/').every((p) => p !== '.' && p !== '..' && /^[a-zA-Z0-9_.-]+$/.test(p)));
@@ -114,6 +121,7 @@ try {
   const opened = await desktop.openProject({ directoryGrantId: 'copy' });
   assert.equal(opened.status, 'opened');
   assert.deepEqual(await desktop.installedMaterials(opened.project.id), items);
+  assert.deepEqual(await desktop.getProjectApi(opened.project.id), api);
   const [copy] = desktop.listPages(opened.project.id);
   assert.ok(copy);
   const reopened = await getWorkingSchemaState({
@@ -124,11 +132,13 @@ try {
   });
   assert.deepEqual(reopened.schema, schema);
   assert.equal(reopened.schema.imports?.length, 2);
-  assert.ok(
-    Object.values(expandMaterialReferences(reopened.schema).elements).some(
-      (e) => e.type === 'list',
-    ),
+  const rendered = resolveRuntimePage(reopened.schema, items);
+  assert.equal(
+    Object.values(rendered.elements).find((e) => e.type === 'umd')?.props.bundle,
+    widget.source,
   );
+  assert.ok(!JSON.stringify(reopened.schema).includes('"bundle"'));
+  assert.ok(Object.values(rendered.elements).some((e) => e.type === 'list'));
   // Keep TypeScript caches in the temporary project. Resolve only declared dependencies.
   const pkg = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8'));
   const run = (args: string[]) => execFileSync('pnpm', args, { cwd: folder, stdio: 'inherit' });

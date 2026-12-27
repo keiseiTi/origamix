@@ -26,6 +26,7 @@ const serverRoot = fileURLToPath(new URL('../', import.meta.url));
 const normalize = (path: string) => path.replaceAll('\\', '/').replace(/\.(?:[cm]?[jt]sx?)$/, '');
 const sourcePath = (path: string) => normalize(path).replace(/^src\//, '');
 const owners = new Map([
+  ['projects/desktop/api-document', ['projects/desktop/project-service']],
   ['schema/revision-commit', ['schema/schema-service']],
   ['schema/working-schema-store', ['schema/schema-service', 'schema/revision-commit']],
   ['schema/target-schema-store', ['schema/project-apply-service']],
@@ -37,6 +38,7 @@ const owners = new Map([
       'projects/desktop/project-source',
       'projects/desktop/project-scaffold',
       'projects/desktop/page-deletion-store',
+      'projects/desktop/api-document',
       'schema/working-schema-store',
       'schema/target-schema-store',
       'schema/project-apply-service',

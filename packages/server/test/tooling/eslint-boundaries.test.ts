@@ -25,6 +25,7 @@ for (const [file, code] of [
   ['projects/web/new-repository.ts', 'connection.query(statement)'],
   ['agent/project/new-repository.ts', 'db.all(sql`SELECT * FROM projects`)'],
   ['schema/new-store.ts', "connection.prepare('DELETE FROM pages')"],
+  ['http/new-route.ts', "import { saveApi } from '../projects/desktop/api-document';"],
   ['http/new-route.ts', "import { writeFile } from 'node:fs/promises';"],
   ['http/new-route.ts', "const fs = import('node:fs');"],
   ['http/new-route.ts', "import { createPool } from 'mysql2/promise';"],

@@ -1,3 +1,5 @@
+import type { ProjectApiDocument } from '@origamix/shared';
+import { readApiDocument, reviseApiDocument } from '../shared/project-assets';
 import { currentActor } from '../../actor';
 import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
@@ -8,6 +10,7 @@ import {
   webMessages,
   webPages,
   webProjects,
+  webProjectApi,
   webProjectAgentRuns,
   webProjectAgentSteps,
   webSchemaRecords,
@@ -24,6 +27,26 @@ export class WebProjectRepository {
   private readonly db;
   constructor(connection: Pool | PoolConnection) {
     this.db = webQueries(connection);
+  }
+
+  // The caller holds the owning project row lock, including for the first insert.
+  async apiDocument(projectId: string) {
+    const [row] = await this.db
+      .select()
+      .from(webProjectApi)
+      .where(eq(webProjectApi.projectId, projectId));
+    return readApiDocument(projectId, row?.document);
+  }
+  async updateApiDocument(projectId: string, input: ProjectApiDocument) {
+    const current = await this.apiDocument(projectId);
+    const document = reviseApiDocument(current, input);
+    if (current.revision)
+      await this.db
+        .update(webProjectApi)
+        .set({ document })
+        .where(eq(webProjectApi.projectId, projectId));
+    else await this.db.insert(webProjectApi).values({ projectId, document });
+    return document;
   }
 
   async lockAgentAdmission(): Promise<void> {
@@ -170,6 +193,7 @@ export class WebProjectRepository {
     await this.db.delete(webProjectAgentRuns).where(eq(webProjectAgentRuns.projectId, projectId));
     await this.db.delete(webSchemaRecords).where(eq(webSchemaRecords.projectId, projectId));
     await this.db.delete(webPages).where(eq(webPages.project_id, projectId));
+    await this.db.delete(webProjectApi).where(eq(webProjectApi.projectId, projectId));
     await this.db.delete(webProjects).where(eq(webProjects.id, projectId));
   }
 }

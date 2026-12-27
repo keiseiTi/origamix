@@ -21,6 +21,7 @@ if (application?.auth.enabled) {
   shell.homePageId = authenticatedHomePage(pages, savedShell);
 }
 export const projectConfig = {
+  installedMaterials: (manifest as ProjectManifest).installedMaterials,
   routing,
   application,
   shell: {

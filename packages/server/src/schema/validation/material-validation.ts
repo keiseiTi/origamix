@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import { loadProjectMaterials } from '../../projects/desktop/load-project-materials';
 import {
   expandMaterialReferences,
@@ -41,7 +40,7 @@ export const validatePageAgainstMaterials = (
   // Validate the same expanded tree the runtime executes, including parameter substitutions.
   if (!errors.length && Object.values(schema.elements).some((e) => e.type === 'schemaReference')) {
     try {
-      const expanded = expandMaterialReferences(schema);
+      const expanded = expandMaterialReferences(schema, runtime.installed ?? []);
       if (Object.values(expanded.elements).some((e) => e.type === 'schemaReference'))
         throw Error('不支持嵌套引用');
       return validatePageAgainstMaterials(
@@ -57,15 +56,6 @@ export const validatePageAgainstMaterials = (
     }
   }
   return { valid: errors.length === 0, errors };
-};
-
-const sameBlock = (block: unknown, bundle: unknown) => {
-  if (typeof bundle !== 'string') return false;
-  try {
-    return isDeepStrictEqual(block, JSON.parse(bundle));
-  } catch {
-    return false;
-  }
 };
 
 const validateMaterialVersions = (
@@ -114,9 +104,8 @@ const validateElementProps = (
           (m.kind === 'umd' ? element.type === 'umd' : element.type === 'schemaReference') &&
           m.name === element.props.materialName &&
           m.version === element.props.materialVersion &&
-          (m.kind === 'umd'
-            ? m.source === element.props.bundle && (m.css ?? '') === element.props.css
-            : sameBlock(m.block, element.props.bundle)),
+          !('bundle' in element.props) &&
+          !('css' in element.props),
       )
     ) {
       errors.push(

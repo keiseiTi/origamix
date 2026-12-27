@@ -1986,9 +1986,6 @@ export const schemaReferenceManifest = withMaterialManifestDefaults({
       materialVersion: {
         type: 'string',
       },
-      bundle: {
-        type: 'string',
-      },
       parameters: {
         type: 'object',
         additionalProperties: {
@@ -3697,12 +3694,6 @@ export const umdManifest = withMaterialManifestDefaults({
         type: 'string',
       },
       materialVersion: {
-        type: 'string',
-      },
-      css: {
-        type: 'string',
-      },
-      bundle: {
         type: 'string',
       },
       settings: {

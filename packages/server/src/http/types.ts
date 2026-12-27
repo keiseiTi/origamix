@@ -43,6 +43,9 @@ type ProjectSummary = Omit<ProjectWithPages, 'path'> & {
 
 type ProjectCommands = Pick<
   ProjectService,
+  | 'getProjectApi'
+  | 'updateProjectApi'
+  | 'resolveAssets'
   | 'getSettings'
   | 'updateSettings'
   | 'getNavigation'

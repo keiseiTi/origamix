@@ -1,3 +1,6 @@
+import { loadApi, saveApi } from './api-document';
+import { resolveProjectAssets, type AssetRequest } from '../shared/project-assets';
+import type { ProjectApiDocument, ProjectManifest } from '@origamix/shared';
 import { installMaterial } from '../../materials/install';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
@@ -178,26 +181,62 @@ export class ProjectService {
     return resolveProjectStack(await this.manifest.requireEditable(project.path));
   }
 
-  installedMaterials = async (projectId: string) => {
-    const project = this.projects.getProject(projectId);
-    if (!project || project.status !== 0) throw notFound('项目不可用');
-    const manifest = await this.manifest.readManifest(project.path);
-    if (manifest.projectId !== projectId) throw conflict('项目标识已变化');
-    return manifest.installedMaterials ?? [];
-  };
-  installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>
-    withProjectQueue(projectId, async () => {
+  private withAssets<T>(
+    projectId: string,
+    write: boolean,
+    action: (path: string, manifest: ProjectManifest, verify: () => Promise<void>) => Promise<T>,
+  ) {
+    return withProjectQueue(projectId, async () => {
       const project = this.projects.getProject(projectId);
       if (!project || project.status !== 0) throw notFound('项目不可用');
-      await withExclusiveProjectActivity(project.path, async () => {
-        const source = await this.manifest.readSource(project.path);
-        const manifest = this.manifest.parseManifest(source);
-        if (manifest.projectId !== projectId || this.projects.hasActiveRuns(projectId))
-          throw conflict('项目标识已变化或 Agent 正在运行');
-        const updated = installMaterial(manifest, item);
-        await withMaterialFiles(project.path, item, () =>
-          this.manifest.writeManifest(project.path, updated, source),
-        );
+      const activity = write ? withExclusiveProjectActivity : withProjectActivity;
+      return activity(project.path, async () => {
+        const check = async () => {
+          if (this.projects.getProject(projectId)?.path !== project.path)
+            throw conflict('项目路径已变化');
+          if (
+            (await lstat(project.path)).isSymbolicLink() ||
+            !(await lstat(join(project.path, 'origamix.project.json'))).isFile()
+          )
+            throw invalid('项目目录或清单无效');
+          const manifest = await this.manifest.requireEditable(project.path);
+          if (
+            manifest.projectId !== projectId ||
+            projectId === TEMPLATE_PROJECT_ID ||
+            (write && manifest.runtime !== 'origamix')
+          )
+            throw conflict('项目标识或运行环境不符');
+          return manifest;
+        };
+        return action(project.path, await check(), async () => {
+          await check();
+        });
+      });
+    });
+  }
+  getProjectApi = (projectId: string) =>
+    this.withAssets(projectId, false, async (path) => (await loadApi(path, projectId)).document);
+  updateProjectApi = (projectId: string, document: ProjectApiDocument) =>
+    this.withAssets(projectId, true, (path, _manifest, verify) =>
+      saveApi(path, projectId, document, verify),
+    );
+  resolveAssets = (request: AssetRequest) =>
+    this.withAssets(request.projectId, false, async (path, manifest) =>
+      resolveProjectAssets(manifest, (await loadApi(path, request.projectId)).document, request),
+    );
+
+  installedMaterials = (projectId: string) =>
+    this.withAssets(projectId, false, async (_path, manifest) => manifest.installedMaterials ?? []);
+  installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>
+    this.withAssets(projectId, true, async (path, _manifest, verify) => {
+      const source = await this.manifest.readSource(path);
+      const manifest = this.manifest.parseManifest(source);
+      if (manifest.projectId !== projectId || this.projects.hasActiveRuns(projectId))
+        throw conflict('项目标识已变化或 Agent 正在运行');
+      const updated = installMaterial(manifest, item);
+      await withMaterialFiles(path, item, async () => {
+        await verify();
+        await this.manifest.writeManifest(path, updated, source);
       });
     });
   getSettings = (projectId: string): Promise<ProjectSettings> =>
@@ -329,6 +368,7 @@ export class ProjectService {
         manifest.pageDirectory,
         input.slug,
         resolveProjectStack(manifest),
+        manifest.runtime,
       );
       await initializePageSchema(pageRef, schema);
       const nextPage = { pageId: id, name, slug: input.slug };
@@ -481,6 +521,7 @@ export class ProjectService {
             deletion.pageDirectory,
             deletion.slug,
             resolveProjectStack(manifest),
+            manifest.runtime,
             resume,
             pageId,
           );

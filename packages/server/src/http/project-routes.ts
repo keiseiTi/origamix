@@ -1,6 +1,9 @@
 import { Type, type Static } from '@sinclair/typebox';
 import {
   ProjectSettingsUpdateSchema,
+  ProjectApiDocumentSchema,
+  MaterialImportSchema,
+  ApiRequestReferenceSchema,
   CreateProjectSchema,
   OpenProjectSchema,
   RenameProjectSchema,
@@ -16,6 +19,35 @@ const RenameProjectBodySchema = withProjectScope(RenameProjectSchema);
 
 export const registerProjectRoutes = ({ server, input, route }: RouteRegistrationContext): void => {
   const { projectAgent, projectService } = input;
+  const update = withProjectScope(Type.Object({ document: ProjectApiDocumentSchema }));
+  const assets = withProjectScope(
+    Type.Object({
+      apiIds: Type.Array(ApiRequestReferenceSchema.properties.apiId, {
+        maxItems: 5000,
+        uniqueItems: true,
+      }),
+      materials: Type.Array(MaterialImportSchema, { maxItems: 100, uniqueItems: true }),
+    }),
+  );
+  server.post(
+    '/api/v1/projects/api/get',
+    { schema: { body: ProjectScopeSchema } },
+    route<Static<typeof ProjectScopeSchema>>(({ body }) =>
+      projectService.getProjectApi(body.projectId),
+    ),
+  );
+  server.post(
+    '/api/v1/projects/api/update',
+    { schema: { body: update } },
+    route<Static<typeof update>>(({ body }) =>
+      projectService.updateProjectApi(body.projectId, body.document),
+    ),
+  );
+  server.post(
+    '/api/v1/projects/assets/resolve',
+    { schema: { body: assets } },
+    route<Static<typeof assets>>(({ body }) => projectService.resolveAssets(body)),
+  );
   server.post(
     '/api/v1/projects/settings/get',
     { schema: { body: ProjectScopeSchema } },

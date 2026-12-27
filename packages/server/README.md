@@ -444,3 +444,17 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 ### 物料副本与项目互斥
 
 `materials/install` 接收 `{ projectId, item }`，`materials/remove` 接收 `{ item }`。传入列表中选中的完整物料包。若同名同版本已被替换，服务端返回 409，客户端应刷新列表并让用户重新选择。安装物料和删除项目与同一项目的 Project Agent 执行互斥。
+
+## 项目资产接口
+
+以下 POST 路由沿用现有宿主鉴权。项目归属由已授权的目录和清单或当前空间下加锁的项目记录确定。请求不接收目录路径或用户角色。
+
+| 路径                              | 请求体                                                                                           | 响应 data                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `/api/v1/projects/api/get`        | `{ projectId }`                                                                                  | v1 目录，未配置时 revision 为 0                                                     |
+| `/api/v1/projects/api/update`     | `{ projectId, document }`                                                                        | document.projectId 必须一致，document.revision 必须是读取值。成功递增，过期返回 409 |
+| `/api/v1/projects/assets/resolve` | `{ projectId, apiIds: ['detail'], materials: [{ name: 'patient-selector', version: '1.0.0' }] }` | 同项目目录修订号、命中的服务、操作和安装副本，缺失时整体失败                        |
+
+[患者样例](test/fixtures/patients.ts)提供两个隔离的 Fetch 处理器、两套环境及详情绑定。Desktop 优先读 `.origamix/api.json`，首次可读取交付包中的 `origamix.api.json`。更新只写内部草稿，目标文件的显式 Apply 留待接入。Web 使用独立的 `project_api` 记录，在项目锁内校验权限和修订号，随项目删除。导出在同一事务中读取目录、清单和已保存页面，释放锁后打包。未配置的项目不生成 API 文件。
+
+新建空测试库执行 v1 初始化。已有 MySQL 表结构不一致时服务会拒绝启动，不会升级、重建或清空已有库。

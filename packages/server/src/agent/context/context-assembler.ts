@@ -1,4 +1,3 @@
-import { compactPage } from '../tools/material-payload';
 import { applicationSummary } from '../tools/application-summary';
 import { SYSTEM_POLICY } from './system-policy';
 import { AgentEngineError } from '../model/agent-engine';
@@ -265,7 +264,7 @@ export class ContextAssembler {
       ),
       this.budget,
     );
-    const schema = cap(JSON.stringify(compactPage(current.schema)), this.budget.maxSchemaChars);
+    const schema = cap(JSON.stringify(current.schema), this.budget.maxSchemaChars);
     const summary = input.summary ? cap(input.summary, 3_000) : undefined;
     let docs = input.docsQuery
       ? this.docsProvider.search({

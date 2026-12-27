@@ -3,6 +3,7 @@ import { Button, Spinner } from '@origamix/ui';
 import { loadRuntimeMaterials } from '@/materials/loaders';
 import {
   type ProjectStack,
+  type MaterialPackage,
   type OrigamixPageSchema,
   type PreviewRenderDiagnostic,
 } from '@origamix/shared';
@@ -35,6 +36,7 @@ const PreviewRenderError = ({ error, retry }: { error: Error; retry: () => void 
 
 export const RuntimePreview = ({
   schema,
+  installedMaterials,
   stack,
   revisionId,
   theme,
@@ -42,6 +44,7 @@ export const RuntimePreview = ({
   onObservation,
 }: {
   schema: OrigamixPageSchema;
+  installedMaterials?: MaterialPackage[];
   pageId: string;
   stack: ProjectStack;
   revisionId: string;
@@ -114,6 +117,7 @@ export const RuntimePreview = ({
         <OrigamixPage
           key={revisionId}
           schema={schema as Schema}
+          installedMaterials={installedMaterials}
           materials={current.materials.components}
           onObservation={onObservation}
           onOutcome={(outcome) => onOutcome?.(toPreviewOutcome(outcome))}

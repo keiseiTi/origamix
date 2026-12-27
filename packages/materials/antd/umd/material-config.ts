@@ -20,8 +20,6 @@ export default defineMaterial({
         configs: [
           { field: 'materialName', hidden: true, uiType: 'input' },
           { field: 'materialVersion', hidden: true, uiType: 'input' },
-          { field: 'css', hidden: true, uiType: 'input' },
-          { field: 'bundle', hidden: true, uiType: 'input' },
           { field: 'settings', label: '参数 JSON', uiType: 'input' },
           { field: 'height', label: '高度（px）', uiType: 'number', props: { min: 1, max: 4096 } },
         ],

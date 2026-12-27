@@ -77,6 +77,11 @@ export const webProjects = mysqlTable(
   (t) => [uniqueIndex('workspace_code').on(t.workspace_id, t.code)],
 );
 
+export const webProjectApi = mysqlTable('project_api', {
+  projectId: varchar('project_id', { length: 64 }).primaryKey(),
+  document: json().$type<import('@origamix/shared').ProjectApiDocument>().notNull(),
+});
+
 export const webPages = mysqlTable(
   'pages',
   {

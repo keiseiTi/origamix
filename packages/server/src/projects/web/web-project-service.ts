@@ -1,3 +1,5 @@
+import type { ProjectApiDocument } from '@origamix/shared';
+import { resolveProjectAssets, type AssetRequest } from '../shared/project-assets';
 import { installMaterial } from '../../materials/install';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
@@ -247,21 +249,25 @@ export class WebProjectService {
   exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
     const snapshot = await this.withProject(
       projectId,
-      (_repository, project, connection) => {
+      async (repository, project, connection) => {
         const store = new WebSchemaStore(connection, projectId, () =>
           this.requireWrite(connection, project.row),
         );
         const pages = new Map(project.pages.map((page) => [page.id, page]));
         const batchSize = 32;
-        return captureProjectExport(project.manifest, async (pageId, index) => {
-          const page = pages.get(pageId);
-          if (!page) throw notFound('页面不存在');
-          if (index % batchSize === 0)
-            await store.preloadExportPages(
-              project.manifest.pages.slice(index, index + batchSize).map((item) => item.pageId),
-            );
-          return readExportPage(pageRef(connection, project, page, store));
-        });
+        return captureProjectExport(
+          project.manifest,
+          async (pageId, index) => {
+            const page = pages.get(pageId);
+            if (!page) throw notFound('页面不存在');
+            if (index % batchSize === 0)
+              await store.preloadExportPages(
+                project.manifest.pages.slice(index, index + batchSize).map((item) => item.pageId),
+              );
+            return readExportPage(pageRef(connection, project, page, store));
+          },
+          await repository.apiDocument(projectId),
+        );
       },
       'export',
     );
@@ -427,6 +433,18 @@ export class WebProjectService {
   getNavigation = (projectId: string) =>
     this.withProject(projectId, (_repository, { manifest }) => projectNavigation(manifest));
 
+  getProjectApi = (projectId: string) =>
+    this.withProject(projectId, (repository) => repository.apiDocument(projectId));
+  updateProjectApi = (projectId: string, document: ProjectApiDocument) =>
+    this.withProject(
+      projectId,
+      (repository) => repository.updateApiDocument(projectId, document),
+      'write',
+    );
+  resolveAssets = (request: AssetRequest) =>
+    this.withProject(request.projectId, async (repository, { manifest }) =>
+      resolveProjectAssets(manifest, await repository.apiDocument(request.projectId), request),
+    );
   installedMaterials = async (projectId: string) =>
     (await this.readManifest(projectId)).installedMaterials ?? [];
   installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>

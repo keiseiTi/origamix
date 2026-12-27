@@ -1,3 +1,4 @@
+import type { MaterialPackage } from '@origamix/shared';
 import { RuntimeErrorBoundary } from './error-boundary';
 import { usePageObservation } from './use-page-observation';
 import { AppContext } from './app-context';
@@ -95,11 +96,13 @@ const RuntimeTree = ({
 
 const RuntimeCanvas = ({
   schema,
+  installedMaterials,
   materials,
   observer,
   onFlowError,
 }: {
   schema: Schema;
+  installedMaterials?: readonly MaterialPackage[];
   materials: MaterialRegistry;
   observer?: RuntimeObserver;
   onFlowError?: (error: unknown) => void;
@@ -127,6 +130,7 @@ const RuntimeCanvas = ({
     () =>
       createPageEngine({
         schema,
+        installedMaterials,
         app,
         navigation,
         materials,
@@ -137,7 +141,7 @@ const RuntimeCanvas = ({
           flowErrorHandler.current?.(error);
         },
       }),
-    [schema, materials, navigation, observer, app],
+    [schema, installedMaterials, materials, navigation, observer, app],
   );
 
   useLayoutEffect(() => {
@@ -164,6 +168,7 @@ const RuntimeCanvas = ({
 export interface OrigamixPageProps extends RuntimeDiagnosticsProps {
   onObservation?: (record: RuntimeObservation) => void;
   schema: Schema;
+  installedMaterials?: readonly MaterialPackage[];
   materials: MaterialRegistry;
   onFlowError?: (error: unknown) => void;
   renderError?: (error: Error, retry: () => void) => ReactNode;
@@ -171,6 +176,7 @@ export interface OrigamixPageProps extends RuntimeDiagnosticsProps {
 
 export const OrigamixPage = ({
   schema,
+  installedMaterials,
   materials,
   onFlowError,
   onOutcome,
@@ -194,6 +200,7 @@ export const OrigamixPage = ({
       <RuntimeErrorBoundary renderError={renderError}>
         <RuntimeCanvas
           schema={schema}
+          installedMaterials={installedMaterials}
           materials={materials}
           onFlowError={onFlowError}
           observer={observation?.observer}

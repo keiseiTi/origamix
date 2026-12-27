@@ -88,6 +88,7 @@ export const PreviewApp = (): React.JSX.Element | null => {
       stack={snapshot.stack}
       theme={snapshot.theme}
       schema={snapshot.schema}
+      installedMaterials={snapshot.installedMaterials}
       pageId={snapshot.pageId}
       revisionId={`${snapshot.snapshotId}:${snapshot.pageId}`}
       onObservation={

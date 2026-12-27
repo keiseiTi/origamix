@@ -1,3 +1,4 @@
+import { patientApi } from '../fixtures/patients';
 import { desktopServices } from './services';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -74,6 +75,23 @@ describe('Project and Schema HTTP flows', () => {
     const project = createProject.json().data as { id: string; path: string };
     expect(project.path).toBe(join(directory, 'customer-console'));
 
+    const projectId = project.id;
+    const updateApi = () =>
+      server.inject({
+        method: 'POST',
+        url: '/api/v1/projects/api/update',
+        headers,
+        payload: { projectId, document: patientApi(projectId) },
+      });
+    expect((await updateApi()).statusCode).toBe(200);
+    expect((await updateApi()).statusCode).toBe(409);
+    const assets = await server.inject({
+      method: 'POST',
+      url: '/api/v1/projects/assets/resolve',
+      headers,
+      payload: { projectId, apiIds: ['detail'], materials: [] },
+    });
+    expect(assets.json().data.operations[0].path).toBe('/patients/{id}');
     const createPage = await server.inject({
       method: 'POST',
       url: '/api/v1/pages/create',

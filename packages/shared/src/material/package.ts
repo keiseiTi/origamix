@@ -100,9 +100,8 @@ export const resolveMaterial = (
             materialName: name,
             materialVersion: version,
             ...(item.kind === 'umd'
-              ? { bundle: item.source, css: item.css ?? '', settings: item.settings, height: 180 }
+              ? { settings: item.settings, height: 180 }
               : {
-                  bundle: JSON.stringify(item.block),
                   parameters: Object.fromEntries(params.map((_, i) => ['p' + i, ''])),
                 }),
           },
@@ -125,8 +124,35 @@ export const resolveInstalledMaterials = (items: readonly MaterialPackage[]) =>
       ? [resolveMaterial(item), resolveMaterial(item, 'reference')]
       : [resolveMaterial(item)],
   );
+export const resolvePageMaterials = (
+  page: OrigamixPageSchema,
+  installed: readonly MaterialPackage[],
+) => {
+  const index = new Map(installed.map((item) => [materialKey(item), item]));
+  if (index.size !== installed.length) throw Error('项目物料版本重复');
+  const items = (page.imports ?? []).map((ref) => {
+    const item = index.get(materialKey(ref));
+    if (!item || !isMaterialPackage(item)) throw Error('物料未安装或无效：' + materialKey(ref));
+    return item;
+  });
+  for (const { type, props } of Object.values(page.elements)) {
+    if (type !== 'schemaReference' && type !== 'umd') continue;
+    const item = index.get(String(props.materialName) + '@' + String(props.materialVersion));
+    if (!item || !items.includes(item) || item.kind !== (type === 'umd' ? 'umd' : 'schema'))
+      throw Error('物料引用类型或版本无效：' + String(props.materialName));
+  }
+  return items;
+};
+
 // References are immutable instances. Expand a copy once per runtime session, never the editor document.
-export const expandMaterialReferences = (page: OrigamixPageSchema): OrigamixPageSchema => {
+export const expandMaterialReferences = (
+  page: OrigamixPageSchema,
+  installed: readonly MaterialPackage[],
+): OrigamixPageSchema => {
+  return expandSchemaBlocks(page, resolvePageMaterials(page, installed));
+};
+
+const expandSchemaBlocks = (page: OrigamixPageSchema, items: readonly MaterialPackage[]) => {
   const refs = Object.entries(page.elements).filter(([, e]) => e.type === 'schemaReference');
   if (!refs.length) return page;
   let result = structuredClone(page);
@@ -146,13 +172,11 @@ export const expandMaterialReferences = (page: OrigamixPageSchema): OrigamixPage
     return id;
   };
   for (const [parentId, { props }] of refs) {
-    const block: unknown = JSON.parse(String(props.bundle));
-    if (
-      !Check(BlockDefinitionSchema, block) ||
-      !isPageSchema(block.schema) ||
-      block.schema.imports?.length
-    )
-      throw Error('Schema 引用无效');
+    const item = items.find(
+      (m) => m.name === props.materialName && m.version === props.materialVersion,
+    );
+    if (item?.kind !== 'schema') throw Error('Schema 引用无效');
+    const { block } = item;
     const values = props.parameters as Record<string, string>;
     if (
       !values ||
@@ -179,4 +203,22 @@ export const expandMaterialReferences = (page: OrigamixPageSchema): OrigamixPage
     }).schema;
   }
   return result;
+};
+
+// Build disposable renderer props only after all references have resolved.
+export const resolveRuntimePage = (page: unknown, installed: readonly MaterialPackage[]) => {
+  if (!isPageSchema(page)) throw Error('物料引用与页面声明不一致');
+  const items = resolvePageMaterials(page, installed);
+  const expanded = expandSchemaBlocks(page, items);
+  const elements = { ...expanded.elements };
+  for (const [id, element] of Object.entries(elements)) {
+    if (element.type !== 'umd') continue;
+    const { props } = element;
+    const item = items.find(
+      (m) => m.name === props.materialName && m.version === props.materialVersion,
+    );
+    if (item?.kind !== 'umd') throw Error('代码物料引用无效');
+    elements[id] = { ...element, props: { ...props, bundle: item.source, css: item.css ?? '' } };
+  }
+  return { ...expanded, elements };
 };

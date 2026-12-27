@@ -1,7 +1,10 @@
+import { checkPageAssets } from '../shared/project-assets';
 import { materialFiles } from '../../materials/install';
 import { createHash } from 'node:crypto';
 import {
   resolveProjectStack,
+  emptyProjectApi,
+  type ProjectApiDocument,
   type ProjectManifest,
   type OrigamixPageSchema,
   type ProjectExportSnapshot,
@@ -20,7 +23,9 @@ const file = (path: string, text: string): ProjectExportFile => ({
 export const captureProjectExport = async (
   manifest: ProjectManifest,
   readPage: (pageId: string, index: number) => Promise<WorkingSchemaReadResult>,
+  api: ProjectApiDocument = emptyProjectApi(manifest.projectId),
 ) => {
+  if (api.projectId !== manifest.projectId) throw invalid('项目 API 归属不一致');
   const pages: { slug: string; schema: OrigamixPageSchema }[] = [];
   const unsaved: { pageId: string; name: string }[] = [];
   for (const [index, page] of manifest.pages.entries()) {
@@ -36,11 +41,12 @@ export const captureProjectExport = async (
       409,
       { unsavedPages: unsaved },
     );
-  return { manifest, pages };
+  for (const page of pages) checkPageAssets(manifest, api, page.schema, page.slug);
+  return { manifest, pages, ...(api.revision ? { api } : {}) };
 };
 
 export const buildProjectSnapshot = (
-  { manifest, pages }: Awaited<ReturnType<typeof captureProjectExport>>,
+  { manifest, pages, api }: Awaited<ReturnType<typeof captureProjectExport>>,
   template: ProjectExportSnapshot['template'],
 ): ProjectExportSnapshot => {
   const code = manifest.code;
@@ -49,10 +55,11 @@ export const buildProjectSnapshot = (
   const files = pages.flatMap(({ slug, schema }) => {
     const directory = `src/${manifest.pageDirectory}/${slug}`;
     return [
-      file(`${directory}/index.tsx`, pageComponentSource(slug, stack)),
+      file(`${directory}/index.tsx`, pageComponentSource(slug, stack, manifest.pageDirectory)),
       file(`${directory}/schema.json`, `${JSON.stringify(schema, null, 2)}\n`),
     ];
   });
+  if (api) files.push(file('origamix.api.json', JSON.stringify(api) + '\n'));
   for (const item of manifest.installedMaterials ?? [])
     for (const asset of materialFiles(item)) files.push(file(asset.path, asset.text));
   files.push(file('origamix.project.json', `${JSON.stringify(manifest, null, 2)}\n`));

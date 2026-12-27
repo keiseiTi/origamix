@@ -1,3 +1,4 @@
+import { MaterialPackageSchema } from '../material/package.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 import { PageIdSchema } from '../agent/agent-schema.ts';
@@ -19,6 +20,7 @@ export const PagePreviewSnapshotSchema = Type.Object(
     hash: Type.String({ pattern: '^[a-f0-9]{64}$' }),
     revisionId: RevisionIdSchema,
     schema: PageSchema,
+    installedMaterials: Type.Optional(Type.Array(MaterialPackageSchema, { maxItems: 100 })),
   },
   strict,
 );

@@ -9,6 +9,7 @@ import {
   isMaterialPackage,
   instantiateBlock,
   resolveMaterial,
+  resolveRuntimePage,
   resolveInstalledMaterials,
   expandMaterialReferences,
   validatePage,
@@ -58,6 +59,12 @@ describe('material center', () => {
     expect(isMaterialPackage({ ...widget, settings: '1' })).toBe(false);
     const page = createInitialPageSchema();
     const result = insert(resolveMaterial(widget), page);
+    expect(() => resolveRuntimePage(result.schema, [])).toThrow('未安装');
+    expect(() => resolveRuntimePage(result.schema, [widget, widget])).toThrow('重复');
+    expect(resolveRuntimePage(result.schema, [widget]).elements[result.rootId]?.props.bundle).toBe(
+      widget.source,
+    );
+    expect(result.schema.elements[result.rootId]?.props).not.toHaveProperty('bundle');
     expect(result.schema.imports).toEqual([{ name: widget.name, version: widget.version }]);
     expect(applySchemaOperationBatch(page, result.operations).schema).toEqual(result.schema);
     expect(validatePage({ ...result.schema, imports: [] }).valid).toBe(false);
@@ -73,7 +80,7 @@ describe('material center', () => {
     const first = insert(expanded!).schema;
     const second = insert(reference!).schema;
     expect(first.imports).toBeUndefined();
-    const resolved = expandMaterialReferences(second);
+    const resolved = expandMaterialReferences(second, [schemaMaterial(block, '1.0.0')]);
     expect(resolved.imports).toBeUndefined();
     expect(second.imports).toHaveLength(1);
     expect(Object.values(resolved.elements).some((e) => e.type === 'list')).toBe(true);
@@ -91,12 +98,14 @@ describe('material center', () => {
         { name: 'title', label: '标题', paths: [['elements', 'missing', 'props', 'title']] },
       ],
     });
+    expect(validate().valid).toBe(false);
+    expect(validatePage(schema).valid).toBe(false);
     const malformed = schemaMaterial(
       JSON.parse(String(schema.elements[rootId]!.props.bundle)),
       '1.0.0',
     );
     expect(isMaterialPackage(malformed)).toBe(false);
-    schema.elements[rootId]!.props.bundle = JSON.stringify(block);
+    delete schema.elements[rootId]!.props.bundle;
     schema.elements[rootId]!.props.parameters = { unknown: 'ignored' };
     expect(validate().valid).toBe(false);
   });

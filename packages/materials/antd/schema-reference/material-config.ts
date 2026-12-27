@@ -20,7 +20,6 @@ export default defineMaterial({
         configs: [
           { field: 'materialName', hidden: true, uiType: 'input' },
           { field: 'materialVersion', hidden: true, uiType: 'input' },
-          { field: 'bundle', hidden: true, uiType: 'input' },
           {
             field: 'parameters',
             hidden: true,

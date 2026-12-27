@@ -1,7 +1,7 @@
+import { resolveMaterial, instantiateBlock } from '@origamix/shared';
+import { createInitialPageSchema } from '@/projects/shared/page-creation';
 import { it, expect, vi } from 'vitest';
-import { Type } from '@sinclair/typebox';
 import { createComponentDraftTool } from '@/agent/tools/component-draft';
-import { materialPayloads } from '@/agent/tools/material-payload';
 import { createDefaultAgentToolEntries } from '@/agent/tools/registry';
 const scope = {
   projectId: 'project_a',
@@ -28,24 +28,26 @@ it('scopes drafts to one Run and never returns source to the page model', async 
   expect(JSON.stringify(result)).not.toContain('private');
   await expect(tool.execute({ description: 'other' }, signal)).rejects.toThrow();
 });
-it('restores opaque material bytes only for this Run and allocated subtree', async () => {
-  const wrap = materialPayloads();
-  const element = {
-    type: 'umd',
-    props: { bundle: 'private', css: 'style', materialName: 'chart', materialVersion: '1.0.0' },
-  };
-  const tool = {
-    parameters: Type.Object({}),
+it('keeps package bytes out of prepared operations across Runs', () => {
+  const block = resolveMaterial({
+    kind: 'umd',
+    name: 'chart',
+    version: '1.0.0',
+    title: '图表',
     description: '',
-    execute: async () => ({
-      operations: [{ operation: 'insertSubtree', elements: { one: element } }],
-    }),
-  };
-  const result = await wrap({ ...tool, name: 'prepare_block' }).execute({}, signal);
-  expect(JSON.stringify(result)).not.toContain('private');
-  for (const name of ['apply_page_operations', 'validate_page_operations', 'complete_page_run']) {
-    const restored = wrap({ ...tool, name }).resolveInput!(result);
-    expect(restored).toEqual(await tool.execute());
-    expect(materialPayloads()({ ...tool, name }).resolveInput!(result)).toEqual(result);
-  }
+    settings: '{}',
+    source: 'private',
+    css: 'private',
+  });
+  const schema = createInitialPageSchema();
+  const { operations } = instantiateBlock({
+    schema,
+    block,
+    parentId: schema.layout.root,
+    createId: () => 'id',
+    createElementId: () => 'element_chart',
+    parameters: {},
+  });
+  expect(JSON.stringify(operations)).not.toContain('private');
+  expect(JSON.stringify(operations)).toContain('materialVersion');
 });

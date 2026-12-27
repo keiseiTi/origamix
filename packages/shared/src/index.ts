@@ -469,4 +469,24 @@ export {
 } from './material/package.ts';
 export { syncMaterialImports, materialImports } from './page/page-schema.ts';
 
-export { resolveInstalledMaterials, expandMaterialReferences } from './material/package.ts';
+export {
+  resolveInstalledMaterials,
+  expandMaterialReferences,
+  resolvePageMaterials,
+  resolveRuntimePage,
+} from './material/package.ts';
+export {
+  ApiRequestReferenceSchema,
+  ProjectApiDocumentSchema,
+  isApiRequestReference,
+  isProjectApiDocument,
+  emptyProjectApi,
+  type ApiRequestReference,
+  type ProjectApiDocument,
+} from './project/api-catalog.ts';
+export {
+  MaterialInstanceReferenceSchema,
+  type MaterialInstanceReference,
+  MaterialImportSchema,
+  type MaterialImport,
+} from './page/page-schema.ts';

@@ -1,4 +1,3 @@
-import { materialPayloads } from '../tools/material-payload';
 import { createComponentDraftTool, type ComponentDraftProvider } from '../tools/component-draft';
 import { createPageSubmissionTools } from '../tools/page-preflight';
 import type { DiagnosticLogger } from '../../logging/logger';
@@ -105,31 +104,29 @@ export const createPageAgentRuntime = (input: {
         scope,
         ids,
       );
-      return createDefaultAgentToolEntries(
-        [
-          workspace.tool(ids),
-          ...(input.componentDraft ? [createComponentDraftTool(input.componentDraft, scope)] : []),
-          ...createReadOnlyAgentTools(
-            {
-              runId: scope.runId,
-              projectId: scope.projectId,
-              pageId: scope.pageId,
-              workingVersion: scope.baseWorkingVersion,
-              workspaceVersion: () => workspace.current.version,
-            },
-            readSnapshot,
-            ids,
-          ),
-          ...createDomainAgentTools(scope, { projects, docs, diagnostics }),
-          ...createPageSubmissionTools(
-            scope.runId,
-            createValidatePageOperationsTool(projects, scope, ids, resolvePage),
-            complete,
-            logger,
-            () => workspace.current.version,
-          ),
-        ].map(materialPayloads()),
-      );
+      return createDefaultAgentToolEntries([
+        workspace.tool(ids),
+        ...(input.componentDraft ? [createComponentDraftTool(input.componentDraft, scope)] : []),
+        ...createReadOnlyAgentTools(
+          {
+            runId: scope.runId,
+            projectId: scope.projectId,
+            pageId: scope.pageId,
+            workingVersion: scope.baseWorkingVersion,
+            workspaceVersion: () => workspace.current.version,
+          },
+          readSnapshot,
+          ids,
+        ),
+        ...createDomainAgentTools(scope, { projects, docs, diagnostics }),
+        ...createPageSubmissionTools(
+          scope.runId,
+          createValidatePageOperationsTool(projects, scope, ids, resolvePage),
+          complete,
+          logger,
+          () => workspace.current.version,
+        ),
+      ]);
     },
     audit: async (audit) => {
       await input.audit(audit);

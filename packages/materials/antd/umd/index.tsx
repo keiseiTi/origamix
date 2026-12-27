@@ -38,6 +38,12 @@ const Umd = ({
     () => (bundle ? buildMaterialDocument(bundle, settings, css) : ''),
     [bundle, settings, css],
   );
+  if (!bundle)
+    return (
+      <div className='rounded border border-dashed p-3 text-sm'>
+        {materialName} · {materialVersion}
+      </div>
+    );
   return (
     <iframe
       sandbox='allow-scripts'

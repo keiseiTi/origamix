@@ -1,4 +1,5 @@
 import { Type } from '@sinclair/typebox';
+import { Check } from '@sinclair/typebox/value';
 import type { Static } from '@sinclair/typebox';
 import { PageFlowSchema, FlowIdSchema, ElementEventBindingSchema } from '../flow/flow-schema.ts';
 import { SCHEMA_VERSION, SEMVER_PATTERN } from '../version.ts';
@@ -29,6 +30,15 @@ export const MaterialImportSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+export type MaterialImport = Static<typeof MaterialImportSchema>;
+// Instance configuration is validated by the owning material manifest.
+export const MaterialInstanceReferenceSchema = Type.Object({
+  materialName: MaterialImportSchema.properties.name,
+  materialVersion: MaterialImportSchema.properties.version,
+  bundle: Type.Optional(Type.Never()),
+  css: Type.Optional(Type.Never()),
+});
+export type MaterialInstanceReference = Static<typeof MaterialInstanceReferenceSchema>;
 export const PageSchema = Type.Object(
   {
     imports: Type.Optional(Type.Array(MaterialImportSchema)),
@@ -89,24 +99,17 @@ export const getAgentElementLabel = (
 };
 
 export const materialImports = (page: OrigamixPageSchema) => {
-  const entries = new Map<string, { version: string; bundle: string }>();
+  const entries = new Map<string, string>();
   for (const { type, props } of Object.values(page.elements)) {
     if (type !== 'umd' && type !== 'schemaReference') continue;
-    const { materialName: name, materialVersion: version, bundle } = props;
-    if (
-      typeof name !== 'string' ||
-      typeof version !== 'string' ||
-      typeof bundle !== 'string' ||
-      !bundle.trim() ||
-      bundle.length > 262144
-    )
-      throw new Error('缺少有效的物料快照');
+    if (!Check(MaterialInstanceReferenceSchema, props))
+      throw new Error('物料实例只允许引用已安装版本');
+    const { materialName: name, materialVersion: version } = props;
     const previous = entries.get(name);
-    if (previous && (previous.version !== version || previous.bundle !== bundle))
-      throw new Error('同一页面的物料版本或内容冲突');
-    entries.set(name, { version, bundle });
+    if (previous !== undefined && previous !== version) throw new Error('同一页面的物料版本冲突');
+    entries.set(name, version);
   }
-  return [...entries.keys()].sort().map((name) => ({ name, version: entries.get(name)!.version }));
+  return [...entries.keys()].sort().map((name) => ({ name, version: entries.get(name)! }));
 };
 export const syncMaterialImports = (page: OrigamixPageSchema) => {
   const imports = materialImports(page);
