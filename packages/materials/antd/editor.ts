@@ -79,4 +79,40 @@ export const antdBlocks: readonly import('@origamix/editor').EditorBlock[] = [
   ...staticBlocks,
 ];
 
-export { default as SandboxedMaterial } from './umd/index';
+import { codeManifest, type MaterialPackage } from '@origamix/shared';
+import { createEditorMaterial } from '../src/origamix-material';
+import type { AttributeConfig } from '../src/material';
+import CodePlaceholder from './umd/index';
+export const projectEditorMaterials = (items: readonly MaterialPackage[]) =>
+  items.flatMap((item) => {
+    if (item.kind !== 'umd') return [];
+    const manifest = codeManifest(Umd.manifest, item);
+    const fields: AttributeConfig[] = (item.contract?.editorConfig ?? []).map(
+      ({ field, label }) => {
+        const type = item.contract?.props[field];
+        return {
+          field,
+          label,
+          uiType: type === 'number' ? 'number' : type === 'boolean' ? 'switch' : 'input',
+        };
+      },
+    );
+    const editorConfig = {
+      panels: [
+        {
+          title: '组件配置',
+          configs: [
+            ...fields,
+            { field: 'settings', label: '参数 JSON', uiType: 'input' as const },
+            { field: 'height', label: '高度', uiType: 'number' as const },
+          ],
+        },
+      ],
+    };
+    return [
+      {
+        ...createEditorMaterial({ Component: CodePlaceholder, editorConfig }, manifest),
+        formField: item.contract?.formField ?? false,
+      },
+    ];
+  });

@@ -243,6 +243,12 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
     devDependencies:
+      '@types/react-dom':
+        specifier: ^19.2.5
+        version: 19.2.5(@types/react@19.2.18)
+      react-dom:
+        specifier: ^19.2.8
+        version: 19.2.8(react@19.2.8)
       '@origamix/editor':
         specifier: workspace:*
         version: link:../editor
@@ -328,6 +334,12 @@ importers:
 
   packages/server:
     dependencies:
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      tailwindcss:
+        specifier: ^4.3.3
+        version: 4.3.3
       '@earendil-works/pi-agent-core':
         specifier: 1.5.2
         version: 1.5.2(@aws-sdk/credential-provider-node@3.972.83)(@modelcontextprotocol/sdk@1.30.0(zod@4.5.4))(@smithy/signature-v4@5.7.3)(undici@7.29.0)(ws@8.21.3)(zod@4.5.4)
@@ -368,6 +380,9 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
     devDependencies:
+      happy-dom:
+        specifier: ^20.14.3
+        version: 20.14.3
       '@types/node':
         specifier: ^24.13.3
         version: 24.13.3
@@ -411,6 +426,9 @@ importers:
 
   packages/template:
     dependencies:
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       '@origamix/materials':
         specifier: workspace:*
         version: link:../materials

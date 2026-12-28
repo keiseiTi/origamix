@@ -157,16 +157,34 @@ Materials 保持一个包，通过 `antd`、`antd/editor`、`antd/manifest` 区�
 
 [运行时注册](antd/register-material.tsx) 连接物料与表单。[字段组件](antd/form/runtime-field.tsx) 注册时只同步当前字段。批量赋值和重置仍通过 [Form](antd/form/index.tsx) 同步整表。
 
-## 自包含 UMD 物料
+## 项目代码物料
 
-导入脚本时将依赖一起打包，默认参数可填写 `{"amount":18}`。例如下面的脚本可作为「销售卡」导入。
+应用通过 `projectMaterials(installedMaterials)` 注册项目物料，并将同一份安装列表传给 `OrigamixPage`。导入 UMD 时，使用 CommonJS 分支暴露以下入口。默认参数可以填写 `{"amount":18}`。
 
 ```js
-globalThis.OrigamixMaterial = {
-  mount(root, props) {
-    root.textContent = '销售额 ' + props.amount;
+module.exports = {
+  register({ React }) {
+    return function SalesCard({ amount }) {
+      return React.createElement('span', null, '销售额 ' + amount);
+    };
   },
 };
 ```
 
-编辑和预览均使用仅启用脚本的沙箱 iframe，独立加载样式。组件不共享工作台的 React、存储和桌面桥。组件可以发送 HTTPS 请求，请避免向物料传递密钥。使用属性面板配置 JSON 参数和高度。
+宿主提供 React、ReactDOM、dayjs。返回的函数组件和内置物料共用 React 树。仅提供 mount 的脚本缺少适配入口。设计态只展示名称及版本。预览授权后代码拥有当前应用的访问权限，请先审查脚本和样式。
+
+需要表单和流程能力时，在物料包中声明 `adapter: "react"` 及 `contract`。例如受控选择器可以使用以下声明。
+
+```json
+{
+  "props": { "value": "string", "placeholder": "string" },
+  "state": ["value"],
+  "writable": ["value"],
+  "events": ["onChange"],
+  "actions": ["reset"],
+  "editorConfig": [{ "field": "placeholder", "label": "未选择提示" }],
+  "formField": true
+}
+```
+
+组件读取 `props.value`，选择后调用 `props.onChange(id)`。页面可将事件绑定到请求流程，读取选择值或调用 reset。重置默认回到实例的初始值。其他动作通过 `props.registerActions({ ... })` 注册，使用其返回值作为 effect 清理函数。用 `props.publishState({ ... })` 发布契约中声明的状态。

@@ -3674,7 +3674,7 @@ export const umdManifest = withMaterialManifestDefaults({
     display: 'block',
   },
   acceptsChildren: false,
-  usage: '通过 prepare_block 展开已安装物料，仅编辑 settings 和 height。',
+  usage: '通过 prepare_block 展开已安装物料，按契约设置属性、状态及事件。',
   constraints: ['保持物料名、版本和代码不变'],
   context: {
     variables: [],
@@ -3707,6 +3707,9 @@ export const umdManifest = withMaterialManifestDefaults({
         maximum: 4096,
         title: '高度（px）',
         default: 180,
+      },
+      fieldName: {
+        type: 'string',
       },
     },
     required: [],

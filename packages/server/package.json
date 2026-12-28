@@ -28,7 +28,8 @@
     "./template-artifact": {
       "types": "./scripts/prepare-template-artifact.ts",
       "default": "./scripts/prepare-template-artifact.ts"
-    }
+    },
+    "./component": "./src/materials/compiler.ts"
   },
   "scripts": {
     "lint": "eslint .",
@@ -60,9 +61,12 @@
     "mysql2": "^3.24.6",
     "nanoid": "^6.0.1",
     "pino": "^10.3.1",
-    "yaml": "2.9.0"
+    "yaml": "2.9.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.2"
   },
   "devDependencies": {
+    "happy-dom": "^20.14.3",
     "@types/node": "^24.13.3",
     "drizzle-kit": "1.0.0-rc.5",
     "eslint": "^10.9.0",

@@ -1,3 +1,4 @@
+import { hashJson } from '../infrastructure/json-hash';
 import {
   materialKey,
   isProjectManifest,
@@ -14,15 +15,26 @@ export const installMaterial = (manifest: ProjectManifest, item: MaterialPackage
   return next;
 };
 
-// Use the same relative path for desktop projects and web ZIPs. Encode '+' without
-// colliding with valid semver characters or using unsafe path segments.
+export const materialLock = (item: MaterialPackage) => ({
+  name: item.name,
+  version: item.version,
+  kind: item.kind,
+  origin: item.origin ?? 'upload',
+  sha256: hashJson(item),
+});
+
+// Projects retain every installed version, including those only referenced by history.
+export const projectFile = ({ installedMaterials, ...manifest }: ProjectManifest) => ({
+  ...manifest,
+  ...(installedMaterials?.length ? { materialLocks: installedMaterials.map(materialLock) } : {}),
+});
+export const materialFileName = (item: Pick<MaterialPackage, 'name' | 'version'>) =>
+  item.name + '-' + item.version.replace('+', '_');
+
 export const materialFiles = (item: MaterialPackage) => {
-  const version = item.version.replace('+', '_');
-  const base = 'src/components/origamix/' + item.name + '-' + version;
+  const base = 'src/components/origamix/' + materialFileName(item);
   const files = [{ path: base + '.json', text: JSON.stringify(item, null, 2) + '\n' }];
-  if (item.kind === 'umd') {
-    files.push({ path: base + '.umd.js', text: item.source });
-    if (item.css) files.push({ path: base + '.css', text: item.css });
-  }
+  if (item.kind === 'umd' && item.tsx)
+    files.push({ path: base + '.tsx', text: item.tsx + '\nexport default Component;\n' });
   return files;
 };

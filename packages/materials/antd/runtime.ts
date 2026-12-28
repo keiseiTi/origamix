@@ -12,3 +12,10 @@ export const materialComponents = Object.fromEntries(
 );
 
 export default materialComponents;
+
+import { registeredCode, type ProjectSources } from './umd/registry';
+import type { MaterialPackage } from '@origamix/shared';
+export const projectMaterials = (items: readonly MaterialPackage[], sources?: ProjectSources) => ({
+  ...materialComponents,
+  ...registeredCode(items, sources),
+});

@@ -122,6 +122,7 @@ export const MaterialCenter = () => {
                   : format === 'schema'
                     ? {
                         kind: 'schema',
+                        origin: 'upload',
                         name: form.get('name'),
                         version: form.get('version'),
                         title: form.get('title'),
@@ -136,6 +137,8 @@ export const MaterialCenter = () => {
                       }
                     : {
                         kind: 'umd',
+                        adapter: 'react',
+                        origin: 'upload',
                         name: form.get('name'),
                         version: form.get('version'),
                         title: form.get('title'),
@@ -144,6 +147,8 @@ export const MaterialCenter = () => {
                         css: form.get('css'),
                         settings: form.get('settings'),
                       };
+              if (format === 'umd' && !/\bregister\b/.test(source))
+                throw Error('缺少 React register 适配入口，不能使用独立 mount');
               if (!isMaterialPackage(item)) throw Error('请检查名称、版本、物料包和 JSON 参数');
               await api.publish(item);
               setSource('');
@@ -190,7 +195,7 @@ export const MaterialCenter = () => {
               ? '编辑 JSON 后请使用新版本号发布，已安装的版本保持不变。'
               : format === 'schema'
                 ? '填写名称、标题和版本。可在物料包中继续配置参数。'
-                : '脚本须暴露 OrigamixMaterial.mount(root, props)。'}
+                : 'UMD 须通过 module.exports 暴露 register({ React, ReactDOM, dayjs }) 并返回 React 组件，不支持 mount。'}
           </p>
           <div className='grid gap-2 sm:grid-cols-3'>
             {format !== 'package' && (
@@ -270,6 +275,12 @@ export const MaterialCenter = () => {
               </div>
               <code className='truncate text-xs text-muted-foreground'>{key}</code>
               <p className='flex-1 text-sm break-words'>{item.description}</p>
+              {item.kind === 'umd' && item.tsx && (
+                <details className='min-w-0 text-sm'>
+                  <summary>审查项目 TSX 源码</summary>
+                  <pre className='max-h-60 overflow-auto'>{item.tsx}</pre>
+                </details>
+              )}
               <div className='flex items-center gap-2'>
                 {builtin ? (
                   <span className='text-xs text-muted-foreground'>内置 · 全部项目可用</span>
@@ -277,9 +288,17 @@ export const MaterialCenter = () => {
                   <Button
                     size='sm'
                     disabled={busy || !canInstall || exists}
-                    onClick={() =>
-                      void run(() => api.install(project, item), '安装完成，已有页面保持原版本')
-                    }
+                    onClick={() => {
+                      if (
+                        item.kind === 'umd' &&
+                        item.tsx &&
+                        !window.confirm(
+                          '已审查 ' + key + ' 的 TSX 源码？安装后独立项目将直接运行此代码。',
+                        )
+                      )
+                        return;
+                      void run(() => api.install(project, item), '安装完成，已有页面保持原版本');
+                    }}
                   >
                     {exists ? '已安装' : '安装到项目'}
                   </Button>

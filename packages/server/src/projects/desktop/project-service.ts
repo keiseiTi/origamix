@@ -275,7 +275,7 @@ export class ProjectService {
   installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>
     this.withAssets(projectId, true, async (path, _manifest, verify) => {
       const source = await this.manifest.readSource(path);
-      const manifest = this.manifest.parseManifest(source);
+      const manifest = await this.manifest.loadSource(path, source);
       if (manifest.projectId !== projectId || this.projects.hasActiveRuns(projectId))
         throw conflict('项目标识已变化或 Agent 正在运行');
       const updated = installMaterial(manifest, item);
@@ -290,7 +290,7 @@ export class ProjectService {
       if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
       return withProjectActivity(project.path, async () => {
         const source = await this.manifest.readSource(project.path);
-        const manifest = this.manifest.parseManifest(source);
+        const manifest = await this.manifest.loadSource(project.path, source);
         if (manifest.projectId !== projectId || manifest.runtime !== 'origamix')
           throw invalid('项目不支持应用设置');
         return projectSettings(manifest, manifestHash(source));
@@ -304,7 +304,7 @@ export class ProjectService {
       if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
       return withExclusiveProjectActivity(project.path, async () => {
         const source = await this.manifest.readSource(project.path);
-        const manifest = this.manifest.parseManifest(source);
+        const manifest = await this.manifest.loadSource(project.path, source);
         if (manifest.projectId !== input.projectId || manifest.runtime !== 'origamix')
           throw invalid('项目不支持应用设置');
         if (input.expectedHash && input.expectedHash !== manifestHash(source))
@@ -385,7 +385,7 @@ export class ProjectService {
     if (!project || project.status !== 0) throw notFound('项目不存在或不可用');
     const name = validatePageInput(input);
     const manifestSource = await this.manifest.readSource(project.path);
-    const manifest = this.manifest.parseManifest(manifestSource);
+    const manifest = await this.manifest.loadSource(project.path, manifestSource);
     if (manifest.projectId !== projectId) throw invalid('项目清单归属无效');
     await this.manifest.requireEditable(project.path);
     const pages = manifest.pages;
@@ -511,7 +511,7 @@ export class ProjectService {
       if (!project) throw notFound('页面不存在');
       return withExclusiveProjectActivity(project.path, async () => {
         const source = await this.manifest.readSource(project.path);
-        const manifest = this.manifest.parseManifest(source);
+        const manifest = await this.manifest.loadSource(project.path, source);
         const declared = manifest.pages.find((item) => item.pageId === pageId);
         if (expectedHash && declared && expectedHash !== manifestHash(source))
           throw conflict('项目配置已变化，请重新核对并确认删除');

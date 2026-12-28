@@ -472,6 +472,7 @@ export { syncMaterialImports, materialImports } from './page/page-schema.ts';
 export {
   resolveInstalledMaterials,
   expandMaterialReferences,
+  validCodeSettings,
   resolvePageMaterials,
   resolveRuntimePage,
 } from './material/package.ts';
@@ -494,3 +495,10 @@ export {
   MaterialImportSchema,
   type MaterialImport,
 } from './page/page-schema.ts';
+
+export {
+  codeType,
+  codeManifest,
+  CodeContractSchema,
+  type CodeContract,
+} from './material/code-contract.ts';

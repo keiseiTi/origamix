@@ -35,7 +35,10 @@ export const useEditorMaterials = (projectId: string, enabled: boolean) => {
           materialCenter.installed(projectId),
         ]),
       )
-      .then(([registration, runtime, items]) => {
+      .then(async ([registration, runtime, items]) => {
+        const code = items.length
+          ? (await import('@origamix/materials/antd/editor')).projectEditorMaterials(items)
+          : [];
         if (active)
           setResult({
             scope,
@@ -43,6 +46,14 @@ export const useEditorMaterials = (projectId: string, enabled: boolean) => {
               ? registration
               : {
                   ...registration,
+                  catalog: {
+                    ...registration.catalog,
+                    materials: [...registration.catalog.materials, ...code.map((m) => m.manifest)],
+                  },
+                  groups: [
+                    ...registration.groups,
+                    { title: '项目代码物料', hidden: true, children: code },
+                  ],
                   blocks: [...resolveInstalledMaterials(items), ...(registration.blocks ?? [])],
                 },
             Provider: runtime.Provider,

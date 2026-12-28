@@ -96,6 +96,13 @@ export const RuntimePreview = ({
   }, [current?.error, revisionId]);
   useErrorToast(current?.error ? `${current.error}。页面草稿已保留。` : undefined);
 
+  const components = useMemo(
+    () =>
+      installedMaterials?.length
+        ? current?.materials?.projectMaterials(installedMaterials)
+        : current?.materials?.components,
+    [current?.materials, installedMaterials],
+  );
   if (current?.error)
     return (
       <div className='grid h-screen place-content-center gap-3 p-6 text-sm'>
@@ -104,7 +111,7 @@ export const RuntimePreview = ({
         </Button>
       </div>
     );
-  if (!current?.materials)
+  if (!current?.materials || !components)
     return (
       <div className='grid h-screen place-items-center'>
         <Spinner aria-label='加载运行物料' />
@@ -118,7 +125,7 @@ export const RuntimePreview = ({
           key={revisionId}
           schema={schema as Schema}
           installedMaterials={installedMaterials}
-          materials={current.materials.components}
+          materials={components}
           onObservation={onObservation}
           onOutcome={(outcome) => onOutcome?.(toPreviewOutcome(outcome))}
           renderError={(error, retry) => <PreviewRenderError error={error} retry={retry} />}

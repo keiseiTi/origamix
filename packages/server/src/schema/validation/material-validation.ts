@@ -1,5 +1,7 @@
 import { loadProjectMaterials } from '../../projects/desktop/load-project-materials';
 import {
+  codeType,
+  validCodeSettings,
   expandMaterialReferences,
   isFlowNodeProps,
   type FlowNodeType,
@@ -98,46 +100,25 @@ const validateElementProps = (
 ): void => {
   for (const [elementId, element] of Object.entries(schema.elements)) {
     if (
-      (element.type === 'umd' || element.type === 'schemaReference') &&
+      (element.type.startsWith('code_') || element.type === 'schemaReference') &&
       !runtime.installed?.some(
         (m) =>
-          (m.kind === 'umd' ? element.type === 'umd' : element.type === 'schemaReference') &&
+          (m.kind === 'umd' ? element.type === codeType(m) : element.type === 'schemaReference') &&
           m.name === element.props.materialName &&
           m.version === element.props.materialVersion &&
-          !('bundle' in element.props) &&
-          !('css' in element.props),
+          !['bundle', 'source', 'tsx', 'css'].some((key) => Object.hasOwn(element.props, key)) &&
+          (m.kind === 'schema' || validCodeSettings(m, element.props.settings)),
       )
     ) {
       errors.push(
         error(
           'INVALID_MATERIAL_PROPS',
           '/elements/' + elementId,
-          '引用物料未安装或版本内容不一致',
+          '引用物料未安装、版本内容不一致或参数不符合物料契约',
           elementId,
           element.type,
         ),
       );
-    }
-    if (element.type === 'umd') {
-      const settings = element.props.settings;
-      try {
-        if (
-          typeof settings !== 'string' ||
-          settings.length > 16384 ||
-          !isRecord(JSON.parse(settings))
-        )
-          throw Error();
-      } catch {
-        errors.push(
-          error(
-            'INVALID_MATERIAL_PROPS',
-            '/elements/' + elementId + '/props/settings',
-            'UMD 参数必须是 JSON 对象',
-            elementId,
-            element.type,
-          ),
-        );
-      }
     }
     if (element.type === 'basicPage') {
       if (elementId !== schema.layout.root)

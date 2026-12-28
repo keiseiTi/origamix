@@ -433,7 +433,9 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 
 物料中心使用 v1 的 material_library 表。桌面端存于本地 SQLite，Web 按当前用户隔离。使用匹配当前定义的空库初始化，未提供升级脚本。物料接口统一由 /api/v1/extensions/materials/ 下的 list、publish、remove、installed、install 处理。
 
-安装会固定物料包副本。桌面项目写入 src/components/origamix，Web 导出时生成相同文件。页面保存时校验引用内容与已安装版本，运行依赖页面中的副本。直接编辑导出脚本不会改写已保存的页面。需要更新时应发布新版本、安装并替换页面引用。
+安装固定版本副本，materialLocks 记录物料名、版本、来源、类型及内容摘要。桌面项目每版在 src/components/origamix 保存一份 JSON，Web 项目在配置中持有副本并在导出时写入相同文件。工作台读取时检查摘要，历史版本与当前页面共用项目安装记录。移除中心条目保留已安装版本。
+
+核心编译入口 `@origamix/server/component` 的 `buildComponent(raw)` 接收包含 manifest 和 tsx 的 JSON 字符串。源码声明 function Component，允许导入 react、react-dom 和 dayjs。返回源码及包含静态 Tailwind 样式的物料包。编译过程只转译和检查语法、依赖及物料契约，执行前仍需审查代码。
 
 ### 源码交付回归
 

@@ -1,3 +1,4 @@
+import { installedMaterials, materials } from './materials';
 import { authenticatedHomePage, readProjectShell, type ProjectManifest } from '@origamix/shared';
 import manifest from '../../origamix.project.json';
 import { readLayoutVariant, readRoutingConfig } from './routing-config';
@@ -22,7 +23,8 @@ if (application?.auth.enabled) {
 }
 export const projectConfig = {
   projectId: manifest.projectId,
-  installedMaterials: (manifest as ProjectManifest).installedMaterials,
+  installedMaterials,
+  materials,
   routing,
   application,
   shell: {

@@ -35,6 +35,8 @@ export type MaterialImport = Static<typeof MaterialImportSchema>;
 export const MaterialInstanceReferenceSchema = Type.Object({
   materialName: MaterialImportSchema.properties.name,
   materialVersion: MaterialImportSchema.properties.version,
+  tsx: Type.Optional(Type.Never()),
+  source: Type.Optional(Type.Never()),
   bundle: Type.Optional(Type.Never()),
   css: Type.Optional(Type.Never()),
 });
@@ -101,7 +103,7 @@ export const getAgentElementLabel = (
 export const materialImports = (page: OrigamixPageSchema) => {
   const entries = new Map<string, string>();
   for (const { type, props } of Object.values(page.elements)) {
-    if (type !== 'umd' && type !== 'schemaReference') continue;
+    if (!type.startsWith('code_') && type !== 'schemaReference') continue;
     if (!Check(MaterialInstanceReferenceSchema, props))
       throw new Error('物料实例只允许引用已安装版本');
     const { materialName: name, materialVersion: version } = props;

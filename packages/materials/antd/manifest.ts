@@ -42,6 +42,7 @@ const agentMaterialPriority = [
 const agentMaterialRank = new Map(agentMaterialPriority.map((type, index) => [type, index]));
 const rank = (type: string) => agentMaterialRank.get(type) ?? agentMaterialRank.size;
 
+export { toAgentMaterialSummary };
 export const antdAgentMaterialCatalog = [...manifests]
   .sort((left, right) => rank(left.type) - rank(right.type))
   .map(toAgentMaterialSummary);

@@ -1,5 +1,5 @@
 import { checkApplicationApis, checkPageAssets } from '../shared/project-assets';
-import { materialFiles } from '../../materials/install';
+import { materialFiles, projectFile } from '../../materials/install';
 import { createHash } from 'node:crypto';
 import {
   resolveProjectStack,
@@ -63,6 +63,6 @@ export const buildProjectSnapshot = (
   if (api) files.push(file('origamix.api.json', JSON.stringify(api) + '\n'));
   for (const item of manifest.installedMaterials ?? [])
     for (const asset of materialFiles(item)) files.push(file(asset.path, asset.text));
-  files.push(file('origamix.project.json', `${JSON.stringify(manifest, null, 2)}\n`));
+  files.push(file('origamix.project.json', `${JSON.stringify(projectFile(manifest), null, 2)}\n`));
   return { projectId: manifest.projectId, code, template, files };
 };

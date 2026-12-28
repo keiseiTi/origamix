@@ -11,6 +11,7 @@ import { antdBlocks } from '@origamix/materials/antd/manifest';
 import {
   defaultApplicationConfig,
   isMaterialPackage,
+  codeType,
   resolveMaterial,
   schemaMaterial,
   instantiateBlock,
@@ -140,6 +141,16 @@ try {
     });
     await saveWorkingRevision(loginRef, signed.workingVersion);
     bindPatientActions(schema);
+    if (widget.contract?.formField) {
+      const selector = Object.keys(schema.elements).find(
+        (id) => schema.elements[id]?.type === codeType(widget),
+      )!;
+      const root = schema.layout.structure[schema.layout.root]!;
+      root.splice(root.indexOf(selector), 1);
+      schema.layout.structure.form_patient!.push(selector);
+      schema.elements[selector]!.props.fieldName = 'patientId';
+      schema.bindElements.push({ id: selector, event: 'onQuery', flowId: 'query' });
+    }
   }
   const draft = await retainWorkingFixture(ref, {
     baseWorkingVersion: initial.workingVersion,
@@ -206,15 +217,18 @@ try {
   assert.deepEqual(reopened.schema, schema);
   assert.equal(reopened.schema.imports?.length, 2);
   const rendered = resolveRuntimePage(reopened.schema, items);
-  assert.equal(
-    Object.values(rendered.elements).find((e) => e.type === 'umd')?.props.bundle,
-    widget.source,
-  );
+  assert.ok(Object.values(rendered.elements).some((e) => e.type === codeType(widget)));
+  assert.ok(!JSON.stringify(rendered).includes('"bundle"'));
   assert.ok(!JSON.stringify(reopened.schema).includes('"bundle"'));
   assert.ok(Object.values(rendered.elements).some((e) => e.type === 'list'));
   // Keep TypeScript caches in the temporary project. Resolve only declared dependencies.
   const pkg = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8'));
-  const run = (args: string[]) => execFileSync('pnpm', args, { cwd: folder, stdio: 'inherit' });
+  const run = (args: string[]) =>
+    execFileSync('pnpm', args, {
+      cwd: folder,
+      stdio: 'inherit',
+      env: { ...process.env, VITE_ORIGAMIX_API_ENV: 'test' },
+    });
   if (process.argv.includes('--registry')) run(['install', '--ignore-workspace']);
   else {
     const overrides = Object.fromEntries(
@@ -271,6 +285,43 @@ try {
     }
   }
   run(['build']);
+  if (widget.tsx) {
+    const file = join(
+      folder,
+      'src/components/origamix',
+      widget.name + '-' + widget.version.replace('+', '_') + '.tsx',
+    );
+    const text = await readFile(file, 'utf8');
+    const edited = text.replace(/<(select|button) /, '<$1 data-rebuilt="edited-source-verified" ');
+    assert.notEqual(text, edited);
+    await writeFile(file, edited);
+    run(['build']);
+    const assets = join(folder, 'dist/assets');
+    const { readdir } = await import('node:fs/promises');
+    const chunks = await Promise.all(
+      (await readdir(assets))
+        .filter((n) => n.endsWith('.js'))
+        .map((n) => readFile(join(assets, n), 'utf8')),
+    );
+    assert.ok(chunks.some((c) => c.includes('edited-source-verified')));
+    if (process.argv.includes('--render-fixture'))
+      execFileSync(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          'test/integration/render-delivery.ts',
+          folder,
+          ...(api.revision ? ['--patients'] : []),
+        ],
+        {
+          stdio: 'inherit',
+          timeout: 20000,
+          env: { PATH: process.env.PATH, HOME: process.env.HOME },
+        },
+      );
+    console.log('Edited TSX rebuilt in exported application');
+  }
   console.log(
     'Project delivery passed',
     process.argv.includes('--registry') ? 'registry' : 'workspace dependencies',

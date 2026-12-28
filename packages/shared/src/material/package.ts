@@ -1,3 +1,4 @@
+import { codeType, CodeContractSchema, validContract } from './code-contract.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import {
@@ -16,6 +17,9 @@ import { SCHEMA_VERSION } from '../version.ts';
 
 const fields = {
   ...MaterialImportSchema.properties,
+  origin: Type.Optional(
+    Type.Union(['builtin', 'upload', 'agent', 'project'].map((v) => Type.Literal(v))),
+  ),
   title: Type.String({ minLength: 1, maxLength: 80 }),
   description: Type.String({ maxLength: 500 }),
 };
@@ -28,6 +32,9 @@ export const MaterialPackageSchema = Type.Union([
     {
       ...fields,
       kind: Type.Literal('umd'),
+      contract: Type.Optional(CodeContractSchema),
+      tsx: Type.Optional(Type.String({ minLength: 1, maxLength: 32000 })),
+      adapter: Type.Optional(Type.Literal('react')),
       css: Type.Optional(Type.String({ maxLength: 65536 })),
       source: Type.String({ minLength: 1, maxLength: 262144 }),
       settings: Type.String({ maxLength: 16384 }),
@@ -47,19 +54,14 @@ export const isMaterialPackage = (input: unknown): input is MaterialPackage => {
       !input.block.schema.imports?.length &&
       JSON.stringify(input.block).length <= 262144
     );
-  try {
-    const config = JSON.parse(input.settings);
-    return (
-      !!input.source.trim() &&
-      config !== null &&
-      typeof config === 'object' &&
-      !Array.isArray(config)
-    );
-  } catch {
-    return false;
-  }
+  return (
+    !!input.source.trim() &&
+    validCodeSettings(input, input.settings) &&
+    (!input.tsx || input.adapter === 'react')
+  );
 };
 export const schemaMaterial = (block: BlockDefinition, version: string): MaterialPackage => ({
+  origin: 'builtin',
   name: block.id,
   title: block.title,
   description: block.description,
@@ -94,7 +96,7 @@ export const resolveMaterial = (
     schema: {
       elements: {
         root: {
-          type: item.kind === 'umd' ? 'umd' : 'schemaReference',
+          type: item.kind === 'umd' ? codeType(item) : 'schemaReference',
           props: {
             alias: title,
             materialName: name,
@@ -124,6 +126,23 @@ export const resolveInstalledMaterials = (items: readonly MaterialPackage[]) =>
       ? [resolveMaterial(item), resolveMaterial(item, 'reference')]
       : [resolveMaterial(item)],
   );
+export const validCodeSettings = (
+  item: Extract<MaterialPackage, { kind: 'umd' }>,
+  value: unknown,
+) => {
+  if (typeof value !== 'string' || value.length > 16384) return false;
+  try {
+    const settings = JSON.parse(value);
+    return (
+      settings !== null &&
+      typeof settings === 'object' &&
+      !Array.isArray(settings) &&
+      (!item.contract || validContract(item.contract, settings))
+    );
+  } catch {
+    return false;
+  }
+};
 export const resolvePageMaterials = (
   page: OrigamixPageSchema,
   installed: readonly MaterialPackage[],
@@ -136,9 +155,15 @@ export const resolvePageMaterials = (
     return item;
   });
   for (const { type, props } of Object.values(page.elements)) {
-    if (type !== 'schemaReference' && type !== 'umd') continue;
+    if (type !== 'schemaReference' && !type.startsWith('code_')) continue;
     const item = index.get(String(props.materialName) + '@' + String(props.materialVersion));
-    if (!item || !items.includes(item) || item.kind !== (type === 'umd' ? 'umd' : 'schema'))
+    if (
+      !item ||
+      !items.includes(item) ||
+      ['bundle', 'source', 'tsx', 'css'].some((key) => Object.hasOwn(props, key)) ||
+      (item.kind === 'umd' && !validCodeSettings(item, props.settings)) ||
+      type !== (item.kind === 'umd' ? codeType(item) : 'schemaReference')
+    )
       throw Error('物料引用类型或版本无效：' + String(props.materialName));
   }
   return items;
@@ -205,20 +230,8 @@ const expandSchemaBlocks = (page: OrigamixPageSchema, items: readonly MaterialPa
   return result;
 };
 
-// Build disposable renderer props only after all references have resolved.
+// Execution is registered by the host, never copied into page props or operations.
 export const resolveRuntimePage = (page: unknown, installed: readonly MaterialPackage[]) => {
   if (!isPageSchema(page)) throw Error('物料引用与页面声明不一致');
-  const items = resolvePageMaterials(page, installed);
-  const expanded = expandSchemaBlocks(page, items);
-  const elements = { ...expanded.elements };
-  for (const [id, element] of Object.entries(elements)) {
-    if (element.type !== 'umd') continue;
-    const { props } = element;
-    const item = items.find(
-      (m) => m.name === props.materialName && m.version === props.materialVersion,
-    );
-    if (item?.kind !== 'umd') throw Error('代码物料引用无效');
-    elements[id] = { ...element, props: { ...props, bundle: item.source, css: item.css ?? '' } };
-  }
-  return { ...expanded, elements };
+  return expandMaterialReferences(page, installed);
 };

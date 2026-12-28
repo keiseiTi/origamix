@@ -96,9 +96,11 @@ pnpm --filter @origamix/shared build
 
 ## 物料包和锁定版本
 
-[物料包协议](src/material/package.ts)使用 name、version、title、description 和 kind。名称由小写字母开头，可含数字和短横线。version 为精确的语义化版本。schema 包携带完整的 block 定义，参数以 paths 指向内部字段，暂不支持依赖其他包。umd 包携带 source、可选 css 和 JSON 对象字符串 settings。
+[物料包协议](src/material/package.ts)使用 name、version、title、description 和 kind。名称由小写字母开头，可含数字和短横线。version 为精确的语义化版本。schema 包携带完整的 block 定义，参数以 paths 指向内部字段，暂不支持依赖其他包。umd 包携带 source、可选 css 和 JSON 对象字符串 settings。共享 React 组件使用 adapter 为 react 的入口，可保留 tsx。
 
-项目清单 installedMaterials 保存安装副本。页面 imports 从引用元素同步生成，每个名称仅可锁定一个版本。展开后的普通元素不再依赖原 Schema 包。
+[代码物料契约](src/material/code-contract.ts)声明 props、state、writable、events、actions、editorConfig 和 formField。声明后，每个实例的 settings 都要符合属性类型。可写字段必须属于状态，表单字段需要可写的 value 和 onChange。
+
+项目服务从版本锁及安装副本解析出 installedMaterials。页面 imports 从引用元素同步生成，每个名称仅可锁定一个版本。展开后的普通元素不再依赖原 Schema 包。
 
 引用实例的 props 只保留 materialName、materialVersion 和实例配置。传给 OrigamixPage 的 installedMaterials 来自所属项目。resolvePageMaterials 只选取页面所需版本，expandMaterialReferences 在副本上展开 Schema 引用。resolveRuntimePage 生成临时渲染数据，禁止回写 Working 或 Revision。
 

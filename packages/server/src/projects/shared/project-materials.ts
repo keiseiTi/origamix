@@ -2,6 +2,7 @@ import { variableMetadata } from './project-settings';
 import { validateAntdMaterialSemantics } from '@origamix/materials/antd/validation';
 import {
   antdMaterialManifest,
+  toAgentMaterialSummary,
   antdBlocks,
   describeAntdBlocks,
   prepareAntdBlock,
@@ -9,6 +10,7 @@ import {
   antdValidationMaterialRegistry,
 } from '@origamix/materials/antd/manifest';
 import {
+  codeManifest,
   resolveInstalledMaterials,
   BUILTIN_PROJECT_STACK,
   validateResolvedProjectStack,
@@ -52,10 +54,22 @@ export const getManifestMaterials = (manifest: ProjectManifest) => {
         }
       : undefined;
   const installed = manifest.installedMaterials ?? [];
+  const base = materials.manifest.materials.find((m) => m.type === 'umd')!;
+  const code = installed.flatMap((item) => (item.kind === 'umd' ? [codeManifest(base, item)] : []));
   return {
     ...materials,
+    manifest: { ...materials.manifest, materials: [...materials.manifest.materials, ...code] },
+    agentCatalog: [...materials.agentCatalog, ...code.map(toAgentMaterialSummary)],
     blocks: [...materials.blocks, ...resolveInstalledMaterials(installed)],
     navigation,
-    validation: { ...materials.validation, navigation, installed },
+    validation: {
+      ...materials.validation,
+      registry: {
+        ...materials.validation.registry,
+        ...Object.fromEntries(code.map((m) => [m.type, m])),
+      },
+      navigation,
+      installed,
+    },
   };
 };

@@ -6,7 +6,7 @@ import {
   resolveProjectAssets,
   type AssetRequest,
 } from '../shared/project-assets';
-import { installMaterial } from '../../materials/install';
+import { installMaterial, materialLock } from '../../materials/install';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
@@ -84,7 +84,9 @@ const configuration = ({
   framework,
   materialSet,
   pageDirectory,
-  ...(installedMaterials ? { installedMaterials } : {}),
+  ...(installedMaterials
+    ? { installedMaterials, materialLocks: installedMaterials.map(materialLock) }
+    : {}),
   name,
   shell,
   layout,
@@ -112,13 +114,21 @@ const toPage = (row: PageRow, manifest: ProjectManifest): PageRecord => ({
 });
 
 const buildProject = (row: ProjectRow, pages: PageRow[]): WebProject => {
+  const { materialLocks, ...stored } = row.configuration as typeof row.configuration & {
+    materialLocks?: unknown;
+  };
   const manifest: unknown = {
-    ...row.configuration,
+    ...stored,
     projectId: row.id,
     code: row.code,
     pages: pages.map((page) => ({ pageId: page.id, name: page.name, slug: page.slug })),
   };
   if (!isProjectManifest(manifest)) throw invalid('Web 项目配置无效');
+  if (
+    hashJson(materialLocks ?? null) !==
+    hashJson(manifest.installedMaterials?.map(materialLock) ?? null)
+  )
+    throw invalid('Web 项目物料摘要不一致');
   return { row, manifest, pages };
 };
 

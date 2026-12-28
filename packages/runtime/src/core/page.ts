@@ -27,7 +27,9 @@ export const createPageEngine = ({
   let schema = source;
   if (
     source.imports?.length ||
-    Object.values(source.elements).some((e) => e.type === 'umd' || e.type === 'schemaReference')
+    Object.values(source.elements).some(
+      (e) => e.type.startsWith('code_') || e.type === 'schemaReference',
+    )
   ) {
     schema = resolveRuntimePage(source, installedMaterials);
   }

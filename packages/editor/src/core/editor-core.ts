@@ -113,7 +113,9 @@ export const createDocumentSlice = (
       }
       if (
         current.imports ||
-        Object.values(next.elements).some((e) => e.type === 'umd' || e.type === 'schemaReference')
+        Object.values(next.elements).some(
+          (e) => e.type.startsWith('code_') || e.type === 'schemaReference',
+        )
       ) {
         const updated = structuredClone(next) as OrigamixPageSchema;
         syncMaterialImports(updated);

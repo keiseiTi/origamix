@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { writeFile, readFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -61,9 +61,9 @@ describe('material center', () => {
     const result = insert(resolveMaterial(widget), page);
     expect(() => resolveRuntimePage(result.schema, [])).toThrow('未安装');
     expect(() => resolveRuntimePage(result.schema, [widget, widget])).toThrow('重复');
-    expect(resolveRuntimePage(result.schema, [widget]).elements[result.rootId]?.props.bundle).toBe(
-      widget.source,
-    );
+    expect(
+      resolveRuntimePage(result.schema, [widget]).elements[result.rootId]?.props,
+    ).not.toHaveProperty('bundle');
     expect(result.schema.elements[result.rootId]?.props).not.toHaveProperty('bundle');
     expect(result.schema.imports).toEqual([{ name: widget.name, version: widget.version }]);
     expect(applySchemaOperationBatch(page, result.operations).schema).toEqual(result.schema);
@@ -73,6 +73,25 @@ describe('material center', () => {
         { operation: 'removeElement', elementId: result.rootId },
       ]).schema.imports,
     ).toBeUndefined();
+  });
+  it('checks instance settings against the installed property types', () => {
+    const typed = {
+      ...widget,
+      contract: {
+        props: { amount: 'number' },
+        state: [],
+        writable: [],
+        actions: [],
+        events: [],
+        editorConfig: [],
+      },
+    };
+    const { schema, rootId } = insert(resolveMaterial(typed));
+    expect(resolveRuntimePage(schema, [typed])).toEqual(schema);
+    schema.elements[rootId]!.props.settings = '{"amount":"18"}';
+    expect(() => resolveRuntimePage(schema, [typed])).toThrow();
+    schema.elements[rootId]!.props.settings = '{"undeclared":true}';
+    expect(() => resolveRuntimePage(schema, [typed])).toThrow();
   });
   it('resolves reusable Schema in both modes without mutating the page', () => {
     const block = antdBlocks.find((b) => b.id === 'basic-list')!;
@@ -124,12 +143,15 @@ describe('material center', () => {
         const project = await service.createProject({ name: code, code, directoryGrantId: grant });
         await service.installMaterial(project.id, (await library.list())[0]!);
         await expect(service.installMaterial(project.id, widget)).rejects.toThrow('已安装');
-        expect(
-          await readFile(
-            join(project.path, 'src/components/origamix/sales-card-1.2.3.umd.js'),
-            'utf8',
-          ),
-        ).toBe(widget.source);
+        const asset = join(project.path, 'src/components/origamix/sales-card-1.2.3.json');
+        expect(JSON.parse(await readFile(asset, 'utf8'))).toEqual(widget);
+        const raw = JSON.parse(await readFile(join(project.path, 'origamix.project.json'), 'utf8'));
+        expect(raw.materialLocks[0].sha256).toMatch(/^[a-f0-9]{64}$/);
+        expect(raw.installedMaterials).toBeUndefined();
+        if (code === 'beta') {
+          await writeFile(asset, JSON.stringify({ ...widget, source: 'changed' }));
+          await expect(service.installedMaterials(project.id)).rejects.toThrow('摘要');
+        }
       }
       await library.remove(widget);
       const replacement = { ...widget, title: '替换版本' };
@@ -151,17 +173,38 @@ describe('material center', () => {
       const templateBytes = Buffer.from(
         zipSync({ 'index.html': strToU8('<html></html>'), 'package.json': strToU8('{}') }),
       );
+      let eight = schema;
+      let counter = 0;
+      const next = () => 'copy_' + ++counter;
+      for (let i = 1; i < 8; i++) {
+        eight = instantiateBlock({
+          schema: eight,
+          block: resolveMaterial(widget),
+          parentId: eight.layout.root,
+          parameters: {},
+          createId: next,
+          createElementId: next,
+        }).schema;
+      }
+      expect(eight.imports).toHaveLength(1);
       const snapshot = buildProjectSnapshot(
-        { manifest, pages: [{ slug: 'home', schema }] },
+        {
+          manifest,
+          pages: [
+            { slug: 'home', schema: eight },
+            { slug: 'second', schema },
+          ],
+        },
         { version: '1.0.0', sha256: createHash('sha256').update(templateBytes).digest('hex') },
       );
+      expect(
+        snapshot.files.filter((f) => f.text.includes(widget.source)).map((f) => f.path),
+      ).toEqual(['src/components/origamix/sales-card-1.2.3.json']);
       const files = unzipSync(await buildProjectZip(snapshot, templateBytes));
-      expect(strFromU8(files['src/components/origamix/sales-card-1.2.3.umd.js']!)).toBe(
-        widget.source,
-      );
-      expect(JSON.parse(strFromU8(files['origamix.project.json']!)).installedMaterials).toEqual([
-        widget,
-      ]);
+      expect(
+        JSON.parse(strFromU8(files['src/components/origamix/sales-card-1.2.3.json']!)),
+      ).toEqual(widget);
+      expect(JSON.parse(strFromU8(files['origamix.project.json']!)).materialLocks).toHaveLength(1);
       schema.elements[rootId]!.props.settings = '[]';
       expect(validate().valid).toBe(false);
       schema.elements[rootId]!.props.settings = '{}';

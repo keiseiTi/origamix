@@ -65,7 +65,11 @@ export const loadRuntimeMaterials = async (materialSet: ProjectStack['materialSe
       module.materialSet.version !== materialSet.version
     )
       throw new Error('运行物料与项目要求的版本不一致');
-    return { components: module.default, Provider: module.RuntimeProvider };
+    return {
+      projectMaterials: module.projectMaterials,
+      components: module.default,
+      Provider: module.RuntimeProvider,
+    };
   } catch (reason) {
     if (runtimeLoads.get(key) === pending) runtimeLoads.delete(key);
     throw reason;

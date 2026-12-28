@@ -27,15 +27,23 @@ export const measureProject = async (
   const materials = getManifestMaterials(manifest);
   const rows = [];
   for (let count = 0; count <= 8; count++) {
-    if (count)
-      schema = instantiateBlock({
+    if (count) {
+      const result = instantiateBlock({
         schema,
         block,
         parentId: schema.layout.root,
         parameters: {},
         createId: next,
         createElementId: next,
-      }).schema;
+      });
+      schema = result.schema;
+      if (item.kind === 'umd') {
+        const serialized = JSON.stringify([schema, result.operations]);
+        assert.ok(!serialized.includes('"bundle"'));
+        assert.ok(!serialized.includes(JSON.stringify(item.source)));
+        if (item.tsx) assert.ok(!serialized.includes(JSON.stringify(item.tsx)));
+      }
+    }
     if (![0, 1, 4, 8].includes(count)) continue;
     const working = {
       schema,
@@ -52,7 +60,10 @@ export const measureProject = async (
       beforeSequence: 1,
     });
     const input = JSON.stringify(context);
-    if (item.kind === 'umd') assert.ok(!input.includes(JSON.stringify(item.source).slice(1, 65)));
+    if (item.kind === 'umd') {
+      assert.ok(!input.includes(JSON.stringify(item.source).slice(1, 65)));
+      if (item.tsx) assert.ok(!input.includes(JSON.stringify(item.tsx).slice(1, 65)));
+    }
     const schemaBytes = Buffer.byteLength(JSON.stringify(schema));
     assert.ok(schemaBytes <= DEFAULT_AGENT_RUN_BUDGET.maxSchemaBytes);
     if (count) assert.equal(schema.imports?.length, 1);
