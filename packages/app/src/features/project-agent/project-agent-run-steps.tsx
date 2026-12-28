@@ -104,6 +104,7 @@ export const ProjectAgentRunSteps = ({
   const pending = run.steps.find((step) => step.status === 'awaiting_clarification');
   const clarification = pending?.clarification ?? run.result?.clarification;
   const pageClarification = pending?.receipt?.pageClarification;
+  const componentPage = pageClarification?.componentRequest && pending?.receipt;
   const retryable =
     ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
     !run.steps.some(
@@ -288,6 +289,16 @@ export const ProjectAgentRunSteps = ({
             question={pageClarification?.question ?? clarification?.question ?? ''}
           />
           <div className='flex flex-wrap gap-2 empty:hidden [&_button]:h-auto [&_button]:max-w-full [&_button]:py-1.5 [&_button]:text-left [&_button]:whitespace-normal [&_button]:wrap-anywhere'>
+            {componentPage?.pageId && componentPage.pageConversationId && (
+              <Button
+                size='sm'
+                onClick={() =>
+                  onOpenPage(componentPage.pageId!, 'chat', componentPage.pageConversationId)
+                }
+              >
+                处理组件申请
+              </Button>
+            )}
             {candidates.map((id) => (
               <Button
                 key={id}

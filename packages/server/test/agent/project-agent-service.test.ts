@@ -1,3 +1,4 @@
+import { patientApi } from '../fixtures/patients';
 import { eq, and, sql } from 'drizzle-orm';
 import {
   projects as projectTable,
@@ -257,9 +258,7 @@ it('shares a pending Run result write and fences it after the Run resumes', asyn
   expect(answer).toHaveBeenCalledTimes(2);
 });
 
-it('continues a mixed plan after a failed handoff and records the explicit revision save', async ({
-  onTestFinished,
-}) => {
+it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { onTestFinished }) => {
   const directory = await mkdtemp(join(tmpdir(), 'origamix-project-plan-'));
   const database = new ApplicationDatabase(':memory:');
   const projects = new ProjectRepository(database);
@@ -273,8 +272,10 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   const conversationService = new ConversationService(database, projects, conversations, runs);
   const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
   let failChild = true;
+  let needsComponent = true;
   const target: { page?: ReturnType<typeof resolvePage> } = {};
   const page = createPageAgentRuntime({
+    getProjectApi: projectService.getProjectApi,
     projects,
     resolvePage,
     runs,
@@ -296,9 +297,58 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
           failChild = false;
           throw new Error('simulated page failure');
         }
+        if (needsComponent) {
+          needsComponent = false;
+          const draft = tools!.find((t) => t.name === 'generate_component_draft')!;
+          const input = { description: '选择患者后触发 onQuery' };
+          await onEvent?.({
+            type: 'tool_start',
+            toolName: draft.name,
+            toolCallId: 'component',
+            input,
+          });
+          const result = await draft.execute(input, signal);
+          await onEvent?.({
+            type: 'tool_end',
+            toolName: draft.name,
+            toolCallId: 'component',
+            result,
+            isError: false,
+          });
+          return { text: '', usage };
+        }
         const current = await getWorkingSchemaState(target.page);
+        const read = tools!.find((t) => t.name === 'get_project_api_contracts')!;
+        const data = await read.execute({ apiIds: ['list', 'detail', 'edit'] }, signal);
+        expect(data).toMatchObject({
+          complete: true,
+          data: [{ apiId: 'list' }, { method: 'GET' }, { method: 'PUT' }],
+        });
         const batch = {
           operations: [
+            {
+              operation: 'addFlow',
+              flowId: 'flow_patients',
+              flow: {
+                startId: 'start',
+                nodes: {
+                  start: { id: 'start', type: 'start', props: {}, prev: [], next: ['list'] },
+                  list: {
+                    id: 'list',
+                    type: 'interfaceRequest',
+                    props: { apiId: 'list', queryParams: { page: { type: 'number', value: 1 } } },
+                    prev: ['start'],
+                    next: [],
+                  },
+                },
+              },
+            },
+            {
+              operation: 'setElementEventBinding',
+              elementId: current.schema.layout.root,
+              event: 'init',
+              flowId: 'flow_patients',
+            },
             {
               operation: 'updateElementProps',
               elementId: current.schema.layout.root,
@@ -315,7 +365,22 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
         expect((await getWorkingSchemaState(target.page)).workingVersion).toBe(
           current.workingVersion,
         );
-        batch.operations[0]!.set.padding = 99;
+        // Simulate an editor changing the API center after successful preflight.
+        const catalog = await projectService.getProjectApi(project.id);
+        const operation = catalog.operations.find((o) => o.apiId === changedApi)!;
+        operation.requestSchema = {
+          type: 'object',
+          properties: {
+            query: {
+              type: 'object',
+              required: ['tenant'],
+              properties: { tenant: { type: 'string' } },
+            },
+          },
+        };
+        const reviewed = await projectService.reviewProjectApi(project.id, catalog);
+        await projectService.updateProjectApi(project.id, catalog, reviewed.confirmation);
+        batch.operations[2]!.set!.padding = 99;
         const input = { outcome: 'apply_changes', validationId, response: '已调整页面容器' };
         await expect(
           tool.execute({ ...input, validationId: 'another-run' }, signal),
@@ -339,13 +404,21 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   });
 
   const engine: AgentEngine = {
-    run: async ({ tools, signal }) => {
+    run: async ({ tools, signal, prompt }) => {
+      expect(JSON.parse(prompt).apiServices).toContainEqual(
+        expect.objectContaining({ serviceId: 'clinic', modules: ['患者'] }),
+      );
+      expect(prompt).not.toContain('/patients/{id}');
       const submit = tools?.find(({ name }) => name === 'submit_project_plan');
       if (!submit || !signal) throw new Error('missing project plan tool');
       await submit.execute(
         {
           steps: [
-            { stepId: 'create', kind: 'create_page', page: { name: '患者管理', slug: 'patients' } },
+            {
+              stepId: 'create',
+              kind: 'create_page',
+              page: { name: '患者管理', slug: 'patients' },
+            },
             {
               stepId: 'edit',
               kind: 'run_page_agent',
@@ -369,6 +442,7 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
     authorize: projectService.getSettings,
     repository,
     answer: createProjectAgent({
+      getProjectApi: projectService.getProjectApi,
       getSettings: projectService.getSettings,
       getModel: async () => ({ engine, modelRef: 'fake/deterministic' }),
       budget: DEFAULT_AGENT_RUN_BUDGET,
@@ -393,6 +467,7 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
     name: 'Test',
     code: 'project-plan',
   });
+  await projectService.updateProjectApi(project.id, patientApi(project.id));
   const existing = await projectService.createPage(project.id, {
     name: '患者管理',
     slug: 'patients',
@@ -408,7 +483,12 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
     steps: [{ clarification: { candidatePageIds: [existing.id] } }, { status: 'pending' }],
   });
   await expect(
-    service.resume({ projectId: project.id, runId, submissionId: 'foreign', pageId: 'page_other' }),
+    service.resume({
+      projectId: project.id,
+      runId,
+      submissionId: 'foreign',
+      pageId: 'page_other',
+    }),
   ).rejects.toMatchObject({ statusCode: 422 });
   await service.resume({
     projectId: project.id,
@@ -435,16 +515,56 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   });
   await service.resume(retry);
   await service.resume(retry);
+  await expect.poll(read).toMatchObject({ status: 'awaiting_clarification' });
+  const waiting = (await read()).steps[1]!.receipt!;
+  expect(waiting.pageClarification?.componentRequest?.description).toContain('onQuery');
+  expect(await service.findPageTask(runs.get(waiting.pageRunId!)!)).toMatchObject({
+    runId,
+    status: 'awaiting_component',
+    pageRunId: waiting.pageRunId,
+  });
+  expect(runs.get(waiting.pageRunId!)?.retryOfRunId).toBe(child.id);
+  await service.withIdleProject(project.id, () =>
+    projectService.installMaterial(project.id, {
+      kind: 'umd',
+      name: 'selector',
+      version: '1.0.0',
+      description: '',
+      title: '患者',
+      settings: '{}',
+      adapter: 'react',
+      source: 'module.exports={register(){return ()=>null}}',
+    }),
+  );
+  const confirm = {
+    ...intent,
+    submissionId: 'component_confirm',
+    expectedPageRunId: waiting.pageRunId,
+    message: '使用已安装的 selector 完成页面',
+  };
+  const beforeResume = await getWorkingSchemaState(targetPage);
+  await service.resume(confirm);
+  await service.resume(confirm);
+  if (changedApi === 'list') {
+    await expect.poll(read).toMatchObject({ status: 'failed' });
+    const rejected = (await read()).steps[1]!.receipt!;
+    expect(runs.get(rejected.pageRunId!)?.errorCode).toBe('API_CONTRACT_CHANGED');
+    expect((await getWorkingSchemaState(targetPage)).workingVersion).toBe(
+      beforeResume.workingVersion,
+    );
+    expect(createPage).toHaveBeenCalledOnce();
+    return;
+  }
   await expect.poll(read).toMatchObject({ status: 'completed' });
   const receipt = (await read()).steps[1]!.receipt!;
   expect(receipt.pageConversationId).toBe(failed.pageConversationId);
-  expect(runs.get(receipt.pageRunId!)?.retryOfRunId).toBe(child.id);
+  expect(receipt.pageConversationId).toBe(waiting.pageConversationId);
   expect(await service.findPageTask(child)).toMatchObject({
     status: 'completed',
     pageRunId: receipt.pageRunId,
   });
   expect(createPage).toHaveBeenCalledOnce();
-  expect(startPage).toHaveBeenCalledTimes(3);
+  expect(startPage).toHaveBeenCalledTimes(4);
   const completed = await read();
   expect(completed.steps[1]?.receipt).toMatchObject({ pageId, saveState: 'draft' });
   const rows = database.orm
@@ -514,8 +634,9 @@ it('continues a mixed plan after a failed handoff and records the explicit revis
   await expect.poll(read).toMatchObject({ status: 'completed' });
   expect((await read()).steps[1]?.receipt?.pageRunId).toBe(completed.steps[1]?.receipt?.pageRunId);
   expect(createPage).toHaveBeenCalledOnce();
-  expect(startPage).toHaveBeenCalledTimes(3);
+  expect(startPage).toHaveBeenCalledTimes(4);
   const working = await getWorkingSchemaState(targetPage);
+  expect(working.schema.flows.flow_patients?.nodes.list?.props.apiId).toBe('list');
   expect(working.schema.elements[working.schema.layout.root]?.props.padding).toBe(16);
   await saveWorkingRevision(targetPage, working.workingVersion);
   expect((await read()).steps[1]?.receipt?.saveState).toBe('saved');

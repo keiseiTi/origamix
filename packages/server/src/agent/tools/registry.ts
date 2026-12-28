@@ -74,6 +74,8 @@ const READ_TOOL_NAMES = new Set([
   'get_page_context',
   'get_schema_outline',
   'get_schema_fragment',
+  'search_project_apis',
+  'get_project_api_contracts',
   'search_materials',
   'get_material_manifest',
   'get_flow_node_manifest',
@@ -185,7 +187,8 @@ export class AgentToolRegistry {
             if (resolved !== args) evidence = operationEvidence(name, resolved);
             const result = await entry.tool.execute(resolved, signal);
             guard.success(name, result);
-            if (['complete_page_run'].includes(name)) terminalAccepted = true;
+            if (['complete_page_run', 'generate_component_draft'].includes(name))
+              terminalAccepted = true;
             await input.audit({
               runId: input.runId,
               toolName: name,

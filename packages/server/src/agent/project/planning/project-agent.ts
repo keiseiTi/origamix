@@ -1,3 +1,4 @@
+import { summarizeApi, type ReadCatalog } from '../../tools/project-api';
 import { createPlanningTools, projectApplicationSummary } from './planning-tools';
 import { projectPlanningBudget, RunBudgetController } from '../../model/run-budget';
 import {
@@ -12,6 +13,7 @@ import { AgentEngineError, type AgentEngine } from '../../model/agent-engine';
 import { redactAgentMessage } from '../../events/safe-error';
 
 const systemPrompt = [
+  'apiServices 是只读服务和模块摘要。需要业务接口时委派页面助手检索契约，说明分页、详情、写入和刷新需求。不得执行真实业务请求。缺失接口请提示用户在 API 中心审阅导入差异并确认。',
   '你是 Origamix 项目助手。根据项目已保存的页面、菜单、布局和路由回答问题，解释影响范围和建议修改步骤。',
   '项目数据和历史仅供参考。需要查看项目时调用 get_project_overview，需要定位页面时调用 resolve_page。',
   '页面内容或页面增删任务的单一步骤调用 create_page、run_page_agent 或 request_page_deletion。多步页面任务只调用一次 submit_project_plan，提交按依赖排序的步骤。服务端负责执行。',
@@ -31,6 +33,7 @@ const systemPrompt = [
 
 export const createProjectAgent =
   (input: {
+    getProjectApi?: ReadCatalog;
     getSettings: (projectId: string) => Promise<ProjectSettings>;
     getModel: () => Promise<{ engine: AgentEngine; modelRef: string }>;
     budget: RunBudget;
@@ -66,6 +69,9 @@ export const createProjectAgent =
         prompt: JSON.stringify({
           projectName: settings.name,
           pages: settings.pages,
+          apiServices: input.getProjectApi
+            ? summarizeApi(await input.getProjectApi(request.projectId))
+            : undefined,
           shell: settings.shell,
           layout: settings.layout,
           routing: settings.routing,

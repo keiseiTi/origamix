@@ -69,6 +69,12 @@ export const PageAgentOutcomeSchema = Type.Union([
 ]);
 
 export const ClarificationResultSchema = strictObject({
+  componentRequest: Type.Optional(
+    strictObject({
+      description: Type.String({ minLength: 1, maxLength: 3000 }),
+      draftId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+    }),
+  ),
   clarificationId: Type.String({ pattern: '^clarification_[A-Za-z0-9_-]+$' }),
   baseWorkingVersion: Type.Integer({ minimum: 1 }),
   question: Type.String({ minLength: 1, maxLength: 2_000 }),

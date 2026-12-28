@@ -21,7 +21,6 @@ export const reviewApi = async (
   manifest: ProjectManifest,
   current: ProjectApiDocument,
   next: ProjectApiDocument,
-  active: boolean,
   pageRef: (page: ProjectManifest['pages'][number]) => SchemaPageRef | Promise<SchemaPageRef>,
   save?: { confirmation?: string },
 ): Promise<ApiReview> => {
@@ -46,12 +45,7 @@ export const reviewApi = async (
   const visit = (apiId: string, location: string) => {
     if (changed.has(apiId)) impacts.push({ apiId, location, blocked: !operations.has(apiId) });
   };
-  if (active)
-    impacts.push({
-      apiId: '',
-      location: '项目或页面 Agent 正在运行，请等待完成或停止任务',
-      blocked: true,
-    });
+  // A running Page Agent checks its final references against its own catalog snapshot.
   if (changed.size) {
     authReferences(manifest.application?.auth, visit);
     const init = manifest.application?.onInit;

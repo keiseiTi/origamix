@@ -181,7 +181,9 @@ const adaptTool = (
       } catch (error) {
         if (
           error instanceof AgentEngineError &&
-          (error.code === 'BUDGET_EXCEEDED' || error.code === 'WORKING_COMMIT_UNCONFIRMED')
+          (error.code === 'API_CONTRACT_CHANGED' ||
+            error.code === 'BUDGET_EXCEEDED' ||
+            error.code === 'WORKING_COMMIT_UNCONFIRMED')
         )
           onFatal(error);
         throw error;

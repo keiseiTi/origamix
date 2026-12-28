@@ -84,7 +84,11 @@ export class PageWorkspace {
         parent.conversationId !== run.conversationId
       )
         throw conflict('无法恢复其他页面或对话的工作区');
-      const document = await runs.loadWorkspace(parent.id);
+      // Retry against the new catalog from Working, never promote an obsolete candidate.
+      const document =
+        parent.errorCode === 'API_CONTRACT_CHANGED'
+          ? undefined
+          : await runs.loadWorkspace(parent.id);
       if (document) {
         state = JSON.parse(document) as Checkpoint;
         if (

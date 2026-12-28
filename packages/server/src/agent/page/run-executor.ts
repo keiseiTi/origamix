@@ -112,6 +112,7 @@ export interface RunExecutorDependencies {
   conversations: AgentConversations;
   runService: AgentRunService;
   context: Pick<ContextAssembler, 'assemble'>;
+  getProjectApi?: import('../tools/project-api').ReadCatalog;
   loadSnapshot?: typeof getPageAgentSnapshot;
   engine: AgentEngine;
   createTools: (
@@ -122,6 +123,7 @@ export interface RunExecutorDependencies {
       projectId: string;
       pageId: string;
       baseWorkingVersion: number;
+      apiBaseline?: import('@origamix/shared').ProjectApiDocument;
       maxSchemaBytes: number;
       maxOperationBytes?: number;
       maxRepairAttempts: number;
@@ -213,6 +215,7 @@ export class RunExecutor {
           projectId: input.projectId,
           pageId: input.pageId,
           baseWorkingVersion: input.baseWorkingVersion,
+          apiBaseline: await this.dependencies.getProjectApi?.(input.projectId),
           maxSchemaBytes: input.budget.maxSchemaBytes,
           maxOperationBytes: input.budget.maxOperationBytes,
           maxRepairAttempts: input.budget.maxRepairAttempts,

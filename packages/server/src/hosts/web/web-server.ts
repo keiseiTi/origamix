@@ -110,6 +110,7 @@ export const startWebServer = async (
         : settings().getRunModel();
     const draft = input.extensions?.componentDraft;
     const agent = createPageAgentRuntime({
+      getProjectApi: projects.getProjectApi,
       componentDraft: draft ? (...args) => draft(currentActor(), ...args) : undefined,
       logger,
       projects: agentProjects,
@@ -140,6 +141,7 @@ export const startWebServer = async (
       }),
       repository: mysqlProjectAgentRepository(pool, projects),
       answer: createProjectAgent({
+        getProjectApi: projects.getProjectApi,
         getSettings: projects.getSettings,
         getModel: async () => getRunModel(),
         budget: DEFAULT_AGENT_RUN_BUDGET,

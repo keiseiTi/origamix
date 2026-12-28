@@ -51,3 +51,29 @@ it('keeps package bytes out of prepared operations across Runs', () => {
   expect(JSON.stringify(operations)).not.toContain('private');
   expect(JSON.stringify(operations)).toContain('materialVersion');
 });
+
+it('keeps the request available on provider failure but respects cancellation', async () => {
+  const pause = vi.fn(async () => ({ status: 'waiting' }));
+  const tool = createComponentDraftTool(
+    async () => {
+      throw Error('provider unavailable');
+    },
+    scope,
+    pause,
+  );
+  await expect(tool.execute({ description: '选择器' }, signal)).resolves.toEqual({
+    status: 'waiting',
+  });
+  expect(pause).toHaveBeenCalledExactlyOnceWith('选择器', undefined, signal);
+  const controller = new AbortController();
+  const cancelled = createComponentDraftTool(
+    async () => {
+      controller.abort();
+      throw Error('cancelled');
+    },
+    scope,
+    pause,
+  );
+  await expect(cancelled.execute({ description: '选择器' }, controller.signal)).rejects.toThrow();
+  expect(pause).toHaveBeenCalledTimes(1);
+});

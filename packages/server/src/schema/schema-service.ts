@@ -496,7 +496,7 @@ export const applyWorkingSchemaOperations = async (
           throw invalid('工作区只能通过 Agent 终态提交');
         checkAgentBase(current, source);
         candidate = source.schema;
-        await validateWritableSchema(page, candidate, new Set(source.flowIds));
+        await validateWritableSchema(page, candidate, new Set(source.flowIds), options.apiBaseline);
       } else
         candidate = await prepareWorkingOperations(
           page,

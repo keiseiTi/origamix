@@ -465,7 +465,6 @@ export class WebProjectService {
       project.manifest,
       await repository.apiDocument(projectId),
       document,
-      !(await repository.assertNoActiveRuns(projectId)),
       ({ pageId }) => pageRef(connection, project, findPage(project, pageId)),
       save,
     );

@@ -82,6 +82,7 @@ export const AgentRunSchema = strictObject({
         Type.Literal('running'),
         Type.Literal('completed'),
         Type.Literal('retryable'),
+        Type.Literal('awaiting_component'),
         Type.Literal('blocked'),
       ]),
     }),

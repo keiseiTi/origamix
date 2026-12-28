@@ -45,7 +45,8 @@ export const createProjectResume = (
       if (
         current?.kind !== 'run_page_agent' ||
         current.receipt?.pageRunId !== body.expectedPageRunId ||
-        run.status === 'awaiting_clarification'
+        (run.status === 'awaiting_clarification' &&
+          !current.receipt.pageClarification?.componentRequest)
       )
         throw conflict('页面任务已更新，请刷新后查看');
     }

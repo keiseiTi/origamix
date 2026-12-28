@@ -1,4 +1,5 @@
 import type {} from './platform';
+export { ComponentPreview } from './preview/component-preview';
 export { OrigamixApp } from './origamix-app';
 export { createAppRouter } from './app-router';
 export type { AppExtensions } from './extensions';

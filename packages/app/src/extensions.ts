@@ -3,6 +3,10 @@ import type { LucideIcon } from 'lucide-react';
 
 export interface AppExtensions {
   slots?: {
+    componentRequest?: ComponentType<{
+      run: import('@origamix/shared').AgentRun;
+      refresh: () => Promise<void>;
+    }>;
     sidebarHeader?: ComponentType;
     sidebarNavigation?: ComponentType;
     sidebarFooter?: ComponentType;

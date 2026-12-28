@@ -111,6 +111,12 @@ export const createPageDelegation = ({
         !Check(ClarificationResultSchema, clarification))
     )
       throw conflict('页面澄清已不可用，请在页面对话中继续');
+    if (
+      Check(ClarificationResultSchema, clarification) &&
+      clarification.componentRequest &&
+      working.workingVersion !== clarification.baseWorkingVersion
+    )
+      throw conflict('组件申请后页面已变化，请重新确认页面需求');
     const baseWorkingVersion = working.workingVersion;
     signal.throwIfAborted();
     const started = await pageAgent.start({
@@ -125,6 +131,7 @@ export const createPageDelegation = ({
           {
             type: 'text',
             text: [
+              ...(step.response?.message ? [action.instruction] : []),
               step.response?.message ?? action.instruction,
               ...action.acceptance.map((item) => `验收条件：${item}`),
             ]

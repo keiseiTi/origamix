@@ -15,6 +15,7 @@ export interface AgentWorkingCommitInput {
 }
 export interface WorkingDraftWriteOptions extends Pick<SchemaWriteOptions, 'beforeWrite'> {
   validateCandidate?: (schema: OrigamixPageSchema) => void | Promise<void>;
+  apiBaseline?: import('@origamix/shared').ProjectApiDocument;
   agentCommit?: AgentWorkingCommitInput;
   diagnostics?: { logger?: DiagnosticLogger; requestId?: string };
   /** Test hook for deterministic interruption at a durable Agent write boundary. */

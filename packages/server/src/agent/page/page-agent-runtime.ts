@@ -1,3 +1,4 @@
+import { projectApiTools } from '../tools/project-api';
 import { createComponentDraftTool, type ComponentDraftProvider } from '../tools/component-draft';
 import { createPageSubmissionTools } from '../tools/page-preflight';
 import type { DiagnosticLogger } from '../../logging/logger';
@@ -40,6 +41,7 @@ export const createPageAgentEngine = (
 };
 
 export const createPageAgentRuntime = (input: {
+  getProjectApi?: RunExecutorDependencies['getProjectApi'];
   componentDraft?: ComponentDraftProvider;
   logger?: DiagnosticLogger;
   projects: AgentProjects;
@@ -86,6 +88,7 @@ export const createPageAgentRuntime = (input: {
   const docs = new ProductDocsProvider();
   const context = new ContextAssembler(input.history, docs);
   const executor = new RunExecutor({
+    getProjectApi: input.getProjectApi,
     projects,
     resolvePage,
     runs,
@@ -99,14 +102,38 @@ export const createPageAgentRuntime = (input: {
     },
     createTools: (scope, readSnapshot, workspace) => {
       const ids = createAgentElementIds();
-      const complete = createCompletePageRunTool(
-        { projects, resolvePage, loadMaterials, runs, runService, logger, workspace },
-        scope,
-        ids,
-      );
+      const terminal = {
+        projects,
+        resolvePage,
+        loadMaterials,
+        runs,
+        runService,
+        logger,
+        workspace,
+      };
+      const complete = createCompletePageRunTool(terminal, scope, ids);
       return createDefaultAgentToolEntries([
         workspace.tool(ids),
-        ...(input.componentDraft ? [createComponentDraftTool(input.componentDraft, scope)] : []),
+        ...(scope.apiBaseline ? projectApiTools(scope.apiBaseline) : []),
+        createComponentDraftTool(input.componentDraft, scope, (description, draftId, signal) => {
+          const pause = createCompletePageRunTool(
+            {
+              ...terminal,
+              componentRequest: { description, ...(draftId ? { draftId } : {}) },
+            },
+            scope,
+            ids,
+          );
+          return pause.execute(
+            {
+              outcome: 'needs_clarification',
+              question:
+                '需要补充业务组件。请确认组件需求并安装，或导入物料后回复组件名称和版本。\n' +
+                description.slice(0, 1800),
+            },
+            signal,
+          );
+        }),
         ...createReadOnlyAgentTools(
           {
             runId: scope.runId,

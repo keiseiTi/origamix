@@ -244,7 +244,6 @@ export class ProjectService {
       manifest,
       current,
       document,
-      this.projects.hasActiveRuns(projectId),
       async ({ pageId, slug }) => {
         await resolvePageDirectory(project.path, manifest.pageDirectory, slug);
         const ref = requireFileSchemaPage(project, this.projects.getPage(projectId, pageId));

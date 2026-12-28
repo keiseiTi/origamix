@@ -6,6 +6,8 @@ const docs = 'search_product_docs';
 const terminal = 'complete_page_run';
 const reads = new Set([
   docs,
+  'search_project_apis',
+  'get_project_api_contracts',
   'search_materials',
   'get_capability_manifests',
   'get_material_manifest',

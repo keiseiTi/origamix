@@ -1,3 +1,4 @@
+import { useAppExtensions } from '@/extensions';
 import { useWorkbench } from '@/store/workbench';
 import { ClarificationContent } from '@/components/chat/clarification-content';
 import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
@@ -89,6 +90,7 @@ export const ChatWorkspace = ({
   onConfigureModel?: () => void;
   onClarificationHover?: (elementId: string | null) => void;
 }): React.JSX.Element => {
+  const ComponentRequest = useAppExtensions().slots?.componentRequest;
   const { useWorkbenchStore, useModelStatus } = useWorkbench();
   const changePageMode = useWorkbenchStore((state) => state.changePageMode);
   const hasModelApiKey = useModelStatus((state) => state.hasModelApiKey);
@@ -270,7 +272,26 @@ export const ChatWorkspace = ({
                               state.run.runId === message.runId &&
                               messageText(message).trim() ===
                                 state.run.clarification.question.trim() ? (
-                              <ClarificationContent question={state.run.clarification.question} />
+                              <>
+                                <ClarificationContent question={state.run.clarification.question} />
+                                {state.run.clarification.componentRequest &&
+                                  clarificationExpired && (
+                                    <p className='text-muted-foreground'>
+                                      页面已变化，请按当前页面重新提出组件需求。
+                                    </p>
+                                  )}
+                                {ComponentRequest &&
+                                  state.run.clarification.componentRequest &&
+                                  !clarificationExpired &&
+                                  canSend &&
+                                  state.run.conversationId === conversationId && (
+                                    <ComponentRequest
+                                      key={state.run.runId}
+                                      run={state.run}
+                                      refresh={session.refresh}
+                                    />
+                                  )}
+                              </>
                             ) : (
                               <MessageMarkdown content={messageText(message)} />
                             )}

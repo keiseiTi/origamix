@@ -82,6 +82,7 @@ export const startServer = async (input: {
       fallbackApiKey: input.fallbackApiKey,
     });
     const agent = createPageAgentRuntime({
+      getProjectApi: projectService.getProjectApi,
       logger,
       projects,
       resolvePage: resolveSchemaPage,
@@ -111,6 +112,7 @@ export const startServer = async (input: {
       }),
       repository: sqliteProjectAgentRepository(database),
       answer: createProjectAgent({
+        getProjectApi: projectService.getProjectApi,
         getSettings: projectService.getSettings,
         getModel: async () => modelSettings.getRunModel(),
         budget: DEFAULT_AGENT_RUN_BUDGET,

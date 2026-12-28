@@ -7,7 +7,11 @@ const fields = CompletePageRunToolParametersSchema.properties;
 const strict = { additionalProperties: false };
 const complete = 'complete_page_run';
 export const canonicalToolName = (name: string) =>
-  name === 'request_clarification' || name === 'finish_page_run' ? complete : name;
+  name === 'generate_component_draft' ||
+  name === 'request_clarification' ||
+  name === 'finish_page_run'
+    ? complete
+    : name;
 
 // Present narrow choices to the model. All three use the same registered,
 // audited terminal tool, including its authority check and validationId lookup.

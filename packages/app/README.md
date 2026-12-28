@@ -37,6 +37,8 @@ export const Product = () => <OrigamixApp extensions={extensions} />;
 
 服务和扩展在挂载时固定。也可以在 React 外调用一次 `createAppRouter(extensions, services)` 并交给 `RouterProvider`，卸载时由宿主调用 `router.dispose()`。两种入口任选其一。侧边栏还支持 `sidebarHeader` 和 `sidebarFooter`，详见[扩展类型](src/extensions.ts)。
 
+`slots.componentRequest` 可在页面对话的有效组件申请下挂载宿主面板。读取传入的 `run.clarification.componentRequest` 获取需求和可选草稿编号，用当前空间的服务复核来源、用户权限和页面版本，成功续写后调用 `refresh()`。独立草稿可使用 `ComponentPreview`，用户打开预览后仅向隔离文档发送选中的物料，运行脚本需要另行确认。
+
 页面路径仅接受单段静态路径，以小写字母开头，可包含数字和连字符。路径和设置 ID 分别唯一。通过 React Router 导航，进入扩展页前会等待当前编辑器提交，失败时保留工作台。扩展页面以全屏对话框呈现，关闭后回到工作台。不要用整页跳转代替应用内导航。
 
 ### 注入后端服务

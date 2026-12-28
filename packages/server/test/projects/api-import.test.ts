@@ -108,7 +108,7 @@ it('separates preferences by actor without changing shared environments', async 
   expect(a).toEqual(await load('alice'));
   expect(a.document).toEqual(b.document);
 });
-it('blocks removal for authentication dependencies and active jobs, and invalidates stale reviews', async () => {
+it('blocks removal for authentication dependencies, and invalidates stale reviews', async () => {
   const doc = patientApi('project_demo');
   const manifest = {
     pages: [],
@@ -128,12 +128,11 @@ it('blocks removal for authentication dependencies and active jobs, and invalida
   const none = () => {
     throw new Error('unexpected page');
   };
-  const review = await reviewApi(manifest, doc, next, false, none);
+  const review = await reviewApi(manifest, doc, next, none);
   expect(review.impacts).toEqual([
     { apiId: 'detail', location: '应用认证.login.apiId', blocked: true },
     { apiId: 'detail', location: '应用初始化 / 节点 prepare', blocked: true },
   ]);
-  await expect(reviewApi(manifest, doc, next, false, none, review)).rejects.toThrow('应用认证');
-  await expect(reviewApi(manifest, doc, doc, true, none, {})).rejects.toThrow('Agent');
-  await expect(reviewApi(manifest, doc, doc, false, none, review)).rejects.toThrow('重新核对');
+  await expect(reviewApi(manifest, doc, next, none, review)).rejects.toThrow('应用认证');
+  await expect(reviewApi(manifest, doc, doc, none, review)).rejects.toThrow('重新核对');
 });

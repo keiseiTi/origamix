@@ -22,7 +22,12 @@ export const createProjectHistory = (
     getRun,
     findPageTask: async (child: AgentRunRecord): Promise<AgentRun['projectTask']> => {
       const match = parsePageRequestId(child.clientRequestId);
-      if (!match || !['failed', 'cancelled', 'interrupted'].includes(child.status)) return;
+      if (
+        !match ||
+        (child.outcome !== 'needs_clarification' &&
+          !['failed', 'cancelled', 'interrupted'].includes(child.status))
+      )
+        return;
       await authorize(child.projectId);
       // Older attempts may belong to a different conversation. Match the stable
       // step identity, never a title, timestamp or just the most recent page.
@@ -54,15 +59,19 @@ export const createProjectHistory = (
         pageRunId: receipt.pageRunId,
         conversationId: receipt.pageConversationId,
         status:
-          step.status === 'completed'
-            ? 'completed'
-            : run.status === 'running'
-              ? 'running'
-              : ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
-                  tools?.canRetry(step) &&
-                  run.steps.find((item) => item.status !== 'completed') === step
-                ? 'retryable'
-                : 'blocked',
+          run.status === 'awaiting_clarification' &&
+          step.status === 'awaiting_clarification' &&
+          receipt.pageClarification?.componentRequest
+            ? 'awaiting_component'
+            : step.status === 'completed'
+              ? 'completed'
+              : run.status === 'running'
+                ? 'running'
+                : ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
+                    tools?.canRetry(step) &&
+                    run.steps.find((item) => item.status !== 'completed') === step
+                  ? 'retryable'
+                  : 'blocked',
       };
     },
     getConversation: async (

@@ -38,6 +38,7 @@ export interface CompletePageRunToolScope {
   projectId: string;
   pageId?: string;
   baseWorkingVersion: number;
+  apiBaseline?: import('@origamix/shared').ProjectApiDocument;
   maxSchemaBytes: number;
   maxOperationBytes?: number;
   maxRepairAttempts: number;
@@ -45,6 +46,7 @@ export interface CompletePageRunToolScope {
 
 export interface CompletePageRunToolDependencies {
   logger?: DiagnosticLogger;
+  componentRequest?: import('@origamix/shared').ClarificationResult['componentRequest'];
   workspace?: PageWorkspace;
   loadMaterials: ProjectMaterialReader;
   projects: AgentProjects;
@@ -312,6 +314,7 @@ export const createCompletePageRunTool = (
         { baseWorkingVersion: scope.baseWorkingVersion, operations: workspace ? [] : operations },
         {
           diagnostics: { logger: dependencies.logger },
+          apiBaseline: scope.apiBaseline,
           validateCandidate: (candidate) => {
             if (Buffer.byteLength(JSON.stringify(candidate), 'utf8') > scope.maxSchemaBytes)
               throw new AgentEngineError('BUDGET_EXCEEDED', '最终 Schema 大小超过本次运行预算');
@@ -326,6 +329,8 @@ export const createCompletePageRunTool = (
         workspace?.current,
       );
     } catch (error) {
+      if (error instanceof SchemaValidationError && error.issue.code === 'API_CONTRACT_CHANGED')
+        throw new AgentEngineError('API_CONTRACT_CHANGED', error.issue.message);
       if (error instanceof AgentWorkingCommitUnconfirmedError) throw workingCommitUnconfirmed();
       if (error instanceof AgentEngineError && error.code === 'BUDGET_EXCEEDED') throw error;
       rejectedWrite = true;
@@ -369,6 +374,9 @@ export const createCompletePageRunTool = (
               clarificationId: `clarification_${nanoid()}`,
               baseWorkingVersion: scope.baseWorkingVersion,
               question: input.question,
+              ...(dependencies.componentRequest
+                ? { componentRequest: dependencies.componentRequest }
+                : {}),
               ...(candidates ? { candidates } : {}),
             }
           : input.outcome === 'apply_changes'

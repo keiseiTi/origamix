@@ -153,6 +153,14 @@ Web 的 Working 写入与 Agent 回执在同一事务中提交。运行中和重
 
 [物料校验](src/schema/validation/material-validation.ts) 依次检查版本、元素属性、结构、语义、绑定和流程参数。[流程引用校验](src/schema/validation/flow-reference-validation.ts) 先检查可达性与上下文，再按节点类型校验目标。生成可执行流程时还要检查缺失配置，编辑中的草稿允许保留部分未填项。
 
+### 项目接口和组件申请
+
+项目助手只读取服务名、模块摘要和数量。页面助手通过 [项目接口工具](src/agent/tools/project-api.ts) 在当前项目快照中检索。先用 `search_project_apis` 按关键词筛选，再用 `get_project_api_contracts` 每次读取最多 10 个接口，长结果按 `nextOffset` 拼接。工具不执行请求，不返回环境地址、默认值和请求示例。缺少接口时提示用户到 API 中心审阅并确认导入。
+
+[提交校验](src/schema/validation/schema-validation.ts) 按候选页面实际引用的 apiId 比较运行开始与提交时的请求、响应和服务策略，校验新增或修改流程的必填绑定。相关契约变化时返回 `API_CONTRACT_CHANGED`，重试从 Working 读取新契约。无关变更不会阻塞提交。API 中心仍然拦截删除已引用接口，并保留变更确认。
+
+`generate_component_draft` 将组件需求记录为本轮的澄清结果。可选服务只接收组件描述和用于关联来源的标识。未配置服务或自动生成失败时保留需求，供用户导入或重试。等待期间释放执行权。项目委派可通过 `awaiting_component` 找回待处理的原步骤，用 `expectedPageRunId` 和稳定的 `submissionId` 继续。见[混合计划与接口变更测试](test/agent/project-agent-service.test.ts)。
+
 ### Agent Run
 
 `POST /api/v1/agent/pages/activity` 按项目与页面读取活动 Run 身份和最新已记录的 Agent Working 版本。会话和消息继续按页面及会话归属读取。`POST /api/v1/agent/messages/list` 默认返回最近一页，可用 `beforeSequence` 向前翻页，或用 `afterSequence` 增量对账。每页最多 50 条，按消息序号升序返回，并附 `hasMore`。
