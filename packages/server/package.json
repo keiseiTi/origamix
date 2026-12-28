@@ -29,7 +29,7 @@
       "types": "./scripts/prepare-template-artifact.ts",
       "default": "./scripts/prepare-template-artifact.ts"
     },
-    "./component": "./src/materials/compiler.ts"
+    "./material-compiler": "./src/materials/compiler.ts"
   },
   "scripts": {
     "lint": "eslint .",

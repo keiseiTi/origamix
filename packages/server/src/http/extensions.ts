@@ -38,11 +38,13 @@ export interface ExtensionRouter {
   ) => void;
 }
 
+import type { ComponentDraftProvider } from '../component-contract';
+export type { ComponentOrigin, ComponentDraftProvider } from '../component-contract';
 export interface ServerExtensions {
   componentDraft?: (
     actor: import('../actor').Actor,
-    ...args: Parameters<import('../agent/tools/component-draft').ComponentDraftProvider>
-  ) => ReturnType<import('../agent/tools/component-draft').ComponentDraftProvider>;
+    ...args: Parameters<ComponentDraftProvider>
+  ) => ReturnType<ComponentDraftProvider>;
   routes?: readonly ((router: ExtensionRouter) => void)[];
   onClose?: () => void | Promise<void>;
 }

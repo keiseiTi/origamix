@@ -25,7 +25,7 @@ export type ProjectRunAction = {
   { kind: 'resume'; input: ProjectAgentResume } | { kind: 'decide'; input: ProjectAgentDecision }
 );
 
-interface PendingOperations {
+export interface PendingOperations {
   applies: Record<string, ApplyRequest>;
   agents: Record<string, AgentRequest>;
   agentPreparations: Record<string, string>;

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { WebTransaction } from './database/mysql-web';
+
 import { ApiError } from './errors';
 
 export interface Actor {
@@ -11,7 +11,13 @@ export type ProjectAccessPolicy = (input: {
   actor: Actor;
   action: 'create' | 'read' | 'write' | 'delete' | 'export';
   project: { id: string; workspaceId: string; createdBy: string };
-  transaction: WebTransaction;
+  transaction: {
+    readForShare: (
+      table: string,
+      column: string,
+      keys: Record<string, string>,
+    ) => Promise<string | undefined>;
+  };
 }) => boolean | Promise<boolean>;
 
 const actors = new AsyncLocalStorage<Actor>();

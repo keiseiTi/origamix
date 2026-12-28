@@ -37,7 +37,7 @@ export interface WorkspaceSession {
   conversationDrafts: Record<string, Record<string, string>>;
 }
 
-interface WorkspaceState {
+export interface WorkspaceState {
   projects: ProjectItem[];
   initialization:
     { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
@@ -46,7 +46,7 @@ interface WorkspaceState {
   restoreWorkspace: (projects: ProjectItem[]) => void;
   failWorkspaceRestore: (message: string) => void;
 }
-interface WorkbenchState extends WorkspaceSession {
+export interface WorkbenchState extends WorkspaceSession {
   transitionError: string | null;
   selectPage: (pageId: string) => void;
   closePage: (pageId: string) => void;

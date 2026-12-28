@@ -34,7 +34,7 @@ import {
   type PageRecord,
   type OrigamixPageSchema,
 } from '@origamix/shared';
-import { webQueries, inWebTransaction, isMysqlDuplicate } from '../../database/mysql-web';
+import { inWebTransaction, isMysqlDuplicate } from '../../database/mysql-web';
 import { ApiError, conflict, invalid, notFound } from '../../errors';
 import { hashJson } from '../../infrastructure/json-hash';
 import { WebSchemaStore } from '../../schema/web-schema-store';
@@ -177,7 +177,28 @@ export class WebProjectService {
     if (!this.policy) return true;
     return (
       (await this.policy({
-        transaction: webQueries(connection),
+        transaction: {
+          async readForShare(table, column, keys) {
+            const fields = Object.keys(keys);
+            if (
+              !/^ext_[a-z0-9_]+$/.test(table) ||
+              !fields.length ||
+              ![column, ...fields].every((name) => /^[a-z][a-z0-9_]*$/.test(name))
+            )
+              throw new Error('Invalid extension lookup');
+            const [rows] = await connection.execute<import('mysql2/promise').RowDataPacket[]>(
+              'SELECT ' +
+                column +
+                ' AS value FROM ' +
+                table +
+                ' WHERE ' +
+                fields.map((name) => name + '=?').join(' AND ') +
+                ' LIMIT 1 FOR SHARE',
+              Object.values(keys),
+            );
+            return rows[0]?.value;
+          },
+        },
         actor,
         action,
         project: { id: row.id, workspaceId: row.workspace_id, createdBy: row.created_by },

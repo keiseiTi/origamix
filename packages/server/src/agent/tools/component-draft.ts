@@ -3,18 +3,8 @@ import { invalid } from '../../errors';
 import type { AgentEngineTool } from '../model/agent-engine';
 import { assertInput, strictObject } from './read-context';
 
-export interface ComponentOrigin {
-  projectId: string;
-  pageId: string;
-  runId: string;
-  conversationId: string;
-  baseWorkingVersion: number;
-}
-export type ComponentDraftProvider = (
-  origin: ComponentOrigin,
-  prompt: string,
-  signal: AbortSignal,
-) => Promise<{ id: string; name: string; version: string }>;
+import type { ComponentDraftProvider, ComponentOrigin } from '../../component-contract';
+export type { ComponentDraftProvider, ComponentOrigin } from '../../component-contract';
 const parameters = strictObject({ description: Type.String({ minLength: 1, maxLength: 3000 }) });
 export const createComponentDraftTool = (
   provider: ComponentDraftProvider | undefined,

@@ -13,12 +13,12 @@ import {
 
 import { type HttpClient } from './request';
 
-interface SchemaResult {
+export interface SchemaResult {
   schema: OrigamixPageSchema;
   revisionId: string;
 }
 
-interface WorkingSchemaResult extends SchemaResult {
+export interface WorkingSchemaResult extends SchemaResult {
   workingVersion: number;
   workingHash: string;
   savedSchemaHash: string;
@@ -31,7 +31,7 @@ export interface ChangeTarget {
   conversationId: string;
   runId: string;
 }
-interface ChangeResult {
+export interface ChangeResult {
   before: OrigamixPageSchema;
   after: OrigamixPageSchema;
   canUndo: boolean;

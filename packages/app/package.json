@@ -4,12 +4,16 @@
   "type": "module",
   "private": true,
   "exports": {
-    ".": "./src/index.ts",
+    ".": {
+      "types": "./out/types/index.d.ts",
+      "default": "./src/index.ts"
+    },
     "./http": "./src/http.ts",
     "./styles.css": "./src/main.css",
     "./vite": "./preview-document.ts"
   },
   "scripts": {
+    "build:types": "node --import tsx scripts/build-types.ts",
     "dev": "node --import tsx scripts/dev.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -45,6 +49,7 @@
     "fflate": "0.8.2",
     "happy-dom": "^20.14.3",
     "tailwindcss": "^4.3.3",
+    "tsdown": "^0.23.3",
     "tsx": "4.23.13",
     "vite": "^8.2.2",
     "vitest": "^4.1.0"
