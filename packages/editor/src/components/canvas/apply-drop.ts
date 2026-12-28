@@ -9,6 +9,7 @@ import { SchemaUtils } from '../../schema/schema-utils';
 import { requireDropParent } from '../../session/drop-parent';
 import type { locateDrop } from './drop-target';
 type Hit = NonNullable<ReturnType<typeof locateDrop>>;
+
 const moveAbsolute = (
   state: EditorStoreState,
   drag: Extract<DragElement, { id: string }>,
@@ -39,6 +40,7 @@ const moveAbsolute = (
   }
   return false;
 };
+
 const createDropResult = (
   state: EditorStoreState,
   drag: DragElement,
@@ -80,6 +82,7 @@ const resolveDropTarget = (state: EditorStoreState, hit: Hit, movingId?: string)
   const after = hit.position === 'after' || hit.position === 'down';
   return resolveElementPosition(state.schema, after ? { afterId: id } : { beforeId: id }, movingId);
 };
+
 export const applyDrop = (state: EditorStoreState, hit: Hit, delta: DragEndEvent['delta']) => {
   const drag = state.dragElement;
   if (!drag) return;

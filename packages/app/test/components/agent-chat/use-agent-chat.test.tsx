@@ -88,6 +88,30 @@ describe('Agent recovery', () => {
     },
   );
 
+  it('blocks another submission during a collaborator Run without fetching private history', async () => {
+    mocks.getPageAgentActivity.mockResolvedValue({
+      activeRun: null,
+      committedWorkingVersion: null,
+      collaboratorActive: true,
+      sharedWorkingVersion: 7,
+    });
+    const hook = renderHook(() => useAgentChat('project_1', 'page_a'));
+    await waitFor(() => expect(hook.result.current.activity).toBe('running'));
+    expect(hook.result.current.canSend).toBe(false);
+    expect(hook.result.current.sharedWorkingVersion).toBe(7);
+    expect(mocks.getAgentRun).not.toHaveBeenCalled();
+    expect(mocks.subscribeAgentEvents).not.toHaveBeenCalled();
+    mocks.getPageAgentActivity.mockResolvedValue({
+      activeRun: null,
+      committedWorkingVersion: null,
+      collaboratorActive: false,
+      sharedWorkingVersion: 8,
+    });
+    await act(async () => hook.result.current.refresh());
+    await waitFor(() => expect(hook.result.current.canSend).toBe(true));
+    expect(hook.result.current.sharedWorkingVersion).toBe(8);
+  });
+
   it('blocks submissions until recovery succeeds, including after a failed recovery', async () => {
     mocks.listConversations.mockRejectedValueOnce(new Error('offline'));
     const hook = renderHook(() => useAgentChat('project_1', 'page_a'));

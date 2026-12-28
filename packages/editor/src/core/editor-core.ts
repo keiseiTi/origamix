@@ -45,6 +45,7 @@ export interface DocumentState {
 
 export type DocumentUpdate = Pick<DocumentState, 'selectedId'> &
   Partial<Pick<DocumentState, 'schema' | 'canUndo' | 'canRedo'>>;
+
 export const createDocumentSlice = (
   schema: OrigamixPageSchema,
   materialTypes: readonly string[],

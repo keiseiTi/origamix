@@ -40,6 +40,8 @@ export const usePageAgentActivity = (projectId: string, pageId: string, active: 
             if (
               previous &&
               previous.activeRun?.runId === next.activeRun?.runId &&
+              previous.collaboratorActive === next.collaboratorActive &&
+              previous.sharedWorkingVersion === next.sharedWorkingVersion &&
               previous.committedWorkingVersion === next.committedWorkingVersion
             )
               return previousStatus;
@@ -112,7 +114,11 @@ export const usePageAgentActivity = (projectId: string, pageId: string, active: 
             : null;
         const committedWorkingVersion =
           Math.max(previous?.committedWorkingVersion ?? 0, run.resultWorkingVersion ?? 0) || null;
-        return { scope, error: null, snapshot: { activeRun, committedWorkingVersion } };
+        return {
+          scope,
+          error: null,
+          snapshot: { ...previous, activeRun, committedWorkingVersion },
+        };
       });
     },
     [scope],

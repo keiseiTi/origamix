@@ -284,6 +284,8 @@ export class WebProjectService {
   readManifest = (projectId: string) =>
     this.withProject(projectId, (_repository, project) => project.manifest);
 
+  checkExportAccess = (projectId: string) => this.withProject(projectId, () => undefined, 'export');
+
   exportProject = async (projectId: string, template: ProjectExportSnapshot['template']) => {
     const snapshot = await this.withProject(
       projectId,

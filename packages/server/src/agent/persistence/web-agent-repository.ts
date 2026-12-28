@@ -2,7 +2,12 @@ import { actorKey } from '../../actor';
 import { jsonText, mergeJson } from '../../database/mysql-json';
 import { and, eq, inArray, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
-import { webAgentPageSchema, webAgentRuns, webToolAudits } from '../../database/mysql-schema';
+import {
+  webAgentPageSchema,
+  webAgentRuns,
+  webToolAudits,
+  webSchemaRecords,
+} from '../../database/mysql-schema';
 import { webQueries } from '../../database/mysql-web';
 import {
   terminalStatuses,
@@ -80,25 +85,41 @@ export class WebAgentRunRepository implements AgentRunStore {
     );
 
   async pageActivity(projectId: string, pageId: string): Promise<PageAgentActivity> {
-    const [row] = await this.db
+    // Keep Run and conversation identifiers scoped to the current actor. Only
+    // the busy bit and the durable Working version are shared between editors.
+    const records = webSchemaRecords;
+    const working = this.db
       .select({
-        runId: sql<string | null>`MAX(CASE WHEN ${activeStatus} THEN ${webAgentRuns.id} END)`,
-        conversationId: sql<
-          string | null
-        >`MAX(CASE WHEN ${activeStatus} THEN ${jsonText(webAgentRuns.document, 'conversationId')} END)`,
-        workingVersion: sql<
-          string | number | null
-        >`MAX(CAST(${jsonText(webAgentRuns.document, 'resultWorkingVersion')} AS UNSIGNED))`,
+        version: jsonText(records.document, 'workingVersion'),
       })
-      .from(webAgentRuns)
+      .from(records)
       .where(
         and(
-          eq(webAgentRuns.actorKey, actorKey()),
-          eq(webAgentRuns.projectId, projectId),
-          eq(webAgentRuns.pageId, pageId),
+          eq(records.projectId, projectId),
+          eq(records.pageId, pageId),
+          eq(records.kind, 'working'),
+          eq(records.recordId, ''),
         ),
       );
+    const mine = eq(webAgentRuns.actorKey, actorKey());
+    const ownActive = and(mine, activeStatus);
+    const [row] = await this.db
+      .select({
+        sharedVersion: sql<string | null>`${working}`,
+        busy: sql<number>`MAX(CASE WHEN ${activeStatus} AND NOT (${mine}) THEN 1 ELSE 0 END)`,
+        runId: sql<string | null>`MAX(CASE WHEN ${ownActive} THEN ${webAgentRuns.id} END)`,
+        conversationId: sql<
+          string | null
+        >`MAX(CASE WHEN ${ownActive} THEN ${jsonText(webAgentRuns.document, 'conversationId')} END)`,
+        workingVersion: sql<
+          string | number | null
+        >`MAX(CASE WHEN ${mine} THEN CAST(${jsonText(webAgentRuns.document, 'resultWorkingVersion')} AS UNSIGNED) END)`,
+      })
+      .from(webAgentRuns)
+      .where(and(eq(webAgentRuns.projectId, projectId), eq(webAgentRuns.pageId, pageId)));
     return {
+      collaboratorActive: Number(row?.busy) === 1,
+      sharedWorkingVersion: row?.sharedVersion ? Number(row.sharedVersion) : undefined,
       activeRun:
         row?.runId && row.conversationId
           ? { runId: row.runId, conversationId: row.conversationId }

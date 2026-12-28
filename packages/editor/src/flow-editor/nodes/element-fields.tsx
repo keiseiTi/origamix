@@ -6,6 +6,7 @@ import { FlowSelect } from '../flow-select';
 import { HyperInput } from './hyper-value-input';
 
 type Fields = { node: LogicFlow.NodeData; onChange: (patch: Record<string, unknown>) => void };
+
 export const ElementFields = ({ node, onChange }: Fields) => {
   const { schema, materials, catalog } = useFlowEditorSession();
   const { type } = node;

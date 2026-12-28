@@ -16,6 +16,7 @@ export const SchemaEditor = ({ onDone }: { onDone: () => void }): React.JSX.Elem
   const [code, setCode] = useState(() => JSON.stringify(schema, null, 2));
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCode(JSON.stringify(schema, null, 2));

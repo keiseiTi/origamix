@@ -28,9 +28,25 @@ export const withMaterialRoutes = (
   ...extensions,
   routes: [
     ({ post }) => {
-      post('materials/list', Type.Object({}, strict), async () => ({
-        builtin,
-        items: await library.list(),
+      const key = Type.String({ minLength: 1, maxLength: 165 });
+      post(
+        'materials/list',
+        Type.Object(
+          {
+            query: Type.Optional(Type.String({ maxLength: 120 })),
+            after: Type.Optional(key),
+            kind: Type.Optional(Type.Union([Type.Literal('umd'), Type.Literal('schema')])),
+            includeBuiltin: Type.Optional(Type.Boolean()),
+          },
+          strict,
+        ),
+        async ({ body }) => ({
+          builtin: body.includeBuiltin ? builtin : [],
+          ...(await library.list(body)),
+        }),
+      );
+      post('materials/get', Type.Object({ key }, strict), async ({ body }) => ({
+        item: await library.get(body.key),
       }));
       post('materials/publish', Type.Object({ item: Type.Unknown() }, strict), async ({ body }) => {
         const item = body.item;

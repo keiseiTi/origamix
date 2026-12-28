@@ -53,6 +53,8 @@ export const GetPageAgentActivityResponseSchema = strictObject({
     strictObject({ runId: AgentRunIdSchema, conversationId: ConversationIdSchema }),
     Type.Null(),
   ]),
+  collaboratorActive: Type.Optional(Type.Boolean()),
+  sharedWorkingVersion: Type.Optional(Type.Integer({ minimum: 1 })),
   committedWorkingVersion: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
 });
 

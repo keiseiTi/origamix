@@ -59,8 +59,9 @@ export const usePageSession = ({
     active,
     workingVersion: confirmedWorkingVersion || undefined,
   });
-  const agentVersion = agent.committedWorkingVersion;
-  // Consume an Agent commit in the same render that unlocks the editor.
+  const agentVersion =
+    Math.max(agent.committedWorkingVersion ?? 0, agent.sharedWorkingVersion ?? 0) || null;
+  // Consume committed changes in the same render that unlocks the editor.
   // A later non-writing Run must not invalidate the loaded schema.
   if (agentVersion !== null && agentVersion > (refresh.agentVersion ?? 0))
     setRefresh({

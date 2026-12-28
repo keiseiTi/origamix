@@ -71,7 +71,7 @@ const PageSessionContent = ({
   projectId: string;
   projectName: string;
 }): React.JSX.Element => {
-  const { useWorkbenchStore, capabilities: projectCapabilities } = useWorkbench();
+  const { workspace, useWorkbenchStore, capabilities: projectCapabilities } = useWorkbench();
   const exportsZip = projectCapabilities.delivery === 'zip';
   const mode = useWorkbenchStore(
     (state) => state.openPages.find((tab) => tab.id === page.id)?.mode ?? 'chat',
@@ -91,6 +91,17 @@ const PageSessionContent = ({
     });
   const draft = useWorkbenchStore(
     (state) => state.conversationDrafts[page.id]?.[agent.conversationId ?? ''] ?? '',
+  );
+  const { readLocalDraft } = working;
+  useEffect(
+    () =>
+      workspace.watchPageDraft?.(projectId, page.id, () => {
+        const local = readLocalDraft();
+        const messages = useWorkbenchStore.getState().conversationDrafts[page.id];
+        if (!local && !Object.values(messages ?? {}).some(Boolean)) return null;
+        return JSON.stringify({ schema: local ?? undefined, messages }, null, 2);
+      }),
+    [workspace, projectId, page.id, readLocalDraft, useWorkbenchStore],
   );
   const setConversationDraft = useWorkbenchStore((state) => state.setConversationDraft);
   const selectConversation = (id: string | null) => {
@@ -139,6 +150,11 @@ const PageSessionContent = ({
 
   return (
     <section className='relative flex min-w-0 flex-1 flex-col bg-white dark:bg-zinc-950'>
+      {agent.collaboratorActive && (
+        <p role='status' className='border-b border-border px-3 py-2 text-sm text-muted-foreground'>
+          其他成员正在用 AI 修改此页，完成后会同步最新版本。
+        </p>
+      )}
       <div className={mode === 'chat' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         <AgentChatToolbar
           {...toolbarProps}

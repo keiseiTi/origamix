@@ -3,6 +3,7 @@ import type { EditorElementChange } from '../interfaces/editor-operation';
 import { editorSnapshot } from './editor-snapshots';
 import { elementPositions } from '../schema/element-tree';
 import { reorderedIds } from './detect-element-moves';
+
 export const describeEditorChanges = (
   before: OrigamixPageSchema,
   after: OrigamixPageSchema,
@@ -24,6 +25,7 @@ export const describeEditorChanges = (
       ))
         moved.add(id);
     }
+
   for (const [id, element] of Object.entries(before.elements)) {
     if (after.elements[id] || !previous.has(id)) continue;
     const parentId = previous.get(id)!.parentId;
@@ -37,6 +39,7 @@ export const describeEditorChanges = (
     visit(id);
     const bindings = before.bindElements.filter((binding) => ids.has(binding.id));
     const flows = new Set(bindings.map((binding) => binding.flowId));
+
     changes.push({
       type: 'elementRemove',
       element: editorSnapshot({ id, ...element }),
@@ -105,5 +108,6 @@ export const describeEditorChanges = (
         fields,
       });
   }
+
   return changes;
 };

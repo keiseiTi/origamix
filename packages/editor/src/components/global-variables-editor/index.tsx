@@ -15,6 +15,7 @@ import { Plus, Trash2 } from 'lucide-react';
 export const GlobalVariablesEditor = ({ onDone }: { onDone: () => void }): React.JSX.Element => {
   const { rows, error, updateJson, readOnly, update, insert, remove, save } =
     useVariableDraft(onDone);
+
   return (
     <div className='flex min-h-0 min-w-0 flex-1 flex-col'>
       <div className='min-h-0 flex-1 overflow-auto'>

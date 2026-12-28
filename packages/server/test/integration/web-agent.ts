@@ -255,6 +255,8 @@ try {
     version: '1',
     activeRun: null,
     committedWorkingVersion: applied.workingVersion,
+    collaboratorActive: false,
+    sharedWorkingVersion: applied.workingVersion,
   });
   assert.equal(applied.revisionId, draft.revisionId);
   assert.equal(applied.schema.elements[rootElementId].props.height, 64);

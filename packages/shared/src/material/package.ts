@@ -43,6 +43,11 @@ export const MaterialPackageSchema = Type.Union([
   ),
 ]);
 export type MaterialPackage = Static<typeof MaterialPackageSchema>;
+export type MaterialSummary = Pick<
+  MaterialPackage,
+  'name' | 'version' | 'kind' | 'title' | 'description' | 'origin'
+>;
+export type MaterialQuery = { after?: string; query?: string; kind?: MaterialPackage['kind'] };
 export const materialKey = (m: Pick<MaterialPackage, 'name' | 'version'>) =>
   m.name + '@' + m.version;
 export const isMaterialPackage = (input: unknown): input is MaterialPackage => {

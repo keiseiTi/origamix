@@ -23,6 +23,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
       selectElement: state.selectElement,
     })),
   );
+
   const editor = useEditorContext();
   const notifications = useToastManager();
   const [activePanel, setActivePanel] = useState(focusTarget ? 'events' : '0');
@@ -38,6 +39,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
   );
   const tabFields = resolveTabFields(schema, ancestorIds);
   const { events, hiddenBindings } = resolveAttributeEvents(schema, selectedId, material, values);
+
   const manifest = catalog.find((item) => item.type === material?.type);
   const materialPanels =
     activeElement && element && material && manifest
@@ -83,6 +85,7 @@ export const useAttributePanel = (focusTarget: EventFocusProps['focusTarget']) =
     () => (selectedId && needsFields ? collectFields(schema, selectedId) : []),
     [schema, selectedId, needsFields],
   );
+
   useEffect(() => {
     if (previousElementId.current === activeElement?.id) return;
     previousElementId.current = activeElement?.id;

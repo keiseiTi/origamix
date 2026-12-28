@@ -19,6 +19,7 @@ export const ApiContractFields = ({
   const [required, setRequired] = useState(stored?.required.join(', ') ?? '');
   const [mock, setMock] = useState(stored?.mockJson ?? '');
   const [error, setError] = useState('');
+
   const [selected, setSelected] = useState<Source>();
   const available = Object.values(schema.flows).flatMap((flow) =>
     Object.values(flow.nodes).flatMap(({ type, props }) =>
@@ -31,6 +32,7 @@ export const ApiContractFields = ({
         : [],
     ),
   );
+
   const choose = (source: Source) => {
     setSelected(source);
     setName(source.contract.name);
@@ -39,6 +41,7 @@ export const ApiContractFields = ({
     setMock(source.contract.mockJson ?? '');
     setError('');
   };
+
   const apply = () => {
     const keys = [
       ...new Set(
@@ -91,6 +94,7 @@ export const ApiContractFields = ({
     setError('');
     setSelected(undefined);
   };
+
   return (
     <details className='rounded-md border border-border p-2 text-xs'>
       <summary className='cursor-pointer break-all font-medium focus-visible:outline-primary'>

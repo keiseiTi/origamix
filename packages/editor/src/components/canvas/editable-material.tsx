@@ -28,6 +28,7 @@ export const EditableMaterial = ({
   if (!material) throw new Error(`未知物料：${element.type}`);
   const overlay = material.editorConfig?.presentation === 'overlay';
   if (overlay && (!overlayRoot || !openOverlayIds.includes(element.id))) return null;
+
   const content = (
     <ElementWrapper
       element={element}
@@ -42,6 +43,7 @@ export const EditableMaterial = ({
       renderDropIndicator={renderDropIndicator}
     />
   );
+
   const RenderElement = renderElement;
   const rendered = RenderElement ? (
     <RenderElement
@@ -55,6 +57,7 @@ export const EditableMaterial = ({
   );
   return rendered;
 };
+
 const ElementWrapper = ({
   element,
   material,
@@ -74,6 +77,7 @@ const ElementWrapper = ({
   const openOverlayIds = useEditorStore((state) => state.openOverlayIds);
   const rootId = useEditorStore((state) => state.schema.layout.root);
   const { setNodeRef } = useDroppable({ id: element.id, data: { id: element.id, material } });
+
   // The shared Runtime layout node owns geometry in both design and run modes.
   return element.renderMaterial(
     {
@@ -114,6 +118,7 @@ const ElementWrapper = ({
     overlay ? { framePlacement: 'content' } : undefined,
   );
 };
+
 const Placeholder = ({
   element,
   material,

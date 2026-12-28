@@ -52,6 +52,7 @@ export const AttributeField = ({
 };
 
 type ControlProps = Pick<AttributeFieldProps, 'config' | 'update'> & { value: unknown };
+
 const SelectControl = ({
   config,
   update,
@@ -93,6 +94,7 @@ interface CustomControlProps {
   elementProps?: Readonly<Record<string, unknown>>;
   fields?: AttributeFieldProps['fields'];
 }
+
 const CustomControl = ({
   config,
   update,
@@ -116,6 +118,7 @@ const CustomControl = ({
     </div>
   ) : null;
 };
+
 const renderAttributeControl = ({
   config,
   elementId,

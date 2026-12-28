@@ -8,9 +8,11 @@ export const createEditorEvents = () => {
   type Notifications = EditorEvents & { commit: undefined };
   const listeners = new Map<keyof Notifications, Set<(event: never) => void>>();
   let notifying = false;
+
   const guard = (): void => {
     if (notifying) throw new Error('不能在编辑通知中同步修改页面');
   };
+
   const emit = <K extends keyof Notifications>(type: K, payload: Notifications[K]): void => {
     if (!listeners.get(type)?.size) return;
     const snapshot = editorSnapshot(payload);
@@ -33,6 +35,7 @@ export const createEditorEvents = () => {
       notifying = previous;
     }
   };
+
   return {
     guard,
     on: <K extends keyof Notifications>(

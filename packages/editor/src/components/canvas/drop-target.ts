@@ -18,6 +18,7 @@ const dropPosition = (
   }
   return offset < size / 2 ? (vertical ? 'up' : 'before') : vertical ? 'down' : 'after';
 };
+
 export const locateDrop = (state: EditorStoreState, event: DragOverEvent | DragEndEvent) => {
   const { over } = event;
 

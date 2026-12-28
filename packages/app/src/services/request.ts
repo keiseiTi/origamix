@@ -5,6 +5,8 @@ export interface ApiConnection {
   baseUrl: string;
   token: string;
   serviceInstanceId: string;
+  /** A host may reject a stale tab if the browser session has switched accounts. */
+  accountId?: string;
 }
 
 export class BackendConnectionChangedError extends Error {
@@ -34,6 +36,7 @@ export const isMutationRejected = (error: unknown): boolean =>
   error.code < 500;
 
 const authorityHeaders = (current: ApiConnection) => ({
+  ...(current.accountId ? { 'x-origamix-account': current.accountId } : {}),
   ...(current.token ? { Authorization: `Bearer ${current.token}` } : {}),
   ...(current.serviceInstanceId ? { 'x-origamix-service': current.serviceInstanceId } : {}),
 });
@@ -200,6 +203,7 @@ export const createHttpClient = (options?: HttpClientOptions) => {
       signal?.throwIfAborted();
       assertCurrent(generation);
       if (
+        refreshed.accountId !== current.accountId ||
         refreshed.serviceInstanceId !== current.serviceInstanceId ||
         refreshed.baseUrl !== current.baseUrl ||
         refreshed.token !== current.token

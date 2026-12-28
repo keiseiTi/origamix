@@ -23,7 +23,11 @@ export const MaterialCenter = () => {
     (p) => p.runtime !== 'external' && !p.manifestMissing,
   );
   const { materialCenter: api } = useBackendServices();
-  const [catalog, setCatalog] = useState<{ builtin: MaterialPackage[]; items: MaterialPackage[] }>({
+  const [cursors, page] = useState<string[]>([]);
+  const after = cursors.at(-1);
+  const [detail, inspect] = useState<MaterialPackage>();
+  const [catalog, setCatalog] = useState<Awaited<ReturnType<typeof api.list>>>({
+    next: null,
     builtin: [],
     items: [],
   });
@@ -40,18 +44,28 @@ export const MaterialCenter = () => {
   const [upload, toggle] = useState(false);
   useEffect(() => {
     let active = true;
-    api
-      .list()
-      .then((result) => {
-        if (active) setCatalog(result);
-      })
-      .catch((e) => {
-        if (active) report(message(e));
-      });
+    const timer = window.setTimeout(
+      () =>
+        void api
+          .list({
+            query,
+            after,
+            includeBuiltin: !after && (tab === '全部' || tab === 'Schema'),
+            kind: tab === 'UMD' ? 'umd' : tab === 'Schema' ? 'schema' : undefined,
+          })
+          .then((result) => {
+            if (active) setCatalog(result);
+          })
+          .catch((e) => {
+            if (active) report(message(e));
+          }),
+      query ? 180 : 0,
+    );
     return () => {
+      window.clearTimeout(timer);
       active = false;
     };
-  }, [api, revision]);
+  }, [api, revision, after, query, tab]);
   useEffect(() => {
     let active = true;
     if (project)
@@ -67,14 +81,17 @@ export const MaterialCenter = () => {
       active = false;
     };
   }, [api, revision, project]);
-  const run = async (task: () => Promise<void>, success: string) => {
+  const run = async (task: () => Promise<void>, success: string, reload = true) => {
     report('');
     tell('');
     lock(true);
     try {
       await task();
       tell(success);
-      refresh((n) => n + 1);
+      if (reload) {
+        inspect(undefined);
+        refresh((n) => n + 1);
+      }
     } catch (e) {
       report(message(e));
     } finally {
@@ -101,7 +118,11 @@ export const MaterialCenter = () => {
       <header className='flex flex-wrap items-center justify-between gap-3'>
         <div>
           <h1 className='text-xl font-semibold'>
-            {workspace.kind === 'local' ? '本地物料' : '我的物料库'}
+            {workspace.kind === 'local'
+              ? '本地物料'
+              : workspace.kind === 'cloud'
+                ? '账号物料库'
+                : '我的物料库'}
           </h1>
           <p className='mt-1 text-sm text-muted-foreground'>
             跨项目管理物料。安装后在编辑器的「组合模块」中使用。
@@ -220,12 +241,28 @@ export const MaterialCenter = () => {
       )}
       <div className='flex flex-wrap items-center gap-2'>
         {['全部', '我的物料', 'Schema', 'UMD', '项目已安装'].map((t) => (
-          <Button key={t} variant={tab === t ? 'default' : 'ghost'} onClick={() => setTab(t)}>
+          <Button
+            key={t}
+            variant={tab === t ? 'default' : 'ghost'}
+            onClick={() => {
+              setTab(t);
+              page([]);
+              inspect(undefined);
+            }}
+          >
             {t}
           </Button>
         ))}
         <div className='ml-auto w-44'>
-          <Input placeholder='搜索物料' value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input
+            placeholder='搜索物料'
+            maxLength={120}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              page([]);
+            }}
+          />
         </div>
         <select
           className={selectStyle}
@@ -257,9 +294,13 @@ export const MaterialCenter = () => {
         </p>
       )}
       <div className='grid gap-4 md:grid-cols-2 xl:grid-cols-3'>
-        {visible.map((item) => {
-          const key = materialKey(item);
-          const builtin = catalog.builtin.includes(item);
+        {visible.map((summary) => {
+          const key = materialKey(summary);
+          const builtin = catalog.builtin.find((m) => m === summary);
+          const item =
+            builtin ??
+            installed.find((m) => m === summary) ??
+            (detail && materialKey(detail) === key ? detail : undefined);
           const exists = installed.some((m) => materialKey(m) === key);
           return (
             <article
@@ -268,84 +309,157 @@ export const MaterialCenter = () => {
             >
               <div className='flex items-center gap-2'>
                 <Boxes size={18} />
-                <strong className='truncate'>{item.title}</strong>
+                <strong className='truncate'>{summary.title}</strong>
                 <span className='ml-auto rounded bg-muted px-2 py-1 text-xs'>
-                  {item.kind === 'schema' ? 'Schema' : 'UMD'}
+                  {summary.kind === 'schema' ? 'Schema' : 'UMD'}
                 </span>
               </div>
               <code className='truncate text-xs text-muted-foreground'>{key}</code>
-              <p className='flex-1 text-sm break-words'>{item.description}</p>
-              {item.kind === 'umd' && item.tsx && (
-                <details className='min-w-0 text-sm'>
-                  <summary>审查项目 TSX 源码</summary>
-                  <pre className='max-h-60 overflow-auto'>{item.tsx}</pre>
-                </details>
-              )}
-              <div className='flex items-center gap-2'>
-                {builtin ? (
-                  <span className='text-xs text-muted-foreground'>内置 · 全部项目可用</span>
-                ) : (
-                  <Button
-                    size='sm'
-                    disabled={busy || !canInstall || exists}
-                    onClick={() => {
-                      if (
-                        item.kind === 'umd' &&
-                        item.tsx &&
-                        !window.confirm(
-                          '已审查 ' + key + ' 的 TSX 源码？安装后独立项目将直接运行此代码。',
-                        )
-                      )
-                        return;
-                      void run(() => api.install(project, item), '安装完成，已有页面保持原版本');
-                    }}
-                  >
-                    {exists ? '已安装' : '安装到项目'}
-                  </Button>
-                )}
-                {!builtin && (
-                  <Button
-                    variant='ghost'
-                    size='sm'
-                    onClick={() => {
-                      setFormat('package');
-                      setSource(JSON.stringify(item, null, 2));
-                      toggle(true);
-                    }}
-                  >
-                    编辑新版
-                  </Button>
-                )}
+              <p className='text-xs text-muted-foreground'>
+                {builtin
+                  ? '内置物料'
+                  : tab === '项目已安装'
+                    ? '项目副本'
+                    : workspace.kind === 'local'
+                      ? '本地库'
+                      : workspace.kind === 'cloud'
+                        ? '账号资产'
+                        : '我的物料'}
+                {summary.origin === 'agent'
+                  ? ' · AI 生成'
+                  : summary.origin === 'upload'
+                    ? ' · 用户导入'
+                    : summary.origin === 'project'
+                      ? ' · 项目提取'
+                      : ''}
+              </p>
+              <p className='flex-1 text-sm break-words'>{summary.description}</p>
+              {!item ? (
                 <Button
-                  className='ml-auto'
-                  size='icon-sm'
-                  variant='ghost'
-                  aria-label={'下载 ' + key}
-                  onClick={() => download(item)}
+                  size='sm'
+                  variant='outline'
+                  disabled={busy}
+                  onClick={() =>
+                    void run(
+                      async () => {
+                        const selected = await api.get(key);
+                        if (!selected) throw new Error('此版本已移除，请刷新目录');
+                        inspect(selected);
+                      },
+                      '',
+                      false,
+                    )
+                  }
                 >
-                  <Download />
+                  查看版本与操作
                 </Button>
-                {catalog.items.includes(item) && (
-                  <Button
-                    size='icon-sm'
-                    variant='ghost'
-                    disabled={busy}
-                    aria-label={'删除 ' + key}
-                    onClick={() => {
-                      if (window.confirm('从中心删除 ' + key + '？已安装的项目不受影响。'))
-                        void run(async () => {
-                          await api.remove(item);
-                        }, '已从中心删除');
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
-                )}
-              </div>
+              ) : (
+                <>
+                  {!builtin && (
+                    <details className='min-w-0 text-sm'>
+                      <summary>
+                        {item.kind === 'schema'
+                          ? '查看 Schema'
+                          : item.tsx
+                            ? '审查项目 TSX 源码'
+                            : '审查 UMD 源码'}
+                      </summary>
+                      <pre className='max-h-60 overflow-auto'>
+                        {item.kind === 'schema'
+                          ? JSON.stringify(item.block, null, 2)
+                          : (item.tsx ?? item.source)}
+                      </pre>
+                    </details>
+                  )}
+                  <div className='flex items-center gap-2'>
+                    {builtin ? (
+                      <span className='text-xs text-muted-foreground'>内置 · 全部项目可用</span>
+                    ) : (
+                      <Button
+                        size='sm'
+                        disabled={busy || !canInstall || exists}
+                        onClick={() => {
+                          if (
+                            item.kind === 'umd' &&
+                            item.tsx &&
+                            !window.confirm(
+                              '已审查 ' + key + ' 的 TSX 源码？安装后独立项目将直接运行此代码。',
+                            )
+                          )
+                            return;
+                          void run(
+                            () => api.install(project, item),
+                            '安装完成，已有页面保持原版本',
+                          );
+                        }}
+                      >
+                        {exists ? '已安装' : '安装到项目'}
+                      </Button>
+                    )}
+                    {!builtin && (
+                      <Button
+                        variant='ghost'
+                        size='sm'
+                        onClick={() => {
+                          setFormat('package');
+                          setSource(JSON.stringify(item, null, 2));
+                          toggle(true);
+                        }}
+                      >
+                        编辑新版
+                      </Button>
+                    )}
+                    <Button
+                      className='ml-auto'
+                      size='icon-sm'
+                      variant='ghost'
+                      aria-label={'下载 ' + key}
+                      onClick={() => download(item)}
+                    >
+                      <Download />
+                    </Button>
+                    {catalog.items.includes(summary) && (
+                      <Button
+                        size='icon-sm'
+                        variant='ghost'
+                        disabled={busy}
+                        aria-label={'删除 ' + key}
+                        onClick={() => {
+                          if (window.confirm('从中心删除 ' + key + '？已安装的项目不受影响。'))
+                            void run(async () => {
+                              await api.remove(item);
+                            }, '已从中心删除');
+                        }}
+                      >
+                        <Trash2 />
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
             </article>
           );
         })}
       </div>
+      {tab !== '项目已安装' && (after || catalog.next) && (
+        <div className='flex items-center justify-center gap-3'>
+          <Button
+            variant='outline'
+            disabled={!after || busy}
+            onClick={() => page(cursors.slice(0, -1))}
+          >
+            上一页
+          </Button>
+          <span>第 {cursors.length + 1} 页</span>
+          <Button
+            variant='outline'
+            disabled={!catalog.next || busy}
+            onClick={() => catalog.next && page([...cursors, catalog.next])}
+          >
+            下一页
+          </Button>
+        </div>
+      )}
       {!visible.length && (
         <p className='p-10 text-center text-muted-foreground'>
           {tab === '项目已安装' && !project ? '请先选择目标项目' : '没有匹配的物料'}

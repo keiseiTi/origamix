@@ -17,6 +17,12 @@ export const projectKey = (ref: ProjectRef) =>
 export const pageKey = (ref: PageRef) =>
   JSON.stringify([ref.kind, ref.workspaceId, ref.projectId, ref.pageId]);
 export interface Workspace extends WorkspaceRef {
+  /** Read unsent edits only while the current window owns this page session. */
+  readonly watchPageDraft?: (
+    projectId: string,
+    pageId: string,
+    read: () => string | null,
+  ) => () => void;
   readonly permissions?: {
     create: boolean;
     project: (projectId: string) => { edit: boolean; delete: boolean; label: string };

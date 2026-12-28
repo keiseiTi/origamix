@@ -2,7 +2,6 @@ import { applyDrop } from './apply-drop';
 import { locateDrop } from './drop-target';
 import type { ReactNode } from 'react';
 import type { createToastManager } from '@origamix/ui';
-
 import type { DragElement } from '../../session/editor-store';
 import { useEditorStoreApi } from '../../session/editor-context';
 import { SchemaUtils } from '../../schema/schema-utils';
@@ -63,6 +62,7 @@ export const CanvasDragContext = ({
     }
     return best ? [best] : [];
   };
+
   return (
     <DndContext
       sensors={sensors}

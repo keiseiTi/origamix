@@ -2,6 +2,7 @@ import type { OrigamixPageSchema as Schema } from '@origamix/shared';
 // Published layout structures are immutable. Draft operations replace the structure before editing children.
 type Position = { parentId: string; index: number };
 const layouts = new WeakMap<Schema['layout']['structure'], Map<string, Position>>();
+
 export const elementPositions = (schema: Schema): ReadonlyMap<string, Position> => {
   const { structure } = schema.layout;
   const cached = layouts.get(structure);
@@ -13,6 +14,7 @@ export const elementPositions = (schema: Schema): ReadonlyMap<string, Position> 
   layouts.set(structure, positions);
   return positions;
 };
+
 export const getParents = (schema: Schema, id: string): string[] => {
   const parents: string[] = [];
   const visited = new Set([id]);

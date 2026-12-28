@@ -118,6 +118,24 @@ export const useWorkingDraft = (
         }
         if (
           !explicit &&
+          typeof externalWorkingChange === 'number' &&
+          ownedSession.draft &&
+          !equalJson(ownedSession.draft, ownedSession.confirmedWorkingSchema)
+        ) {
+          ownedSession.failed = true;
+          if (ownedSession.timer !== null) window.clearTimeout(ownedSession.timer);
+          setFailure({
+            sessionRef,
+            conflict: true,
+            message: '共享页面已更新，请核对本地修改后加载最新版本',
+          });
+          setLoaded((previous) =>
+            previous ? { ...previous, refreshKey: externalWorkingChange } : previous,
+          );
+          return;
+        }
+        if (
+          !explicit &&
           (ownedSession.failed ||
             !equalJson(ownedSession.draft, ownedSession.confirmedWorkingSchema))
         )
@@ -245,6 +263,15 @@ export const useWorkingDraft = (
       );
   };
 
+  const readLocalDraft = useCallback(() => {
+    const current = sessionRef.current;
+    return current.active &&
+      current.draft &&
+      !equalJson(current.draft, current.confirmedWorkingSchema)
+      ? current.draft
+      : null;
+  }, [sessionRef]);
+
   const getConfirmedWorking = useCallback(() => {
     const current = sessionRef.current;
     if (
@@ -298,6 +325,7 @@ export const useWorkingDraft = (
       explicitReload.current = true;
       setRetry((value) => value + 1);
     },
+    readLocalDraft,
     getConfirmedWorking,
     conflict: failure?.sessionRef === sessionRef && failure.conflict,
     error: failure?.sessionRef === sessionRef ? failure.message : (current?.error ?? null),

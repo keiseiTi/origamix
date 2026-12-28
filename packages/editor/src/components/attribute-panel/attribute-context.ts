@@ -22,6 +22,7 @@ export const resolveAttributeEvents = (
   );
   return { events, hiddenBindings };
 };
+
 export const resolveTabFields = (schema: Schema, ancestorIds: string[]) => {
   const parentTabsId = ancestorIds.find((id) => schema.elements[id]?.type === 'tabs');
   const tabItems =
@@ -41,6 +42,7 @@ export const resolveTabFields = (schema: Schema, ancestorIds: string[]) => {
     },
   ];
 };
+
 export const collectFields = (schema: Schema, elementId: string) =>
   Object.entries(schema.elements).flatMap(([id, element]) => {
     const { fieldName, fieldLabel } = element.props ?? {};

@@ -182,7 +182,10 @@ export const startWebServer = async (
                 version: template.version,
                 sha256: template.sha256,
               });
-              return { code: snapshot.code, body: await buildProjectZip(snapshot, template.body) };
+              const body = await buildProjectZip(snapshot, template.body);
+              // Packaging can outlast a grant. Never release the archive on stale authority.
+              await projects.checkExportAccess(projectId);
+              return { code: snapshot.code, body };
             },
           }
         : {}),

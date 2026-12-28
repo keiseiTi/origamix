@@ -29,6 +29,8 @@ export type AgentChatSession = {
   hasRetryableRun: boolean;
   updatedConversationId?: string;
   committedWorkingVersion: number | null;
+  collaboratorActive?: boolean;
+  sharedWorkingVersion?: number;
   hasOlderMessages: boolean;
   loadingOlderMessages: boolean;
   loadOlderMessages: () => Promise<void>;
@@ -245,7 +247,10 @@ export const useAgentChat = (
   const activity =
     !pageActivity.snapshot || pending || preparing || pendingProjectRetry
       ? 'unknown'
-      : pageRun || activeRunId || task?.status === 'running'
+      : pageActivity.snapshot.collaboratorActive ||
+          pageRun ||
+          activeRunId ||
+          task?.status === 'running'
         ? 'running'
         : 'idle';
   const canSend = activity === 'idle' && historyReady === pageKey;
@@ -400,6 +405,8 @@ export const useAgentChat = (
     changes,
     state: pageActivity.error && !state.error ? { ...state, error: pageActivity.error } : state,
     activity,
+    collaboratorActive: pageActivity.snapshot?.collaboratorActive,
+    sharedWorkingVersion: pageActivity.snapshot?.sharedWorkingVersion,
     canSend,
     updatedConversationId:
       task && task.conversationId !== conversationId ? task.conversationId : updatedConversationId,

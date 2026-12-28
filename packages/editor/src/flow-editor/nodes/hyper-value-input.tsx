@@ -5,6 +5,7 @@ import { asRecord } from './hyper-value-utils';
 import { FunctionInput } from './function-input';
 import { useFlowEditorSession } from '../flow-editor-context';
 import { useContextOptions } from './context-options';
+
 const types = [
   ['string', '字符串'],
   ['number', '数字'],
@@ -14,6 +15,7 @@ const types = [
   ['expression', '表达式'],
   ['function', '函数'],
 ] as const;
+
 const initial = (type: HyperValue['type']): HyperValue => {
   switch (type) {
     case 'string':

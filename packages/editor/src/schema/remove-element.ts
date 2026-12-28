@@ -1,5 +1,6 @@
 import type { OrigamixPageSchema as Schema } from '@origamix/shared';
 import { elementPositions } from './element-tree';
+
 export const removeElement = (schema: Schema, id: string) => {
   const original = elementPositions(schema).get(id);
   const parentId = original?.parentId;

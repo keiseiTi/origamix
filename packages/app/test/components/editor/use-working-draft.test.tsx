@@ -40,6 +40,28 @@ describe('useWorkingDraft', () => {
     vi.useRealTimers();
   });
 
+  it('replaces clean history but stops a pending debounce on a shared version conflict', async () => {
+    const hook = renderHook(
+      ({ version }) => useWorkingDraft('project_one', 'page_one', false, undefined, true, version),
+      { initialProps: { version: 4 } },
+    );
+    await waitFor(() => expect(hook.result.current.initial?.workingVersion).toBe(4));
+    const key = hook.result.current.snapshot?.sessionKey;
+    schemaMocks.workingState.mockResolvedValue({ schema, workingVersion: 5 });
+    hook.rerender({ version: 5 });
+    await waitFor(() => expect(hook.result.current.initial?.workingVersion).toBe(5));
+    expect(hook.result.current.snapshot?.sessionKey).not.toBe(key);
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
+    vi.useFakeTimers();
+    const draft = structuredClone(schema);
+    draft.elements.element_root!.props = { padding: 12 };
+    act(() => hook.result.current.onChange(draft));
+    hook.rerender({ version: 6 });
+    expect(hook.result.current.conflict).toBe(true);
+    expect(hook.result.current.readLocalDraft()).toEqual(draft);
+    await act(async () => vi.advanceTimersByTimeAsync(800));
+    expect(schemaMocks.applyWorkingOperations).not.toHaveBeenCalled();
+  });
   it('retains visual edits in Working without creating a Revision', async () => {
     const next = structuredClone(schema);
     next.elements.element_root!.props = { padding: 24 };

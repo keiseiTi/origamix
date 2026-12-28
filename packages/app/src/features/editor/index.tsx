@@ -132,7 +132,18 @@ export const PageEditor = ({
       {session.error && (
         <div className='flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-xs'>
           {session.conflict ? (
-            <span role='status'>保存冲突，本地修改已保留。加载最新版本前请先备份修改。</span>
+            <details className='min-w-0 flex-1'>
+              <summary className='cursor-pointer'>
+                保存冲突，本地修改已保留。展开复制草稿后再加载最新版本。
+              </summary>
+              <textarea
+                aria-label='本地页面草稿'
+                className='mt-2 h-32 w-full bg-background font-mono'
+                readOnly
+                onFocus={(e) => e.currentTarget.select()}
+                value={JSON.stringify(session.snapshot.schema, null, 2)}
+              />
+            </details>
           ) : (
             <Button
               size='sm'
@@ -161,8 +172,12 @@ export const PageEditor = ({
               onViewChange: setMode,
               pageNavigation: navigation?.value,
               theme,
-              readOnlyMessage: session.refreshing ? '正在加载最新页面，请稍候' : readOnlyMessage,
-              readOnly: readOnly || session.refreshing,
+              readOnlyMessage: session.conflict
+                ? '请先处理版本冲突'
+                : session.refreshing
+                  ? '正在加载最新页面，请稍候'
+                  : readOnlyMessage,
+              readOnly: readOnly || session.refreshing || session.conflict,
               targetSelection,
               onChange: (schema, { mode }) =>
                 session.onChange(schema, { immediate: mode === 'logic' }),

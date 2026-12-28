@@ -134,6 +134,10 @@ describe('material center', () => {
     try {
       const library = localLibrary(database);
       await library.publish(widget);
+      const catalog = await library.list({ query: '销售', kind: 'umd' });
+      expect(catalog.items).toHaveLength(1);
+      expect(catalog.items[0]).not.toHaveProperty('source');
+      expect((await library.list({ after: 'sales-card@1.2.3' })).items).toHaveLength(0);
       await expect(library.publish(widget)).rejects.toThrow('版本已发布');
       const template = fileURLToPath(new URL('../../../template', import.meta.url));
       const service = new ProjectService(new ProjectRepository(database), template);
@@ -141,7 +145,7 @@ describe('material center', () => {
         const grant = 'grant_' + code;
         service.registerGrant(grant, root);
         const project = await service.createProject({ name: code, code, directoryGrantId: grant });
-        await service.installMaterial(project.id, (await library.list())[0]!);
+        await service.installMaterial(project.id, (await library.get('sales-card@1.2.3'))!);
         await expect(service.installMaterial(project.id, widget)).rejects.toThrow('已安装');
         const asset = join(project.path, 'src/components/origamix/sales-card-1.2.3.json');
         expect(JSON.parse(await readFile(asset, 'utf8'))).toEqual(widget);
@@ -160,7 +164,8 @@ describe('material center', () => {
       await expect(library.remove(widget)).rejects.toThrow('内容已变化');
       expect(await library.selected(replacement)).toEqual(replacement);
       await library.remove(replacement);
-      expect(await library.list()).toEqual([]);
+      expect(await library.list({})).toEqual({ items: [], next: null });
+      expect(await library.get('sales-card@1.2.3')).toBeNull();
       const manifest = await new ProjectManifestStore().readManifest(join(root, 'alpha'));
       expect(await service.installedMaterials(manifest.projectId)).toEqual([widget]);
       const materials = getManifestMaterials(manifest);

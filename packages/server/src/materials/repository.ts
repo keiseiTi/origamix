@@ -6,12 +6,18 @@ import type { Pool } from 'mysql2/promise';
 import type { ApplicationDatabase } from '../database/database';
 import { currentActor } from '../actor';
 import { conflict, invalid } from '../errors';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, gt, type SQLWrapper } from 'drizzle-orm';
 import { isDeepStrictEqual } from 'node:util';
 import { materialLibrary as local } from '../database/schema';
 import { webMaterialLibrary as web } from '../database/mysql-schema';
 import { webQueries, isMysqlDuplicate } from '../database/mysql-web';
-import { materialKey, isMaterialPackage, type MaterialPackage } from '@origamix/shared';
+import {
+  materialKey,
+  isMaterialPackage,
+  type MaterialPackage,
+  type MaterialSummary,
+  type MaterialQuery,
+} from '@origamix/shared';
 
 const decode = (document: string) => {
   const item: unknown = JSON.parse(document);
@@ -19,8 +25,40 @@ const decode = (document: string) => {
   return item;
 };
 const duplicate = () => conflict('版本已发布，请使用新版本号');
+const catalogQuery = (table: typeof local | typeof web, filter: MaterialQuery) => {
+  const field = <T = string>(name: string) => {
+    const value = sql<T>`json_extract(${table.document},${'$.' + name})`;
+    return table === web ? sql<T>`json_unquote(${value})` : value;
+  };
+  const title = field('title'),
+    description = field('description'),
+    kind = field<MaterialPackage['kind']>('kind');
+  const columns = {
+    name: field('name'),
+    version: field('version'),
+    title,
+    description,
+    kind,
+    origin: field<MaterialSummary['origin'] | null>('origin'),
+  };
+  const query = filter.query?.trim().toLowerCase();
+  const contains = (column: SQLWrapper) => sql`instr(lower(${column}),${query})>0`;
+  const where = and(
+    filter.after ? gt(table.id, filter.after) : undefined,
+    filter.kind ? eq(kind, filter.kind) : undefined,
+    query
+      ? sql`(${contains(table.id)} OR ${contains(title)} OR ${contains(description)})`
+      : undefined,
+  );
+  return { columns, where };
+};
+const page = (rows: (Omit<MaterialSummary, 'origin'> & { origin?: string | null })[]) => ({
+  items: rows.slice(0, 12).map((row) => ({ ...row, origin: row.origin ?? undefined })),
+  next: rows.length > 12 ? materialKey(rows[11]!) : null,
+});
 export interface Library {
-  list: () => Promise<MaterialPackage[]>;
+  list: (filter: MaterialQuery) => Promise<{ items: MaterialSummary[]; next: string | null }>;
+  get: (key: string) => Promise<MaterialPackage | null>;
   publish: (item: MaterialPackage) => Promise<void>;
   selected: (item: MaterialPackage) => Promise<MaterialPackage>;
   remove: (item: MaterialPackage) => Promise<void>;
@@ -33,21 +71,17 @@ const match = (row: { document: string } | undefined, item: MaterialPackage) => 
   return stored;
 };
 export const localLibrary = ({ orm: db }: ApplicationDatabase): Library => {
-  const read = (item: MaterialPackage) =>
-    db
-      .select()
-      .from(local)
-      .where(eq(local.id, materialKey(item)))
-      .get();
+  const read = (key: string) => db.select().from(local).where(eq(local.id, key)).get();
   return {
-    list: async () =>
-      db
-        .select()
-        .from(local)
-        .orderBy(local.id)
-        .all()
-        .map((row) => decode(row.document)),
-    selected: async (item) => match(read(item), item),
+    list: async (filter) => {
+      const { columns, where } = catalogQuery(local, filter);
+      return page(db.select(columns).from(local).where(where).orderBy(local.id).limit(13).all());
+    },
+    get: async (key) => {
+      const row = read(key);
+      return row ? decode(row.document) : null;
+    },
+    selected: async (item) => match(read(materialKey(item)), item),
     publish: async (item) => {
       validate(item);
       const result = db
@@ -58,7 +92,7 @@ export const localLibrary = ({ orm: db }: ApplicationDatabase): Library => {
       if (!result.changes) throw duplicate();
     },
     remove: async (item) => {
-      const stored = match(read(item), item);
+      const stored = match(read(materialKey(item)), item);
       if (
         !db
           .delete(local)
@@ -76,10 +110,19 @@ export const webLibrary = (pool: Pool): Library => {
   const selected = async (item: MaterialPackage) =>
     match((await db.select({ document: web.document }).from(web).where(where(item)))[0], item);
   return {
-    list: async () =>
-      (await db.select({ document: web.document }).from(web).where(scope()).orderBy(web.id)).map(
-        (row) => decode(row.document),
-      ),
+    list: async (filter) => {
+      const { columns, where } = catalogQuery(web, filter);
+      return page(
+        await db.select(columns).from(web).where(and(scope(), where)).orderBy(web.id).limit(13),
+      );
+    },
+    get: async (key) => {
+      const [row] = await db
+        .select({ document: web.document })
+        .from(web)
+        .where(and(scope(), eq(web.id, key)));
+      return row ? decode(row.document) : null;
+    },
     selected,
     publish: async (item) => {
       validate(item);

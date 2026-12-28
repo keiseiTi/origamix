@@ -2,6 +2,7 @@ import LogicFlow from '@logicflow/core';
 import { SelectionSelect } from '@logicflow/extension';
 import { nodeKinds } from './flow-graph';
 import { createReactNode } from './flow-node-renderer';
+
 export const createFlowCanvas = (container: HTMLElement, label: (id: string) => string) => {
   const lf = new LogicFlow({
     container,

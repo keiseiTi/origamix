@@ -108,8 +108,8 @@ export const registerAgentRoutes = ({ server, input, route }: RouteRegistrationC
     { schema: { body: UndoScope } },
     route<Static<typeof UndoScope>>(async ({ body }) => {
       const { page, run } = await changeTarget(body);
-      if ((await agent.service.pageActivity(body.projectId, body.pageId)).activeRun)
-        throw conflict('请等待页面任务完成');
+      const activity = await agent.service.pageActivity(body.projectId, body.pageId);
+      if (activity.activeRun || activity.collaboratorActive) throw conflict('请等待页面任务完成');
       return undoAgentChange(page, run, body.expectedWorkingVersion);
     }),
   );
