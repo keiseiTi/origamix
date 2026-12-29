@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -108,7 +109,7 @@ const ModelChoice = ({
     } catch (reason) {
       continuing.current = false;
       setSaving(false);
-      setError(reason instanceof Error ? reason.message : '切换失败，请重试。');
+      setError(errorMessage(reason, '切换失败，请重试。'));
       return;
     }
     useModelStatus.getState().setHasModelApiKey(true);
@@ -120,8 +121,7 @@ const ModelChoice = ({
     } catch (reason) {
       toast.add({
         type: 'error',
-        title:
-          reason instanceof Error ? reason.message : '模型已切换，任务未能继续，请核对运行状态。',
+        title: errorMessage(reason, '模型已切换，任务未能继续，请核对运行状态。'),
       });
     }
   };

@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { create } from 'zustand';
 
 export type WorkspaceMode = 'chat' | 'edit' | 'preview';
@@ -222,7 +223,7 @@ export const createWorkspaceStores = (scope: string) => {
       action();
     } catch (reason) {
       useWorkbenchStore.setState({
-        transitionError: reason instanceof Error ? reason.message : '保存失败，请重试',
+        transitionError: errorMessage(reason, '保存失败，请重试'),
       });
     } finally {
       transitionPending = false;

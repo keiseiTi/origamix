@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
 import {
@@ -56,13 +57,13 @@ export const ProjectExportDialog = ({
           const { issues } = await schemaService.delivery(projectId, id);
           rows.push({ id, name, issues });
         } catch (e) {
-          rows.push({ id, name, issues: [e instanceof Error ? e.message : '页面校验失败'] });
+          rows.push({ id, name, issues: [errorMessage(e, '页面校验失败')] });
         }
       }
       if (active) setReport(rows);
     };
     void inspect().catch((e) => {
-      if (active) setFailure(e instanceof Error ? e.message : '无法核对项目配置');
+      if (active) setFailure(errorMessage(e, '无法核对项目配置'));
     });
     return () => {
       active = false;
@@ -100,7 +101,7 @@ export const ProjectExportDialog = ({
         }
       }
       toast.add({
-        title: reason instanceof Error ? reason.message : '导出失败，请重试。',
+        title: errorMessage(reason, '导出失败，请重试。'),
         type: 'error',
       });
     } finally {

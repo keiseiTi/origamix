@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { ApiCenter } from '@/features/api-center';
 import { SidebarAction } from '@/components/workbench/sidebar-action';
 import { WorkspaceSwitcher } from '@/features/workspace/workspace-switcher';
@@ -97,7 +98,7 @@ export const Sidebar = ({
       clearWorkspaceSession();
       window.location.replace('/auth/login');
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : '退出登录失败，请重试');
+      setActionError(errorMessage(error, '退出登录失败，请重试'));
       setIsSigningOut(false);
     }
   };
@@ -149,9 +150,7 @@ export const Sidebar = ({
                 setActionError(null);
                 void projectActions
                   .openProject()
-                  .catch((reason: unknown) =>
-                    setActionError(reason instanceof Error ? reason.message : '项目打开失败'),
-                  );
+                  .catch((reason: unknown) => setActionError(errorMessage(reason, '项目打开失败')));
               }}
               disabled={!canOpen}
               aria-label={canOpen ? '打开项目' : '打开项目；从左侧列表选择已有项目'}
@@ -174,9 +173,7 @@ export const Sidebar = ({
           onDuplicatePage={(projectId, pageId) => {
             void projectActions
               .duplicatePage(projectId, pageId)
-              .catch((reason: unknown) =>
-                setActionError(reason instanceof Error ? reason.message : '复制页面失败'),
-              );
+              .catch((reason: unknown) => setActionError(errorMessage(reason, '复制页面失败')));
           }}
           onSelectPage={onSelectPage}
           onExport={(project) => {

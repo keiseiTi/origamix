@@ -1,5 +1,6 @@
 import {
   isFlowNodeProps,
+  isSafePropertyKey,
   isHyperValue,
   PageFlowSchema,
   type FlowNodeType,
@@ -12,7 +13,6 @@ import { Check } from '@sinclair/typebox/value';
 import type { MaterialValidationError } from './validation-contracts';
 
 const pointer = (key: string): string => key.replaceAll('~', '~0').replaceAll('/', '~1');
-const safeKey = (key: string): boolean => !['__proto__', 'prototype', 'constructor'].includes(key);
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -61,7 +61,7 @@ const inspectValues = (
           if (
             (param.name || complete) &&
             (!/^[A-Za-z_$][\w$]*$/.test(param.name) ||
-              !safeKey(param.name) ||
+              !isSafePropertyKey(param.name) ||
               names.has(param.name))
           )
             report(
@@ -97,7 +97,7 @@ const flowReferences = (
   const { reachable, mustPrecede } = flowReachability(flow);
   const target = (id: string, at: string): ValidationMaterialManifest | undefined => {
     if (!id && !complete) return undefined;
-    if (!safeKey(id) || !Object.hasOwn(schema.elements, id)) {
+    if (!isSafePropertyKey(id) || !Object.hasOwn(schema.elements, id)) {
       report(at, 'Target must be an existing element in this page');
       return undefined;
     }
@@ -106,7 +106,11 @@ const flowReferences = (
   const reference = (nodeId: string, value: string, at: string): void => {
     if (!value && !complete) return;
     const [kind, name, ...parts] = value.split('.');
-    if (!name || !safeKey(name) || parts.some((part) => !part || !safeKey(part))) {
+    if (
+      !name ||
+      !isSafePropertyKey(name) ||
+      parts.some((part) => !part || !isSafePropertyKey(part))
+    ) {
       report(at, 'Invalid context reference');
       return;
     }
@@ -249,7 +253,7 @@ const validatePropertySetters = (
       if (
         manifest &&
         (setter.propName || complete) &&
-        (!safeKey(setter.propName) ||
+        (!isSafePropertyKey(setter.propName) ||
           !(manifest.context.writable ?? []).some((entry) => entry.name === setter.propName))
       )
         report(`${at}/propName`, 'Property is not writable in target material context.writable');
@@ -310,7 +314,7 @@ const validateVariableSetters = (
     for (const [index, setter] of node.props.setters.entries())
       if (
         (setter.name || complete) &&
-        (!safeKey(setter.name) ||
+        (!isSafePropertyKey(setter.name) ||
           !(setter.scope === 'app' ? appVariables : globals).has(setter.name))
       )
         report(

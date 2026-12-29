@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
@@ -176,7 +177,7 @@ export const ApplicationPreviewFrame = ({
           setResult({
             pageId: requestedPageId,
             attempt,
-            error: reason instanceof Error ? reason.message : '无法读取页面预览',
+            error: errorMessage(reason, '无法读取页面预览'),
           });
       } finally {
         if (!discarded) activeRequest.current = false;

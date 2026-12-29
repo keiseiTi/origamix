@@ -55,3 +55,20 @@ it.each(['light', 'dark'])(
     expect(screen.queryByLabelText('删除 order@1.0.0')).toBeNull();
   },
 );
+
+it('shows a fallback for a blank failure and clears it on retry', async () => {
+  const api = defaultAppServices.backend.materialCenter;
+  vi.spyOn(api, 'list').mockResolvedValue({
+    items: [{ name: 'order', version: '1.0.0', kind: 'schema', title: '订单', description: '' }],
+    builtin: [],
+    next: null,
+  });
+  vi.spyOn(api, 'get').mockRejectedValueOnce(new Error('   ')).mockResolvedValueOnce(null);
+  render(<MaterialCenter />);
+  const inspect = await screen.findByText('查看版本与操作');
+  fireEvent.click(inspect);
+  expect((await screen.findByRole('alert')).textContent).toBe('操作失败');
+  fireEvent.click(inspect);
+  await screen.findByText('此版本已移除，请刷新目录');
+  expect(screen.queryByText('操作失败')).toBeNull();
+});

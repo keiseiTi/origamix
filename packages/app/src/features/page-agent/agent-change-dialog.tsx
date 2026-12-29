@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useState, useRef } from 'react';
 import {
@@ -41,8 +42,7 @@ export const AgentChangeDialog = ({
       const result = await schemaService.agentChange(scope);
       if (attempt === generation.current) setData(result);
     } catch (e) {
-      if (attempt === generation.current)
-        setNotice(e instanceof Error ? e.message : '无法读取修改记录');
+      if (attempt === generation.current) setNotice(errorMessage(e, '无法读取修改记录'));
     }
   };
 
@@ -58,7 +58,7 @@ export const AgentChangeDialog = ({
       await onUndo(scope.conversationId, scope.runId, data.workingVersion);
       setNotice('已撤销，修改前的内容已恢复为草稿。');
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : '撤销结果待核实，请刷新草稿。');
+      setNotice(errorMessage(e, '撤销结果待核实，请刷新草稿。'));
     } finally {
       pending.current = false;
       setBusy(false);

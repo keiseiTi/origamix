@@ -1,5 +1,5 @@
 import { useFlowEditorSession } from './flow-editor-context';
-import { initializationNodeTypes, getElementLabel } from '@origamix/shared';
+import { initializationNodeTypes, getElementLabel, getFlowNodeManifest } from '@origamix/shared';
 import { Button } from '@origamix/ui';
 import { Maximize, Minus, Plus, Undo2, Redo2 } from 'lucide-react';
 import '@logicflow/core/lib/style/index.css';
@@ -7,7 +7,7 @@ import '@logicflow/extension/lib/style/index.css';
 import './flow-editor.css';
 import { nodeKinds, type EventTarget } from './flow-graph';
 import { EventTree } from './event-tree';
-import { defaultNodeProps, getNodeDefinition } from './nodes/node-catalog';
+import { defaultNodeProps } from './nodes/node-catalog';
 import { NodeProperties } from './nodes/node-properties';
 import { useFlowCanvas } from './hooks/use-flow-canvas';
 
@@ -181,7 +181,7 @@ export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.J
             {selected
               ? String(
                   selected.properties?.title ||
-                    getNodeDefinition(String(selected.type))?.title ||
+                    getFlowNodeManifest(String(selected.type))?.title ||
                     '开始',
                 )
               : '节点配置'}

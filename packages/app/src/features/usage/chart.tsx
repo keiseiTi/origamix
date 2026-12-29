@@ -6,12 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import {
-  ResponsiveContainer,
-  Tooltip,
-  type TooltipContentProps,
-  type TooltipValueType,
-} from 'recharts';
+import { ResponsiveContainer, type TooltipContentProps, type TooltipValueType } from 'recharts';
 
 export type ChartConfig = Record<string, { label: ReactNode; color: string }>;
 
@@ -41,8 +36,6 @@ export const ChartContainer = ({
     </ChartContext.Provider>
   );
 };
-
-export const ChartTooltip = Tooltip;
 
 export const ChartTooltipContent = ({
   active,

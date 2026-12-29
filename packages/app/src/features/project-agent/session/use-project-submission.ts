@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { projectTabId } from '@/store/workspace';
 import { useBackendServices } from '@/services/context';
@@ -114,7 +115,7 @@ export const useProjectSubmission = (
           isMutationRejected(error) &&
           !(error instanceof ApiRequestError && error.status === 409),
       );
-      setFailure(error instanceof Error ? error.message : '项目助手请求失败，请重试');
+      setFailure(errorMessage(error, '项目助手请求失败，请重试'));
     } finally {
       if (requestInFlightRef.current === controller) {
         requestInFlightRef.current = null;
@@ -144,8 +145,7 @@ export const useProjectSubmission = (
       // Both tabs receive the result through the same projectTaskUpdates subscription.
       await sendProjectRunAction(workbench, projectAgentService, action, retry, controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted)
-        setFailure(error instanceof Error ? error.message : '无法提交项目操作');
+      if (!controller.signal.aborted) setFailure(errorMessage(error, '无法提交项目操作'));
     } finally {
       if (requestInFlightRef.current === controller) {
         requestInFlightRef.current = null;
@@ -224,7 +224,7 @@ export const useProjectSubmission = (
         await projectAgentService.cancel(projectId, activeRun.runId);
       } catch (error) {
         toast.add({
-          title: error instanceof Error ? error.message : '无法停止项目助手',
+          title: errorMessage(error, '无法停止项目助手'),
           type: 'error',
         });
       }

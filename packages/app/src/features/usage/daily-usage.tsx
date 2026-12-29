@@ -1,7 +1,16 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, type BarRectangleItem } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  Tooltip,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  type BarRectangleItem,
+} from 'recharts';
 import {
   Button,
   Card,
@@ -14,7 +23,7 @@ import {
 } from '@origamix/ui';
 import type { AgentDailyUsage, AgentTokenUsage, AgentUsageScope } from '@origamix/shared';
 import { usageTimeZone } from '@/services/agent-usage';
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from './chart';
+import { ChartContainer, ChartTooltipContent, type ChartConfig } from './chart';
 import { compactTokens, formatTokens, totalTokens } from './format';
 
 const ranges = [
@@ -69,7 +78,7 @@ export const DailyUsage = ({
         if (active)
           setFailure({
             queryKey,
-            message: reason instanceof Error ? reason.message : '无法读取用量。',
+            message: errorMessage(reason, '无法读取用量。'),
           });
       },
     );
@@ -183,7 +192,7 @@ export const DailyUsage = ({
                   tickLine={false}
                   domain={[0, hasUsage ? 'auto' : 1]}
                 />
-                <ChartTooltip content={<ChartTooltipContent />} />
+                <Tooltip content={<ChartTooltipContent />} />
                 <Bar
                   dataKey='inputTokens'
                   stackId='tokens'

@@ -2,7 +2,7 @@ import type LogicFlow from '@logicflow/core';
 import { useFlowEditorSession } from '../flow-editor-context';
 import { FieldLabel, Input } from '@origamix/ui';
 import { FlowSelect } from '../flow-select';
-import { getNodeDefinition } from './node-catalog';
+import { getFlowNodeManifest } from '@origamix/shared';
 import { SettersFields } from './setter-fields';
 import { HyperInput } from './hyper-value-input';
 import { ElementFields } from './element-fields';
@@ -20,7 +20,7 @@ export const NodeProperties = ({
   const { pageNavigation } = useFlowEditorSession();
   const properties = node.properties ?? {};
   const type = node.type;
-  const definition = getNodeDefinition(String(type));
+  const definition = getFlowNodeManifest(String(type));
   return (
     <div className='space-y-3'>
       <div className='space-y-1.5'>

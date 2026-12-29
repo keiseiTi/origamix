@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { deferred } from '../../helpers/deferred';
 import { ApiRequestError } from '@/services/request';
 import { SCHEMA_VERSION } from '@origamix/shared';
 
@@ -15,6 +16,8 @@ vi.mock('@/services/schema', () => ({
   createSchemaService: () => ({ schemaService: schemaMocks }),
 }));
 import { useWorkingDraft } from '@/features/editor/use-working-draft';
+
+type SaveResult = { schema: OrigamixPageSchema; revisionId: string; workingVersion: number };
 
 const schema: OrigamixPageSchema = {
   elements: { element_root: { type: 'container', props: {} } },
@@ -64,9 +67,14 @@ describe('useWorkingDraft', () => {
     expect(hook.result.current.snapshot).toEqual({ schema: draft, sessionKey: editingKey });
     expect(schemaMocks.workingState).toHaveBeenCalledTimes(2);
 
+    const latest = structuredClone(draft);
+    latest.elements.element_root!.props = { padding: 16 };
+    act(() => hook.result.current.onChange(latest));
+    expect(hook.result.current.hasLocalEdits).toBe(true);
+    expect(hook.result.current.snapshot?.schema).toEqual(latest);
     hook.rerender({ version: 6 });
     expect(hook.result.current.conflict).toBe(true);
-    expect(hook.result.current.readLocalDraft()).toEqual(draft);
+    expect(hook.result.current.readLocalDraft()).toEqual(latest);
     await act(async () => vi.advanceTimersByTimeAsync(800));
     expect(schemaMocks.applyWorkingOperations).not.toHaveBeenCalled();
   });
@@ -93,6 +101,7 @@ describe('useWorkingDraft', () => {
     await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
 
     act(() => hook.result.current.onChange(next, { immediate: true }));
+    expect(hook.result.current.hasLocalEdits).toBe(true);
     const pendingUnload = new Event('beforeunload', { cancelable: true });
     expect(window.dispatchEvent(pendingUnload)).toBe(false);
     expect(onWorkingCommitted).not.toHaveBeenCalled();
@@ -102,6 +111,7 @@ describe('useWorkingDraft', () => {
       { operation: 'updateElementProps', elementId: 'element_root', set: { padding: 24 } },
     ]);
     expect(hook.result.current.initial?.revisionId).toBe('revision_saved');
+    expect(hook.result.current.hasLocalEdits).toBe(false);
     expect(onWorkingCommitted).toHaveBeenCalledTimes(1);
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
     // Hiding the canvas retains the host queue; returning must use the saved draft.
@@ -228,23 +238,48 @@ describe('useWorkingDraft', () => {
     },
   );
 
+  it('keeps edits made during a save dirty until the next write is confirmed', async () => {
+    const first = structuredClone(schema);
+    first.elements.element_root!.props = { padding: 12 };
+    const latest = structuredClone(schema);
+    latest.elements.element_root!.props = { padding: 24 };
+    const firstSave = deferred<SaveResult>();
+    const secondSave = deferred<SaveResult>();
+    schemaMocks.applyWorkingOperations
+      .mockReturnValueOnce(firstSave.promise)
+      .mockReturnValueOnce(secondSave.promise);
+    const hook = renderHook(() => useWorkingDraft('project_one', 'page_one', false));
+    await waitFor(() => expect(hook.result.current.initial).not.toBeNull());
+    await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
+    vi.useFakeTimers();
+    let pending!: Promise<void>;
+    act(() => {
+      hook.result.current.onChange(first);
+      pending = hook.result.current.flush();
+      hook.result.current.onChange(latest);
+    });
+    await act(async () => {
+      firstSave.resolve({ schema: first, revisionId: 'revision_saved', workingVersion: 5 });
+      await firstSave.promise;
+    });
+    expect(schemaMocks.applyWorkingOperations).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.snapshot?.schema).toEqual(latest);
+    expect(hook.result.current.hasLocalEdits).toBe(true);
+    await act(async () => {
+      secondSave.resolve({ schema: latest, revisionId: 'revision_saved', workingVersion: 6 });
+      await pending;
+    });
+    expect(hook.result.current.hasLocalEdits).toBe(false);
+  });
+
   // The extracted view may be rebound to another page while HTTP is pending.
   // Only App can reject that old completion before updating its session projection.
   it('ignores a pending completion after the page scope changes', async () => {
     const next = structuredClone(schema);
     next.elements.element_root!.props = { padding: 24 };
-    let finishOld!: (result: {
-      schema: OrigamixPageSchema;
-      revisionId: string;
-      workingVersion: number;
-    }) => void;
+    const oldSave = deferred<SaveResult>();
     schemaMocks.applyWorkingOperations
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finishOld = resolve;
-          }),
-      )
+      .mockReturnValueOnce(oldSave.promise)
       .mockResolvedValueOnce({ schema: next, revisionId: 'revision_second', workingVersion: 10 });
     const onWorkingCommitted = vi.fn();
     const hook = renderHook(
@@ -267,7 +302,7 @@ describe('useWorkingDraft', () => {
     await waitFor(() => expect(hook.result.current.initial?.workingVersion).toBe(9));
     await act(async () => new Promise((resolve) => window.setTimeout(resolve, 0)));
     await act(async () => {
-      finishOld({ schema: next, revisionId: 'revision_saved', workingVersion: 5 });
+      oldSave.resolve({ schema: next, revisionId: 'revision_saved', workingVersion: 5 });
       await pending;
     });
     expect(await pending).toBeInstanceOf(Error);

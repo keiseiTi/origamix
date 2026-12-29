@@ -1,3 +1,4 @@
+import { isSafePropertyKey } from '../json.ts';
 import type { OrigamixPageSchema } from '../page/page-schema.ts';
 import { SCHEMA_VERSION } from '../version.ts';
 import { Type, type Static } from '@sinclair/typebox';
@@ -76,13 +77,7 @@ export const initializationIssue = (
       return label + ' 缺少请求地址';
     const validReference = (reference: string) => {
       const [kind, name, ...parts] = reference.split('.');
-      if (
-        !name ||
-        [name, ...parts].some(
-          (part) => !part || ['constructor', '__proto__', 'prototype'].includes(part),
-        )
-      )
-        return false;
+      if (!name || [name, ...parts].some((part) => !part || !isSafePropertyKey(part))) return false;
       if (kind === 'app') return variables.has(name);
       // A result from an optional branch may not exist at a join.
       return (
@@ -101,7 +96,8 @@ export const initializationIssue = (
           for (const p of item.value.params) {
             if (
               !/^[A-Za-z_$][\w$]*$/.test(p.name) ||
-              ['constructor', '__proto__', 'prototype', 'eval', 'arguments'].includes(p.name) ||
+              !isSafePropertyKey(p.name) ||
+              ['eval', 'arguments'].includes(p.name) ||
               names.has(p.name) ||
               (type === 'customJS' && p.name === 'app') ||
               !validReference(p.value)

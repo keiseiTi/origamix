@@ -1,3 +1,4 @@
+import { isSafePropertyKey } from '../json.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { PageSchema, syncMaterialImports, type OrigamixPageSchema } from '../page/page-schema.ts';
@@ -39,7 +40,7 @@ const parameterTarget = (schema: OrigamixPageSchema, path: string[]) => {
   let target: unknown = schema;
   for (const [index, key] of path.entries()) {
     if (
-      ['__proto__', 'constructor', 'prototype'].includes(key) ||
+      !isSafePropertyKey(key) ||
       !target ||
       typeof target !== 'object' ||
       !Object.hasOwn(target, key)

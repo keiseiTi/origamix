@@ -1,3 +1,4 @@
+import { isSafePropertyKey } from '@origamix/shared';
 import type { RuntimeObservation } from '@origamix/runtime';
 
 const statuses = {
@@ -24,10 +25,7 @@ const fields = {
 const isId = (value: unknown): boolean =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const isSchemaId = (value: unknown): boolean =>
-  typeof value === 'string' &&
-  value.length > 0 &&
-  value.length <= 128 &&
-  !['__proto__', 'prototype', 'constructor'].includes(value);
+  typeof value === 'string' && value.length > 0 && value.length <= 128 && isSafePropertyKey(value);
 const isSequence = (value: unknown): boolean =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 

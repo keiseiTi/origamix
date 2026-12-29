@@ -1,3 +1,4 @@
+import { isSafePropertyKey } from '../json.ts';
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { InitializationSchema, initializationIssue } from './initialization.ts';
@@ -123,7 +124,7 @@ export const applicationIssue = (
   if (new Set(roles).size !== roles.length) return '认证接口不能重复使用';
   const names = new Set<string>();
   for (const entry of variables) {
-    if (names.has(entry.name) || ['__proto__', 'prototype', 'constructor'].includes(entry.name))
+    if (names.has(entry.name) || !isSafePropertyKey(entry.name))
       return '应用变量名重复或保留：' + entry.name;
     names.add(entry.name);
     try {

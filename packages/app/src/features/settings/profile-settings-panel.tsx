@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { Button, Card, Input } from '@origamix/ui';
 import { toast } from '@/lib/workbench-toast';
 import { Check, Save, User } from 'lucide-react';
@@ -26,7 +27,7 @@ export const ProfileSettingsPanel = ({ hidden }: { hidden: boolean }) => {
       setUserName(profile.name);
       setProfileStatus('用户资料已保存。');
     } catch (reason) {
-      toast.add({ title: reason instanceof Error ? reason.message : '保存失败。', type: 'error' });
+      toast.add({ title: errorMessage(reason, '保存失败。'), type: 'error' });
     } finally {
       setIsSavingProfile(false);
     }

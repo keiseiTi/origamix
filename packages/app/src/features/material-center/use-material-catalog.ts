@@ -1,8 +1,9 @@
+import { errorMessage } from '@/lib/error-message';
 import { useEffect, useState } from 'react';
 import { materialKey, type MaterialList, type MaterialPackage } from '@origamix/shared';
 import { useBackendServices } from '@/services/context';
 
-import { visibleMaterials, materialErrorMessage, type CatalogTab } from './catalog-view';
+import { visibleMaterials, type CatalogTab } from './catalog-view';
 
 export const useMaterialCatalog = () => {
   const { materialCenter: api } = useBackendServices();
@@ -39,7 +40,7 @@ export const useMaterialCatalog = () => {
             if (active) setCatalog(result);
           })
           .catch((e) => {
-            if (active) setError(materialErrorMessage(e));
+            if (active) setError(errorMessage(e, '操作失败'));
           }),
       query ? 180 : 0,
     );
@@ -58,7 +59,7 @@ export const useMaterialCatalog = () => {
           if (active) setInstalled(items);
         })
         .catch((e) => {
-          if (active) setError(materialErrorMessage(e));
+          if (active) setError(errorMessage(e, '操作失败'));
         });
     return () => {
       active = false;
@@ -77,7 +78,7 @@ export const useMaterialCatalog = () => {
         setRevision((n) => n + 1);
       }
     } catch (e) {
-      setError(materialErrorMessage(e));
+      setError(errorMessage(e, '操作失败'));
       return false;
     } finally {
       setBusy(false);

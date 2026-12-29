@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { SchemaChanges } from './schema-changes';
@@ -84,7 +85,7 @@ const useRevisionHistory = ({
         setNextOffset(result.nextOffset);
       })
       .catch((reason) => {
-        if (active) setListError(reason instanceof Error ? reason.message : '无法读取版本历史');
+        if (active) setListError(errorMessage(reason, '无法读取版本历史'));
       })
       .finally(() => active && setLoading(false));
     return () => {
@@ -105,7 +106,7 @@ const useRevisionHistory = ({
         setDraft(working);
       })
       .catch((reason) => {
-        if (active) setViewError(reason instanceof Error ? reason.message : '无法读取历史版本');
+        if (active) setViewError(errorMessage(reason, '无法读取历史版本'));
       })
       .finally(() => active && setViewing(false));
     return () => {
@@ -131,8 +132,7 @@ const useRevisionHistory = ({
       await onRestore(revisionId, expectedVersion);
       if (mounted.current) onClose();
     } catch (reason) {
-      if (mounted.current)
-        setRestoreError(reason instanceof Error ? reason.message : '恢复历史版本失败');
+      if (mounted.current) setRestoreError(errorMessage(reason, '恢复历史版本失败'));
     } finally {
       restorePending.current = false;
       if (mounted.current) setRestoring(null);

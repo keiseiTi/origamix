@@ -1,8 +1,9 @@
+import { errorMessage } from '@/lib/error-message';
 import { Button, Input } from '@origamix/ui';
 import { useEffect, useRef, useState } from 'react';
 import { parseMaterialImport } from './material-import';
 import type { MaterialPackage } from '@origamix/shared';
-import { materialErrorMessage, materialSelectClass } from './catalog-view';
+import { materialSelectClass } from './catalog-view';
 
 interface ImportProps {
   initialSource: string;
@@ -38,7 +39,7 @@ export const MaterialImportForm = ({ initialSource, busy, publish, report }: Imp
     } catch (error) {
       if (selection === fileSelection.current) {
         setSource('');
-        report(materialErrorMessage(error));
+        report(errorMessage(error, '操作失败'));
       }
     } finally {
       if (selection === fileSelection.current) setReading(false);
@@ -58,7 +59,7 @@ export const MaterialImportForm = ({ initialSource, busy, publish, report }: Imp
         try {
           void publish(parseMaterialImport(form, source));
         } catch (error) {
-          report(materialErrorMessage(error));
+          report(errorMessage(error, '操作失败'));
         }
       }}
     >

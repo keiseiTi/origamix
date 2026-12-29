@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 
@@ -70,8 +71,7 @@ export const useProjectSettingsSession = (projectId: string) => {
         }
       })
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted)
-          setError(reason instanceof Error ? reason.message : '读取配置失败');
+        if (!controller.signal.aborted) setError(errorMessage(reason, '读取配置失败'));
       });
     return () => {
       generation.current += 1;
@@ -110,7 +110,7 @@ export const useProjectSettingsSession = (projectId: string) => {
         }
       })
       .catch((reason: unknown) => {
-        if (!disposed) setError(reason instanceof Error ? reason.message : '无法刷新项目页面列表');
+        if (!disposed) setError(errorMessage(reason, '无法刷新项目页面列表'));
       });
     return () => {
       disposed = true;
@@ -186,7 +186,7 @@ export const useProjectSettingsSession = (projectId: string) => {
           reason.code !== PROJECT_SETTINGS_AGENT_ACTIVE
         )
           publish({ ...form, stale: true });
-        setError(reason instanceof Error ? reason.message : '保存失败，输入已保留');
+        setError(errorMessage(reason, '保存失败，输入已保留'));
       }
     } finally {
       operation.finish();
@@ -232,8 +232,7 @@ export const useProjectSettingsSession = (projectId: string) => {
       if (result.conflicts.length) publish({ ...form, latest: next });
       else applyLatest(next, result.draft);
     } catch (reason) {
-      if (operation.isCurrent())
-        setError(reason instanceof Error ? reason.message : '无法读取最新配置，草稿已保留');
+      if (operation.isCurrent()) setError(errorMessage(reason, '无法读取最新配置，草稿已保留'));
     } finally {
       operation.finish();
     }

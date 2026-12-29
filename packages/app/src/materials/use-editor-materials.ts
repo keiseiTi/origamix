@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { resolveInstalledMaterials } from '@origamix/shared';
 import { useBackendServices } from '@/services/context';
 import { useEffect, useMemo, useState } from 'react';
@@ -63,7 +64,7 @@ export const useEditorMaterials = (projectId: string, enabled: boolean) => {
         if (active)
           setResult({
             scope,
-            error: reason instanceof Error ? reason.message : '无法加载项目物料',
+            error: errorMessage(reason, '无法加载项目物料'),
           });
       });
     return () => {

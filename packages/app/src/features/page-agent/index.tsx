@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { ConversationMessages } from './conversation-messages';
 import { useConversationScroll } from './use-conversation-scroll';
 import { useWorkbench } from '@/store/workbench';
@@ -109,7 +110,7 @@ export const ChatWorkspace = ({
   } = session;
   const [interactionError, setInteractionError] = useState<string | null>(null);
   const reportError = (error: unknown) =>
-    setInteractionError(error instanceof Error ? error.message : '操作失败，请重试');
+    setInteractionError(errorMessage(error, '操作失败，请重试'));
 
   const retryButton = (label: string, disabled = false) => (
     <Button

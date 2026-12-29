@@ -2,11 +2,11 @@ import type LogicFlow from '@logicflow/core';
 import { HtmlNode, HtmlNodeModel } from '@logicflow/core';
 import { createRoot, type Root } from 'react-dom/client';
 import { Play, Workflow } from 'lucide-react';
-import { getNodeDefinition } from './nodes/node-catalog';
+import { getFlowNodeManifest } from '@origamix/shared';
 
 class EventNodeModel extends HtmlNodeModel {
   setAttributes(): void {
-    const connections = getNodeDefinition(String(this.type))?.connections;
+    const connections = getFlowNodeManifest(String(this.type))?.connections;
     const branched = connections?.outputs.includes('true') ?? false;
     this.width = 148;
     this.height = 48;
@@ -35,7 +35,7 @@ class EventNodeModel extends HtmlNodeModel {
           ];
   }
   getDefaultAnchor() {
-    const connections = getNodeDefinition(String(this.type))?.connections;
+    const connections = getFlowNodeManifest(String(this.type))?.connections;
     if (!connections?.outputs.includes('true')) return super.getDefaultAnchor();
     return [
       { x: this.x - 74, y: this.y, id: `${this.id}_in` },
@@ -63,10 +63,8 @@ export const createReactNode = (
         this.reactRoot = createRoot(this.mountElement);
       }
       const { model } = this.props;
-      const title =
-        model.properties.title ||
-        getNodeDefinition(String(model.type))?.title ||
-        String(model.type);
+      const definition = getFlowNodeManifest(String(model.type));
+      const title = model.properties.title || definition?.title || String(model.type);
       const properties = model.properties;
       const targetIds = [
         properties.elementId,
@@ -89,13 +87,13 @@ export const createReactNode = (
               {String(model.type) === 'start'
                 ? '事件触发'
                 : String(
-                    getNodeDefinition(String(model.type))?.executable === false
+                    definition?.executable === false
                       ? '仅配置 · 暂不执行'
                       : targetLabel || model.properties.name || '点击配置节点',
                   )}
             </div>
           </div>
-          {getNodeDefinition(String(model.type))?.connections.outputs.includes('true') && (
+          {definition?.connections.outputs.includes('true') && (
             <div className='ml-auto flex flex-col gap-1 text-[9px] text-muted-foreground'>
               <span>真</span>
               <span>假</span>

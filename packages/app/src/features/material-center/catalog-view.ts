@@ -11,9 +11,6 @@ export const catalogTabs = ['全部', '我的物料', 'Schema', 'UMD', '项目�
 export type MaterialSource = 'published' | 'builtin' | 'installed';
 export type CatalogTab = (typeof catalogTabs)[number];
 
-export const materialErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : '操作失败';
-
 export const visibleMaterials = (
   catalog: MaterialList,
   installed: MaterialPackage[],

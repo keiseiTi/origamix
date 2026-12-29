@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { deferred } from '../../../helpers/deferred';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { Toaster } from '@origamix/ui';
 import { toast } from '@/lib/workbench-toast';
@@ -18,14 +19,6 @@ vi.mock('@/services/projects', () => ({
 vi.mock('@/services/runtime', () => ({ createRuntimeService: () => ({ runtimeService: mocks }) }));
 import { PagePreviewFrame } from '@/features/preview/page-preview-frame';
 
-const deferred = <T,>() => {
-  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes;
-    reject = no;
-  });
-  return { promise, resolve, reject };
-};
 const working = (version: number) => ({
   revisionId: 'revision_saved',
   workingVersion: version,

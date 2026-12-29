@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
@@ -62,8 +63,7 @@ const ProjectNavigationRow = ({
         setMetadataError(undefined);
       })
       .catch((reason: unknown) => {
-        if (current)
-          setMetadataError(reason instanceof Error ? reason.message : '无法读取项目配置');
+        if (current) setMetadataError(errorMessage(reason, '无法读取项目配置'));
       });
     return () => {
       current = false;

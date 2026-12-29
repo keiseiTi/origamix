@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useEffect, useState } from 'react';
@@ -36,7 +37,7 @@ export const PageUsage = ({
         },
         (reason: unknown) => {
           if (active && version === requestVersion)
-            setError(reason instanceof Error ? reason.message : '无法读取页面用量');
+            setError(errorMessage(reason, '无法读取页面用量'));
         },
       );
     };

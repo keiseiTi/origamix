@@ -1,3 +1,4 @@
+import { isSafePropertyKey } from '@/json';
 import { describe, expect, it } from 'vitest';
 import { HyperValueSchema } from '@/flow/hyper-value';
 
@@ -39,4 +40,11 @@ describe('flow node configuration contract', () => {
       Value.Check(HyperValueSchema, { type: 'expression', value: '1 + 2', credentials: 'host' }),
     ).toBe(false);
   });
+});
+
+it('rejects prototype path segments without rejecting ordinary property names', () => {
+  for (const key of ['__proto__', 'constructor', 'prototype'])
+    expect(isSafePropertyKey(key)).toBe(false);
+  for (const key of ['name', 'constructorName', 'prototypeId'])
+    expect(isSafePropertyKey(key)).toBe(true);
 });

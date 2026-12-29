@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useState } from 'react';
 import type { RuntimeObservation } from '@origamix/runtime';
 import {
@@ -70,9 +71,7 @@ export const usePreviewRepair = (
     try {
       await repairAgent.submit(evidence, version);
     } catch (reason) {
-      setRepairError(
-        reason instanceof Error ? reason.message : '修复请求待确认，请查看 Agent 对话。',
-      );
+      setRepairError(errorMessage(reason, '修复请求待确认，请查看 Agent 对话。'));
     } finally {
       setRepairSubmitting(false);
     }

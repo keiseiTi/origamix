@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { ToolbarTooltip } from '@/features/workspace/toolbar/toolbar-icon-button';
 import { Button, Dialog, DialogTrigger } from '@origamix/ui';
@@ -39,7 +40,7 @@ const ConversationHistory = ({ projectId, pageId, agent }: ConversationActionsPr
         });
       })
       .catch((error: unknown) => {
-        if (!disposed) setFailure(error instanceof Error ? error.message : '无法加载对话历史');
+        if (!disposed) setFailure(errorMessage(error, '无法加载对话历史'));
       });
     return () => {
       disposed = true;

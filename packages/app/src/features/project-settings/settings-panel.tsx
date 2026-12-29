@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import type { PageDestination } from '@/hooks/project-page-task';
 import { layoutPreview, applicationStartPage } from './preview-pages';
 import { SettingsEditor } from './settings-editor';
@@ -74,7 +75,7 @@ export const SettingsPanel = ({
       setMode('layout');
       setProposal(undefined);
     } catch (reason) {
-      setProposalError(reason instanceof Error ? reason.message : '配置建议无效');
+      setProposalError(errorMessage(reason, '配置建议无效'));
     }
   };
 

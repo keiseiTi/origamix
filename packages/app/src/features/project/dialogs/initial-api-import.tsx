@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useState } from 'react';
 import { emptyProjectApi, type ProjectApiDocument } from '@origamix/shared';
 import { Button, DialogHeader, DialogTitle, DialogFooter } from '@origamix/ui';
@@ -37,7 +38,7 @@ export const InitialApiImport = ({
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : '接口导入失败，请重试');
+      setError(errorMessage(e, '接口导入失败，请重试'));
     } finally {
       setBusy(false);
     }

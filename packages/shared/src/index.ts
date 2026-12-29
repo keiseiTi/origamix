@@ -1,5 +1,5 @@
 export { createElementId } from './page/element-id.ts';
-export { equalJson } from './json.ts';
+export { equalJson, isSafePropertyKey } from './json.ts';
 export { compileJsonSchema } from './json-schema.ts';
 export {
   CreateAgentRunRequestSchema,

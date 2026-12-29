@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
@@ -51,7 +52,7 @@ export const EditProjectModal = ({
           setEnabled(next.layout.enabled);
         }
       } catch (reason) {
-        if (current) setError(reason instanceof Error ? reason.message : '读取项目失败');
+        if (current) setError(errorMessage(reason, '读取项目失败'));
       }
     };
     void load();
@@ -87,7 +88,7 @@ export const EditProjectModal = ({
       );
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '保存失败，输入已保留');
+      setError(errorMessage(reason, '保存失败，输入已保留'));
     } finally {
       setBusy(false);
     }

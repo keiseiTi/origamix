@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentRun, GetPageAgentActivityResponse } from '@origamix/shared';
@@ -53,7 +54,7 @@ export const usePageAgentActivity = (projectId: string, pageId: string, active: 
             setStatus({
               scope,
               snapshot: null,
-              error: error instanceof Error ? error.message : '无法确认页面运行状态',
+              error: errorMessage(error, '无法确认页面运行状态'),
             });
         })
         .finally(() => {

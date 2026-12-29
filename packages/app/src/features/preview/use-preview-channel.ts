@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import {
@@ -124,7 +125,7 @@ export const usePreviewChannel = ({
         setError(null);
       } catch (reason) {
         if (requestGeneration !== generation.current) return;
-        const message = reason instanceof Error ? reason.message : '无法读取页面';
+        const message = errorMessage(reason, '无法读取页面');
         setError(message);
       } finally {
         if (requestGeneration === generation.current) setRefreshing(false);
@@ -198,8 +199,7 @@ export const usePreviewChannel = ({
         if (isCurrent() && result.disposition === 'accepted' && report.outcome === 'success')
           setError(null);
       } catch (reason) {
-        if (isCurrent())
-          setError(reason instanceof Error ? reason.message : '无法记录页面渲染状态');
+        if (isCurrent()) setError(errorMessage(reason, '无法记录页面渲染状态'));
       }
     },
     [projectId, runtimeService],

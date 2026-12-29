@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState } from 'react';
 import { Workflow, LayoutTemplate } from 'lucide-react';
@@ -29,7 +30,7 @@ export const ModeTools = () => {
             void editor
               .setMode(value)
               .catch((reason: unknown) =>
-                setError(reason instanceof Error ? reason.message : '切换失败，编辑内容已保留'),
+                setError(errorMessage(reason, '切换失败，编辑内容已保留')),
               )
               .finally(() => setSwitching(false));
           }}

@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useState } from 'react';
@@ -86,7 +87,7 @@ export const useProjectActions = (input: ProjectActionsInput) => {
       await installOpenedProject(result.project);
       setPendingInitialization(null);
     } catch (error) {
-      input.onError(error instanceof Error ? error.message : '初始化失败');
+      input.onError(errorMessage(error, '初始化失败'));
     } finally {
       setInitializing(false);
     }

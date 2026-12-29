@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { deferred } from '../../helpers/deferred';
 import { defaultWorkbench } from '@/store/workbench';
 const { pageTaskUpdates, useTaskNavigation, usePendingOperations } = defaultWorkbench;
 
@@ -24,14 +25,6 @@ vi.mock('@/services/schema', () => ({
   }),
 }));
 import { useAgentChat } from '@/features/page-agent/use-agent-chat';
-
-const deferred = <T,>() => {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
-};
 
 describe('Agent recovery', () => {
   beforeEach(() => {

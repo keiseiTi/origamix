@@ -8,7 +8,12 @@ import {
   runtimeCapability,
 } from './material-state';
 import type { FlowExecuteContext, LogicNodes } from './types';
-import { isFlowNodeProps, type FlowNodeProps, type RuntimeFlowNodeType } from '@origamix/shared';
+import {
+  isFlowNodeProps,
+  isSafePropertyKey,
+  type FlowNodeProps,
+  type RuntimeFlowNodeType,
+} from '@origamix/shared';
 
 import { executeHyperValue, resolveHyperContext } from './execute';
 
@@ -20,11 +25,10 @@ type NodeHandlers = {
   [T in RuntimeFlowNodeType]: (context: NodeContext<T>) => unknown;
 };
 
-const safeKey = (value: string): boolean =>
-  !['__proto__', 'prototype', 'constructor'].includes(value);
-
 const elementId = (context: Context, value: unknown): string | undefined =>
-  typeof value === 'string' && safeKey(value) && Object.hasOwn(context.engine.elements, value)
+  typeof value === 'string' &&
+  isSafePropertyKey(value) &&
+  Object.hasOwn(context.engine.elements, value)
     ? value
     : undefined;
 
@@ -47,7 +51,7 @@ const handlers: NodeHandlers = {
         id &&
         typeof setter.propName === 'string' &&
         setter.propName &&
-        safeKey(setter.propName)
+        isSafePropertyKey(setter.propName)
       ) {
         assertRuntimeField(engine, id, setter.propName, true);
         changes[id] = {
@@ -83,7 +87,7 @@ const handlers: NodeHandlers = {
     const changes: [string, unknown][] = [];
     const appChanges: [string, unknown][] = [];
     for (const setter of entries)
-      if (typeof setter.name === 'string' && setter.name && safeKey(setter.name))
+      if (typeof setter.name === 'string' && setter.name && isSafePropertyKey(setter.name))
         (setter.scope === 'app' ? appChanges : changes).push([
           setter.name,
           await executeHyperValue(context, setter.value),
@@ -99,7 +103,8 @@ const handlers: NodeHandlers = {
     const results: Promise<PromiseSettledResult<unknown>>[] = [];
     for (const setter of context.data.setters) {
       const id = elementId(context, setter.elementId);
-      if (!id || typeof setter.methodName !== 'string' || !safeKey(setter.methodName)) continue;
+      if (!id || typeof setter.methodName !== 'string' || !isSafePropertyKey(setter.methodName))
+        continue;
       assertRuntimeMethod(context.engine, id, setter.methodName);
       const values = context.engine.getContextValue(id);
       if (!values || !Object.hasOwn(values, setter.methodName)) continue;

@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { PageDeletionWarning } from '@/components/page-deletion-warning';
@@ -53,8 +54,7 @@ export const LifecycleModal = ({
         if (active) setCheck('ready');
       },
       (reason: unknown) => {
-        if (active)
-          setCheck({ error: reason instanceof Error ? reason.message : '删除检查失败，请重试' });
+        if (active) setCheck({ error: errorMessage(reason, '删除检查失败，请重试') });
       },
     );
     return () => {
@@ -74,7 +74,7 @@ export const LifecycleModal = ({
       onClose();
     } catch (reason) {
       toast.add({
-        title: reason instanceof Error ? reason.message : '操作失败，请重试',
+        title: errorMessage(reason, '操作失败，请重试'),
         type: 'error',
       });
     } finally {

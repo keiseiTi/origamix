@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useEffect, useRef, useState } from 'react';
 import { FileUp, LoaderCircle, RefreshCw, Save } from 'lucide-react';
 import { Spinner } from '@origamix/ui';
@@ -54,7 +55,7 @@ export const RevisionActions = ({
     try {
       await onSaveVersion();
     } catch (reason) {
-      onErrorChange(reason instanceof Error ? reason.message : '保存失败');
+      onErrorChange(errorMessage(reason, '保存失败'));
     } finally {
       savingVersionRef.current = false;
       setSavingVersion(false);
@@ -67,7 +68,7 @@ export const RevisionActions = ({
     try {
       await onApply();
     } catch (reason) {
-      onErrorChange(reason instanceof Error ? reason.message : '应用到项目失败');
+      onErrorChange(errorMessage(reason, '应用到项目失败'));
     } finally {
       setApplying(false);
     }
@@ -80,7 +81,7 @@ export const RevisionActions = ({
     try {
       await onReloadFromProject();
     } catch (reason) {
-      onErrorChange(reason instanceof Error ? reason.message : '重新读取项目内容失败');
+      onErrorChange(errorMessage(reason, '重新读取项目内容失败'));
     } finally {
       setReloading(false);
     }

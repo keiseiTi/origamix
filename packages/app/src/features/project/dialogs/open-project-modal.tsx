@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { toast } from '@/lib/workbench-toast';
 import {
   Button,
@@ -58,7 +59,7 @@ export const OpenProjectModal = ({
         pageDirectory: pageDirectory.trim(),
       });
     } catch (reason) {
-      toast.add({ title: reason instanceof Error ? reason.message : '初始化失败', type: 'error' });
+      toast.add({ title: errorMessage(reason, '初始化失败'), type: 'error' });
     }
   };
 

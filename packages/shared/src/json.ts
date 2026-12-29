@@ -1,3 +1,7 @@
+/** Reject prototype keys in user-defined object paths. Callers validate name syntax separately. */
+export const isSafePropertyKey = (key: string): boolean =>
+  key !== '__proto__' && key !== 'prototype' && key !== 'constructor';
+
 /** Compare JSON values independently of object key order, with reference short-circuiting. */
 export const equalJson = (left: unknown, right: unknown): boolean => {
   if (Object.is(left, right)) return true;

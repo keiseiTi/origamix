@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { projectTabId } from '@/store/workspace';
 import { useWorkbench } from '@/store/workbench';
 import type { BackendServices } from '@/services/backend';
@@ -140,8 +141,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
     };
     void restore()
       .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setFailure(error instanceof Error ? error.message : '无法恢复项目对话');
+        if (!controller.signal.aborted) setFailure(errorMessage(error, '无法恢复项目对话'));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -205,8 +205,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       setConversationId(id);
       acceptPage(items);
     } catch (error) {
-      if (!controller.signal.aborted)
-        setFailure(error instanceof Error ? error.message : '无法加载该项目对话');
+      if (!controller.signal.aborted) setFailure(errorMessage(error, '无法加载该项目对话'));
     } finally {
       if (requestInFlightRef.current === controller) requestInFlightRef.current = null;
       if (!controller.signal.aborted) setLoading(false);
@@ -228,8 +227,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
       );
       if (!controller.signal.aborted) acceptSummaries(items, true);
     } catch (error) {
-      if (!controller.signal.aborted)
-        setMoreFailure(error instanceof Error ? error.message : '无法加载更多对话');
+      if (!controller.signal.aborted) setMoreFailure(errorMessage(error, '无法加载更多对话'));
     } finally {
       moreRequest.current = null;
       if (!controller.signal.aborted) setLoadingMore(false);
@@ -262,8 +260,7 @@ export const useProjectHistory = (projectId: string, active: boolean) => {
         ),
       );
     } catch (error) {
-      if (!controller.signal.aborted)
-        setFailure(error instanceof Error ? error.message : '无法加载更早的对话');
+      if (!controller.signal.aborted) setFailure(errorMessage(error, '无法加载更早的对话'));
     } finally {
       if (requestInFlightRef.current === controller) requestInFlightRef.current = null;
       if (!controller.signal.aborted) setLoading(false);

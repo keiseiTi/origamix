@@ -1,4 +1,9 @@
-import { equalJson, getMaterialValueProp, type RuntimeMaterialMetadata } from '@origamix/shared';
+import {
+  equalJson,
+  isSafePropertyKey,
+  getMaterialValueProp,
+  type RuntimeMaterialMetadata,
+} from '@origamix/shared';
 import type { RuntimeEngine as Engine } from './types';
 import { materialSession } from './material-session';
 
@@ -91,7 +96,7 @@ export const installMaterialState = (engine: Engine, components: Record<string, 
           Object.entries(patch).filter(
             ([key, value]) =>
               !key.startsWith('om_') &&
-              !['__proto__', 'prototype', 'constructor'].includes(key) &&
+              isSafePropertyKey(key) &&
               !equalJson(previous?.[key], value),
           ),
         );

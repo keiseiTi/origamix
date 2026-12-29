@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
@@ -65,10 +66,10 @@ export const PageFormModal = ({
       onClose();
     } catch (reason) {
       if (page) {
-        setError(reason instanceof Error ? reason.message : '保存失败，请重试');
+        setError(errorMessage(reason, '保存失败，请重试'));
       } else {
         toast.add({
-          title: reason instanceof Error ? reason.message : '创建页面失败',
+          title: errorMessage(reason, '创建页面失败'),
           type: 'error',
         });
       }

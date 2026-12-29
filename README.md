@@ -31,6 +31,20 @@ Electron 窗口打开后选择一个空目录，初始化项目并创建页面�
 
 ## 第一次读代码
 
+先分清三种页面状态。Working 是当前草稿，Revision 是主动保存的版本。桌面端应用版本后才更新项目文件，Web 端从已保存版本导出源码。预览可以先看到草稿。
+
+```mermaid
+flowchart LR
+  Editor[画布编辑] --> Ops[页面操作列表]
+  Agent[页面助手] --> Ops
+  Ops --> Check[服务端校验与版本检查]
+  Check --> Working[Working 草稿]
+  Working --> Preview[Runtime 预览]
+  Working -->|保存版本| Revision[Revision]
+  Revision -->|桌面端应用| Files[项目文件]
+  Revision -->|Web 导出| Zip[源码 ZIP]
+```
+
 建议先读[从需求创建项目的测试](packages/app/test/components/project-agent/create-from-requirement.test.tsx)。它用模拟接口演示了一次完整操作，能直接看到用户点了什么、后端收到什么，以及什么时候才会开始生成。
 
 1. **创建项目。** [创建对话框](packages/app/src/features/project/dialogs/create-project-modal.tsx) 调用 `projectsService.create`。按需求创建时，先把需求存成项目会话草稿。[接口导入](packages/app/src/features/project/dialogs/initial-api-import.tsx) 使用刚创建的项目 ID。
@@ -96,6 +110,15 @@ pnpm --filter @origamix/server exec vitest run test/agent/project-agent-service.
 4. **显示结果。** [catalog-view](packages/app/src/features/material-center/catalog-view.ts) 按来源和关键词筛选物料。[列表](packages/app/src/features/material-center/index.tsx) 和[卡片](packages/app/src/features/material-center/material-card.tsx) 负责渲染与点击事件。[交互测试](packages/app/test/materials/material-center.test.tsx) 展示了切换分类后如何验证页码和操作按钮。
 
 同一功能的文件放在一起，用具体职责命名。App 跨多级目录时使用 `@/`，跨包从直接依赖的公开入口导入。类型使用 `import type` 或具名导入中的 `type`。可在根目录运行 `pnpm exec eslint packages/app/src/features/material-center` 快速检查这个例子。
+
+### 从现有功能开始扩展
+
+| 想做的改动       | 阅读顺序                                                                                                                                                                                                                                                                                   | 验证重点                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 新增内置物料     | 参考按钮的[组件](packages/materials/antd/button/index.tsx)和[配置](packages/materials/antd/button/material-config.ts)，检查[编辑器注册](packages/materials/antd/editor.ts)和[运行时入口](packages/materials/antd/runtime.ts)                                                               | 运行 `pnpm --filter @origamix/materials manifest:generate`，核对默认属性、可写字段和事件。生成文件由脚本维护。                                              |
+| 新增流程节点     | 从[节点定义](packages/shared/src/flow/flow-node-manifest.ts)中的 `condition` 跟到[属性面板](packages/editor/src/flow-editor/nodes/node-properties.tsx)、[引用校验](packages/server/src/schema/validation/flow-reference-validation.ts)和[执行器](packages/runtime/src/core/logic-nodes.ts) | [节点契约测试](packages/shared/test/flow/flow-node-manifest.test.ts)核对合法及非法配置，[执行测试](packages/runtime/test/logic-nodes.test.ts)验证运行结果。 |
+| 修改新建页面流程 | [页面表单](packages/app/src/features/project/dialogs/page-form-modal.tsx) → [客户端请求](packages/app/src/services/projects.ts) → [页面路由](packages/server/src/http/page-routes.ts) → [共享创建规则](packages/server/src/projects/shared/page-creation.ts)                               | 检查重复路径、创建失败后的状态和桌面端、Web 端的保存结果。                                                                                                  |
+| 新增项目接口字段 | [接口契约](packages/shared/src/project/api-catalog.ts) → [接口编辑表单](packages/app/src/features/api-center/forms.tsx) → [项目路由](packages/server/src/http/project-routes.ts) → [影响检查](packages/server/src/projects/shared/api-review.ts)                                           | 验证已有页面引用、保存后重新打开和[预览请求](packages/runtime/src/core/request-node.ts)。                                                                   |
 
 ## 提交前验证
 

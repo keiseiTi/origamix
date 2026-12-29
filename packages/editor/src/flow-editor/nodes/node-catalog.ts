@@ -1,20 +1,23 @@
 import { flowNodeManifests, getFlowNodeManifest } from '@origamix/shared';
 
 export const nodeKinds = flowNodeManifests.filter((node) => node.type !== 'start');
-export const getNodeDefinition = getFlowNodeManifest;
 
 /** Each insertion owns its nested drafts; never mutate the shared catalog. */
 export const defaultNodeProps = (type: string, application = false): Record<string, unknown> =>
   application && type === 'setGlobalVariable'
     ? { setters: [{ scope: 'app', name: '', value: { type: 'null', value: null } }] }
-    : structuredClone(getNodeDefinition(type)?.defaultProps ?? {});
+    : structuredClone(getFlowNodeManifest(type)?.defaultProps ?? {});
 
-export const getNodePropertySchema = (type: string, field: string): Record<string, unknown> =>
-  getNodeDefinition(type)?.propsSchema.properties?.[field] ??
-  getNodeDefinition(type)?.propsSchema.anyOf?.find(
-    (schema: { properties?: Record<string, unknown> }) => schema.properties?.[field],
-  )?.properties[field] ??
-  {};
+export const getNodePropertySchema = (type: string, field: string): Record<string, unknown> => {
+  const schema = getFlowNodeManifest(type)?.propsSchema;
+  return (
+    schema?.properties?.[field] ??
+    schema?.anyOf?.find(
+      (variant: { properties?: Record<string, unknown> }) => variant.properties?.[field],
+    )?.properties[field] ??
+    {}
+  );
+};
 
 export const getNodePropertyChoices = (type: string, field: string): string[] => {
   const schema = getNodePropertySchema(type, field);

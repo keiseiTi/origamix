@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { AgentRun } from '@origamix/shared';
@@ -70,7 +71,7 @@ export const useAgentSession = (projectId: string, pageId: string, pageKey: stri
         setHistoryReady(null);
         dispatch({
           type: 'history.failed',
-          message: error instanceof Error ? error.message : '无法加载对话记录',
+          message: errorMessage(error, '无法加载对话记录'),
         });
       }
     }

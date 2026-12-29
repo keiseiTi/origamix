@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkingSession } from './use-working-session';
 import { ApiRequestError } from '@/services/request';
 import { useBackendServices } from '@/services/context';
@@ -21,11 +22,12 @@ export const useWorkingDraft = (
     sessionRef,
     canvas,
     setCanvas,
-    loaded,
-    failure,
     setFailure,
-    dirtySession,
-    setDirtySession,
+    initial,
+    loading,
+    refreshing,
+    conflict,
+    error,
     retryLoad,
   } = useWorkingSession(projectId, pageId, readyToEdit, externalWorkingChange);
   const onWorkingCommittedRef = useRef(onWorkingCommitted);
@@ -42,7 +44,11 @@ export const useWorkingDraft = (
     try {
       await flushWorkingDraft(schemaService, sessionRef.current, readOnly, {
         onConfirmed: (working) => {
-          setDirtySession(equalJson(sessionRef.current.draft, working.schema) ? null : sessionRef);
+          // Preserve newer edits made while this save was pending.
+          setCanvas(
+            (previous) =>
+              previous && { ...previous, dirty: !equalJson(previous.schema, working.schema) },
+          );
           onWorkingCommittedRef.current?.(working.workingVersion, working);
         },
         onRecovered: () => setFailure(null),
@@ -54,12 +60,12 @@ export const useWorkingDraft = (
         setFailure({
           sessionRef,
           conflict: reason instanceof ApiRequestError && reason.status === 409,
-          message: reason instanceof Error ? reason.message : '草稿保存失败，编辑内容已保留',
+          message: errorMessage(reason, '草稿保存失败，编辑内容已保留'),
         });
       }
       throw reason;
     }
-  }, [readOnly, schemaService, sessionRef, setDirtySession, setFailure]);
+  }, [readOnly, schemaService, sessionRef, setCanvas, setFailure]);
 
   const generation = canvas?.generation;
   const onChange = (
@@ -76,9 +82,8 @@ export const useWorkingDraft = (
     )
       return;
     sessionRef.current.draft = schema;
-    setCanvas({ generation, schema });
     const dirty = !equalJson(schema, sessionRef.current.confirmedWorkingSchema);
-    setDirtySession(dirty ? sessionRef : null);
+    setCanvas({ generation, schema, dirty });
     if (!dirty) return;
     if (sessionRef.current.timer !== null) window.clearTimeout(sessionRef.current.timer);
     // A failed/ambiguous write needs an explicit flush; typing does not replay it.
@@ -130,8 +135,6 @@ export const useWorkingDraft = (
     [sessionRef],
   );
 
-  const current = loaded?.sessionRef === sessionRef ? loaded : null;
-  const initial = current?.initial ?? null;
   // A canvas mount consumes the retained draft; ordinary saves do not change
   // this identity or reset the currently mounted editor's history.
   const snapshot =
@@ -144,14 +147,14 @@ export const useWorkingDraft = (
 
   return {
     initial,
-    hasLocalEdits: dirtySession === sessionRef,
-    loading: !current,
-    refreshing: Boolean(current && current.refreshKey !== externalWorkingChange),
+    hasLocalEdits: Boolean(initial && canvas?.dirty),
+    loading,
+    refreshing,
     retryLoad,
     readLocalDraft,
     getConfirmedWorking,
-    conflict: failure?.sessionRef === sessionRef && failure.conflict,
-    error: failure?.sessionRef === sessionRef ? failure.message : (current?.error ?? null),
+    conflict,
+    error,
     flush,
     onChange,
     snapshot,

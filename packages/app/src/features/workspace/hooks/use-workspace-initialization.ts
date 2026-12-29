@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { BackendConnectionChangedError } from '@/services/request';
@@ -35,7 +36,7 @@ export const useWorkspaceInitialization = (): void => {
         if (active && request === sequence && !(error instanceof BackendConnectionChangedError))
           useWorkspaceStore
             .getState()
-            .failWorkspaceRestore(error instanceof Error ? error.message : '无法加载项目和页面');
+            .failWorkspaceRestore(errorMessage(error, '无法加载项目和页面'));
       }
     };
     const initial = window.setTimeout(() => void restore(), 0);

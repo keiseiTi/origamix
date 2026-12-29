@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { equalJson } from '@origamix/shared';
 import { useBackendServices } from '@/services/context';
@@ -46,6 +47,7 @@ export const useWorkingSession = (
   const [canvas, setCanvas] = useState<{
     generation: number;
     schema: WorkingState['schema'];
+    dirty: boolean;
   } | null>(null);
   const [loaded, setLoaded] = useState<{
     sessionRef: typeof sessionRef;
@@ -60,7 +62,6 @@ export const useWorkingSession = (
   } | null>(null);
 
   const explicitReload = useRef(false);
-  const [dirtySession, setDirtySession] = useState<typeof sessionRef | null>(null);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -144,8 +145,11 @@ export const useWorkingSession = (
         ownedSession.uncertainSchema = null;
         setFailure(null);
         ownedSession.generation += 1;
-        setCanvas({ generation: ownedSession.generation, schema: result.schema });
-        setDirtySession(null);
+        setCanvas({
+          generation: ownedSession.generation,
+          schema: result.schema,
+          dirty: false,
+        });
         ownedSession.draft = result.schema;
         ownedSession.confirmedWorkingSchema = result.schema;
         ownedSession.workingVersion = result.workingVersion;
@@ -161,7 +165,7 @@ export const useWorkingSession = (
             sessionRef,
             initial: previous?.sessionRef === sessionRef ? previous.initial : null,
             refreshKey: externalWorkingChange,
-            error: reason instanceof Error ? reason.message : '无法读取 Schema',
+            error: errorMessage(reason, '无法读取 Schema'),
           }));
       }
     };
@@ -184,8 +188,12 @@ export const useWorkingSession = (
     schemaService,
   ]);
 
+  const current = loaded?.sessionRef === sessionRef ? loaded : null;
+  const initial = current?.initial ?? null;
+  // Only remounts need the bootstrap guard. A refresh notification alone must not
+  // block edits on a canvas that is already accepting input.
   useEffect(() => {
-    if (!readyToEdit || loaded?.sessionRef !== sessionRef || !loaded.initial) return;
+    if (!readyToEdit || !initial) return;
     const ownedSession = sessionRef.current;
     const timer = window.setTimeout(() => {
       ownedSession.ready = ownedSession.active;
@@ -194,17 +202,18 @@ export const useWorkingSession = (
       window.clearTimeout(timer);
       ownedSession.ready = false;
     };
-  }, [loaded, sessionRef, readyToEdit]);
+  }, [initial, sessionRef, readyToEdit]);
 
   return {
     sessionRef,
     canvas,
     setCanvas,
-    loaded,
-    failure,
+    initial,
+    loading: !current,
+    refreshing: Boolean(current && current.refreshKey !== externalWorkingChange),
+    conflict: failure?.sessionRef === sessionRef && failure.conflict,
+    error: failure?.sessionRef === sessionRef ? failure.message : (current?.error ?? null),
     setFailure,
-    dirtySession,
-    setDirtySession,
     retryLoad: () => {
       explicitReload.current = true;
       setRetry((value) => value + 1);

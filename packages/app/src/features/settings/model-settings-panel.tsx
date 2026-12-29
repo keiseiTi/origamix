@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { toast } from '@/lib/workbench-toast';
@@ -47,7 +48,7 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
       .catch((reason: unknown) => {
         if (active)
           toast.add({
-            title: reason instanceof Error ? reason.message : '无法读取模型设置。',
+            title: errorMessage(reason, '无法读取模型设置。'),
             type: 'error',
           });
       })
@@ -82,7 +83,7 @@ export const ModelSettingsPanel = ({ hidden }: { hidden: boolean }) => {
       setApiKey('');
       setStatus('模型设置已安全保存。');
     } catch (reason) {
-      toast.add({ title: reason instanceof Error ? reason.message : '保存失败。', type: 'error' });
+      toast.add({ title: errorMessage(reason, '保存失败。'), type: 'error' });
     } finally {
       setIsSaving(false);
     }

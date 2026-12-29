@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useBackendServices } from '@/services/context';
 import { useEffect, useState } from 'react';
 import type { PageNavigationMetadata } from '@origamix/shared';
@@ -32,7 +33,7 @@ export const usePageNavigationMetadata = (projectId: string, active: boolean) =>
           if (current && sequence === identity)
             setResult({
               projectId,
-              error: reason instanceof Error ? reason.message : '无法读取项目页面列表',
+              error: errorMessage(reason, '无法读取项目页面列表'),
             });
         });
     };

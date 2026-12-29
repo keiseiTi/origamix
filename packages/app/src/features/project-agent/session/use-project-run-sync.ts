@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useWorkbench } from '@/store/workbench';
 import type { BackendServices } from '@/services/backend';
 import { useBackendServices } from '@/services/context';
@@ -82,7 +83,7 @@ export const useProjectRunSync = ({
         }
       } catch (error) {
         if (controller.signal.aborted) return;
-        setFailure(error instanceof Error ? error.message : '无法读取项目运行状态');
+        setFailure(errorMessage(error, '无法读取项目运行状态'));
       }
       timer = setTimeout(() => void poll(), 1500);
     };

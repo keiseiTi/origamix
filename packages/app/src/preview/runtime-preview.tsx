@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { Button, Spinner } from '@origamix/ui';
 import { loadRuntimeMaterials } from '@/materials/loaders';
@@ -70,7 +71,7 @@ export const RuntimePreview = ({
         if (active)
           setLoaded({
             scope,
-            error: reason instanceof Error ? reason.message : '无法加载运行物料',
+            error: errorMessage(reason, '无法加载运行物料'),
           });
       });
     return () => {

@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/error-message';
 import { InitialApiImport } from './initial-api-import';
 import { projectTabId } from '@/store/workspace';
 import { useWorkbench } from '@/store/workbench';
@@ -79,7 +80,7 @@ export const CreateProjectModal = ({
       }
     } catch (reason) {
       toast.add({
-        title: reason instanceof Error ? reason.message : '无法选择目录',
+        title: errorMessage(reason, '无法选择目录'),
         type: 'error',
       });
     }
@@ -125,7 +126,7 @@ export const CreateProjectModal = ({
       } else close();
     } catch (reason) {
       toast.add({
-        title: reason instanceof Error ? reason.message : '项目创建失败',
+        title: errorMessage(reason, '项目创建失败'),
         type: 'error',
       });
     } finally {

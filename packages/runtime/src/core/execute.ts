@@ -1,14 +1,18 @@
 import { scriptContext } from './app/script';
 import { assertRuntimeField, assertRuntimeMethod, readRuntimeState } from './material-state';
-import type { HyperValue } from '@origamix/shared';
+import { isSafePropertyKey, type HyperValue } from '@origamix/shared';
 import type { FlowExecuteContext } from './types';
 
 type Context = FlowExecuteContext<Record<string, unknown>>;
-const safe = (key: string): boolean => !['__proto__', 'prototype', 'constructor'].includes(key);
 const readPath = (source: unknown, path: string[]): unknown => {
   let value = source;
   for (const key of path) {
-    if (!safe(key) || value === null || typeof value !== 'object' || !Object.hasOwn(value, key))
+    if (
+      !isSafePropertyKey(key) ||
+      value === null ||
+      typeof value !== 'object' ||
+      !Object.hasOwn(value, key)
+    )
       throw new Error('Invalid context reference');
     value = (value as Record<string, unknown>)[key];
   }
@@ -18,7 +22,7 @@ const readPath = (source: unknown, path: string[]): unknown => {
 /** Explicit bindings share one namespace across the input picker and function parameters. */
 export const resolveHyperContext = (context: Context, reference: string): unknown => {
   const [kind, name, ...path] = reference.split('.');
-  if (!name || !safe(name) || path.some((key) => !safe(key)))
+  if (!name || !isSafePropertyKey(name) || path.some((key) => !isSafePropertyKey(key)))
     throw new Error('Invalid context reference');
   switch (kind) {
     case 'app':
@@ -84,7 +88,7 @@ export const executeHyperValue = (
       const { params, body } = hyperValue.value;
       const names = params.map((param) => param.name);
       if (
-        names.some((name) => !/^[A-Za-z_$][\w$]*$/.test(name) || !safe(name)) ||
+        names.some((name) => !/^[A-Za-z_$][\w$]*$/.test(name) || !isSafePropertyKey(name)) ||
         new Set(names).size !== names.length
       )
         throw new Error('Function parameter names must be valid and unique');
