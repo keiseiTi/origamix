@@ -1,5 +1,11 @@
 import { readRevisionHistory } from './revision-history';
 import { readAgentSnapshots, type CommittedRun } from './agent-change';
+import {
+  checkApplicationApis,
+  checkPageAssets,
+  deliveryEnvironments,
+} from '../projects/shared/project-assets';
+import { loadApi } from '../projects/desktop/load-project-api';
 import { validateDelivery } from './schema-delivery';
 import { referencesVariable } from './variable-references';
 import { isFileSchemaPage } from './schema-contracts';
@@ -165,14 +171,33 @@ export const inspectDelivery = (page: SchemaPageRef) =>
   withSchemaPageQueue(page, async (scoped) => {
     const retained = await commitsFor(scoped).recover(scoped);
     const working = retained && validateWorkingRecord(scoped, retained);
-    if (working) await validateDelivery(scoped, working.schema);
+    if (working) {
+      const manifest = isFileSchemaPage(scoped)
+        ? await new ProjectManifestStore().readManifest(scoped.projectPath)
+        : scoped.persistence?.manifest;
+      const api =
+        isFileSchemaPage(scoped) && manifest
+          ? (await loadApi(scoped.projectPath, manifest.projectId)).document
+          : await scoped.persistence?.apiDocument?.();
+      if (manifest && api) {
+        const refs = checkApplicationApis(manifest, api);
+        const slug = manifest.pages.find((p) => p.pageId === scoped.pageId)?.slug ?? scoped.pageId;
+        checkPageAssets(manifest, api, working.schema, slug, refs);
+        deliveryEnvironments(api, refs);
+      }
+      await validateDelivery(scoped, working.schema);
+    }
     const issues: string[] = [];
     if (working && working.workingHash !== working.savedSchemaHash) issues.push('草稿尚未保存');
     if (isFileSchemaPage(scoped)) {
       const target = requireCompatibleSchema(await readTargetSchema(scoped));
       const hash = hashSchema(target);
       if (working && hash !== working.savedSchemaHash)
-        issues.push(hash !== working.baselineHash ? '项目文件已被外部修改' : '已保存版本尚未应用');
+        issues.push(
+          hash !== working.baselineHash
+            ? '项目文件已被外部修改：' + (scoped.relativePath ?? scoped.slug) + '/schema.json'
+            : '已保存版本尚未应用',
+        );
       if (!working || hash !== working.workingHash) await validateDelivery(scoped, target);
     } else if (!working) throw notFound('缺少页面草稿');
     return { issues };

@@ -30,6 +30,7 @@ export const runRow = (run: Run) => {
     result,
     error,
     clarificationResponse,
+    planReview,
     resumeRequests,
   } = run;
   const details = result && { ...result, text: undefined };
@@ -40,7 +41,14 @@ export const runRow = (run: Run) => {
     status,
     createdAt,
     updatedAt,
-    document: { error, clarificationResponse, resumeRequests, result: details },
+    document: {
+      usage: run.usage,
+      planReview,
+      error,
+      clarificationResponse,
+      resumeRequests,
+      result: details,
+    },
   };
 };
 const stepRows = (run: Run) =>

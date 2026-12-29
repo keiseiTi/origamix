@@ -28,6 +28,7 @@ const stepTitles = {
 
 const stepStatus = {
   pending: '待执行',
+  skipped: '已跳过',
   running: '执行中',
   completed: '已完成',
   failed: '未完成',
@@ -92,7 +93,10 @@ export const ProjectAgentRunSteps = ({
   visible: boolean;
   disabled: boolean;
   onResume: (
-    selection?: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'>,
+    selection?: Pick<
+      ProjectAgentResume,
+      'pageId' | 'optionId' | 'message' | 'newPage' | 'skipStepId'
+    >,
   ) => void;
   onDecide: (operationId: string, decision: ProjectAgentDecision['decision']) => void;
   onOpenPage: (pageId: string, mode: 'preview' | 'edit' | 'chat', conversationId?: string) => void;
@@ -105,7 +109,13 @@ export const ProjectAgentRunSteps = ({
   const clarification = pending?.clarification ?? run.result?.clarification;
   const pageClarification = pending?.receipt?.pageClarification;
   const componentPage = pageClarification?.componentRequest && pending?.receipt;
+  const review =
+    run.status === 'awaiting_confirmation' && !run.planReview?.decision
+      ? run.planReview
+      : undefined;
+  const failed = run.steps.find((step) => step.status === 'failed');
   const retryable =
+    run.planReview?.decision !== 'reject' &&
     ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
     !run.steps.some(
       (step) =>
@@ -115,14 +125,48 @@ export const ProjectAgentRunSteps = ({
 
   return (
     <>
+      {!!run.usage?.length && (
+        <details className='text-xs text-muted-foreground'>
+          <summary className='cursor-pointer'>
+            模型用量 ·{' '}
+            {run.usage
+              .reduce((sum, item) => sum + item.inputTokens + item.outputTokens, 0)
+              .toLocaleString()}{' '}
+            tokens
+          </summary>
+          <ul className='space-y-1 py-2'>
+            {run.usage.map((entry, i) => (
+              <li className='wrap-anywhere' key={i}>
+                {
+                  {
+                    configured: '项目规划 · 已配置模型',
+                    environment: '项目规划 · 环境配置',
+                    injected: '项目规划 · 注入模型',
+                    page: '页面任务',
+                  }[entry.source]
+                }{' '}
+                {entry.stepId} · {entry.modelRef} · 输入 {entry.inputTokens} / 输出{' '}
+                {entry.outputTokens} · {entry.modelCalls} 次调用 ·{' '}
+                {(entry.durationMs / 1000).toFixed(1)} 秒
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {run.steps.length > 0 && (
         <ol className='space-y-2' aria-label='项目任务步骤'>
           {groupPages(run.steps).map((group) => {
             const first = group[0]!;
-            const current = group.find((item) => item.status !== 'completed') ?? group.at(-1)!;
+            const current =
+              group.find((item) => item.status !== 'completed' && item.status !== 'skipped') ??
+              group.at(-1)!;
             const action = first.action;
             const lastReceipt = [...group].reverse().find((item) => item.receipt)?.receipt;
-            const pageId = lastReceipt?.pageId;
+            const pageId =
+              lastReceipt?.pageId ??
+              (action && action.kind !== 'create_page' && 'pageId' in action.target
+                ? action.target.pageId
+                : undefined);
             const name =
               pages.find((item) => item.id === pageId)?.name ??
               (action?.kind === 'create_page' ? action.page.name : first.confirmation?.name);
@@ -188,6 +232,19 @@ export const ProjectAgentRunSteps = ({
                           <span>第 {step.attempt} 次重试</span>
                         ) : null}
                       </div>
+                      {review && step.action?.kind === 'create_page' && (
+                        <p className='text-xs text-muted-foreground'>/{step.action.page.slug}</p>
+                      )}
+                      {review && step.action?.kind === 'run_page_agent' && (
+                        <div className='space-y-1 wrap-anywhere'>
+                          <p>{step.action.instruction}</p>
+                          <ul className='list-inside list-disc text-xs text-muted-foreground'>
+                            {step.action.acceptance.map((item, i) => (
+                              <li key={i}>{item}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {step.confirmation && (
                         <p className='wrap-break-word'>
                           {step.confirmation.projectName} / {step.confirmation.name} · /
@@ -380,14 +437,47 @@ export const ProjectAgentRunSteps = ({
           )}
         </div>
       )}
+      {review && (
+        <div className='flex flex-wrap gap-2'>
+          <Button
+            size='sm'
+            disabled={disabled}
+            onClick={() => onDecide(review.operationId, 'approve')}
+          >
+            确认计划并生成
+          </Button>
+          <Button
+            size='sm'
+            variant='outline'
+            disabled={disabled}
+            onClick={() => onDecide(review.operationId, 'reject')}
+          >
+            放弃计划
+          </Button>
+        </div>
+      )}
+      {run.planReview?.decision === 'reject' && (
+        <p className='text-sm text-muted-foreground'>已放弃计划，可以调整需求后重新发送。</p>
+      )}
       {retryable && (
         <div className='flex flex-wrap items-center gap-2'>
           <Button size='sm' variant='outline' disabled={disabled} onClick={() => onResume()}>
             {run.steps.length ? '继续未完成步骤' : '重试'}
           </Button>
+          {run.status === 'failed' && failed && failed.kind !== 'delete_page' && (
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={disabled}
+              onClick={() => onResume({ skipStepId: failed.stepId })}
+            >
+              跳过此页并继续
+            </Button>
+          )}
           {visible &&
             (!run.steps.length ||
-              run.steps.find((step) => step.status !== 'completed')?.kind === 'run_page_agent') && (
+              run.steps.find((step) => step.status !== 'completed' && step.status !== 'skipped')
+                ?.kind === 'run_page_agent') && (
               <SwitchModelRetry
                 key={run.updatedAt}
                 disabled={disabled}

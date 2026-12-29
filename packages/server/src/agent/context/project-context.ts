@@ -12,6 +12,9 @@ export const projectContext = (runs: ProjectAgentRun[]) =>
         text: [
           item.result?.text,
           ...item.steps
+            .filter((step) => step.status === 'skipped')
+            .map((step) => '未执行：' + step.kind + ' ' + step.stepId),
+          ...item.steps
             .filter((step) => step.status === 'completed' && step.receipt)
             .map((step) => `${step.kind}: ${step.receipt?.pageId}`),
         ].join('\n'),

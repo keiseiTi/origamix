@@ -1,5 +1,5 @@
 import { createProjectReceipts } from './project-receipts';
-import { projectStepKey } from './step-identity';
+import { projectStepKey, pageRequestId } from './step-identity';
 import { createPageDelegation } from './page-delegation';
 import { nanoid } from 'nanoid';
 import type { Static } from '@sinclair/typebox';
@@ -171,7 +171,7 @@ export const createProjectAgentTools = ({
     step: Step,
     checkpoint: (step: Step) => Promise<void>,
     signal: AbortSignal,
-    onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void,
+    onUsage?: (usage: NonNullable<ProjectAgentRun['usage']>[number]) => void,
   ): Promise<Step> => {
     signal.throwIfAborted();
     const action = step.action;
@@ -192,6 +192,35 @@ export const createProjectAgentTools = ({
       prepareProjectPlan(plan, await getSettings(projectId), selectedPageId),
     execute,
     ...receipts,
+    checkSkip: async (run: ProjectAgentRun, step: Step) => {
+      const action = step.action;
+      if (action?.kind === 'create_page') {
+        const id = 'page_' + projectStepKey(run, step);
+        if ((await getSettings(run.projectId)).pages.some((p) => p.pageId === id))
+          throw conflict('页面已创建，请先继续核对结果');
+        return;
+      }
+      if (action?.kind !== 'run_page_agent') throw conflict('该步骤无法跳过');
+      const target = action.target;
+      const pageId =
+        'pageId' in target
+          ? target.pageId
+          : run.steps.find((s) => s.stepId === target.createdBy)?.receipt?.pageId;
+      if (!pageId) throw conflict('无法核对页面任务');
+      const child = await pageRuns.findByClientRequest(
+        run.projectId,
+        pageId,
+        pageRequestId(run, step),
+      );
+      if (child || step.receipt?.pageRunId) {
+        if (
+          !child ||
+          child.id !== step.receipt?.pageRunId ||
+          !(await receipts.needsNewAttempt(run, step))
+        )
+          throw conflict('页面任务结果尚未确认，请先继续核对');
+      }
+    },
     getSettings,
   };
 };

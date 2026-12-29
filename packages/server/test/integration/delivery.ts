@@ -1,5 +1,6 @@
 import { bindPatientActions, patientApi, patientServices } from '../fixtures/patients';
 import { measureProject } from './project-baseline';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises';
@@ -185,6 +186,18 @@ try {
       api,
     );
   }
+  if (api.revision) {
+    const broken = {
+      ...api,
+      services: api.services.map((service) =>
+        service.serviceId === 'clinic' ? { ...service, endpoints: [] } : service,
+      ),
+    };
+    await assert.rejects(
+      captureProjectExport(manifest, (id) => getWorkingSchemaState(references.get(id)!), broken),
+      /home.*origamix.api.json.*clinic/,
+    );
+  }
   const artifact = await prepareWebTemplate();
   const snapshot = buildProjectSnapshot(await capture(), {
     version: artifact.version,
@@ -193,6 +206,17 @@ try {
   await assert.rejects(buildProjectZip(snapshot, Buffer.from('invalid')), /校验失败/);
   const files = unzipSync(await buildProjectZip(snapshot, artifact.body));
   assert.equal(Object.hasOwn(files, 'origamix.api.json'), api.revision > 0);
+  const receipt = JSON.parse(Buffer.from(files['origamix.delivery.json']!).toString());
+  assert.deepEqual(receipt.template, snapshot.template);
+  assert.equal(receipt.apiRevision, api.revision);
+  assert.equal(receipt.pages[0].revisionId, saved.revisionId);
+  assert.equal(receipt.materials.length, items.length);
+  assert.equal(receipt.dependencies['@origamix/runtime'], artifact.version);
+  assert.ok(files['.env.example']);
+  for (const [path, bytes] of Object.entries(files)) {
+    if (path !== 'origamix.delivery.json')
+      assert.equal(receipt.files[path], createHash('sha256').update(bytes).digest('hex'), path);
+  }
   const folder = join(tmp, 'export');
   for (const [path, data] of Object.entries(files)) {
     assert.ok(path.split('/').every((p) => p !== '.' && p !== '..' && /^[a-zA-Z0-9_.-]+$/.test(p)));
@@ -208,12 +232,13 @@ try {
   assert.deepEqual(await desktop.getProjectApi(opened.project.id), api);
   const copy = desktop.listPages(opened.project.id).find((item) => item.id === page.id);
   assert.ok(copy);
-  const reopened = await getWorkingSchemaState({
+  const copyRef = {
     projectPath: folder,
     pageId: copy.id,
     slug: copy.slug,
     relativePath: copy.relativePath,
-  });
+  };
+  const reopened = await getWorkingSchemaState(copyRef);
   assert.deepEqual(reopened.schema, schema);
   assert.equal(reopened.schema.imports?.length, 2);
   const rendered = resolveRuntimePage(reopened.schema, items);
@@ -221,6 +246,35 @@ try {
   assert.ok(!JSON.stringify(rendered).includes('"bundle"'));
   assert.ok(!JSON.stringify(reopened.schema).includes('"bundle"'));
   assert.ok(Object.values(rendered.elements).some((e) => e.type === 'list'));
+  // Round-trip a real change. An external edit must block Apply, and user source must survive.
+  const home = join(folder, copy.relativePath!);
+  const entryPath = join(home, 'index.tsx');
+  const handwritten = (await readFile(entryPath, 'utf8')) + '\n// user extension\n';
+  await writeFile(entryPath, handwritten);
+  const revised = structuredClone(schema);
+  revised.elements.delivery_note = { type: 'button', props: { text: 'Delivered' } };
+  revised.layout.structure[revised.layout.root]!.push('delivery_note');
+  const edit = await retainWorkingFixture(copyRef, {
+    schema: revised,
+    baseWorkingVersion: reopened.workingVersion,
+  });
+  await saveWorkingRevision(copyRef, edit.workingVersion);
+  const latest = await getWorkingSchemaState(copyRef);
+  const apply = () =>
+    createProjectApplyService(new ProjectRepository(target)).apply(opened.project.id, copy.id, {
+      expectedRevisionId: latest.revisionId,
+      expectedWorkingVersion: latest.workingVersion,
+      clientRequestId: 'apply_reopened',
+    });
+  const targetFile = join(home, 'schema.json');
+  const baseline = await readFile(targetFile);
+  await writeFile(targetFile, JSON.stringify(initial.schema));
+  await assert.rejects(apply(), /home\/schema.json/);
+  assert.deepEqual(JSON.parse(await readFile(targetFile, 'utf8')), initial.schema);
+  await writeFile(targetFile, baseline);
+  await apply();
+  assert.deepEqual(JSON.parse(await readFile(targetFile, 'utf8')), revised);
+  assert.equal(await readFile(entryPath, 'utf8'), handwritten);
   // Keep TypeScript caches in the temporary project. Resolve only declared dependencies.
   const pkg = JSON.parse(await readFile(join(folder, 'package.json'), 'utf8'));
   const run = (args: string[]) =>
@@ -231,12 +285,28 @@ try {
     });
   if (process.argv.includes('--registry')) run(['install', '--ignore-workspace']);
   else {
-    const overrides = Object.fromEntries(
+    const overrides: Record<string, string> = Object.fromEntries(
       Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).map((name) => [
         name,
         'link:' + join(template, 'node_modules', name),
       ]),
     );
+    if (process.argv.includes('--packed')) {
+      // Keep third-party dependencies offline. Install all Origamix packages from public tarballs.
+      for (const name of ['shared', 'runtime', 'materials']) {
+        const version = pkg.dependencies['@origamix/' + name];
+        const archive = join(
+          template,
+          '../../release/npm',
+          'origamix-' + name + '-' + version + '.tgz',
+        );
+        overrides['@origamix/' + name] = 'file:' + archive;
+        const source = join(template, '..', name);
+        const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+        for (const key of Object.keys(manifest.dependencies ?? {}))
+          overrides[key] ??= 'link:' + join(source, 'node_modules', key);
+      }
+    }
     await writeFile(join(folder, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }));
     run(['install', '--offline', '--no-frozen-lockfile']);
   }
@@ -324,7 +394,11 @@ try {
   }
   console.log(
     'Project delivery passed',
-    process.argv.includes('--registry') ? 'registry' : 'workspace dependencies',
+    process.argv.includes('--registry')
+      ? 'registry'
+      : process.argv.includes('--packed')
+        ? 'release tarballs'
+        : 'workspace dependencies',
   );
 } finally {
   source.close();

@@ -86,7 +86,8 @@ export const retryDelegatedPageRun = async (
   if (!current()) return;
   if (
     !['failed', 'interrupted', 'cancelled'].includes(run.status) ||
-    run.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId !== retryRunId
+    run.steps.find((step) => step.status !== 'completed' && step.status !== 'skipped')?.receipt
+      ?.pageRunId !== retryRunId
   )
     throw new Error('页面任务已更新，请查看最新状态');
   await sendProjectRunAction(

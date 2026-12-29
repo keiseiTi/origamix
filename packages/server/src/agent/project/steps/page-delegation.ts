@@ -170,7 +170,7 @@ export const createPageDelegation = ({
     action: PageAction,
     checkpoint: (step: Step) => Promise<void>,
     signal: AbortSignal,
-    onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void,
+    onUsage?: (usage: NonNullable<ProjectAgentRun['usage']>[number]) => void,
   ): Promise<Step> => {
     const { projectId } = run;
     const target = action.target;
@@ -204,7 +204,16 @@ export const createPageDelegation = ({
         if (!retained) throw notFound('页面运行记录不存在');
         child = retained;
       }
-      onUsage?.(child);
+      onUsage?.({
+        pageRunId: child.id,
+        stepId: step.stepId,
+        source: 'page',
+        modelRef: child.modelRef,
+        inputTokens: child.inputTokens,
+        outputTokens: child.outputTokens,
+        modelCalls: child.modelCalls,
+        durationMs: child.durationMs ?? 0,
+      });
       return resolvePageResult(step, child);
     } finally {
       signal.removeEventListener('abort', cancel);

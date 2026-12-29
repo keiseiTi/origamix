@@ -16,6 +16,7 @@ export const ProjectAgentStartSchema = Type.Object(
   {
     projectId,
     clientRequestId: id,
+    reviewPlan: Type.Optional(Type.Boolean()),
     conversationId: Type.Optional(id),
     message: text,
   },
@@ -93,6 +94,8 @@ export const ProjectAgentResumeSchema = Type.Object(
     runId: id,
     submissionId: id,
     expectedPageRunId: Type.Optional(id),
+    skipStepId: Type.Optional(id),
+    expectedUpdatedAt: Type.Optional(timestamp),
     pageId: Type.Optional(pageId),
     newPage: Type.Optional(newPage),
     optionId: Type.Optional(id),
@@ -177,6 +180,7 @@ export const ProjectAgentStepSchema = Type.Object(
     ]),
     status: Type.Union([
       Type.Literal('pending'),
+      Type.Literal('skipped'),
       Type.Literal('running'),
       Type.Literal('completed'),
       Type.Literal('failed'),
@@ -223,6 +227,26 @@ export const ProjectAgentStepSchema = Type.Object(
   strict,
 );
 
+const tokenCount = Type.Integer({ minimum: 0 });
+const usageEntry = Type.Object(
+  {
+    modelRef: Type.String({ maxLength: 256 }),
+    source: Type.Union([
+      Type.Literal('configured'),
+      Type.Literal('environment'),
+      Type.Literal('injected'),
+      Type.Literal('page'),
+    ]),
+    pageRunId: Type.Optional(id),
+    stepId: Type.Optional(id),
+    inputTokens: tokenCount,
+    outputTokens: tokenCount,
+    modelCalls: tokenCount,
+    durationMs: tokenCount,
+  },
+  strict,
+);
+
 export const ProjectAgentRunSchema = Type.Object(
   {
     runId: id,
@@ -241,6 +265,16 @@ export const ProjectAgentRunSchema = Type.Object(
     result: Type.Optional(ProjectAgentResultSchema),
     error: Type.Optional(Type.String()),
     steps: Type.Array(ProjectAgentStepSchema),
+    usage: Type.Optional(Type.Array(usageEntry)),
+    planReview: Type.Optional(
+      Type.Object(
+        {
+          operationId: id,
+          decision: Type.Optional(Type.Union([Type.Literal('approve'), Type.Literal('reject')])),
+        },
+        strict,
+      ),
+    ),
     clarificationResponse: Type.Optional(
       Type.Object(
         { submissionId: id, pageId: Type.Optional(pageId), message: Type.Optional(text) },

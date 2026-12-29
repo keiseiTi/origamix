@@ -25,6 +25,9 @@ export const createProjectResume = (
           body.message,
           newPage?.name,
           newPage?.slug,
+          ...(body.skipStepId || body.expectedUpdatedAt
+            ? [body.skipStepId, body.expectedUpdatedAt]
+            : []),
           ...(body.expectedPageRunId ? [body.expectedPageRunId] : []),
         ]),
       )
@@ -36,12 +39,17 @@ export const createProjectResume = (
     }
     if ((run.resumeRequests?.length ?? 0) >= 100) throw conflict('此运行的继续次数已达上限');
 
+    if (run.planReview?.decision === 'reject') throw conflict('应用计划已放弃');
+    if (body.expectedUpdatedAt && run.updatedAt !== body.expectedUpdatedAt)
+      throw conflict('项目运行已变化，请刷新后重试');
     if (run.steps.some((step) => step.confirmation?.decision === 'reject'))
       throw conflict('该删除请求已拒绝');
     if (!['awaiting_clarification', 'failed', 'interrupted', 'cancelled'].includes(run.status))
       throw conflict('项目运行当前无法继续');
     if (body.expectedPageRunId) {
-      const current = run.steps.find((step) => step.status !== 'completed');
+      const current = run.steps.find(
+        (step) => step.status !== 'completed' && step.status !== 'skipped',
+      );
       if (
         current?.kind !== 'run_page_agent' ||
         current.receipt?.pageRunId !== body.expectedPageRunId ||
@@ -91,8 +99,44 @@ const prepareResumedRun = async (
   const message = body.message?.trim();
   let steps = run.steps;
   let clarificationResponse = run.clarificationResponse;
-  const pending = steps.find((step) => step.status !== 'completed');
-  if (run.status === 'awaiting_clarification' && !pending && run.result?.clarification) {
+  const pending = steps.find((step) => step.status !== 'completed' && step.status !== 'skipped');
+  if (body.skipStepId) {
+    if (
+      run.status !== 'failed' ||
+      pending?.status !== 'failed' ||
+      pending.stepId !== body.skipStepId ||
+      !body.expectedUpdatedAt ||
+      pageId ||
+      newPage ||
+      optionId ||
+      body.message ||
+      !tools ||
+      !tools.canRetry(pending) ||
+      pending.kind === 'delete_page'
+    )
+      throw conflict('只能跳过当前失败的页面，请刷新后核对');
+    await tools.checkSkip(run, pending);
+    const pageTarget = (step: ProjectAgentRun['steps'][number]) => {
+      if (step.action?.kind !== 'run_page_agent') return;
+      const { target } = step.action;
+      return 'pageId' in target
+        ? target.pageId
+        : steps.find((item) => item.stepId === target.createdBy)?.receipt?.pageId;
+    };
+    const skippedPage = pageTarget(pending);
+    steps = steps.map((step) =>
+      step === pending ||
+      (step.status === 'pending' &&
+        (step.dependsOn.includes(pending.stepId) ||
+          (skippedPage && pageTarget(step) === skippedPage)))
+        ? {
+            ...step,
+            status: 'skipped',
+            message: step === pending ? pending.message : '已跳过此页的后续生成步骤',
+          }
+        : step,
+    );
+  } else if (run.status === 'awaiting_clarification' && !pending && run.result?.clarification) {
     const candidates = run.result.clarification.candidatePageIds;
     if (!pageId && !message) throw invalid('请选择页面或提供补充说明');
     if (pageId && candidates?.length && !candidates.includes(pageId))

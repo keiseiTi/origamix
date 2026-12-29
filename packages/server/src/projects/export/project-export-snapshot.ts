@@ -1,5 +1,9 @@
-import { checkApplicationApis, checkPageAssets } from '../shared/project-assets';
-import { materialFiles, projectFile } from '../../materials/install';
+import {
+  checkApplicationApis,
+  checkPageAssets,
+  deliveryEnvironments,
+} from '../shared/project-assets';
+import { materialFiles, projectFile, materialLock } from '../../materials/install';
 import { createHash } from 'node:crypto';
 import {
   resolveProjectStack,
@@ -26,14 +30,30 @@ export const captureProjectExport = async (
   api: ProjectApiDocument = emptyProjectApi(manifest.projectId),
 ) => {
   if (api.projectId !== manifest.projectId) throw invalid('项目 API 归属不一致');
-  checkApplicationApis(manifest, api);
+  const refs = checkApplicationApis(manifest, api);
+  const versions: ProjectExportSnapshot['delivery']['pages'] = [];
   const pages: { slug: string; schema: OrigamixPageSchema }[] = [];
   const unsaved: { pageId: string; name: string }[] = [];
   for (const [index, page] of manifest.pages.entries()) {
-    const working = await readPage(page.pageId, index);
+    const working = await readPage(page.pageId, index).catch((error: unknown) => {
+      if (error instanceof ApiError && error.statusCode === 422)
+        throw invalid(
+          'src/' + manifest.pageDirectory + '/' + page.slug + '/schema.json · ' + error.message,
+        );
+      throw error;
+    });
     if (working.workingHash !== working.savedSchemaHash)
       unsaved.push({ pageId: page.pageId, name: page.name });
-    else pages.push({ slug: page.slug, schema: working.schema });
+    else {
+      pages.push({ slug: page.slug, schema: working.schema });
+      versions.push({
+        pageId: page.pageId,
+        slug: page.slug,
+        revisionId: working.revisionId,
+        workingVersion: working.workingVersion,
+        schemaHash: working.savedSchemaHash,
+      });
+    }
   }
   if (unsaved.length)
     throw new ApiError(
@@ -42,12 +62,22 @@ export const captureProjectExport = async (
       409,
       { unsavedPages: unsaved },
     );
-  for (const page of pages) checkPageAssets(manifest, api, page.schema, page.slug);
-  return { manifest, pages, ...(api.revision ? { api } : {}) };
+  for (const page of pages) checkPageAssets(manifest, api, page.schema, page.slug, refs);
+  return {
+    manifest,
+    pages,
+    delivery: {
+      pages: versions,
+      apiRevision: api.revision,
+      environments: deliveryEnvironments(api, refs),
+      materials: (manifest.installedMaterials ?? []).map(materialLock),
+    },
+    ...(api.revision ? { api } : {}),
+  };
 };
 
 export const buildProjectSnapshot = (
-  { manifest, pages, api }: Awaited<ReturnType<typeof captureProjectExport>>,
+  { manifest, pages, api, delivery }: Awaited<ReturnType<typeof captureProjectExport>>,
   template: ProjectExportSnapshot['template'],
 ): ProjectExportSnapshot => {
   const code = manifest.code;
@@ -64,5 +94,5 @@ export const buildProjectSnapshot = (
   for (const item of manifest.installedMaterials ?? [])
     for (const asset of materialFiles(item)) files.push(file(asset.path, asset.text));
   files.push(file('origamix.project.json', `${JSON.stringify(projectFile(manifest), null, 2)}\n`));
-  return { projectId: manifest.projectId, code, template, files };
+  return { projectId: manifest.projectId, code, template, delivery, files };
 };

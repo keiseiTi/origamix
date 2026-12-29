@@ -95,6 +95,7 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
         <CreateProjectModal
           key={'create:' + key}
           isOpen={isHomeProjectModalOpen}
+          onSelectPage={pages.selectPage}
           onClose={() => setIsHomeProjectModalOpen(false)}
         />
       </TooltipProvider>

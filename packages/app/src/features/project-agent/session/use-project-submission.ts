@@ -69,6 +69,10 @@ export const useProjectSubmission = (
     const body = previous ?? {
       projectId,
       clientRequestId: nanoid(),
+      ...(workbench.useWorkspaceStore.getState().projects.find((p) => p.id === projectId)?.pages
+        .length === 0
+        ? { reviewPlan: true }
+        : {}),
       conversationId: conversationId ?? undefined,
       message,
     };
@@ -150,19 +154,30 @@ export const useProjectSubmission = (
 
   const resume = async (
     runId: string,
-    selection: Pick<ProjectAgentResume, 'pageId' | 'optionId' | 'message' | 'newPage'> = {},
+    selection: Pick<
+      ProjectAgentResume,
+      'pageId' | 'optionId' | 'message' | 'newPage' | 'skipStepId'
+    > = {},
   ) => {
     const previous = runs.find((item) => item.runId === runId);
     if (!previous || pendingAction) return;
     const expectedPageRunId =
       previous.status === 'awaiting_clarification'
         ? undefined
-        : previous.steps.find((step) => step.status !== 'completed')?.receipt?.pageRunId;
+        : previous.steps.find((step) => step.status !== 'completed' && step.status !== 'skipped')
+            ?.receipt?.pageRunId;
     await runAction({
       kind: 'resume',
       before: previous.updatedAt,
       inFlight: false,
-      input: { projectId, runId, submissionId: nanoid(), expectedPageRunId, ...selection },
+      input: {
+        projectId,
+        runId,
+        submissionId: nanoid(),
+        expectedPageRunId,
+        expectedUpdatedAt: previous.updatedAt,
+        ...selection,
+      },
     });
   };
 

@@ -14,6 +14,8 @@ export const createProjectDecide = (
     await authorize(projectId);
     const retained = await repository.get(projectId, runId);
     if (
+      (retained?.planReview?.operationId === operationId &&
+        retained.planReview.decision === decision) ||
       retained?.steps.some(
         (step) =>
           step.confirmation?.operationId === operationId && step.confirmation.decision === decision,
@@ -24,6 +26,30 @@ export const createProjectDecide = (
     try {
       const run = await repository.get(projectId, runId);
       if (!run) throw notFound('项目运行记录不存在');
+      if (run.planReview?.operationId === operationId) {
+        if (run.planReview.decision === decision) {
+          release();
+          return run;
+        }
+        if (
+          run.planReview.decision ||
+          run.status !== 'awaiting_confirmation' ||
+          !run.steps.length ||
+          run.steps.some((step) => step.status !== 'pending')
+        )
+          throw conflict('应用计划已变化，请刷新后核对');
+        const next: ProjectAgentRun = {
+          ...run,
+          planReview: { operationId, decision },
+          status: decision === 'approve' ? 'running' : 'cancelled',
+          updatedAt: nextUpdatedAt(run),
+        };
+        task.controller.signal.throwIfAborted();
+        await checkpoint(next, run);
+        if (next.status === 'running') void execute(next, [], task).finally(complete);
+        else release();
+        return next;
+      }
       const step = run.steps.find((item) => item.confirmation?.operationId === operationId);
       const confirmation = step?.confirmation;
       if (!step || !confirmation) throw notFound('删除确认不存在或已失效');

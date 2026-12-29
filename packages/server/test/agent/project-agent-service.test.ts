@@ -552,6 +552,28 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
     expect((await getWorkingSchemaState(targetPage)).workingVersion).toBe(
       beforeResume.workingVersion,
     );
+    const manual = await applyWorkingSchemaOperations(targetPage, {
+      baseWorkingVersion: beforeResume.workingVersion,
+      operations: [
+        {
+          operation: 'updateElementProps',
+          elementId: beforeResume.schema.layout.root,
+          set: { padding: 32 },
+        },
+      ],
+    });
+    await service.resume({
+      ...intent,
+      submissionId: 'skip_failed_child',
+      skipStepId: 'edit',
+      expectedUpdatedAt: (await read()).updatedAt,
+      expectedPageRunId: rejected.pageRunId,
+    });
+    await expect.poll(read).toMatchObject({
+      status: 'completed',
+      steps: [{ status: 'completed' }, { status: 'skipped' }],
+    });
+    expect((await getWorkingSchemaState(targetPage)).workingHash).toBe(manual.workingHash);
     expect(createPage).toHaveBeenCalledOnce();
     return;
   }
@@ -566,6 +588,17 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
   expect(createPage).toHaveBeenCalledOnce();
   expect(startPage).toHaveBeenCalledTimes(4);
   const completed = await read();
+  expect(completed.usage?.[0]).toMatchObject({
+    modelRef: 'fake/deterministic',
+    source: 'injected',
+  });
+  const childUsage = completed.usage?.filter((entry) => entry.pageRunId);
+  // The first admission failed before creating a child. Duplicate resumes must not add usage.
+  expect(childUsage?.map((entry) => entry.pageRunId)).toEqual([
+    failed.pageRunId,
+    waiting.pageRunId,
+    receipt.pageRunId,
+  ]);
   expect(completed.steps[1]?.receipt).toMatchObject({ pageId, saveState: 'draft' });
   const rows = database.orm
     .select({
@@ -753,4 +786,116 @@ it('requires a current deletion confirmation and deduplicates the approved opera
   expect(projects.getPage(projectId, page.id)).toBeUndefined();
   expect((await read()).steps[1]).toMatchObject({ status: 'completed' });
   expect(deletePage).toHaveBeenCalledTimes(2);
+});
+
+it('retains plan review across reload and skips only a failed page and its dependants', async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), 'om-review-'));
+  const database = new ApplicationDatabase(':memory:');
+  const projects = new ProjectRepository(database);
+  const ps = new ProjectService(
+    projects,
+    fileURLToPath(new URL('../../../template', import.meta.url)),
+  );
+  ps.registerGrant('root', directory);
+  const { id: projectId } = await ps.createProject({
+    directoryGrantId: 'root',
+    name: 'Test',
+    code: 'plan',
+  });
+  const create = vi.fn(ps.createPage.bind(ps));
+  const startChild = vi.fn();
+  const open = () =>
+    createProjectAgentService({
+      authorize: ps.getSettings,
+      repository: sqliteProjectAgentRepository(database),
+      answer: async () => ({
+        text: '计划',
+        plan: [
+          { kind: 'create_page', stepId: 'first', page: { slug: 'first', name: 'First' } },
+          { kind: 'create_page', stepId: 'second', page: { slug: 'second', name: 'Second' } },
+          {
+            kind: 'run_page_agent',
+            stepId: 'edit',
+            target: { createdBy: 'second' },
+            instruction: 'edit',
+            acceptance: [],
+          },
+          { kind: 'create_page', stepId: 'third', page: { slug: 'third', name: 'Third' } },
+        ],
+      }),
+      tools: createProjectAgentTools({
+        getSettings: ps.getSettings,
+        createPage: create,
+        resolvePage: fileSchemaPageResolver(projects),
+        pageAgent: { start: startChild, cancel: vi.fn() },
+        pageRuns: new AgentRunRepository(database),
+      }),
+    });
+  let service = open();
+  onTestFinished(async () => {
+    await service.shutdown();
+    database.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const start = async (runId: string) => {
+    await service.start({
+      projectId,
+      clientRequestId: runId,
+      reviewPlan: true,
+      message: '创建应用',
+    });
+    const read = () => service.getRun(projectId, runId);
+    await expect.poll(read).toMatchObject({ status: 'awaiting_confirmation' });
+    const operationId = (await read()).planReview!.operationId;
+    return { read, operationId, projectId, runId };
+  };
+  const rejected = await start('reject');
+  await service.decide({ ...rejected, decision: 'reject' });
+  await expect(service.resume({ ...rejected, submissionId: 'bypass' })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  const plan = await start('approve');
+  await service.shutdown();
+  service = open();
+  expect(create).not.toHaveBeenCalled();
+  await expect(service.resume({ ...plan, submissionId: 'bypass' })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  create.mockImplementationOnce(ps.createPage.bind(ps)).mockRejectedValueOnce(conflict('模拟失败'));
+  await service.decide({ ...plan, decision: 'approve' });
+  await expect.poll(plan.read).toMatchObject({ status: 'failed' });
+  const skip = {
+    projectId,
+    runId: plan.runId,
+    submissionId: 'skip',
+    skipStepId: 'second',
+    expectedUpdatedAt: (await plan.read()).updatedAt,
+  };
+  await expect(service.resume({ ...skip, skipStepId: 'first' })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  await expect(service.resume({ ...skip, expectedUpdatedAt: 'stale' })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  await service.resume(skip);
+  await expect.poll(plan.read).toMatchObject({
+    status: 'completed',
+    steps: [
+      { status: 'completed' },
+      { status: 'skipped' },
+      { status: 'skipped' },
+      { status: 'completed' },
+    ],
+  });
+  await service.resume(skip);
+  expect(startChild).not.toHaveBeenCalled();
+  expect(create).toHaveBeenCalledTimes(3);
+  expect(
+    ps
+      .listPages(projectId)
+      .map((p) => p.slug)
+      .sort(),
+  ).toEqual(['first', 'third']);
 });

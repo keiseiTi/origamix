@@ -4,7 +4,7 @@ import { invalid } from '../errors';
 import { validateWritableSchema } from './validation/schema-validation';
 
 export const validateDelivery = async (page: SchemaPageRef, schema: OrigamixPageSchema) => {
-  await validateWritableSchema(page, schema, new Set(Object.keys(schema.flows)));
+  await validateWritableSchema(page, schema, new Set(Object.keys(schema.flows)), undefined, true);
   for (const [flowId, flow] of Object.entries(schema.flows)) {
     for (const node of Object.values(flow.nodes)) {
       const contract = node.props.apiContract;

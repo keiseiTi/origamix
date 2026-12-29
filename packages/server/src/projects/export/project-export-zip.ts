@@ -26,19 +26,53 @@ const templateFiles = async (bytes: Buffer, code: string) => {
   if (!manifest || !files.has('index.html')) throw new Error('模板缺少项目入口');
   const pkg = JSON.parse(Buffer.from(manifest).toString('utf8'));
   files.set('package.json', Buffer.from(`${JSON.stringify({ ...pkg, name: code }, null, 2)}\n`));
-  return files;
+  return { files, pkg };
 };
 
 export const buildProjectZip = async (snapshot: ProjectExportSnapshot, template: Buffer) => {
   if (sha256(template) !== snapshot.template.sha256) throw new Error('模板 ZIP 校验失败');
-  const files = await templateFiles(template, snapshot.code);
+  const { files, pkg } = await templateFiles(template, snapshot.code);
+  for (const name of ['@origamix/runtime', '@origamix/materials', '@origamix/shared']) {
+    if (
+      typeof pkg.dependencies?.[name] !== 'string' ||
+      pkg.dependencies[name] !== snapshot.template.version ||
+      !/^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(pkg.dependencies[name])
+    )
+      throw new Error('package.json 缺少固定发布版本：' + name);
+  }
+  const paths = new Set([...files.keys()].map((p) => p.toLowerCase()));
+  const add = (path: string, bytes: Uint8Array) => {
+    if (paths.has(path.toLowerCase())) throw new Error('导出路径冲突：' + path);
+    paths.add(path.toLowerCase());
+    files.set(path, bytes);
+  };
   for (const file of snapshot.files) {
     validatePath(file.path);
-    if (files.has(file.path)) throw new Error(`导出路径冲突：${file.path}`);
     const bytes = Buffer.from(file.text);
     if (sha256(bytes) !== file.sha256) throw new Error(`导出文件校验失败：${file.path}`);
-    files.set(file.path, bytes);
+    add(file.path, bytes);
   }
+  const environments = snapshot.delivery.environments;
+  add(
+    '.env.example',
+    Buffer.from(
+      '# VITE_ORIGAMIX_API_ENV: ' +
+        environments.join(', ') +
+        '\nVITE_ORIGAMIX_API_ENV=' +
+        (environments.length === 1 ? environments[0] : '') +
+        '\n',
+    ),
+  );
+  const record = {
+    version: 1,
+    projectId: snapshot.projectId,
+    template: snapshot.template,
+    ...snapshot.delivery,
+    dependencies: pkg.dependencies,
+    devDependencies: pkg.devDependencies,
+    files: Object.fromEntries(Array.from(files, ([path, bytes]) => [path, sha256(bytes)])),
+  };
+  add('origamix.delivery.json', Buffer.from(JSON.stringify(record, null, 2) + '\n'));
   return new Promise<Buffer>((resolve, reject) => {
     zip(Object.fromEntries(files), (error, bytes) => {
       if (error) reject(error);

@@ -65,6 +65,7 @@ export const openModelSettings = async (
   const hasKey = (provider: string) => saved.has(provider) || Boolean(fallback(provider));
   const snapshot = ({ provider, model }: Selection, config?: ProviderConfig) => {
     return {
+      source: config ? ('configured' as const) : ('environment' as const),
       modelRef: `${provider}/${model}`,
       engine: createPageAgentEngine(async (id) => {
         if (id !== provider) return undefined;

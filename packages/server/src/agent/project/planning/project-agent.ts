@@ -2,6 +2,7 @@ import { summarizeApi, type ReadCatalog } from '../../tools/project-api';
 import { createPlanningTools, projectApplicationSummary } from './planning-tools';
 import { projectPlanningBudget, RunBudgetController } from '../../model/run-budget';
 import {
+  type ProjectAgentRun,
   type ProjectAgentPlan,
   isProjectAgentResult,
   type ProjectAgentResult,
@@ -35,15 +36,20 @@ export const createProjectAgent =
   (input: {
     getProjectApi?: ReadCatalog;
     getSettings: (projectId: string) => Promise<ProjectSettings>;
-    getModel: () => Promise<{ engine: AgentEngine; modelRef: string }>;
+    getModel: () => Promise<{
+      engine: AgentEngine;
+      modelRef: string;
+      source?: 'configured' | 'environment';
+    }>;
     budget: RunBudget;
   }) =>
   async (
     request: {
       projectId: string;
       message: string;
+      reviewPlan?: boolean;
       selectedPageId?: string;
-      onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void;
+      onUsage?: (usage: NonNullable<ProjectAgentRun['usage']>[number]) => void;
       history: { role: 'user' | 'assistant'; text: string }[];
     },
     signal: AbortSignal,
@@ -52,7 +58,7 @@ export const createProjectAgent =
     const settings = await input.getSettings(request.projectId);
     signal.throwIfAborted();
     const budget = new RunBudgetController(projectPlanningBudget(input.budget));
-    const { engine, modelRef } = await input.getModel();
+    const { engine, modelRef, source } = await input.getModel();
     let text: string;
 
     const planning = createPlanningTools(
@@ -65,7 +71,10 @@ export const createProjectAgent =
     try {
       const answer = await engine.run({
         modelId: modelRef,
-        systemPrompt,
+        systemPrompt: request.reviewPlan
+          ? systemPrompt +
+            '\n如果用户请求创建应用，先用 submit_project_plan 提交可预览的核心页面计划，最多 8 步，每页配对 create_page 与 run_page_agent，写明验收条件。等待用户确认，不能声称已执行。'
+          : systemPrompt,
         prompt: JSON.stringify({
           projectName: settings.name,
           pages: settings.pages,
@@ -92,7 +101,15 @@ export const createProjectAgent =
         throw new ApiError(redactAgentMessage(error.message), error.code === 'TIMEOUT' ? 504 : 422);
       throw error;
     } finally {
-      request.onUsage?.(budget.snapshot());
+      const { inputTokens, outputTokens, modelCalls, durationMs } = budget.snapshot();
+      request.onUsage?.({
+        modelRef,
+        source: source ?? 'injected',
+        inputTokens,
+        outputTokens,
+        modelCalls,
+        durationMs,
+      });
     }
     signal.throwIfAborted();
 

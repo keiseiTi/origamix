@@ -1,4 +1,8 @@
-import { checkPageAssets, checkApplicationApis } from '../projects/shared/project-assets';
+import {
+  checkPageAssets,
+  checkApplicationApis,
+  deliveryEnvironments,
+} from '../projects/shared/project-assets';
 import { loadApi } from '../projects/desktop/load-project-api';
 import { withProjectActivity } from '../projects/project-activity';
 import { ProjectManifestStore } from '../projects/desktop/project-manifest-store';
@@ -25,7 +29,7 @@ import {
   fileSchemaPageResolver,
 } from './schema-service';
 import { type FileSchemaPageRef } from './schema-contracts';
-import { validateProjectPageAgainstMaterials } from './validation/material-validation';
+import { validateDelivery } from './schema-delivery';
 import { TargetSchemaStore } from './target-schema-store';
 
 interface ApplyReceipt extends ApplyPageResult {
@@ -74,7 +78,10 @@ export class ProjectApplyService {
       return await this.targets.read(page);
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
-        throw conflict('页面目标 Schema 路径已变化或文件不存在，请检查项目页面路径');
+        throw conflict(
+          '页面目标 Schema 路径已变化或文件不存在，请检查项目页面路径：' +
+            (page.relativePath ?? page.slug),
+        );
       throw error;
     }
   }
@@ -166,16 +173,18 @@ export class ProjectApplyService {
           const targetSchema = await this.readTarget(page);
           const targetHash = hashSchema(targetSchema);
           if (targetHash !== working.baselineHash && targetHash !== working.schemaHash)
-            throw conflict('项目文件已变化，请重新读取后再应用');
-          const validation = await validateProjectPageAgainstMaterials(
-            page.projectPath,
-            working.schema,
-          );
-          if (!validation.valid)
-            throw invalid(validation.errors[0]?.message ?? 'Schema 物料校验失败');
+            throw conflict(
+              '项目文件已变化，请重新读取后再应用：src/' +
+                projectManifest.pageDirectory +
+                '/' +
+                page.slug +
+                '/schema.json',
+            );
           const api = (await loadApi(page.projectPath, projectId)).document;
-          checkApplicationApis(projectManifest, api);
-          checkPageAssets(projectManifest, api, working.schema, page.slug);
+          const refs = checkApplicationApis(projectManifest, api);
+          checkPageAssets(projectManifest, api, working.schema, page.slug, refs);
+          deliveryEnvironments(api, refs);
+          await validateDelivery(page, working.schema);
           if (api.revision) {
             if (!this.options.publishApi) throw invalid('请通过项目服务应用 API');
             await this.options.publishApi(page.projectPath, projectId, api.revision, async () => {
@@ -190,7 +199,13 @@ export class ProjectApplyService {
           if (targetHash !== working.schemaHash)
             await this.targets.write(page, working.schema, async () => {
               if (hashSchema(await this.readTarget(page)) !== targetHash)
-                throw conflict('项目文件已变化，请重新读取后再应用');
+                throw conflict(
+                  '项目文件已变化，请重新读取后再应用：src/' +
+                    projectManifest.pageDirectory +
+                    '/' +
+                    page.slug +
+                    '/schema.json',
+                );
             });
           await this.options.afterStage?.('target');
           const verified = await this.targets.read(page);

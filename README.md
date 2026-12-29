@@ -2,7 +2,7 @@
 
 用对话和画布搭建 React 应用。比如做一个患者管理页，可以让项目助手建页，在编辑器里调整查询表单和表格，再通过逻辑流连接按钮、弹窗和接口。交付的是可独立安装、运行和部署的 React 源码。
 
-[快速开始](site/docs/start/first-page.md) · [患者管理实战](site/docs/tutorial/index.md) · [架构设计](site/docs/architecture/index.md) · [扩展开发](site/docs/extend/index.md) · [开发与贡献](site/docs/contribute/index.md)
+[版本记录](CHANGELOG.md) · [快速开始](site/docs/start/first-page.md) · [患者管理实战](site/docs/tutorial/index.md) · [架构设计](site/docs/architecture/index.md) · [扩展开发](site/docs/extend/index.md) · [开发与贡献](site/docs/contribute/index.md)
 
 ## 在本机打开工作台
 

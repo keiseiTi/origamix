@@ -60,7 +60,7 @@ export const createProjectExecution = ({
     session: ReturnType<typeof createRunSession>,
     history: Parameters<typeof answer>[0]['history'],
     signal: AbortSignal,
-    onUsage: (usage: { inputTokens: number; outputTokens: number }) => void,
+    onUsage: (usage: NonNullable<ProjectAgentRun['usage']>[number]) => void,
   ) => {
     const run = session.current;
     const { plan, ...result } = await answer(
@@ -70,6 +70,7 @@ export const createProjectExecution = ({
           ? `原请求：${run.message}
 用户补充：${run.clarificationResponse.message}`
           : run.message,
+        reviewPlan: Boolean(run.planReview),
         selectedPageId: run.clarificationResponse?.pageId,
         history,
         onUsage,
@@ -100,14 +101,18 @@ export const createProjectExecution = ({
       () => task.controller.abort(deadline),
       PROJECT_EXECUTION_MINUTES * 60_000,
     );
+    const usageEntries = [...(run.usage ?? [])];
     let inputTokens = 0;
     let outputTokens = 0;
-    const onUsage = (usage: { inputTokens: number; outputTokens: number }) => {
+    const onUsage = (usage: NonNullable<ProjectAgentRun['usage']>[number]) => {
+      if (usage.pageRunId && usageEntries.some((entry) => entry.pageRunId === usage.pageRunId))
+        return;
+      usageEntries.push(usage);
       inputTokens += usage.inputTokens;
       outputTokens += usage.outputTokens;
     };
 
-    const session = createRunSession(run, checkpoint);
+    const session = createRunSession(run, checkpoint, usageEntries);
     const signal = task.controller.signal;
     let outcome: Pick<ProjectAgentRun, 'status' | 'error'>;
     try {
@@ -115,9 +120,11 @@ export const createProjectExecution = ({
         await preparePlan(session, history, signal, onUsage);
       }
 
-      await executePendingSteps(session, tools, signal, onUsage);
+      const { planReview, steps } = session.current;
+      const reviewing = steps.length > 0 && planReview && !planReview.decision;
+      if (!reviewing) await executePendingSteps(session, tools, signal, onUsage);
       signal.throwIfAborted();
-      outcome = { status: resolveRunStatus(session.current) };
+      outcome = { status: reviewing ? 'awaiting_confirmation' : resolveRunStatus(session.current) };
     } catch (error) {
       outcome =
         task.controller.signal.reason === deadline
@@ -144,7 +151,12 @@ export const createProjectExecution = ({
       };
     }
     task.settlement = {
-      outcome: { ...currentRun, ...outcome, updatedAt: nextUpdatedAt(currentRun) },
+      outcome: {
+        ...currentRun,
+        ...(usageEntries.length ? { usage: usageEntries } : {}),
+        ...outcome,
+        updatedAt: nextUpdatedAt(currentRun),
+      },
       previous,
     };
     try {
@@ -245,10 +257,19 @@ export const createProjectExecution = ({
 export type ProjectExecution = ReturnType<typeof createProjectExecution>;
 
 type Checkpoint = (next: ProjectAgentRun, previous: ProjectAgentRun) => Promise<void>;
-const createRunSession = (run: ProjectAgentRun, checkpoint: Checkpoint) => {
+const createRunSession = (
+  run: ProjectAgentRun,
+  checkpoint: Checkpoint,
+  usageEntries: NonNullable<ProjectAgentRun['usage']>,
+) => {
   let current = run;
   const save = async (patch: Partial<ProjectAgentRun>) => {
-    const next = { ...current, ...patch, updatedAt: nextUpdatedAt(current) };
+    const next = {
+      ...current,
+      ...(usageEntries.length ? { usage: [...usageEntries] } : {}),
+      ...patch,
+      updatedAt: nextUpdatedAt(current),
+    };
     await checkpoint(next, current);
     current = next;
   };
@@ -268,11 +289,11 @@ const executePendingSteps = async (
   session: ReturnType<typeof createRunSession>,
   tools: ProjectAgentDependencies['tools'],
   signal: AbortSignal,
-  onUsage: (usage: { inputTokens: number; outputTokens: number }) => void,
+  onUsage: (usage: NonNullable<ProjectAgentRun['usage']>[number]) => void,
 ) => {
   const { saveStep } = session;
   for (const step of session.current.steps) {
-    if (step.status === 'completed') continue;
+    if (step.status === 'completed' || step.status === 'skipped') continue;
     if (!tools) throw invalid('项目执行工具不可用');
     signal.throwIfAborted();
     const executing = { ...step, status: 'running' as const };

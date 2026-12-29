@@ -57,22 +57,51 @@ export const resolveProjectAssets = (
   };
 };
 
+export type ApiReferences = Map<string, string>;
 export const checkApplicationApis = (manifest: ProjectManifest, document: ProjectApiDocument) => {
+  const references: ApiReferences = new Map();
   const application = manifest.application;
-  if (!application) return;
+  if (!application) return references;
   const { loginApiId, refreshApiId, logoutApiId, userApiId } = application.auth;
   const ids = new Set(document.operations.map((o) => o.apiId));
-  for (const id of [loginApiId, refreshApiId, logoutApiId, userApiId]) {
-    if (id && !ids.has(id)) throw invalid('认证接口不存在：' + id);
+  for (const [field, id] of Object.entries({ loginApiId, refreshApiId, logoutApiId, userApiId })) {
+    if (!id) continue;
+    if (!ids.has(id)) throw invalid('认证接口不存在：' + id + ' · application.auth.' + field);
+    references.set(id, 'application.auth.' + field);
   }
   for (const node of Object.values(application.onInit?.flow.nodes ?? {})) {
-    if (
-      node.type === 'interfaceRequest' &&
-      typeof node.props.apiId === 'string' &&
-      !ids.has(node.props.apiId)
-    )
-      throw invalid('初始化接口不存在：' + node.props.apiId);
+    if (node.type !== 'interfaceRequest' || typeof node.props.apiId !== 'string') continue;
+    if (!ids.has(node.props.apiId))
+      throw invalid('初始化接口不存在：' + node.props.apiId + ' · ' + node.id);
+    references.set(node.props.apiId, 'application.onInit.' + node.id);
   }
+  return references;
+};
+
+// Only referenced services must share an environment. The catalog can contain unfinished imports.
+export const deliveryEnvironments = (document: ProjectApiDocument, references: ApiReferences) => {
+  let environments = document.environments.map((e) => e.environmentId);
+  const operations = new Map(document.operations.map((o) => [o.apiId, o]));
+  const services = new Map(document.services.map((s) => [s.serviceId, s]));
+  const required = new Set<string>();
+  for (const [apiId, location] of references) {
+    const op = operations.get(apiId);
+    const service = op && services.get(op.serviceId);
+    if (!service) throw invalid(location + ' · 项目 API 不存在：' + apiId);
+    if (required.has(service.serviceId)) continue;
+    required.add(service.serviceId);
+    const configured = new Set(service.endpoints.map((e) => e.environmentId));
+    environments = environments.filter((id) => configured.has(id));
+    if (!environments.length)
+      throw invalid(
+        location +
+          ' · ' +
+          apiId +
+          ' · origamix.api.json 中服务缺少共同可用环境：' +
+          [...required].join('、'),
+      );
+  }
+  return environments;
 };
 
 export const checkPageAssets = (
@@ -80,23 +109,32 @@ export const checkPageAssets = (
   document: ProjectApiDocument,
   schema: OrigamixPageSchema,
   slug: string,
+  references: ApiReferences,
 ) => {
-  const apiIds = new Set<string>();
-  for (const flow of Object.values(schema.flows)) {
-    for (const { type, props } of Object.values(flow.nodes)) {
+  if (manifest.projectId !== document.projectId) throw invalid('项目资产归属不一致');
+  const available = new Set(document.operations.map((op) => op.apiId));
+  for (const [flowId, flow] of Object.entries(schema.flows)) {
+    for (const { id, type, props } of Object.values(flow.nodes)) {
       if (type !== 'interfaceRequest' || !('apiId' in props)) continue;
       if (!isFlowNodeProps('interfaceRequest', props) || !('apiId' in props))
         throw invalid('页面 ' + slug + ' 的 API 绑定无效');
-      apiIds.add(props.apiId);
+
+      const location =
+        'src/' +
+        manifest.pageDirectory +
+        '/' +
+        slug +
+        '/schema.json · flows.' +
+        flowId +
+        '.nodes.' +
+        id;
+      if (!available.has(props.apiId))
+        throw invalid(location + ' · 项目 API 不存在：' + props.apiId);
+      references.set(props.apiId, location);
     }
   }
   try {
     resolvePageMaterials(schema, manifest.installedMaterials ?? []);
-    resolveProjectAssets(manifest, document, {
-      projectId: manifest.projectId,
-      apiIds: [...apiIds],
-      materials: [],
-    });
   } catch (reason) {
     throw invalid(
       '页面 ' +

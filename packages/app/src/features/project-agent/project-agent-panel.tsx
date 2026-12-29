@@ -185,7 +185,10 @@ export const ProjectAgentPanel = ({
                         failed: '任务未完成',
                         interrupted: '执行已中断',
                         cancelled: '已停止',
-                        awaiting_confirmation: '等待确认删除',
+                        awaiting_confirmation:
+                          turn.planReview && !turn.planReview.decision
+                            ? '请核对应用计划，确认后将逐页执行'
+                            : '等待确认删除',
                       }[turn.status]}
                   </p>
                 )}

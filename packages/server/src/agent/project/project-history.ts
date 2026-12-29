@@ -69,7 +69,9 @@ export const createProjectHistory = (
                 ? 'running'
                 : ['failed', 'interrupted', 'cancelled'].includes(run.status) &&
                     tools?.canRetry(step) &&
-                    run.steps.find((item) => item.status !== 'completed') === step
+                    run.steps.find(
+                      (item) => item.status !== 'completed' && item.status !== 'skipped',
+                    ) === step
                   ? 'retryable'
                   : 'blocked',
       };

@@ -38,6 +38,7 @@ export const validateWritableSchema = async (
   schema: OrigamixPageSchema,
   executableFlowIds?: ReadonlySet<string>,
   baseline?: import('@origamix/shared').ProjectApiDocument,
+  delivery = false,
 ): Promise<void> => {
   const structural = validatePage(schema);
   if (!structural.valid) {
@@ -65,25 +66,29 @@ export const validateWritableSchema = async (
           )
         ).document
       : await page.persistence?.apiDocument?.();
-    if (baseline && document) {
-      assertApiDependencies(baseline, document, references);
-      const byId = new Map(document.operations.map((op) => [op.apiId, op]));
+    const byId = new Map(document?.operations.map((op) => [op.apiId, op]));
+    if ((baseline || delivery) && document) {
+      if (baseline) assertApiDependencies(baseline, document, references);
       for (const [flowId, flow] of Object.entries(schema.flows)) {
         if (executableFlowIds && !executableFlowIds.has(flowId)) continue;
         for (const node of Object.values(flow.nodes)) {
           if (node.type !== 'interfaceRequest' || typeof node.props.apiId !== 'string') continue;
           const op = byId.get(node.props.apiId);
-          if (op)
-            assertApiBindings(
-              op,
-              node.props as ApiRequestReference,
-              '/flows/' + flowId + '/nodes/' + node.id + '/props',
-            );
+          if (!op)
+            throw new SchemaValidationError({
+              code: 'MISSING_API',
+              path: '/flows/' + flowId + '/nodes/' + node.id + '/props/apiId',
+              message: '项目接口不存在：' + node.props.apiId,
+            });
+          assertApiBindings(
+            op,
+            node.props as ApiRequestReference,
+            '/flows/' + flowId + '/nodes/' + node.id + '/props',
+          );
         }
       }
     }
-    const ids = new Set(document?.operations.map((o) => o.apiId));
-    const missing = references.find((id) => !ids.has(id));
+    const missing = references.find((id) => !byId.has(id));
     if (missing)
       throw new SchemaValidationError({
         code: 'MISSING_API',

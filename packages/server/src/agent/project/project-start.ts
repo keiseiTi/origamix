@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid';
 import { projectContext, PROJECT_CONTEXT_LIMIT } from '../context/project-context';
 import type { ProjectAgentRun, ProjectAgentStart } from '@origamix/shared';
 import { conflict, invalid, notFound } from '../../errors';
@@ -11,7 +12,11 @@ export const createProjectStart = (
     const { projectId, clientRequestId: runId, message } = body;
     const conversationId = body.conversationId ?? runId;
     const matchingRun = (existing: ProjectAgentRun) => {
-      if (existing.message !== message || existing.conversationId !== conversationId)
+      if (
+        Boolean(existing.planReview) !== Boolean(body.reviewPlan) ||
+        existing.message !== message ||
+        existing.conversationId !== conversationId
+      )
         throw conflict('请求标识已用于其他消息');
       return existing;
     };
@@ -48,6 +53,7 @@ export const createProjectStart = (
         message,
         status: 'running',
         steps: [],
+        ...(body.reviewPlan ? { planReview: { operationId: nanoid() } } : {}),
         createdAt,
         updatedAt: createdAt,
       };

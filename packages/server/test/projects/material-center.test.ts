@@ -176,7 +176,18 @@ describe('material center', () => {
         validatePageAgainstMaterials(schema, [manifest.materialSet], materials.validation);
       expect(validate().errors).toEqual([]);
       const templateBytes = Buffer.from(
-        zipSync({ 'index.html': strToU8('<html></html>'), 'package.json': strToU8('{}') }),
+        zipSync({
+          'index.html': strToU8('<html></html>'),
+          'package.json': strToU8(
+            JSON.stringify({
+              dependencies: {
+                '@origamix/runtime': '1.0.0',
+                '@origamix/materials': '1.0.0',
+                '@origamix/shared': '1.0.0',
+              },
+            }),
+          ),
+        }),
       );
       let eight = schema;
       let counter = 0;
@@ -195,6 +206,7 @@ describe('material center', () => {
       const snapshot = buildProjectSnapshot(
         {
           manifest,
+          delivery: { pages: [], apiRevision: 0, environments: [], materials: [] },
           pages: [
             { slug: 'home', schema: eight },
             { slug: 'second', schema },
@@ -205,6 +217,21 @@ describe('material center', () => {
       expect(
         snapshot.files.filter((f) => f.text.includes(widget.source)).map((f) => f.path),
       ).toEqual(['src/components/origamix/sales-card-1.2.3.json']);
+      await expect(
+        buildProjectZip(
+          { ...snapshot, template: { ...snapshot.template, version: '2.0.0' } },
+          templateBytes,
+        ),
+      ).rejects.toThrow('package.json 缺少固定发布版本：@origamix/runtime');
+      await expect(
+        buildProjectZip(
+          {
+            ...snapshot,
+            files: [...snapshot.files, { ...snapshot.files[0]!, path: 'INDEX.HTML' }],
+          },
+          templateBytes,
+        ),
+      ).rejects.toThrow('导出路径冲突');
       const files = unzipSync(await buildProjectZip(snapshot, templateBytes));
       expect(
         JSON.parse(strFromU8(files['src/components/origamix/sales-card-1.2.3.json']!)),

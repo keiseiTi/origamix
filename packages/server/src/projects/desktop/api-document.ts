@@ -68,13 +68,13 @@ export const applyApi = async (
   };
   if (target !== draft) {
     if ((expected ?? hashJson(null)) !== hashJson(target ?? null))
-      throw conflict('项目 API 文件已被外部修改，请先核对');
+      throw conflict('项目 API 文件已被外部修改，请先核对 origamix.api.json');
     await recheck();
     if (target === undefined) await createFileAtomically(path, draft);
     else
       await writeFileAtomically(path, draft, async () => {
         await recheck();
-        if ((await read(path)) !== target) throw conflict('项目 API 文件已变化');
+        if ((await read(path)) !== target) throw conflict('项目 API 文件已变化：origamix.api.json');
       });
   }
   // Retry after interruption between target publication and baseline update.
