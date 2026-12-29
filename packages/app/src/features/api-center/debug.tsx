@@ -10,6 +10,7 @@ type Props = {
   op: ProjectApiOperation;
   sessionRef: { current?: OrigamixApp };
 };
+
 export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
   const { projectsService } = useBackendServices();
   const [text, setText] = useState(() =>
@@ -32,6 +33,7 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
   const base = doc.services
     .find((s) => s.serviceId === op.serviceId)
     ?.endpoints.find((e) => e.environmentId === environmentId)?.baseUrl;
+
   useEffect(
     () => () => {
       active.current?.abort();
@@ -39,6 +41,7 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
     },
     [],
   );
+
   const send = async () => {
     if (active.current) return;
     const controller = new AbortController();
@@ -88,6 +91,7 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
       }
     }
   };
+
   return (
     <details className='mb-4 space-y-3 rounded-lg border p-3'>
       <summary className='cursor-pointer text-sm font-medium'>

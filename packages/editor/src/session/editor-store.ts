@@ -1,6 +1,6 @@
 import type { EditorPlugin } from '../interfaces/plugin';
 import { createStore } from 'zustand/vanilla';
-import type { OrigamixPageSchema } from '@origamix/shared';
+import type { OrigamixPageSchema, MaterialManifest } from '@origamix/shared';
 import { historyPlugin } from '../plugins/history-plugin';
 import { createDocumentSlice, type DocumentState } from '../core/editor-core';
 import { createOverlayResolver } from './overlay-state';
@@ -9,8 +9,8 @@ import type {
   EditorMode,
   EditorTheme,
   EditorTargetSelection,
+  EditorBlock,
 } from '../interfaces/editor';
-import type { MaterialManifest } from '@origamix/shared';
 import type { Material } from '../interfaces/material';
 
 export type ActiveElement = {
@@ -26,7 +26,7 @@ export interface EditorEnvironment extends Pick<DocumentState, 'readOnly' | 'val
   plugins: readonly EditorPlugin[] | undefined;
   theme: EditorTheme;
   materialCatalog: readonly MaterialManifest[];
-  blocks: readonly import('../interfaces/editor').EditorBlock[];
+  blocks: readonly EditorBlock[];
   rootMaterialTypes: readonly string[];
   targetSelection: EditorTargetSelection | undefined;
 

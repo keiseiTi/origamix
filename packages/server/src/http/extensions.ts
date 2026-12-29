@@ -1,3 +1,5 @@
+import type { ProjectAccessPolicy, Actor } from '../actor';
+import type { WebTransaction } from '../database/mysql-web';
 import type { Static, TObject } from '@sinclair/typebox';
 import type { RouteInput, RouteRegistrationContext } from './types';
 
@@ -13,10 +15,10 @@ export type IdentityProvider = (input: {
 export type { Actor, ProjectAccessPolicy } from '../actor';
 export interface WebAccess {
   identity?: IdentityProvider;
-  projectAccessPolicy?: import('../actor').ProjectAccessPolicy;
+  projectAccessPolicy?: ProjectAccessPolicy;
   accessPolicy?: (input: {
     requestId: string;
-    actor?: import('../actor').Actor;
+    actor?: Actor;
     identity?: RequestIdentity;
     method: string;
     route: string;
@@ -28,9 +30,7 @@ export interface WebAccess {
 export type { DatabaseExtension, WebTransaction } from '../database/mysql-web';
 
 export interface ExtensionRouter {
-  transaction?: <T>(
-    action: (transaction: import('../database/mysql-web').WebTransaction) => Promise<T>,
-  ) => Promise<T>;
+  transaction?: <T>(action: (transaction: WebTransaction) => Promise<T>) => Promise<T>;
   post: <Schema extends TObject>(
     name: string,
     schema: Schema,
@@ -42,7 +42,7 @@ import type { ComponentDraftProvider } from '../component-contract';
 export type { ComponentOrigin, ComponentDraftProvider } from '../component-contract';
 export interface ServerExtensions {
   componentDraft?: (
-    actor: import('../actor').Actor,
+    actor: Actor,
     ...args: Parameters<ComponentDraftProvider>
   ) => ReturnType<ComponentDraftProvider>;
   routes?: readonly ((router: ExtensionRouter) => void)[];

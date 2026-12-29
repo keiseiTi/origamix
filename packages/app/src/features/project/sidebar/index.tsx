@@ -1,6 +1,5 @@
 import { ApiCenter } from '@/features/api-center';
-import { Link } from 'react-router';
-import { Boxes } from 'lucide-react';
+import { SidebarAction } from '@/components/workbench/sidebar-action';
 import { WorkspaceSwitcher } from '@/features/workspace/workspace-switcher';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
@@ -9,7 +8,7 @@ import { isMacDesktop } from '@/lib/workbench-host';
 import { ProjectExportDialog } from '../dialogs/project-export-dialog';
 import { EditProjectModal } from '../dialogs/edit-project-modal';
 import { Button } from '@origamix/ui';
-import { FolderOpen, FolderPlus, LogOut, Settings, User } from 'lucide-react';
+import { Boxes, FolderOpen, FolderPlus, LogOut, Settings, User } from 'lucide-react';
 import { useState } from 'react';
 import { PageFormModal } from '../dialogs/page-form-modal';
 import { CreateProjectModal } from '../dialogs/create-project-modal';
@@ -129,45 +128,39 @@ export const Sidebar = ({
           <strong className='truncate text-[15px] leading-none font-semibold'>Origamix</strong>
         </header>
         <WorkspaceSwitcher />
-        <Link
-          className='flex h-9 items-center gap-2 rounded-md px-2.5 text-sm hover:bg-muted'
-          to='/materials'
-        >
-          <Boxes size={15} />
-          物料中心
-        </Link>
         {Header && <Header />}
-
-        <Button
-          variant='ghost'
-          className='mt-2 h-9 w-full justify-start gap-2 px-2.5 hover:bg-white dark:hover:bg-zinc-900'
-          onClick={openProjectModal}
-          disabled={!canCreateProject}
-          aria-label={canCreateProject ? '新建项目' : '新建项目；当前空间无法创建项目'}
-        >
-          <FolderPlus size={15} />
-          新建项目
-        </Button>
-        {!exportsZip && (
-          <Button
-            variant='ghost'
-            className='mt-1 h-9 w-full justify-start gap-2 px-2.5 hover:bg-white dark:hover:bg-zinc-900'
-            onClick={() => {
-              keepSidebarOpen();
-              setActionError(null);
-              void projectActions
-                .openProject()
-                .catch((reason: unknown) =>
-                  setActionError(reason instanceof Error ? reason.message : '项目打开失败'),
-                );
-            }}
-            disabled={!canOpen}
-            aria-label={canOpen ? '打开项目' : '打开项目；从左侧列表选择已有项目'}
+        <div className='mt-2 flex flex-col gap-1'>
+          <SidebarAction to='/materials'>
+            <Boxes size={15} />
+            物料中心
+          </SidebarAction>
+          <SidebarAction
+            onClick={openProjectModal}
+            disabled={!canCreateProject}
+            aria-label={canCreateProject ? '新建项目' : '新建项目；当前空间无法创建项目'}
           >
-            <FolderOpen size={15} />
-            打开项目
-          </Button>
-        )}
+            <FolderPlus size={15} />
+            新建项目
+          </SidebarAction>
+          {!exportsZip && (
+            <SidebarAction
+              onClick={() => {
+                keepSidebarOpen();
+                setActionError(null);
+                void projectActions
+                  .openProject()
+                  .catch((reason: unknown) =>
+                    setActionError(reason instanceof Error ? reason.message : '项目打开失败'),
+                  );
+              }}
+              disabled={!canOpen}
+              aria-label={canOpen ? '打开项目' : '打开项目；从左侧列表选择已有项目'}
+            >
+              <FolderOpen size={15} />
+              打开项目
+            </SidebarAction>
+          )}
+        </div>
         <div className='mx-2 mt-4 mb-1.5 text-[11px] font-semibold tracking-[0.04em] text-zinc-500 uppercase dark:text-zinc-400'>
           项目
         </div>

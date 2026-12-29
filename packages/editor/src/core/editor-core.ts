@@ -58,9 +58,12 @@ export const createDocumentSlice = (
   const history = historyPlugin.createSession(limit);
   let transforming = false;
 
-  const assertCanMutate = (): void => {
+  const assertOutsideCallback = (): void => {
     events.guard();
     if (transforming) throw new Error('不能在 Schema 转换或校验中嵌套修改');
+  };
+  const assertCanMutate = (): void => {
+    assertOutsideCallback();
     if (get().readOnly) throw new Error('当前不可编辑，草稿已保留');
   };
   const validate: (next: unknown) => asserts next is OrigamixPageSchema = (next) => {
@@ -85,6 +88,43 @@ export const createDocumentSlice = (
     events.change(before, next, options, { previousElementId, elementId });
   };
 
+  // Transform only new edits. History entries already contain the transformed document.
+  const prepareChange = (
+    current: OrigamixPageSchema,
+    candidate: OrigamixPageSchema,
+    source?: EditorChangeSource,
+  ) => {
+    if (equalJson(current, candidate)) return;
+    let next: EditorReadonly<OrigamixPageSchema> = structuredClone(candidate);
+    const transform = get().transformSchema;
+    if (transform) {
+      transforming = true;
+      try {
+        next = transform(current, next, source ?? 'panel');
+      } finally {
+        transforming = false;
+      }
+      if (equalJson(current, next)) return;
+    }
+    if (
+      current.imports ||
+      Object.values(next.elements).some(
+        (e) => e.type.startsWith('code_') || e.type === 'schemaReference',
+      )
+    ) {
+      const updated = structuredClone(next) as OrigamixPageSchema;
+      syncMaterialImports(updated);
+      next = updated;
+    }
+    validate(next);
+    return next;
+  };
+  const replay = (direction: 'undo' | 'redo') => {
+    assertCanMutate();
+    const next = history[direction](get().schema, validate);
+    if (next) publishDocument(next, { source: 'history' });
+  };
+
   return {
     schema: structuredClone(schema),
     selectedId: null,
@@ -100,49 +140,19 @@ export const createDocumentSlice = (
     setSchema: (candidate, options = {}) => {
       assertCanMutate();
       const current = get().schema;
-      if (equalJson(current, candidate)) return;
-      let next: EditorReadonly<OrigamixPageSchema> = structuredClone(candidate);
-      const transform = get().transformSchema;
-      if (transform) {
-        transforming = true;
-        try {
-          next = transform(current, next, options.source ?? 'panel');
-        } finally {
-          transforming = false;
-        }
-        if (equalJson(current, next)) return;
-      }
-      if (
-        current.imports ||
-        Object.values(next.elements).some(
-          (e) => e.type.startsWith('code_') || e.type === 'schemaReference',
-        )
-      ) {
-        const updated = structuredClone(next) as OrigamixPageSchema;
-        syncMaterialImports(updated);
-        next = updated;
-      }
-      validate(next);
+      const next = prepareChange(current, candidate, options.source);
+      if (!next) return;
       history.record(current, next, options.historyGroup);
       publishDocument(next, options);
     },
     selectElement: (selectedId, source = 'canvas') => {
-      events.guard();
-      if (transforming) throw new Error('不能在 Schema 转换或校验中嵌套修改');
+      assertOutsideCallback();
       const previousElementId = get().selectedId;
       if (selectedId && !get().schema.elements[selectedId]) throw new Error('元素不存在');
       publish({ selectedId }, 'selection');
       events.selection(previousElementId, selectedId, source);
     },
-    undo: () => {
-      assertCanMutate();
-      const previous = history.undo(get().schema, validate);
-      if (previous) publishDocument(previous, { source: 'history' });
-    },
-    redo: () => {
-      assertCanMutate();
-      const next = history.redo(get().schema, validate);
-      if (next) publishDocument(next, { source: 'history' });
-    },
+    undo: () => replay('undo'),
+    redo: () => replay('redo'),
   };
 };

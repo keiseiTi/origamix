@@ -1,3 +1,4 @@
+import { percentile } from './percentile';
 import type { PageAgentOutcome } from '@origamix/shared';
 import type { AgentRunRecord } from '../agent/persistence/contracts';
 
@@ -23,12 +24,6 @@ export interface AgentRunObservability {
   totalInputTokens: number;
   totalOutputTokens: number;
 }
-
-const percentile = (values: readonly number[], ratio: number): number => {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.max(0, Math.ceil(sorted.length * ratio) - 1)]!;
-};
 
 export const summarizeAgentRuns = (runs: readonly AgentRunRecord[]): AgentRunObservability => {
   const totalRuns = runs.length;

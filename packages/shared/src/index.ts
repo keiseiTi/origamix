@@ -466,7 +466,9 @@ export {
   schemaMaterial,
   resolveMaterial,
   type MaterialPackage,
+  MaterialQuerySchema,
   type MaterialQuery,
+  type MaterialList,
   type MaterialSummary,
 } from './material/package.ts';
 export { syncMaterialImports, materialImports } from './page/page-schema.ts';

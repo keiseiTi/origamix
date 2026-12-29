@@ -1,3 +1,4 @@
+import { workspaceImports } from './scripts/lib/workspace-imports.ts';
 import { serverBoundaries } from './packages/server/scripts/eslint-boundaries.ts';
 import js from '@eslint/js';
 import globals from 'globals';
@@ -49,6 +50,19 @@ export default defineConfig([
     },
   },
   {
+    files: [
+      'packages/*/src/**/*.{ts,tsx}',
+      'packages/materials/antd/**/*.{ts,tsx}',
+      'apps/desktop/src/**/*.ts',
+    ],
+    plugins: { workspace: { rules: { imports: workspaceImports } } },
+    rules: {
+      'workspace/imports': 'error',
+      'no-duplicate-imports': ['error', { allowSeparateTypeImports: true }],
+      '@typescript-eslint/consistent-type-imports': 'error',
+    },
+  },
+  {
     files: ['packages/server/**/*.ts'],
     plugins: { architecture: { rules: { 'server-boundaries': serverBoundaries } } },
     rules: { 'architecture/server-boundaries': 'error' },
@@ -66,6 +80,7 @@ export default defineConfig([
             'node:*',
             '@origamix/server',
             '@origamix/server/*',
+            '../../**',
             '@base-ui/react',
             '@base-ui/react/*',
           ],

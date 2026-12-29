@@ -1,10 +1,11 @@
+import type { AgentRun } from '@origamix/shared';
 import { createContext, useContext, type ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface AppExtensions {
   slots?: {
     componentRequest?: ComponentType<{
-      run: import('@origamix/shared').AgentRun;
+      run: AgentRun;
       refresh: () => Promise<void>;
     }>;
     sidebarHeader?: ComponentType;

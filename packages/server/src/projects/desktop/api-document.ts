@@ -41,7 +41,26 @@ export const saveApi = async (
       if (e.code === 'EEXIST') throw conflict('项目 API 文件已存在，请重新读取');
       throw e;
     });
-  } else await writeFileAtomically(path, text, recheck);
+  } else {
+    // An interrupted Apply can leave the published target ahead of its baseline.
+    // Preserve proof of that exact publication before replacing the old draft.
+    const targetPath = join(root, 'origamix.api.json');
+    if ((await read(targetPath)) === draft) {
+      const baseline = await metadataPath(root, 'api-baseline');
+      const digest = hashJson(draft);
+      if ((await read(baseline)) !== digest) {
+        await writeFileAtomically(baseline, digest, async () => {
+          await recheck();
+          if (
+            (await metadataPath(root, 'api-baseline')) !== baseline ||
+            (await read(targetPath)) !== draft
+          )
+            throw conflict('项目 API 文件已变化，请重新读取');
+        });
+      }
+    }
+    await writeFileAtomically(path, text, recheck);
+  }
   return next;
 };
 

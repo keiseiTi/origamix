@@ -1,5 +1,7 @@
+import type { PageDestination } from '@/hooks/project-page-task';
+import { layoutPreview, applicationStartPage } from './preview-pages';
 import { SettingsEditor } from './settings-editor';
-import { authenticatedHomePage, type ApplicationProposal } from '@origamix/shared';
+import type { ApplicationProposal } from '@origamix/shared';
 import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { ProjectAgentConversationActions } from '../project-agent/project-agent-conversation-actions';
@@ -27,10 +29,6 @@ import {
   RefreshCw,
   Save,
 } from 'lucide-react';
-const examplePages = [
-  { pageId: 'page_example_home', name: '工作台' },
-  { pageId: 'page_example_users', name: '用户管理' },
-];
 const proposalSections = (patch: ApplicationProposal['patch']) => {
   const ops = patch.layoutOperations ?? [];
   const sections = new Map<string, string>();
@@ -57,10 +55,7 @@ export const SettingsPanel = ({
   projectId: string;
   active: boolean;
   onConfigureModel?: () => void;
-  onSelectPage: (
-    pageId: string,
-    destination?: import('@/hooks/project-page-task').PageDestination,
-  ) => void;
+  onSelectPage: (pageId: string, destination?: PageDestination) => void;
 }) => {
   const session = useProjectSettingsSession(projectId);
   const projectAgent = useProjectAgent(projectId, active);
@@ -86,38 +81,11 @@ export const SettingsPanel = ({
   const [editingInit, setEditingInit] = useState(false);
   const [previewPageId, setSelectedPage] = useState('');
   const [applicationPreviewPage, setApplicationPreviewPage] = useState<string>();
-  const previewPages = draft
-    ? [...draft.pages, ...(draft.shell.navigation === undefined ? examplePages : [])]
-    : [];
-  const layoutPages = draft?.pages.filter(
-    (page) => !draft.shell.standalonePageIds.includes(page.pageId),
-  );
-
-  const selectedPage =
-    previewPages.find((page) => page.pageId === previewPageId) ??
-    (draft?.layout.enabled
-      ? (layoutPages?.find((page) => page.pageId === draft.shell.homePageId) ??
-        layoutPages?.[0] ??
-        previewPages.find((page) => page.pageId === draft.shell.homePageId) ??
-        previewPages[0])
-      : draft?.pages[0]);
-
   const [section, setSection] = useState('appearance');
-  const initialPageId = !draft?.layout.enabled
-    ? draft?.pages[0]?.pageId
-    : (draft.pages.find((page) => page.pageId === selectedPage?.pageId)?.pageId ??
-      draft?.shell.homePageId ??
-      draft?.pages[0]?.pageId);
-
+  const { previewPages, selectedPage, initialPageId } = layoutPreview(draft, previewPageId);
   const previewSettings = mode === 'chat' ? session.baseline : draft;
   const previewStartPage =
-    mode === 'layout'
-      ? initialPageId
-      : previewSettings?.application?.auth.enabled
-        ? (authenticatedHomePage(previewSettings.pages, previewSettings.shell) ??
-          previewSettings.pages[0]?.pageId)
-        : ((previewSettings?.layout.enabled ? previewSettings.shell.homePageId : undefined) ??
-          previewSettings?.pages[0]?.pageId);
+    mode === 'layout' ? initialPageId : applicationStartPage(previewSettings);
   const layoutToggleLabel = draft?.layout.enabled ? '关闭布局' : '启用布局';
   const showingPreview = Boolean(previewSettings && applicationPreviewPage);
 

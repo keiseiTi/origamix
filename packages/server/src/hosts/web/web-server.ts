@@ -1,3 +1,4 @@
+import type { WebAccess, ServerExtensions } from '../../http/extensions';
 import { withMaterialRoutes } from '../../http/material-routes';
 import { webLibrary } from '../../materials/repository';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -10,7 +11,7 @@ import { createProjectAgentTools } from '../../agent/project/steps/project-agent
 import { mysqlProjectAgentRepository } from '../../agent/project/persistence/mysql-project-agent-repository';
 import { createProjectAgentService } from '../../agent/project/project-agent-service';
 import { createProjectAgent } from '../../agent/project/planning/project-agent';
-import { DEEPSEEK_FLASH_MODEL_ID } from '../../agent/model/agent-engine';
+import { DEEPSEEK_FLASH_MODEL_ID, type AgentEngine } from '../../agent/model/agent-engine';
 import { openModelSettings } from '../../settings/model/service';
 import { mysqlModelRepository } from '../../settings/model/repository';
 import { parseModelEncryptionKey } from '../../settings/model/credentials';
@@ -22,9 +23,13 @@ import { AgentUsageService } from '../../agent/usage/agent-usage-service';
 import type { RowDataPacket } from 'mysql2/promise';
 import { WebAgentRunRepository } from '../../agent/persistence/web-agent-repository';
 import { DEFAULT_AGENT_RUN_BUDGET } from '../../agent/model/run-budget';
-import type { AgentEngine } from '../../agent/model/agent-engine';
 import { WebConversationService } from '../../conversations/web-conversation-service';
-import { inWebTransaction, webQueries, openWebDatabase } from '../../database/mysql-web';
+import {
+  inWebTransaction,
+  webQueries,
+  openWebDatabase,
+  type DatabaseExtension,
+} from '../../database/mysql-web';
 import { RuntimeDiagnosticCache } from '../../diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
 import { createHttpServer } from '../../http/server';
@@ -36,11 +41,11 @@ import { getWorkingSchemaState } from '../../schema/schema-service';
 import { createServerLifecycle } from '../server-lifecycle';
 
 export const startWebServer = async (
-  input: import('../../http/extensions').WebAccess & {
-    databaseExtensions?: readonly import('../../database/mysql-web').DatabaseExtension[];
+  input: WebAccess & {
+    databaseExtensions?: readonly DatabaseExtension[];
     mysqlUrl: string;
     auth: { token: string; serviceInstanceId: string };
-    extensions?: import('../../http/extensions').ServerExtensions;
+    extensions?: ServerExtensions;
     port?: number;
     productionWeb?: ProductionWebOptions;
     model?: { encryptionKey?: string; fallbackApiKey?: string };
@@ -88,7 +93,11 @@ export const startWebServer = async (
       if (!scoped) throw new Error('缺少模型身份上下文');
       return scoped;
     };
-    const projects = new WebProjectService(pool, input.projectAccessPolicy);
+    const projects = new WebProjectService(
+      pool,
+      input.projectAccessPolicy,
+      input.databaseExtensions,
+    );
     const { agentProjects } = projects;
     const resolvePage = projects.resolveSchemaPage;
     const getWorking = (projectId: string, pageId: string) =>

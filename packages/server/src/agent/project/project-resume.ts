@@ -1,3 +1,4 @@
+import { resumeStep, skipFailedPage } from './resume-step';
 import { projectContext, PROJECT_CONTEXT_LIMIT } from '../context/project-context';
 import { createHash } from 'node:crypto';
 import type { ProjectAgentResume, ProjectAgentRun } from '@origamix/shared';
@@ -95,47 +96,13 @@ const prepareResumedRun = async (
   hash: string,
   tools: ProjectAgentDependencies['tools'],
 ): Promise<ProjectAgentRun> => {
-  const { projectId, submissionId, pageId, optionId, newPage } = body;
+  const { projectId, submissionId, pageId, newPage } = body;
   const message = body.message?.trim();
   let steps = run.steps;
   let clarificationResponse = run.clarificationResponse;
   const pending = steps.find((step) => step.status !== 'completed' && step.status !== 'skipped');
   if (body.skipStepId) {
-    if (
-      run.status !== 'failed' ||
-      pending?.status !== 'failed' ||
-      pending.stepId !== body.skipStepId ||
-      !body.expectedUpdatedAt ||
-      pageId ||
-      newPage ||
-      optionId ||
-      body.message ||
-      !tools ||
-      !tools.canRetry(pending) ||
-      pending.kind === 'delete_page'
-    )
-      throw conflict('只能跳过当前失败的页面，请刷新后核对');
-    await tools.checkSkip(run, pending);
-    const pageTarget = (step: ProjectAgentRun['steps'][number]) => {
-      if (step.action?.kind !== 'run_page_agent') return;
-      const { target } = step.action;
-      return 'pageId' in target
-        ? target.pageId
-        : steps.find((item) => item.stepId === target.createdBy)?.receipt?.pageId;
-    };
-    const skippedPage = pageTarget(pending);
-    steps = steps.map((step) =>
-      step === pending ||
-      (step.status === 'pending' &&
-        (step.dependsOn.includes(pending.stepId) ||
-          (skippedPage && pageTarget(step) === skippedPage)))
-        ? {
-            ...step,
-            status: 'skipped',
-            message: step === pending ? pending.message : '已跳过此页的后续生成步骤',
-          }
-        : step,
-    );
+    steps = await skipFailedPage(run, pending, body, tools);
   } else if (run.status === 'awaiting_clarification' && !pending && run.result?.clarification) {
     const candidates = run.result.clarification.candidatePageIds;
     if (!pageId && !message) throw invalid('请选择页面或提供补充说明');
@@ -143,49 +110,7 @@ const prepareResumedRun = async (
       throw invalid('页面不在候选范围内');
     clarificationResponse = { submissionId, pageId, message };
   } else if (pending) {
-    if (!tools || !tools.canRetry(pending)) throw conflict('页面草稿提交结果尚未确认');
-    let next: ProjectAgentRun['steps'][number] = {
-      ...pending,
-      status: 'pending',
-      message: undefined,
-    };
-    if (run.status === 'awaiting_clarification' && pending.clarification) {
-      if (newPage && !pageId && pending.action?.kind === 'create_page' && newPage.name.trim()) {
-        next = {
-          ...next,
-          action: { ...pending.action, page: newPage },
-          clarification: undefined,
-          message: undefined,
-        };
-      } else {
-        if (!pageId || newPage || !pending.clarification.candidatePageIds?.includes(pageId))
-          throw invalid('请选择已有页面或填写新页面信息');
-        next = {
-          ...pending,
-          status: 'completed',
-          receipt: { pageId },
-          clarification: undefined,
-          message: '使用已有页面',
-        };
-      }
-    } else if (run.status === 'awaiting_clarification' && pending.receipt?.pageClarification) {
-      const { pageClarification, pageRunId } = pending.receipt;
-      if (
-        !pageRunId ||
-        (optionId && !pageClarification.candidates?.some((item) => item.elementId === optionId)) ||
-        (!optionId && !message)
-      )
-        throw invalid('请选择候选元素或提供补充说明');
-      next = {
-        ...next,
-        attempt: (pending.attempt ?? 0) + 1,
-        response: { submissionId, runId: pageRunId, optionId, message },
-      };
-    } else if (pending.errorCode === 'DELETE_CONFIRMATION_RECHECK') {
-      next = { ...next, confirmation: undefined, errorCode: undefined };
-    } else if (await tools.needsNewAttempt(run, pending)) {
-      next = { ...next, retryFresh: undefined, attempt: (pending.attempt ?? 0) + 1 };
-    }
+    const next = await resumeStep(run, pending, body, tools);
     steps = steps.map((step) => (step.stepId === pending.stepId ? next : step));
   }
   if (newPage && !(run.status === 'awaiting_clarification' && pending?.clarification))

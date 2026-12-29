@@ -50,6 +50,23 @@ it('edits, rejects an invalid material and replays history without a view', () =
   expect(core.getState().schema).toEqual(candidate);
 });
 
+it('transforms an edit once and validates every history replay', () => {
+  const core = createEditorStore(document(), materials);
+  const validateSchema = vi.fn();
+  const transformed = document();
+  transformed.elements.button!.props.text = 'normalized';
+  const transformSchema = vi.fn(() => transformed);
+  core.setState({ transformSchema, validateSchema });
+  const { updateElementProps, undo, redo } = core.getState();
+  updateElementProps('button', { text: 'raw' });
+  undo();
+  expect(core.getState().schema).toEqual(document());
+  redo();
+  expect(core.getState().schema).toEqual(transformed);
+  expect(transformSchema).toHaveBeenCalledTimes(1);
+  expect(validateSchema).toHaveBeenCalledTimes(3);
+});
+
 it('replays a merged edit atomically and keeps both history stacks on rejection', () => {
   const core = createEditorStore(document(), materials);
   const { setSchema, undo, redo } = core.getState();

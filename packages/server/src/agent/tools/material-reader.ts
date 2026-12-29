@@ -1,7 +1,11 @@
-import type { AgentMaterialSummary, MaterialManifestCatalog } from '@origamix/shared';
+import type {
+  AgentMaterialSummary,
+  MaterialManifestCatalog,
+  BlockDefinition,
+} from '@origamix/shared';
 
 export type ProjectMaterialReader = (projectPath: string) => Promise<{
   manifest: MaterialManifestCatalog;
-  blocks?: readonly import('@origamix/shared').BlockDefinition[];
+  blocks?: readonly BlockDefinition[];
   agentCatalog: readonly AgentMaterialSummary[];
 }>;

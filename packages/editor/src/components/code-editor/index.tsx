@@ -1,3 +1,4 @@
+import type { MonacoEditor } from './monaco-editor';
 import { useEffect, useState } from 'react';
 import { Spinner, Textarea, cn } from '@origamix/ui';
 import type { EditorTheme } from '../../interfaces/editor';
@@ -14,7 +15,7 @@ export interface CodeEditorProps {
   ariaLabel?: string;
 }
 
-type MonacoView = (typeof import('./monaco-editor'))['MonacoEditor'];
+type MonacoView = typeof MonacoEditor;
 let pending: Promise<MonacoView> | undefined;
 
 // A browser can retain a failed module import for this document's lifetime.

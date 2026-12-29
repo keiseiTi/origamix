@@ -1,7 +1,10 @@
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
-import type { RuntimeObservation } from '@origamix/runtime';
-import { parsePreviewObservation } from '@/preview/observation-protocol';
+import {
+  createObservationReader,
+  appendObservation,
+  type ObservationLog,
+} from './preview-observations';
 import { nanoid } from 'nanoid';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { equalJson, type PagePreviewReport, type PagePreviewSnapshot } from '@origamix/shared';
@@ -23,24 +26,6 @@ export interface PreviewChannelOptions {
   theme: AppTheme;
 }
 
-type ObservationLog = { records: RuntimeObservation[]; dropped: number };
-const appendObservation = (
-  current: ObservationLog,
-  record: RuntimeObservation,
-  gap: number,
-): ObservationLog => {
-  // The validated field lengths bound each entry by a fixed worst-case JSON size.
-  const records = [...current.records, record];
-  const excess = Math.max(0, records.length - 100);
-  if (excess) {
-    // Preserve the latest render status while keeping intervening records for trace checks.
-    const preserveFirst =
-      records[0]?.kind === 'render' &&
-      !records.some((entry, index) => index > 0 && entry.kind === 'render');
-    records.splice(preserveFirst ? 1 : 0, excess);
-  }
-  return { records, dropped: current.dropped + gap + excess };
-};
 export const usePreviewChannel = ({
   active,
   projectId,
@@ -228,27 +213,13 @@ export const usePreviewChannel = ({
         const port = acceptPreviewPort(event, snapshotPort.current);
         if (!port) return;
         snapshotPort.current = port;
-        let lastSequence = 0;
-        let runtimeSessionId: string | undefined;
+        const readObservation = createObservationReader();
         port.onmessage = ({ data }: MessageEvent<unknown>) => {
           const snapshot = currentSnapshot.current;
           if (snapshotPort.current !== port || !snapshot) return;
-          const record = parsePreviewObservation(data, snapshot.snapshotId);
-          if (
-            !record ||
-            (runtimeSessionId && record.runtimeSessionId !== runtimeSessionId) ||
-            record.sequence <= lastSequence
-          )
-            return;
-          if (
-            record.kind === 'flow' &&
-            (!Object.hasOwn(snapshot.schema.elements, record.elementId) ||
-              !Object.hasOwn(snapshot.schema.flows, record.flowId))
-          )
-            return;
-          runtimeSessionId = record.runtimeSessionId;
-          const gap = record.sequence - lastSequence - 1;
-          lastSequence = record.sequence;
+          const observation = readObservation(data, snapshot);
+          if (!observation) return;
+          const { record, gap } = observation;
           setObservation((current) => appendObservation(current, record, gap));
         };
         const retained = currentSnapshot.current;

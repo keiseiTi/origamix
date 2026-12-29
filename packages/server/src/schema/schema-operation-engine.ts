@@ -1,5 +1,5 @@
-import { syncMaterialImports } from '@origamix/shared';
 import {
+  syncMaterialImports,
   type OrigamixPageSchema,
   type WorkingSchemaOperation,
   EditorSchemaOperationSchema,

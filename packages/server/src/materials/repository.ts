@@ -17,6 +17,7 @@ import {
   type MaterialPackage,
   type MaterialSummary,
   type MaterialQuery,
+  type MaterialList,
 } from '@origamix/shared';
 
 const decode = (document: string) => {
@@ -57,7 +58,7 @@ const page = (rows: (Omit<MaterialSummary, 'origin'> & { origin?: string | null 
   next: rows.length > 12 ? materialKey(rows[11]!) : null,
 });
 export interface Library {
-  list: (filter: MaterialQuery) => Promise<{ items: MaterialSummary[]; next: string | null }>;
+  list: (filter: MaterialQuery) => Promise<Pick<MaterialList, 'items' | 'next'>>;
   get: (key: string) => Promise<MaterialPackage | null>;
   publish: (item: MaterialPackage) => Promise<void>;
   selected: (item: MaterialPackage) => Promise<MaterialPackage>;

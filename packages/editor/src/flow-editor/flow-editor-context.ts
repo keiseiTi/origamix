@@ -1,13 +1,16 @@
 import { createContext, useContext } from 'react';
-import type { OrigamixPageSchema as Schema } from '@origamix/shared';
+import type {
+  OrigamixPageSchema as Schema,
+  MaterialManifest,
+  PageNavigationMetadata,
+} from '@origamix/shared';
 import type { Material } from '../interfaces/material';
-import type { MaterialManifest } from '@origamix/shared';
 
 /** Internal view contract; the parent Editor owns the engine and edit session. */
 export interface FlowEditorSession {
   application?: boolean;
   theme?: 'dark' | 'light';
-  pageNavigation?: import('@origamix/shared').PageNavigationMetadata;
+  pageNavigation?: PageNavigationMetadata;
   schema: Schema;
   materials: readonly Pick<Material, 'type' | 'title' | 'contextConfig' | 'editorConfig'>[];
   catalog: readonly MaterialManifest[];

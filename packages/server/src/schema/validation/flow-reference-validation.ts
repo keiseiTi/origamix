@@ -6,6 +6,7 @@ import {
   type OrigamixPageSchema,
   type PageFlow,
   type ValidationMaterialManifest,
+  type PageNavigationMetadata,
 } from '@origamix/shared';
 import { Check } from '@sinclair/typebox/value';
 import type { MaterialValidationError } from './validation-contracts';
@@ -155,7 +156,7 @@ export const validateFlowReferences = (
   schema: OrigamixPageSchema,
   registry: Readonly<Record<string, ValidationMaterialManifest>>,
   executableFlowIds: ReadonlySet<string> = new Set(),
-  navigation?: import('@origamix/shared').PageNavigationMetadata,
+  navigation?: PageNavigationMetadata,
 ): MaterialValidationError[] => {
   const errors: MaterialValidationError[] = [];
   const appVariables = new Set(navigation?.appVariables?.map((item) => item.name));

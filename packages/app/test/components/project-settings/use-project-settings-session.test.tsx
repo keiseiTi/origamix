@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { layoutPreview, applicationStartPage } from '@/features/project-settings/preview-pages';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PROJECT_SETTINGS_AGENT_ACTIVE, type ProjectSettings } from '@origamix/shared';
@@ -125,4 +126,20 @@ it('refreshes page choices while preserving the unsaved layout settings', async 
   expect(hook.result.current.draft?.shell.title).toBe('本地标题');
   expect(hook.result.current.dirty).toBe(true);
   expect(mocks.updateSettings).not.toHaveBeenCalled();
+});
+
+it('uses examples only for layout editing and opens a real application page', () => {
+  const pages = [
+    { pageId: 'page_home', name: '首页', slug: 'home' },
+    { pageId: 'page_orders', name: '订单', slug: 'orders' },
+  ];
+  const project = {
+    ...settings,
+    pages,
+    shell: { ...settings.shell, homePageId: 'page_home', standalonePageIds: ['page_home'] },
+  };
+  expect(layoutPreview(project, '').selectedPage?.pageId).toBe('page_orders');
+  expect(layoutPreview(project, 'page_example_home').initialPageId).toBe('page_home');
+  expect(applicationStartPage(project)).toBe('page_home');
+  expect(layoutPreview(settings, 'page_example_home').initialPageId).toBeUndefined();
 });

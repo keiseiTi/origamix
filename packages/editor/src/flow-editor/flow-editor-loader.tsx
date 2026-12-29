@@ -1,3 +1,4 @@
+import type { FlowEditor } from './index';
 import { useEffect, useState, useMemo } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { useEditorStore, useEditorStoreApi } from '../session/editor-context';
@@ -5,7 +6,7 @@ import { useMaterialCatalog } from '../session/editor-environment';
 import { FlowEditorSessionContext, type FlowEditorSession } from './flow-editor-context';
 import type { EventTarget } from './flow-graph';
 
-type FlowComponent = (typeof import('./index'))['FlowEditor'];
+type FlowComponent = typeof FlowEditor;
 let pending: Promise<FlowComponent> | undefined;
 const loadFlowEditor = (): Promise<FlowComponent> => {
   pending ??= import('./index')

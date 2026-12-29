@@ -24,6 +24,11 @@ import {
 import { Info } from 'lucide-react';
 import { useState } from 'react';
 
+const creationModes = [
+  { label: '空白项目', guided: false },
+  { label: '从需求创建', guided: true },
+];
+
 interface CreateProjectModalProps {
   isOpen: boolean;
   onSelectPage: (id: string) => void;
@@ -50,10 +55,10 @@ export const CreateProjectModal = ({
 
   const [guided, setGuided] = useState(false);
   const [requirement, setRequirement] = useState('');
-  const [createdId, setCreatedId] = useState('');
+  const [importProjectId, setImportProjectId] = useState('');
   const close = (): void => {
-    if (createdId) onSelectPage(projectTabId(createdId));
-    setCreatedId('');
+    if (importProjectId) onSelectPage(projectTabId(importProjectId));
+    setImportProjectId('');
     setGuided(false);
     setRequirement('');
     setName('');
@@ -111,11 +116,12 @@ export const CreateProjectModal = ({
           pages: [],
         },
       ]);
+      // Keep the requirement unsent while the user reviews optional API imports.
       if (guided) {
         useWorkbenchStore
           .getState()
           .setConversationDraft(projectTabId(project.id), null, requirement.trim());
-        setCreatedId(project.id);
+        setImportProjectId(project.id);
       } else close();
     } catch (reason) {
       toast.add({
@@ -130,9 +136,9 @@ export const CreateProjectModal = ({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && close()}>
       <DialogContent className='max-h-[90vh] overflow-y-auto'>
-        {createdId ? (
+        {importProjectId ? (
           <InitialApiImport
-            projectId={createdId}
+            projectId={importProjectId}
             finish={close}
             busy={isSubmitting}
             setBusy={setIsSubmitting}
@@ -149,14 +155,14 @@ export const CreateProjectModal = ({
               <DialogTitle>新建项目</DialogTitle>
             </DialogHeader>
             <div className='grid grid-cols-2 gap-1 rounded-lg bg-muted p-1'>
-              {['空白项目', '从需求创建'].map((label, index) => (
+              {creationModes.map(({ label, guided: requiresPrompt }) => (
                 <Button
                   type='button'
                   key={label}
-                  variant={guided === Boolean(index) ? 'outline' : 'ghost'}
-                  aria-pressed={guided === Boolean(index)}
+                  variant={guided === requiresPrompt ? 'outline' : 'ghost'}
+                  aria-pressed={guided === requiresPrompt}
                   disabled={isSubmitting}
-                  onClick={() => setGuided(Boolean(index))}
+                  onClick={() => setGuided(requiresPrompt)}
                 >
                   {label}
                 </Button>

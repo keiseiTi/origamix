@@ -47,7 +47,22 @@ export type MaterialSummary = Pick<
   MaterialPackage,
   'name' | 'version' | 'kind' | 'title' | 'description' | 'origin'
 >;
-export type MaterialQuery = { after?: string; query?: string; kind?: MaterialPackage['kind'] };
+export const MaterialQuerySchema = Type.Object(
+  {
+    query: Type.Optional(Type.String({ maxLength: 165 })),
+    after: Type.Optional(Type.String({ minLength: 1, maxLength: 165 })),
+    kind: Type.Optional(Type.Union([Type.Literal('umd'), Type.Literal('schema')])),
+    includeBuiltin: Type.Optional(Type.Boolean()),
+  },
+  { additionalProperties: false },
+);
+export type MaterialQuery = Static<typeof MaterialQuerySchema>;
+export interface MaterialList {
+  builtin: MaterialPackage[];
+  items: MaterialSummary[];
+  next: string | null;
+}
+
 export const materialKey = (m: Pick<MaterialPackage, 'name' | 'version'>) =>
   m.name + '@' + m.version;
 export const isMaterialPackage = (input: unknown): input is MaterialPackage => {

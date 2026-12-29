@@ -1,3 +1,5 @@
+import type { ServerExtensions, ExtensionRouter, WebAccess, RequestIdentity } from './extensions';
+import type { withActor, Actor } from '../actor';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DiagnosticLogger } from '../logging/logger';
 import type {
@@ -65,7 +67,7 @@ type ProjectCommands = Pick<
 };
 
 interface HttpServerServices {
-  extensions?: import('./extensions').ServerExtensions;
+  extensions?: ServerExtensions;
   logger?: DiagnosticLogger;
   desktopToken: string;
   serviceInstanceId: string;
@@ -113,11 +115,11 @@ export type HttpServerInput = HttpServerServices &
       }
     | {
         host: 'web';
-        transaction?: import('./extensions').ExtensionRouter['transaction'];
-        withActor?: typeof import('../actor').withActor;
+        transaction?: ExtensionRouter['transaction'];
+        withActor?: typeof withActor;
         prepareModel?: (next: () => void) => Promise<void>;
-        identity?: import('./extensions').WebAccess['identity'];
-        accessPolicy?: import('./extensions').WebAccess['accessPolicy'];
+        identity?: WebAccess['identity'];
+        accessPolicy?: WebAccess['accessPolicy'];
         projectService: ProjectCommands;
         productionWeb?: ProductionWebBoundary;
         createDatabaseProject: WebProjectService['createDatabaseProject'];
@@ -126,8 +128,8 @@ export type HttpServerInput = HttpServerServices &
   );
 
 export type RouteInput<T> = {
-  actor?: import('../actor').Actor;
-  identity?: import('./extensions').RequestIdentity;
+  actor?: Actor;
+  identity?: RequestIdentity;
   body: T;
   requestId: string;
 };

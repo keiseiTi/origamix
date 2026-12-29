@@ -1,5 +1,5 @@
 import type { ComponentType, LazyExoticComponent, ReactNode } from 'react';
-import type { MaterialManifest, MaterialLayout } from '@origamix/shared';
+import type { MaterialManifest, MaterialLayout, BlockDefinition } from '@origamix/shared';
 
 export interface AttributeConfig {
   /** Defaults to true for draft editors; live controls opt out to preserve input focus. */
@@ -26,7 +26,7 @@ export interface EditorConfig {
 export interface Material {
   /** Palette-only expansion payload; never persisted as a material. */
   block?: {
-    definition: import('@origamix/shared').BlockDefinition;
+    definition: BlockDefinition;
     parameters: Record<string, string>;
   };
   formField?: boolean;

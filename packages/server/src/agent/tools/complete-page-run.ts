@@ -13,6 +13,8 @@ import {
   type ClarificationCandidate,
   type PageAgentOutcome,
   getAgentElementLabel,
+  type ProjectApiDocument,
+  type ClarificationResult,
 } from '@origamix/shared';
 
 import type { AgentRunService } from '../page/run-service';
@@ -38,7 +40,7 @@ export interface CompletePageRunToolScope {
   projectId: string;
   pageId?: string;
   baseWorkingVersion: number;
-  apiBaseline?: import('@origamix/shared').ProjectApiDocument;
+  apiBaseline?: ProjectApiDocument;
   maxSchemaBytes: number;
   maxOperationBytes?: number;
   maxRepairAttempts: number;
@@ -46,7 +48,7 @@ export interface CompletePageRunToolScope {
 
 export interface CompletePageRunToolDependencies {
   logger?: DiagnosticLogger;
-  componentRequest?: import('@origamix/shared').ClarificationResult['componentRequest'];
+  componentRequest?: ClarificationResult['componentRequest'];
   workspace?: PageWorkspace;
   loadMaterials: ProjectMaterialReader;
   projects: AgentProjects;

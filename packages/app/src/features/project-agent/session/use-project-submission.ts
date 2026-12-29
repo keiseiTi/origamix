@@ -66,13 +66,15 @@ export const useProjectSubmission = (
       setFailure('上一条消息的提交结果尚未确认，请先重试原消息。');
       return;
     }
+    // Retries must reuse the original review decision even if the project now has pages.
+    const project = workbench.useWorkspaceStore
+      .getState()
+      .projects.find((item) => item.id === projectId);
+    const needsPlanReview = project?.pages.length === 0;
     const body = previous ?? {
       projectId,
       clientRequestId: nanoid(),
-      ...(workbench.useWorkspaceStore.getState().projects.find((p) => p.id === projectId)?.pages
-        .length === 0
-        ? { reviewPlan: true }
-        : {}),
+      ...(needsPlanReview ? { reviewPlan: true } : {}),
       conversationId: conversationId ?? undefined,
       message,
     };

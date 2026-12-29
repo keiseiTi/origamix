@@ -1,6 +1,6 @@
 import SchemaReference from './schema-reference/material-config';
 import Umd from './umd/material-config';
-import type { EditorPlugin } from '@origamix/editor';
+import type { EditorPlugin, EditorBlock } from '@origamix/editor';
 import BasicPage from './basic-page/material-config';
 import { basicPageManifest } from './manifest';
 import Button from './button/material-config';
@@ -74,10 +74,7 @@ export const editorPlugins: readonly EditorPlugin[] = [createAntdFormPlugin()];
 
 import { antdBlocks as staticBlocks } from './blocks';
 import { loginBlocks } from './blocks/login-builder';
-export const antdBlocks: readonly import('@origamix/editor').EditorBlock[] = [
-  ...loginBlocks,
-  ...staticBlocks,
-];
+export const antdBlocks: readonly EditorBlock[] = [...loginBlocks, ...staticBlocks];
 
 import { codeManifest, type MaterialPackage } from '@origamix/shared';
 import { createEditorMaterial } from '../src/origamix-material';

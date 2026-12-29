@@ -1,12 +1,19 @@
+import {
+  configuration,
+  buildProject,
+  findPage,
+  toProject,
+  toPage,
+  type WebProject,
+} from './web-project-mapping';
 import { createApiCatalog } from '../shared/api-catalog';
 import { reviewApi } from '../shared/api-review';
-import type { ProjectApiDocument } from '@origamix/shared';
 import {
   checkApplicationApis,
   resolveProjectAssets,
   type AssetRequest,
 } from '../shared/project-assets';
-import { installMaterial, materialLock } from '../../materials/install';
+import { installMaterial } from '../../materials/install';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { checkVariableChanges, pagesWithout } from '../shared/page-references';
 import { duplicatePageName, duplicatePageSlug } from '../shared/page-duplication';
@@ -24,6 +31,7 @@ import {
 import { nanoid } from 'nanoid';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
+  type ProjectApiDocument,
   isProjectManifest,
   resolveProjectStack,
   validateResolvedProjectStack,
@@ -31,10 +39,15 @@ import {
   type ProjectManifest,
   type ProjectExportSnapshot,
   type ProjectRecord,
-  type PageRecord,
   type OrigamixPageSchema,
+  type MaterialPackage,
 } from '@origamix/shared';
-import { inWebTransaction, isMysqlDuplicate } from '../../database/mysql-web';
+import {
+  inWebTransaction,
+  isMysqlDuplicate,
+  webQueries,
+  type DatabaseExtension,
+} from '../../database/mysql-web';
 import { ApiError, conflict, invalid, notFound } from '../../errors';
 import { hashJson } from '../../infrastructure/json-hash';
 import { WebSchemaStore } from '../../schema/web-schema-store';
@@ -53,13 +66,13 @@ import {
 import { buildProjectSnapshot, captureProjectExport } from '../export/project-export-snapshot';
 import { createProjectManifest } from '../shared/project-manifest';
 
-import { WebProjectRepository, type ProjectRow, type PageRow } from './web-project-repository';
+import {
+  projectPolicyTransaction,
+  WebProjectRepository,
+  type ProjectRow,
+  type PageRow,
+} from './web-project-repository';
 
-interface WebProject {
-  row: ProjectRow;
-  manifest: ProjectManifest;
-  pages: PageRow[];
-}
 export interface CreateDatabaseProject {
   name: string;
   code: string;
@@ -67,76 +80,6 @@ export interface CreateDatabaseProject {
   layoutEnabled?: boolean;
 }
 type CreatePage = { name: string; slug: string };
-
-const configuration = ({
-  runtime,
-  framework,
-  materialSet,
-  pageDirectory,
-  installedMaterials,
-  name,
-  shell,
-  layout,
-  routing,
-  application,
-}: ProjectManifest) => ({
-  runtime,
-  framework,
-  materialSet,
-  pageDirectory,
-  ...(installedMaterials
-    ? { installedMaterials, materialLocks: installedMaterials.map(materialLock) }
-    : {}),
-  name,
-  shell,
-  layout,
-  routing,
-  ...(application ? { application } : {}),
-});
-
-const toProject = (row: ProjectRow, manifest: ProjectManifest): Omit<ProjectRecord, 'path'> => ({
-  id: row.id,
-  name: manifest.name,
-  status: 0,
-  createdAt: row.created_at,
-  lastOpenedAt: row.created_at,
-});
-
-const toPage = (row: PageRow, manifest: ProjectManifest): PageRecord => ({
-  id: row.id,
-  projectId: row.project_id,
-  slug: row.slug,
-  name: row.name,
-  relativePath: `src/${manifest.pageDirectory}/${row.slug}`,
-  status: 0,
-  createdAt: row.created_at,
-  updatedAt: row.updated_at,
-});
-
-const buildProject = (row: ProjectRow, pages: PageRow[]): WebProject => {
-  const { materialLocks, ...stored } = row.configuration as typeof row.configuration & {
-    materialLocks?: unknown;
-  };
-  const manifest: unknown = {
-    ...stored,
-    projectId: row.id,
-    code: row.code,
-    pages: pages.map((page) => ({ pageId: page.id, name: page.name, slug: page.slug })),
-  };
-  if (!isProjectManifest(manifest)) throw invalid('Web 项目配置无效');
-  if (
-    hashJson(materialLocks ?? null) !==
-    hashJson(manifest.installedMaterials?.map(materialLock) ?? null)
-  )
-    throw invalid('Web 项目物料摘要不一致');
-  return { row, manifest, pages };
-};
-
-const findPage = (project: WebProject, pageId: string) => {
-  const page = project.pages.find(({ id }) => id === pageId);
-  if (!page) throw notFound('页面不存在');
-  return page;
-};
 
 const pageRef = (
   connection: PoolConnection,
@@ -165,6 +108,7 @@ export class WebProjectService {
   constructor(
     private readonly pool: Pool,
     private readonly policy?: ProjectAccessPolicy,
+    private readonly extensions: readonly DatabaseExtension[] = [],
   ) {}
 
   private async allowed(
@@ -177,28 +121,7 @@ export class WebProjectService {
     if (!this.policy) return true;
     return (
       (await this.policy({
-        transaction: {
-          async readForShare(table, column, keys) {
-            const fields = Object.keys(keys);
-            if (
-              !/^ext_[a-z0-9_]+$/.test(table) ||
-              !fields.length ||
-              ![column, ...fields].every((name) => /^[a-z][a-z0-9_]*$/.test(name))
-            )
-              throw new Error('Invalid extension lookup');
-            const [rows] = await connection.execute<import('mysql2/promise').RowDataPacket[]>(
-              'SELECT ' +
-                column +
-                ' AS value FROM ' +
-                table +
-                ' WHERE ' +
-                fields.map((name) => name + '=?').join(' AND ') +
-                ' LIMIT 1 FOR SHARE',
-              Object.values(keys),
-            );
-            return rows[0]?.value;
-          },
-        },
+        transaction: projectPolicyTransaction(connection),
         actor,
         action,
         project: { id: row.id, workspaceId: row.workspace_id, createdBy: row.created_by },
@@ -329,7 +252,21 @@ export class WebProjectService {
         byProject.set(page.project_id, records);
       }
       return rows.map((row) => {
-        const project = buildProject(row, byProject.get(row.id) ?? []);
+        let project: WebProject;
+        try {
+          project = buildProject(row, byProject.get(row.id) ?? []);
+        } catch (error) {
+          if (!(error instanceof ApiError) || error.statusCode !== 422) throw error;
+          // Only authorized rows reach this point. Avoid exposing invalid configuration.
+          return {
+            id: row.id,
+            name: row.code + '（配置异常）',
+            status: 0 as const,
+            createdAt: row.created_at,
+            lastOpenedAt: row.created_at,
+            pages: [],
+          };
+        }
         return {
           ...toProject(row, project.manifest),
           navigation: projectNavigation(project.manifest),
@@ -514,7 +451,7 @@ export class WebProjectService {
     );
   installedMaterials = async (projectId: string) =>
     (await this.readManifest(projectId)).installedMaterials ?? [];
-  installMaterial = (projectId: string, item: import('@origamix/shared').MaterialPackage) =>
+  installMaterial = (projectId: string, item: MaterialPackage) =>
     this.withProject(
       projectId,
       async (repository, { manifest }) => {
@@ -617,9 +554,11 @@ export class WebProjectService {
   deleteProject = (projectId: string) =>
     this.withProject(
       projectId,
-      async (repository) => {
+      async (repository, _project, connection) => {
         if (!(await repository.assertNoActiveRuns(projectId))) throw conflict('请先停止项目 Agent');
         await repository.deleteAgentRecords(projectId);
+        for (const extension of this.extensions)
+          await extension.beforeProjectDelete?.(webQueries(connection), projectId);
         await repository.deleteProject(projectId);
       },
       'delete',

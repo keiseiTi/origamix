@@ -25,7 +25,31 @@ const matchesContract = (
   return (contract.response === 'any' && !contract.required.length) || row(value);
 };
 
-const prepareRequest = async (context: FlowExecuteContext<FlowNodeProps<'interfaceRequest'>>) => {
+type RequestData = FlowNodeProps<'interfaceRequest'>;
+type RequestContext = FlowExecuteContext<RequestData>;
+type CatalogRequest = Extract<RequestData, { apiId: string }>;
+
+const resolveCatalogInput = async (context: RequestContext, data: CatalogRequest) => {
+  const resolve = async (entries: Record<string, HyperValue> = {}) => {
+    const result: Record<string, unknown> = Object.create(null);
+    for (const [key, value] of Object.entries(entries))
+      result[key] = await executeHyperValue(context, value);
+    return result;
+  };
+  if (data.bodyParams && data.bodyFields) throw new Error('请求体绑定重复');
+  return {
+    path: await resolve(data.pathParams),
+    query: await resolve(data.queryParams),
+    header: await resolve(data.headers),
+    body: data.bodyParams
+      ? await executeHyperValue(context, data.bodyParams)
+      : data.bodyFields
+        ? await resolve(data.bodyFields)
+        : undefined,
+  };
+};
+
+const prepareCustomRequest = async (context: RequestContext) => {
   const { data } = context;
   if ('apiId' in data) throw new Error('请选择自定义请求');
   const app = context.engine.app;
@@ -54,9 +78,41 @@ const prepareRequest = async (context: FlowExecuteContext<FlowNodeProps<'interfa
   return { app, url, method, headers, body };
 };
 
-export const interfaceRequest = async (
-  context: FlowExecuteContext<FlowNodeProps<'interfaceRequest'>>,
+// Both transports apply the same contract and report only request metadata.
+const finishRequest = (
+  context: RequestContext,
+  method: string | undefined,
+  started: number,
+  result: { ok: boolean; status: number; data: unknown; error: string | null },
 ) => {
+  const mismatch = result.ok && !matchesContract(context.data.apiContract, result.data);
+  context.observeRequest?.({
+    status: mismatch ? 'configuration_error' : result.ok ? 'completed' : 'http_error',
+    method,
+    statusCode: result.status,
+    durationMs: performance.now() - started,
+  });
+  return mismatch
+    ? { ok: false, status: result.status, data: null, error: '响应与 API 契约不匹配' }
+    : result;
+};
+
+const failureStatus = (
+  error: unknown,
+  timeout?: AbortSignal,
+  signal?: AbortSignal,
+  parent?: AbortSignal,
+) => {
+  if (
+    (timeout?.aborted && signal?.reason === timeout.reason) ||
+    (error instanceof Error && error.name === 'TimeoutError')
+  )
+    return 'timeout';
+  if (signal?.aborted || parent?.aborted) return 'cancelled';
+  return signal ? 'network_error' : 'configuration_error';
+};
+
+export const interfaceRequest = async (context: RequestContext) => {
   let started: number | undefined;
   let timeout: AbortSignal | undefined;
   let requestSignal: AbortSignal | undefined;
@@ -80,39 +136,16 @@ export const interfaceRequest = async (
     if ('apiId' in data) {
       const app = context.engine.app;
       if (!app) throw new Error('缺少项目接口上下文');
-      const resolve = async (entries: Record<string, HyperValue> = {}) => {
-        const result: Record<string, unknown> = Object.create(null);
-        for (const [key, value] of Object.entries(entries))
-          result[key] = await executeHyperValue(context, value);
-        return result;
-      };
-      if (data.bodyParams && data.bodyFields) throw new Error('请求体绑定重复');
-      const input = {
-        path: await resolve(data.pathParams),
-        query: await resolve(data.queryParams),
-        header: await resolve(data.headers),
-        body: data.bodyParams
-          ? await executeHyperValue(context, data.bodyParams)
-          : data.bodyFields
-            ? await resolve(data.bodyFields)
-            : undefined,
-      };
+
+      const input = await resolveCatalogInput(context, data);
       requestSignal = context.signal ?? context.engine.signal;
       requestMethod = app.apiMethod(data.apiId);
       started = performance.now();
       const result = await app.apiRequest(data.apiId, input, requestSignal);
-      const mismatch = result.ok && !matchesContract(contract, result.data);
-      context.observeRequest?.({
-        status: mismatch ? 'configuration_error' : result.ok ? 'completed' : 'http_error',
-        method: requestMethod,
-        statusCode: result.status,
-        durationMs: performance.now() - started,
-      });
-      return mismatch
-        ? { ok: false, status: result.status, data: null, error: '响应与 API 契约不匹配' }
-        : result;
+
+      return finishRequest(context, requestMethod, started, result);
     }
-    const { app, url, method, headers, body } = await prepareRequest(context);
+    const { app, url, method, headers, body } = await prepareCustomRequest(context);
     timeout = app ? undefined : AbortSignal.timeout(10000);
     const pageSignal = context.signal ?? context.engine.signal;
     requestSignal = timeout ? AbortSignal.any([pageSignal, timeout]) : pageSignal;
@@ -132,37 +165,15 @@ export const interfaceRequest = async (
       ? app.request(url.toString(), options)
       : fetch(url.toString(), options));
     const result = await readResponse(response);
-    if (response.ok && !matchesContract(contract, result)) {
-      context.observeRequest?.({
-        status: 'configuration_error',
-        method,
-        statusCode: response.status,
-        durationMs: performance.now() - (started ?? configuredAt),
-      });
-      return { ok: false, status: response.status, data: null, error: '响应与 API 契约不匹配' };
-    }
-    context.observeRequest?.({
-      status: response.ok ? 'completed' : 'http_error',
-      statusCode: response.status,
-      method,
-      durationMs: performance.now() - (started ?? configuredAt),
-    });
-    return {
+
+    return finishRequest(context, method, started ?? configuredAt, {
       ok: response.ok,
       status: response.status,
       data: result,
       error: response.ok ? null : `HTTP ${response.status}`,
-    };
+    });
   } catch (error) {
-    const status =
-      (timeout?.aborted && requestSignal?.reason === timeout.reason) ||
-      (error instanceof Error && error.name === 'TimeoutError')
-        ? 'timeout'
-        : requestSignal?.aborted || context.signal?.aborted
-          ? 'cancelled'
-          : requestSignal
-            ? 'network_error'
-            : 'configuration_error';
+    const status = failureStatus(error, timeout, requestSignal, context.signal);
     context.observeRequest?.({
       status,
       method: requestMethod,

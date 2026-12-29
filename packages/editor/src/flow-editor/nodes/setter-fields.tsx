@@ -10,6 +10,30 @@ import { HyperInput } from './hyper-value-input';
 import { asRecord } from './hyper-value-utils';
 import { defaultNodeProps } from './node-catalog';
 
+type FlowSession = ReturnType<typeof useFlowEditorSession>;
+
+// The manifest grants write/action access. Editor controls supply display labels only.
+const targetFields = (
+  { materials, catalog }: FlowSession,
+  elementType: string | undefined,
+  method: boolean,
+) => {
+  const manifest = catalog.find((item) => item.type === elementType);
+  if (method) return manifest?.context.actions ?? [];
+  const material = materials.find((item) => item.type === elementType);
+  const fieldLabels = new Map(
+    (material?.editorConfig?.panels ?? []).flatMap((panel) =>
+      (panel.configs ?? []).map((field) => [field.field, field.label] as const),
+    ),
+  );
+  return (manifest?.context.writable ?? []).map((field) => ({
+    ...field,
+    description: String(fieldLabels.get(field.name) || field.description || field.name),
+  }));
+};
+const variableOptions = (variables: readonly { name: string }[] | undefined) =>
+  (variables ?? []).map(({ name }) => ({ value: name, label: name }));
+
 export const SettersFields = ({
   type,
   properties,
@@ -19,7 +43,8 @@ export const SettersFields = ({
   properties: Record<string, unknown>;
   onChange: (patch: Record<string, unknown>) => void;
 }): React.JSX.Element => {
-  const { schema, materials, catalog, pageNavigation, application } = useFlowEditorSession();
+  const session = useFlowEditorSession();
+  const { schema, materials, pageNavigation, application } = session;
   const global = type === 'setGlobalVariable';
   const method = type === 'emitElementAction';
   const setters: Record<string, unknown>[] = Array.isArray(properties.setters)
@@ -32,6 +57,14 @@ export const SettersFields = ({
     });
   const label = global ? '全局变量设置' : method ? '触发元素方法' : '元素属性设置';
 
+  const elementOptions = global
+    ? []
+    : Object.entries(schema.elements).map(([id, item]) => {
+        const title = materials.find((material) => material.type === item.type)?.title ?? item.type;
+        return { value: id, label: getElementLabel(id, item, String(title)) };
+      });
+  const appVariables = variableOptions(pageNavigation?.appVariables);
+  const pageVariables = variableOptions(schema.context?.globalVariables);
   return (
     <div className='space-y-3'>
       {global &&
@@ -46,19 +79,9 @@ export const SettersFields = ({
           source.type === 'contextValue' &&
           String(source.value).startsWith('app.');
         const element = schema.elements[String(setter.elementId ?? '')];
-        const material = materials.find((item) => item.type === element?.type);
-        const fieldLabels = new Map(
-          (material?.editorConfig?.panels ?? []).flatMap((panel) =>
-            (panel.configs ?? []).map((field) => [field.field, field.label] as const),
-          ),
-        );
-        const manifest = catalog.find((item) => item.type === element?.type);
-        const fields = method
-          ? (manifest?.context.actions ?? [])
-          : (manifest?.context.writable ?? []).map((field) => ({
-              ...field,
-              description: String(fieldLabels.get(field.name) || field.description || field.name),
-            }));
+
+        const fields = global ? [] : targetFields(session, element?.type, method);
+        const variables = setter.scope === 'app' ? appVariables : pageVariables;
         return (
           <div key={keys[index] ?? index} className='space-y-2 rounded-md border border-border p-2'>
             <div className='flex items-center justify-between'>
@@ -92,28 +115,7 @@ export const SettersFields = ({
             <FlowSelect
               label={`${label} ${index + 1} ${global ? '全局变量' : '目标组件'}`}
               value={String(global ? (setter.name ?? '') : (setter.elementId ?? ''))}
-              options={
-                global
-                  ? (
-                      (setter.scope === 'app'
-                        ? pageNavigation?.appVariables
-                        : schema.context?.globalVariables) ?? []
-                    ).map((variable) => ({
-                      value: variable.name,
-                      label: variable.name,
-                    }))
-                  : Object.entries(schema.elements).map(([id, item]) => ({
-                      value: id,
-                      label: getElementLabel(
-                        id,
-                        item,
-                        String(
-                          materials.find((material) => material.type === item.type)?.title ??
-                            item.type,
-                        ),
-                      ),
-                    }))
-              }
+              options={global ? variables : elementOptions}
               onChange={(value) =>
                 patch(
                   index,

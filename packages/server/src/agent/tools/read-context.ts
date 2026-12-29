@@ -1,7 +1,5 @@
-import { Type, type Static, type TSchema } from '@sinclair/typebox';
-import { Value } from '@sinclair/typebox/value';
 import type { AgentPageSnapshot } from '../context/context-assembler';
-import { conflict, invalid, notFound } from '../../errors';
+import { conflict, notFound } from '../../errors';
 
 export interface ReadOnlyToolScope {
   runId: string;
@@ -10,14 +8,6 @@ export interface ReadOnlyToolScope {
   workingVersion: number;
   workspaceVersion?: () => number;
 }
-
-export const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
-  Type.Object(properties, { additionalProperties: false });
-
-export const assertInput = <T extends TSchema>(schema: T, input: unknown): Static<T> => {
-  if (!Value.Check(schema, input)) throw invalid('只读工具参数无效');
-  return input;
-};
 
 export const createReadContext = (
   scope: ReadOnlyToolScope,

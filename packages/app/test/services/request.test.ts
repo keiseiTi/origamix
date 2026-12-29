@@ -54,6 +54,22 @@ describe('renderer transport', () => {
     );
   });
 
+  it('does not replay a read under a different account', async () => {
+    const { createHttpClient, BackendConnectionChangedError } = await import('@/services/request');
+    const connection = { baseUrl: '/api', token: '', serviceInstanceId: 'one' };
+    const getConnection = vi
+      .fn()
+      .mockResolvedValueOnce({ ...connection, accountId: 'first' })
+      .mockResolvedValueOnce({ ...connection, accountId: 'second' });
+    const fetch = vi.fn().mockResolvedValue({ status: 401 });
+    vi.stubGlobal('fetch', fetch);
+    const client = createHttpClient({ getConnection });
+    await expect(client.readRequest('/projects/list')).rejects.toBeInstanceOf(
+      BackendConnectionChangedError,
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('does not send an Apply to the replacement service after a 401', async () => {
     const old = { baseUrl: '/old', token: 'old', serviceInstanceId: 'old' };
     const next = { baseUrl: '/new', token: 'new', serviceInstanceId: 'new' };

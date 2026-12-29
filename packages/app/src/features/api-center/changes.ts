@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid';
 import type { ApiImportPreview, ProjectApiDocument, ProjectApiOperation } from '@origamix/shared';
 
 export const newId = (prefix: string) => prefix + '_' + nanoid();
+
 const canonical = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map(canonical)
@@ -17,6 +18,7 @@ const equal = (a: unknown, b: unknown) =>
 
 const route = (op: Pick<ProjectApiOperation, 'method' | 'path'>) =>
   op.method + ' ' + op.path.replace(/\{[^{}]+\}/g, '{}');
+
 export const matchImports = (
   doc: ProjectApiDocument,
   serviceId: string,
@@ -28,6 +30,7 @@ export const matchImports = (
   const possible = new Set<string>();
   const byRoute = new Map(existing.map((o) => [route(o), o]));
   const byId = new Map<string, ProjectApiOperation[]>();
+
   for (const o of owned)
     if (o.operationId) {
       const list = byId.get(o.operationId) ?? [];
@@ -35,6 +38,7 @@ export const matchImports = (
       byId.set(o.operationId, list);
     }
   const counts = new Map<string, number>();
+
   for (const { operationId } of preview.operations)
     if (operationId) counts.set(operationId, (counts.get(operationId) ?? 0) + 1);
   const rows = preview.operations.map((op) => {
@@ -62,6 +66,7 @@ export const matchImports = (
           : '修改';
     return { entry, choices, state, previous };
   });
+
   // A partial parse cannot prove anything was removed.
   const removed = preview.failures.length ? [] : owned.filter((o) => !possible.has(o.apiId));
   return { rows, removed };
@@ -114,6 +119,7 @@ const diff = <T extends { name: string }>(
     ];
   });
 };
+
 export const changes = (doc: ProjectApiDocument, next: ProjectApiDocument) => [
   ...diff('环境', doc.environments, next.environments, (e) => e.environmentId),
   ...diff('服务', doc.services, next.services, (s) => s.serviceId),

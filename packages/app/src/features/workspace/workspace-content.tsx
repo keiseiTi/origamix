@@ -1,3 +1,4 @@
+import type { PageDestination } from '@/hooks/project-page-task';
 import { usePreferencesStore } from '@/store/preferences';
 import { PagePreviewFrame } from '../preview/page-preview-frame';
 import { useWorkbench } from '@/store/workbench';
@@ -12,10 +13,7 @@ export interface WorkspaceContentProps {
   onConfigureModel: () => void;
   onOpenUsage: (scope: AgentUsageScope) => void;
   onCreateProject: () => void;
-  onSelectPage: (
-    pageId: string,
-    destination?: import('@/hooks/project-page-task').PageDestination,
-  ) => void;
+  onSelectPage: (pageId: string, destination?: PageDestination) => void;
 }
 
 export const WorkspaceContent = ({

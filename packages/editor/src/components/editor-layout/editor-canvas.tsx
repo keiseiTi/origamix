@@ -1,9 +1,8 @@
 import { DragOverlay } from '../canvas/canvas-drag-controls';
 import { InsertPositionIndicator } from '../canvas/insert-position-indicator';
 import { useEditorStore } from '../../session/editor-context';
-import type { Material } from '../../interfaces/material';
+import type { Material, MaterialGroup } from '../../interfaces/material';
 import { useEditorContext } from '../../hooks/use-editor-context';
-import type { MaterialGroup } from '../../interfaces/material';
 import { EditorLayout } from './index';
 
 export const EditorCanvas = ({

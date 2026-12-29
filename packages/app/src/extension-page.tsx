@@ -1,7 +1,8 @@
 import { useWorkbench } from '@/store/workbench';
 import { useEffect } from 'react';
 import { useBlocker, useLocation, useNavigate } from 'react-router';
-import { Dialog, DialogContent, DialogTitle } from '@origamix/ui';
+import { Dialog, DialogContent } from '@origamix/ui';
+import { WorkbenchPageHeader } from '@/components/workbench/workbench-page-header';
 import type { AppExtensions } from './extensions';
 
 type Pages = NonNullable<AppExtensions['routes']>;
@@ -37,15 +38,19 @@ export const ExtensionPage = ({ pages }: { pages: Pages }) => {
   }, [blocker, runWorkspaceTransition]);
 
   if (!page) return null;
+  const close = () => void navigate('/', { replace: true });
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) void navigate('/', { replace: true });
+        if (!open) close();
       }}
     >
-      <DialogContent className='flex h-dvh w-screen max-w-none flex-col rounded-none sm:max-w-none'>
-        <DialogTitle>{page.label}</DialogTitle>
+      <DialogContent
+        showCloseButton={false}
+        className='window-no-drag-region flex h-dvh w-screen max-w-none flex-col gap-0 rounded-none p-0 sm:max-w-none'
+      >
+        <WorkbenchPageHeader title={page.label} onClose={close} draggable />
         <div className='min-h-0 flex-1 overflow-auto'>
           <page.component key={instanceId} />
         </div>

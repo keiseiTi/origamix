@@ -7,6 +7,7 @@ import { matchImports, mergeImports } from './changes';
 import { type EditProps, selectStyle } from './forms';
 
 type Props = EditProps & { serviceId: string };
+
 const Selection = ({
   doc,
   review,
@@ -31,6 +32,7 @@ const Selection = ({
     }
     setSelected(next);
   };
+
   return (
     <section className='space-y-3'>
       <h3 className='font-medium'>

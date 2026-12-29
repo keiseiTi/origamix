@@ -110,56 +110,66 @@ const safeContractData = (value: unknown, depth = 0): boolean => {
   );
 };
 
+const schemaTypes = new Set(['number', 'integer', 'boolean', 'string', 'null', 'object', 'array']);
+const validType = (value: unknown) => typeof value === 'string' && schemaTypes.has(value);
+const validKeyword = (key: string, value: unknown, depth: number): boolean => {
+  const child = (entry: unknown) => isApiSchema(entry, depth + 1);
+  switch (key) {
+    case 'type':
+      return (
+        value === undefined ||
+        (Array.isArray(value) ? value.length > 0 && value.every(validType) : validType(value))
+      );
+    case 'enum':
+      return Array.isArray(value) && value.length > 0;
+    case 'description':
+    case 'title':
+    case 'format':
+    case 'pattern':
+      return typeof value === 'string';
+    case 'nullable':
+    case 'readOnly':
+    case 'writeOnly':
+    case 'uniqueItems':
+      return typeof value === 'boolean';
+    case 'minLength':
+    case 'maxLength':
+    case 'minItems':
+    case 'maxItems':
+      return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    case 'minimum':
+    case 'maximum':
+    case 'multipleOf':
+      return typeof value === 'number';
+    case 'required':
+      return Array.isArray(value) && value.every((name) => typeof name === 'string');
+    case 'properties':
+      return (
+        !!value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        Object.values(value).every(child)
+      );
+    case 'items':
+      return child(value);
+    case 'additionalProperties':
+      return typeof value === 'boolean' || child(value);
+    case 'allOf':
+    case 'anyOf':
+    case 'oneOf':
+      return Array.isArray(value) && value.every(child);
+    // Other annotations have already passed the recursive data safety check.
+    default:
+      return true;
+  }
+};
+
 // Contracts are data, never executable validators or remote references.
 export const isApiSchema = (value: unknown, depth = 0): value is Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 24) return false;
   if (!depth && !safeContractData(value)) return false;
-  const schema = value as Record<string, unknown>;
-  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-  if (
-    schema.type !== undefined &&
-    (!types.length ||
-      !types.every((t) =>
-        ['number', 'integer', 'boolean', 'string', 'null', 'object', 'array'].includes(t),
-      ))
-  )
-    return false;
-  for (const [key, entry] of Object.entries(schema)) {
-    if (key === 'enum' && (!Array.isArray(entry) || !entry.length)) return false;
-    if (['description', 'title', 'format', 'pattern'].includes(key) && typeof entry !== 'string')
-      return false;
-    if (
-      ['nullable', 'readOnly', 'writeOnly', 'uniqueItems'].includes(key) &&
-      typeof entry !== 'boolean'
-    )
-      return false;
-    if (
-      ['minLength', 'maxLength', 'minItems', 'maxItems'].includes(key) &&
-      (typeof entry !== 'number' || !Number.isSafeInteger(entry) || entry < 0)
-    )
-      return false;
-    if (['minimum', 'maximum', 'multipleOf'].includes(key) && typeof entry !== 'number')
-      return false;
-    if (key === 'required' && (!Array.isArray(entry) || !entry.every((v) => typeof v === 'string')))
-      return false;
-    if (
-      key === 'properties' &&
-      (!entry ||
-        typeof entry !== 'object' ||
-        Array.isArray(entry) ||
-        !Object.values(entry).every((child) => isApiSchema(child, depth + 1)))
-    )
-      return false;
-    if (key === 'items' || (key === 'additionalProperties' && typeof entry !== 'boolean')) {
-      if (!isApiSchema(entry, depth + 1)) return false;
-    }
-    if (
-      ['allOf', 'anyOf', 'oneOf'].includes(key) &&
-      (!Array.isArray(entry) || !entry.every((child) => isApiSchema(child, depth + 1)))
-    )
-      return false;
-  }
-  return true;
+
+  return Object.entries(value).every(([key, entry]) => validKeyword(key, entry, depth));
 };
 export const emptyProjectApi = (projectId: string): ProjectApiDocument => ({
   version: 1,

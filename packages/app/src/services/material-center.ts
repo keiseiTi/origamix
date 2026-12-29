@@ -1,14 +1,10 @@
-import type { MaterialPackage, MaterialQuery, MaterialSummary } from '@origamix/shared';
+import type { MaterialPackage, MaterialQuery, MaterialList } from '@origamix/shared';
 import type { HttpClient } from './request';
 export const createMaterialCenter = ({ readRequest, request }: HttpClient) => {
   const path = '/extensions/materials/';
   const listeners = new Set<(project: string) => void>();
   return {
-    list: (filter: MaterialQuery & { includeBuiltin?: boolean } = {}) =>
-      readRequest<{ builtin: MaterialPackage[]; items: MaterialSummary[]; next: string | null }>(
-        path + 'list',
-        filter,
-      ),
+    list: (filter: MaterialQuery = {}) => readRequest<MaterialList>(path + 'list', filter),
     get: async (key: string) =>
       (await readRequest<{ item: MaterialPackage | null }>(path + 'get', { key })).item,
     publish: (item: MaterialPackage) => request(path + 'publish', { item }),

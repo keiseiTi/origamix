@@ -1,6 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import type { AgentEngineTool } from '../model/agent-engine';
-import { assertInput, strictObject, type ReadContext } from './read-context';
+import type { ReadContext } from './read-context';
+import { assertInput, strictObject } from './tool-input';
 import { instantiateBlock, type BlockDefinition } from '@origamix/shared';
 import { nanoid } from 'nanoid';
 import { invalid } from '../../errors';

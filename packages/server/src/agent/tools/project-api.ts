@@ -2,7 +2,7 @@ import { Type } from '@sinclair/typebox';
 import type { ProjectApiDocument } from '@origamix/shared';
 import { invalid } from '../../errors';
 import type { AgentEngineTool } from '../model/agent-engine';
-import { assertInput, strictObject } from './read-context';
+import { assertInput, strictObject } from './tool-input';
 
 export type ReadCatalog = (id: string) => Promise<ProjectApiDocument>;
 export const summarizeApi = (doc: ProjectApiDocument) =>

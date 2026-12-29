@@ -16,6 +16,7 @@ export const ServiceForm = ({ doc, review }: EditProps) => {
   const { services, environments } = draft;
   const [policies, setPolicies] = useState<Record<string, string>>({});
   const [invalid, setInvalid] = useState('');
+
   const submit = () => {
     try {
       const next = services.map((s) => {
@@ -31,6 +32,7 @@ export const ServiceForm = ({ doc, review }: EditProps) => {
   };
   const update = (item: ProjectApiDocument['services'][number]) =>
     set({ ...draft, services: services.map((s) => (s.serviceId === item.serviceId ? item : s)) });
+
   return (
     <div className='space-y-5'>
       <section className='space-y-2'>

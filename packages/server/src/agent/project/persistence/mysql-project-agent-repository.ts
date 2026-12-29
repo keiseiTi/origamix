@@ -1,3 +1,5 @@
+import type { Pool, PoolConnection } from 'mysql2/promise';
+import type { WebProjectService } from '../../../projects/web/web-project-service';
 import { actorKey } from '../../../actor';
 import { jsonText, jsonValue } from '../../../database/mysql-json';
 import { alias } from 'drizzle-orm/mysql-core';
@@ -23,11 +25,8 @@ import {
 import { webQueries, inWebTransaction } from '../../../database/mysql-web';
 
 export const mysqlProjectAgentRepository = (
-  pool: import('mysql2/promise').Pool,
-  projects: Pick<
-    import('../../../projects/web/web-project-service').WebProjectService,
-    'withAgentWrite'
-  >,
+  pool: Pool,
+  projects: Pick<WebProjectService, 'withAgentWrite'>,
 ): ProjectAgentRepository => {
   const db = webQueries(pool);
   const runs = webProjectAgentRuns,
@@ -35,7 +34,7 @@ export const mysqlProjectAgentRepository = (
     c = webConversations,
     m = webMessages;
   const write = (run: Run, expected?: Pick<Run, 'status' | 'updatedAt'>) => {
-    const persist = async (connection: import('mysql2/promise').PoolConnection) => {
+    const persist = async (connection: PoolConnection) => {
       const tx = webQueries(connection);
       const {
         projectId,

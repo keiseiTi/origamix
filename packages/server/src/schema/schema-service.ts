@@ -1,13 +1,7 @@
 import { readRevisionHistory } from './revision-history';
 import { readAgentSnapshots, type CommittedRun } from './agent-change';
-import {
-  checkApplicationApis,
-  checkPageAssets,
-  deliveryEnvironments,
-} from '../projects/shared/project-assets';
-import { loadApi } from '../projects/desktop/load-project-api';
-import { validateDelivery } from './schema-delivery';
-import { referencesVariable } from './variable-references';
+import { inspectDeliveryState, validateDelivery } from './schema-delivery';
+import { inspectApiNodes, findFlowReference, type ReferenceTarget } from './reference-inspection';
 import { isFileSchemaPage } from './schema-contracts';
 import type {
   SchemaWriteOptions,
@@ -171,54 +165,11 @@ export const inspectDelivery = (page: SchemaPageRef) =>
   withSchemaPageQueue(page, async (scoped) => {
     const retained = await commitsFor(scoped).recover(scoped);
     const working = retained && validateWorkingRecord(scoped, retained);
-    if (working) {
-      const manifest = isFileSchemaPage(scoped)
-        ? await new ProjectManifestStore().readManifest(scoped.projectPath)
-        : scoped.persistence?.manifest;
-      const api =
-        isFileSchemaPage(scoped) && manifest
-          ? (await loadApi(scoped.projectPath, manifest.projectId)).document
-          : await scoped.persistence?.apiDocument?.();
-      if (manifest && api) {
-        const refs = checkApplicationApis(manifest, api);
-        const slug = manifest.pages.find((p) => p.pageId === scoped.pageId)?.slug ?? scoped.pageId;
-        checkPageAssets(manifest, api, working.schema, slug, refs);
-        deliveryEnvironments(api, refs);
-      }
-      await validateDelivery(scoped, working.schema);
-    }
-    const issues: string[] = [];
-    if (working && working.workingHash !== working.savedSchemaHash) issues.push('草稿尚未保存');
-    if (isFileSchemaPage(scoped)) {
-      const target = requireCompatibleSchema(await readTargetSchema(scoped));
-      const hash = hashSchema(target);
-      if (working && hash !== working.savedSchemaHash)
-        issues.push(
-          hash !== working.baselineHash
-            ? '项目文件已被外部修改：' + (scoped.relativePath ?? scoped.slug) + '/schema.json'
-            : '已保存版本尚未应用',
-        );
-      if (!working || hash !== working.workingHash) await validateDelivery(scoped, target);
-    } else if (!working) throw notFound('缺少页面草稿');
-    return { issues };
+    return inspectDeliveryState(scoped, working);
   });
 
-export const inspectApiNodes = (
-  nodes: Record<string, { type: string; props: object }>,
-  source: string,
-  visit: (apiId: string, location: string) => void,
-) => {
-  for (const [nodeId, node] of Object.entries(nodes)) {
-    if (
-      node.type === 'interfaceRequest' &&
-      'apiId' in node.props &&
-      typeof node.props.apiId === 'string'
-    )
-      visit(node.props.apiId, source + ' / 节点 ' + nodeId);
-  }
-};
-
-/** Inspect live references without importing previously unopened file-backed pages. */
+// API changes can invalidate retained revisions too. Reading them must not initialize
+// a previously unopened file-backed page.
 export const inspectApiReferences = (
   page: SchemaPageRef,
   visit: (apiId: string, location: string) => void,
@@ -245,10 +196,8 @@ export const inspectApiReferences = (
     }
   });
 
-export const inspectPageReferences = (
-  page: SchemaPageRef,
-  target: { pageId: string } | { variables: ReadonlySet<string> },
-) =>
+// Page and variable removal only depend on the draft, latest save and applied file.
+export const inspectPageReferences = (page: SchemaPageRef, target: ReferenceTarget) =>
   withSchemaPageQueue(page, async (resolved) => {
     const recovered = await commitsFor(resolved).recoverWithSnapshot(resolved);
     const retained = recovered?.working;
@@ -267,18 +216,8 @@ export const inspectPageReferences = (
       }
       return;
     }
-    const inspect = (schema: OrigamixPageSchema, source: string) => {
-      for (const [flowId, flow] of Object.entries(schema.flows)) {
-        for (const [nodeId, node] of Object.entries(flow.nodes)) {
-          if (
-            'pageId' in target
-              ? node.type === 'navigatePage' && node.props.pageId === target.pageId
-              : referencesVariable(node.props, target.variables)
-          )
-            return source + ' 的流程 ' + flowId + '（节点 ' + nodeId + '）';
-        }
-      }
-    };
+    const inspect = (schema: OrigamixPageSchema, source: string) =>
+      findFlowReference(schema, source, target);
     if (working) {
       const draft = inspect(requireCompatibleSchema(working.schema), '工作副本');
       if (draft) return draft;
@@ -496,6 +435,23 @@ export class AgentWorkingCommitUnconfirmedError extends Error {
   }
 }
 
+// A staged workspace already contains the operations. Validate it against the
+// locked Working version without applying the same changes a second time.
+const resolveCommitCandidate = async (
+  page: SchemaPageRef,
+  current: WorkingSchemaFile,
+  input: WorkingOperationInput,
+  options: WorkingDraftWriteOptions,
+  source?: AgentCandidate,
+) => {
+  if (!source) return prepareWorkingOperations(page, current, input, Boolean(options.agentCommit));
+  if (!options.agentCommit || input.operations.length)
+    throw invalid('工作区只能通过 Agent 终态提交');
+  checkAgentBase(current, source);
+  await validateWritableSchema(page, source.schema, new Set(source.flowIds), options.apiBaseline);
+  return source.schema;
+};
+
 export const applyWorkingSchemaOperations = async (
   page: SchemaPageRef,
   input: WorkingOperationInput,
@@ -515,20 +471,7 @@ export const applyWorkingSchemaOperations = async (
   try {
     const result = await withSchemaPageQueue(page, async (page) => {
       const current = await readWorkingAtVersion(page, input.baseWorkingVersion);
-      let candidate: OrigamixPageSchema;
-      if (source) {
-        if (!options.agentCommit || input.operations.length)
-          throw invalid('工作区只能通过 Agent 终态提交');
-        checkAgentBase(current, source);
-        candidate = source.schema;
-        await validateWritableSchema(page, candidate, new Set(source.flowIds), options.apiBaseline);
-      } else
-        candidate = await prepareWorkingOperations(
-          page,
-          current,
-          input,
-          Boolean(options.agentCommit),
-        );
+      const candidate = await resolveCommitCandidate(page, current, input, options, source);
       await options.validateCandidate?.(candidate);
       await options.beforeWrite?.();
       commitStarted = true;

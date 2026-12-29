@@ -35,6 +35,15 @@ it('resolves only retained project copies and serializes API updates across reop
   };
   const a = await create('clinic');
   const b = await create('blank');
+  const interrupted = await create('interrupted');
+  const first = await service.updateProjectApi(interrupted.id, patientApi(interrupted.id));
+  // Simulate termination after publishing the target but before updating api-baseline.
+  const published = join(interrupted.path, 'origamix.api.json');
+  await writeFile(published, await readFile(join(interrupted.path, '.origamix', 'api.json')));
+  const resumed = open();
+  const next = await resumed.updateProjectApi(interrupted.id, first);
+  await expect(resumed.applyProjectApi(interrupted.id, next.revision)).resolves.toEqual(next);
+  expect(JSON.parse(await readFile(published, 'utf8'))).toEqual(next);
   expect(await service.getProjectApi(b.id)).toEqual(emptyProjectApi(b.id));
   const input = patientApi(a.id);
   const widget: MaterialPackage = {

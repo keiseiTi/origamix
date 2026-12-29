@@ -1,7 +1,7 @@
 import { Type } from '@sinclair/typebox';
 import { invalid } from '../../errors';
 import type { AgentEngineTool } from '../model/agent-engine';
-import { assertInput, strictObject } from './read-context';
+import { assertInput, strictObject } from './tool-input';
 
 import type { ComponentDraftProvider, ComponentOrigin } from '../../component-contract';
 export type { ComponentDraftProvider, ComponentOrigin } from '../../component-contract';
@@ -20,7 +20,7 @@ export const createComponentDraftTool = (
   return {
     name: 'generate_component_draft',
     description:
-      '确认现有物料和 prepare_block 组合均无法实现关键需求时，调用 Component Agent 生成一个独立组件草稿。仅描述组件交互、布局与参数，不传真实数据、凭证或页面源码。这是终态请求，等待用户在原会话确认或自行导入物料，暂停本轮编辑。',
+      '确认现有物料和 prepare_block 组合均无法实现关键需求时，提交独立组件需求。仅描述组件交互、布局与参数，不传真实数据、凭证或页面源码。这是终态请求，暂停本轮编辑，等待用户确认草稿或手工导入物料。',
     parameters,
     execute: async (raw, signal) => {
       const prompt = assertInput(parameters, raw).description.trim();

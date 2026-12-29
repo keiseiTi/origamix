@@ -27,6 +27,7 @@ vi.mock('@/services/request', async (original) => ({
 }));
 afterEach(() => {
   cleanup();
+  document.documentElement.classList.remove('dark');
   request.mockReset();
   sessionStorage.clear();
   defaultWorkbench.useWorkspaceStore.getState().setProjects([]);
@@ -97,46 +98,50 @@ it('creates once, reviews selected APIs before saving, and carries the unsent re
     reviewPlan: true,
   });
 });
-it('distinguishes plan approval from deletion and only offers skip on a settled failure', () => {
-  const decide = vi.fn(),
-    resume = vi.fn();
-  const run: ProjectAgentRun = {
-    projectId: 'project_a',
-    conversationId: 'conv',
-    runId: 'run',
-    message: '任务',
-    status: 'awaiting_confirmation',
-    planReview: { operationId: 'operation' },
-    createdAt: 'a',
-    updatedAt: 'b',
-    steps: [
-      {
-        stepId: 'make',
-        kind: 'create_page',
-        dependsOn: [],
-        status: 'pending',
-        action: { stepId: 'make', kind: 'create_page', page: { name: '首页', slug: 'home' } },
-      },
-    ],
-  };
-  const props = {
-    pages: [],
-    visible: true,
-    disabled: false,
-    onDecide: decide,
-    onResume: resume,
-    onOpenPage: vi.fn(),
-  };
-  const view = render(<ProjectAgentRunSteps {...props} run={run} />);
-  expect(screen.queryByText('跳过此页并继续')).toBeNull();
-  fireEvent.click(screen.getByText('确认计划并生成'));
-  expect(decide).toHaveBeenCalledWith('operation', 'approve');
-  view.rerender(
-    <ProjectAgentRunSteps
-      {...props}
-      run={{ ...run, status: 'failed', steps: [{ ...run.steps[0]!, status: 'failed' }] }}
-    />,
-  );
-  fireEvent.click(screen.getByText('跳过此页并继续'));
-  expect(resume).toHaveBeenCalledWith({ skipStepId: 'make' });
-});
+it.each(['light', 'dark'])(
+  'distinguishes plan approval and deletion in %s mode and only offers skip on a settled failure',
+  (theme) => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    const decide = vi.fn(),
+      resume = vi.fn();
+    const run: ProjectAgentRun = {
+      projectId: 'project_a',
+      conversationId: 'conv',
+      runId: 'run',
+      message: '任务',
+      status: 'awaiting_confirmation',
+      planReview: { operationId: 'operation' },
+      createdAt: 'a',
+      updatedAt: 'b',
+      steps: [
+        {
+          stepId: 'make',
+          kind: 'create_page',
+          dependsOn: [],
+          status: 'pending',
+          action: { stepId: 'make', kind: 'create_page', page: { name: '首页', slug: 'home' } },
+        },
+      ],
+    };
+    const props = {
+      pages: [],
+      visible: true,
+      disabled: false,
+      onDecide: decide,
+      onResume: resume,
+      onOpenPage: vi.fn(),
+    };
+    const view = render(<ProjectAgentRunSteps {...props} run={run} />);
+    expect(screen.queryByText('跳过此页并继续')).toBeNull();
+    fireEvent.click(screen.getByText('确认计划并生成'));
+    expect(decide).toHaveBeenCalledWith('operation', 'approve');
+    view.rerender(
+      <ProjectAgentRunSteps
+        {...props}
+        run={{ ...run, status: 'failed', steps: [{ ...run.steps[0]!, status: 'failed' }] }}
+      />,
+    );
+    fireEvent.click(screen.getByText('跳过此页并继续'));
+    expect(resume).toHaveBeenCalledWith({ skipStepId: 'make' });
+  },
+);

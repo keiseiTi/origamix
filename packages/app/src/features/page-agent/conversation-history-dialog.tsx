@@ -4,7 +4,7 @@ import { Button, Dialog, DialogTrigger } from '@origamix/ui';
 import { History } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ListConversationsResponse } from '@origamix/shared';
-import { ConversationHistoryContent } from '../../components/chat/conversation-history-content';
+import { ConversationHistoryContent } from '@/components/chat/conversation-history-content';
 
 import type { AgentChatSession } from './use-agent-chat';
 

@@ -1,5 +1,9 @@
 import { Eye } from 'lucide-react';
-import { defaultApplicationConfig, type ProjectSettings } from '@origamix/shared';
+import {
+  defaultApplicationConfig,
+  type ProjectSettings,
+  type ProjectMenuItem,
+} from '@origamix/shared';
 import type { useProjectSettingsSession } from './use-project-session';
 import { ApplicationFlowEditor, ProjectApiContext } from '@origamix/editor';
 import { useProjectApi } from '../api-center/use-project-api';
@@ -7,7 +11,6 @@ import { ApplicationFields } from './application-fields';
 import { usePreferencesStore } from '@/store/preferences';
 import { LayoutEffect } from '@/preview/layout-effect';
 import { LayoutOptions } from './layout-options';
-import { type ProjectMenuItem } from '@origamix/shared';
 import {
   Button,
   Dialog,

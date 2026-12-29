@@ -1,3 +1,4 @@
+import type { ApplicationConfig } from './application.ts';
 import type { ProjectManifest } from './project-manifest.ts';
 
 /** The one page/path mapping used by generated applications. */
@@ -10,7 +11,7 @@ export const applicationPages = (manifest: Pick<ProjectManifest, 'pages' | 'shel
 };
 
 export const applicationAccess = (
-  auth: import('./application.ts').ApplicationConfig['auth'] | undefined,
+  auth: ApplicationConfig['auth'] | undefined,
   shell: Pick<ProjectManifest['shell'], 'loginPageId' | 'homePageId'>,
   pageId: string,
   authenticated: boolean,

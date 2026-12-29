@@ -1,4 +1,9 @@
-import type { OrigamixPageSchema, ValidationMaterialManifest } from '@origamix/shared';
+import type {
+  OrigamixPageSchema,
+  ValidationMaterialManifest,
+  MaterialPackage,
+  PageNavigationMetadata,
+} from '@origamix/shared';
 
 export type MaterialValidationErrorCode =
   | 'MATERIAL_SET_VERSION_MISMATCH'
@@ -28,8 +33,8 @@ export interface MaterialValidationResult {
 }
 
 export interface MaterialValidationRuntime {
-  installed?: readonly import('@origamix/shared').MaterialPackage[];
-  navigation?: import('@origamix/shared').PageNavigationMetadata;
+  installed?: readonly MaterialPackage[];
+  navigation?: PageNavigationMetadata;
   validateSemantics?: (schema: OrigamixPageSchema) => MaterialValidationError[];
   materialSet: { id: string; version: string };
   registry: Readonly<Record<string, ValidationMaterialManifest>>;

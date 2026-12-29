@@ -202,8 +202,8 @@ export const createHttpClient = (options?: HttpClientOptions) => {
       const refreshed = await refreshing;
       signal?.throwIfAborted();
       assertCurrent(generation);
+      if (refreshed.accountId !== current.accountId) throw new BackendConnectionChangedError();
       if (
-        refreshed.accountId !== current.accountId ||
         refreshed.serviceInstanceId !== current.serviceInstanceId ||
         refreshed.baseUrl !== current.baseUrl ||
         refreshed.token !== current.token

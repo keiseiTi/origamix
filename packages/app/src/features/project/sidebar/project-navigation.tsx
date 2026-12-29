@@ -1,9 +1,8 @@
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
-import { useEffect } from 'react';
 import { Folder, File, LogIn, Plus, Cable } from 'lucide-react';
 
 import { Button } from '@origamix/ui';

@@ -20,6 +20,7 @@ const typecheck = () => {
 };
 
 const test = () => {
+  runPnpm('exec', 'node', '--import', 'tsx', '--test', 'scripts/lib/workspace-imports.test.ts');
   runPnpm('--filter', '@origamix/materials', 'test:prepared');
   runPnpm('--filter', '!@origamix/materials', '-r', 'test');
 };

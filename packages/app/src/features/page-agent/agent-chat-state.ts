@@ -146,6 +146,124 @@ export const agentProgressEntry = (event: AgentEvent): string | null => {
 };
 
 /** Applies replayable SSE events. Duplicate and out-of-order events are intentionally ignored. */
+
+const hasAssistantReply = (messages: AgentMessage[], runId: string | undefined) =>
+  messages.some(
+    (message) =>
+      message.runId === runId &&
+      message.role === 'assistant' &&
+      messageText(message).trim().length > 0,
+  );
+
+const mergeHistory = (
+  state: AgentChatState,
+  action: Extract<AgentChatAction, { type: 'history.loaded' }>,
+): AgentChatState => {
+  const messages = [...action.messages].sort((a, b) => a.sequence - b.sequence);
+  // A history response can arrive while the same run is still streaming.
+  if (action.preserveStream && action.run?.runId === state.run?.runId)
+    return { ...state, messages };
+  const changedRun = action.run?.runId !== state.run?.runId;
+  const hasDurableAnswer = hasAssistantReply(messages, action.run?.runId);
+  const terminalProgress =
+    action.run?.status === 'completed'
+      ? '处理完成'
+      : action.run?.status === 'failed'
+        ? '处理失败'
+        : null;
+  const progressHistory =
+    terminalProgress && state.progressHistory.at(-1) !== terminalProgress
+      ? [...state.progressHistory, terminalProgress]
+      : state.progressHistory;
+  return {
+    ...state,
+    messages,
+    run: action.run ?? null,
+    stage: action.run?.status ?? null,
+    streamedText: changedRun || hasDurableAnswer ? '' : state.streamedText,
+    progressMessage: isRunActive(action.run?.status) ? state.progressMessage : null,
+    progressHistory: changedRun ? (terminalProgress ? [terminalProgress] : []) : progressHistory,
+    lastEventId: changedRun ? -1 : state.lastEventId,
+    committedWorkingVersion: action.run?.resultWorkingVersion
+      ? action.run.resultWorkingVersion
+      : changedRun
+        ? null
+        : state.committedWorkingVersion,
+    error:
+      action.run?.status === 'interrupted' ? '上次生成因服务重启而中断，请重新描述并发送。' : null,
+    connection: !changedRun && isRunActive(action.run?.status) ? state.connection : 'idle',
+  };
+};
+
+const updateRun = (
+  run: AgentRun,
+  event: AgentEvent,
+  status: AgentRunStatus | undefined,
+  eventPayload: Record<string, unknown>,
+): AgentRun => ({
+  ...run,
+  ...(status ? { status } : {}),
+  ...(event.type === 'run.failed' && typeof eventPayload.errorCode === 'string'
+    ? { errorCode: eventPayload.errorCode }
+    : {}),
+  ...(event.type === 'run.completed' && typeof eventPayload.outcome === 'string'
+    ? { outcome: eventPayload.outcome as AgentRun['outcome'] }
+    : {}),
+  ...(event.type === 'run.completed' && typeof eventPayload.resultWorkingVersion === 'number'
+    ? { resultWorkingVersion: eventPayload.resultWorkingVersion }
+    : {}),
+  ...(event.type === 'clarification.available' && eventPayload.clarification
+    ? { clarification: eventPayload.clarification as ClarificationResult }
+    : {}),
+});
+const receiveEvent = (state: AgentChatState, event: AgentEvent): AgentChatState => {
+  if (!state.run || event.runId !== state.run.runId || event.pageId !== state.run.pageId) {
+    return state;
+  }
+  if (event.eventId <= state.lastEventId) return state;
+  const status = statusFromEvent(event);
+  const eventPayload = payloadRecord(event.payload);
+  const text =
+    event.type === 'run.completed' && typeof eventPayload.response === 'string'
+      ? eventPayload.response
+      : '';
+  const progressMessage =
+    event.type === 'run.progress' && typeof eventPayload.message === 'string'
+      ? eventPayload.message
+      : status && terminalStatuses.has(status)
+        ? null
+        : state.progressMessage;
+  const error =
+    event.type === 'run.failed'
+      ? (payloadString(event.payload, ['safeMessage']) ?? '生成失败，请重试。')
+      : event.type === 'run.cancelled'
+        ? null
+        : state.error;
+  const progressEntry = agentProgressEntry(event);
+  const progressHistory =
+    progressEntry && state.progressHistory.at(-1) !== progressEntry
+      ? [...state.progressHistory, progressEntry]
+      : state.progressHistory;
+  const run = updateRun(state.run, event, status, eventPayload);
+  return {
+    ...state,
+    run,
+    lastEventId: event.eventId,
+    streamedText:
+      text && !hasAssistantReply(state.messages, event.runId) ? text : state.streamedText,
+    stage: status ?? state.stage,
+    progressMessage,
+    progressHistory,
+    committedWorkingVersion:
+      (event.type === 'working.committed' || event.type === 'run.completed') &&
+      typeof eventPayload.resultWorkingVersion === 'number'
+        ? eventPayload.resultWorkingVersion
+        : state.committedWorkingVersion,
+    error,
+    connection: status && terminalStatuses.has(status) ? 'idle' : 'connected',
+  };
+};
+
 export const agentChatReducer = (
   state: AgentChatState,
   action: AgentChatAction,
@@ -177,51 +295,7 @@ export const agentChatReducer = (
       error: null,
       connection: 'connecting',
     };
-  if (action.type === 'history.loaded') {
-    if (action.preserveStream && action.run?.runId === state.run?.runId) {
-      return {
-        ...state,
-        messages: [...action.messages].sort((a, b) => a.sequence - b.sequence),
-      };
-    }
-    const changedRun = action.run?.runId !== state.run?.runId;
-    const hasDurableAnswer = action.messages.some(
-      (message) =>
-        message.runId === action.run?.runId &&
-        message.role === 'assistant' &&
-        messageText(message).trim().length > 0,
-    );
-    const terminalProgress =
-      action.run?.status === 'completed'
-        ? '处理完成'
-        : action.run?.status === 'failed'
-          ? '处理失败'
-          : null;
-    const progressHistory =
-      terminalProgress && state.progressHistory.at(-1) !== terminalProgress
-        ? [...state.progressHistory, terminalProgress]
-        : state.progressHistory;
-    return {
-      ...state,
-      messages: [...action.messages].sort((a, b) => a.sequence - b.sequence),
-      run: action.run ?? null,
-      stage: action.run?.status ?? null,
-      streamedText: changedRun || hasDurableAnswer ? '' : state.streamedText,
-      progressMessage: isRunActive(action.run?.status) ? state.progressMessage : null,
-      progressHistory: changedRun ? (terminalProgress ? [terminalProgress] : []) : progressHistory,
-      lastEventId: changedRun ? -1 : state.lastEventId,
-      committedWorkingVersion: action.run?.resultWorkingVersion
-        ? action.run.resultWorkingVersion
-        : changedRun
-          ? null
-          : state.committedWorkingVersion,
-      error:
-        action.run?.status === 'interrupted'
-          ? '上次生成因服务重启而中断，请重新描述并发送。'
-          : null,
-      connection: !changedRun && isRunActive(action.run?.status) ? state.connection : 'idle',
-    };
-  }
+  if (action.type === 'history.loaded') return mergeHistory(state, action);
   if (action.type === 'run.queued') {
     return {
       ...state,
@@ -239,79 +313,8 @@ export const agentChatReducer = (
     };
   }
 
-  const event = action.event;
-  if (!state.run || event.runId !== state.run.runId || event.pageId !== state.run.pageId) {
-    return state;
-  }
-  if (event.eventId <= state.lastEventId) return state;
-  const status = statusFromEvent(event);
-  const eventPayload = payloadRecord(event.payload);
-  const text =
-    event.type === 'run.completed' && typeof eventPayload.response === 'string'
-      ? eventPayload.response
-      : '';
-  const progressMessage =
-    event.type === 'run.progress' && typeof eventPayload.message === 'string'
-      ? eventPayload.message
-      : status && terminalStatuses.has(status)
-        ? null
-        : state.progressMessage;
-  const error =
-    event.type === 'run.failed'
-      ? (payloadString(event.payload, ['safeMessage']) ?? '生成失败，请重试。')
-      : event.type === 'run.cancelled'
-        ? null
-        : state.error;
-  const progressEntry = agentProgressEntry(event);
-  const progressHistory =
-    progressEntry && state.progressHistory.at(-1) !== progressEntry
-      ? [...state.progressHistory, progressEntry]
-      : state.progressHistory;
-  const run = state.run
-    ? {
-        ...state.run,
-        ...(status ? { status } : {}),
-        ...(event.type === 'run.failed' && typeof eventPayload.errorCode === 'string'
-          ? { errorCode: eventPayload.errorCode }
-          : {}),
-        ...(event.type === 'run.completed' && typeof eventPayload.outcome === 'string'
-          ? { outcome: eventPayload.outcome as AgentRun['outcome'] }
-          : {}),
-        ...(event.type === 'run.completed' && typeof eventPayload.resultWorkingVersion === 'number'
-          ? { resultWorkingVersion: eventPayload.resultWorkingVersion }
-          : {}),
-        ...(event.type === 'clarification.available' && eventPayload.clarification
-          ? { clarification: eventPayload.clarification as ClarificationResult }
-          : {}),
-      }
-    : null;
-  return {
-    ...state,
-    run,
-    lastEventId: event.eventId,
-    streamedText:
-      text &&
-      !state.messages.some(
-        (message) =>
-          message.runId === event.runId &&
-          message.role === 'assistant' &&
-          messageText(message).trim().length > 0,
-      )
-        ? text
-        : state.streamedText,
-    stage: status ?? state.stage,
-    progressMessage,
-    progressHistory,
-    committedWorkingVersion:
-      (event.type === 'working.committed' || event.type === 'run.completed') &&
-      typeof eventPayload.resultWorkingVersion === 'number'
-        ? eventPayload.resultWorkingVersion
-        : state.committedWorkingVersion,
-    error,
-    connection: status && terminalStatuses.has(status) ? 'idle' : 'connected',
-  };
+  return receiveEvent(state, action.event);
 };
-
 export const messageText = (message: AgentMessage): string => {
   return message.content.blocks
     .filter((block): block is Extract<typeof block, { type: 'text' }> => block.type === 'text')

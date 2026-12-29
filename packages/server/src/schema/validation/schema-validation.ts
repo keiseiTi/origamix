@@ -6,6 +6,7 @@ import {
   type OrigamixPageSchema,
   type ProjectApiOperation,
   type ApiRequestReference,
+  type ProjectApiDocument,
 } from '@origamix/shared';
 import { ApiError } from '../../errors';
 import { getManifestMaterials } from '../../projects/shared/project-materials';
@@ -37,7 +38,7 @@ export const validateWritableSchema = async (
   page: SchemaPageRef,
   schema: OrigamixPageSchema,
   executableFlowIds?: ReadonlySet<string>,
-  baseline?: import('@origamix/shared').ProjectApiDocument,
+  baseline?: ProjectApiDocument,
   delivery = false,
 ): Promise<void> => {
   const structural = validatePage(schema);
@@ -116,9 +117,12 @@ export const validateWritableSchema = async (
   }
 };
 
-type Catalog = import('@origamix/shared').ProjectApiDocument;
-export const assertApiDependencies = (before: Catalog, after: Catalog, references: string[]) => {
-  const dependencies = (doc: Catalog) => {
+export const assertApiDependencies = (
+  before: ProjectApiDocument,
+  after: ProjectApiDocument,
+  references: string[],
+) => {
+  const dependencies = (doc: ProjectApiDocument) => {
     const operations = new Map(doc.operations.map((o) => [o.apiId, o]));
     const services = new Map(doc.services.map((s) => [s.serviceId, s]));
     return (id: string) => {

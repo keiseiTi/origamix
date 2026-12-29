@@ -5,6 +5,7 @@ import { projectMaterials } from '@origamix/materials/antd';
 
 export const ComponentPreviewApp = () => {
   const [item, setItem] = useState<MaterialPackage>();
+
   useEffect(() => {
     const origin = location.protocol === 'file:' ? '*' : location.origin;
     const connect = (event: MessageEvent) => {
@@ -26,6 +27,7 @@ export const ComponentPreviewApp = () => {
     window.parent.postMessage('component-ready', origin);
     return () => window.removeEventListener('message', connect);
   }, []);
+
   if (!item) return null;
   return (
     <OrigamixPage

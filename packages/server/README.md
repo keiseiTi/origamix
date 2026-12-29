@@ -30,7 +30,7 @@ Web 宿主还可从 `@origamix/server/extensions` 导入 `WebAccess`、`RequestI
 - `identity`（`IdentityProvider`）在宿主认证和请求校验后接收请求 ID 和 Cookie。它必须从可信会话解析 `subject` 和可选的 `workspaceId`。标识为 1 到 128 位字母、数字或 `_@.:-`，无效身份返回 401。自部署默认空间为 `default`，未接入身份服务时主体为 `self-hosted`。不要从业务请求体获取项目归属。
 - `accessPolicy` 根据身份、方法、路由模板、路径参数、查询参数和请求体判断是否放行。只有显式返回 `true` 才会执行处理器。策略也覆盖健康检查、事件流与导出。策略及扩展处理器均可读取标准化的 `actor`。禁止记录 Cookie 或含凭证的请求体。
 - `projectAccessPolicy`（`ProjectAccessPolicy`）接收 `actor`、项目归属、`action` 和当前 Drizzle 事务。默认允许同空间访问。接入多用户时由宿主实现空间成员和项目授权。列表逐项检查 `read`，创建检查 `create`，已有项目的修改与删除在锁内检查 `write` 或 `delete`，导出单独检查 `export`。权限可能被并发撤销时，策略须在该事务内锁定相应授权记录。扩展路由可通过 `router.transaction` 复用 Web 连接池，回调成功时提交，抛错时回滚，回调结束后不得保留事务对象。
-- `databaseExtensions` 按顺序声明唯一的 `name`、固定版本 `version: 1`、非空 `tables` 和 `initialize(connection)`。扩展名以小写字母开头，后接小写字母、数字、下划线或短横线，最多 64 位。表名以 `ext_` 开头，后接小写字母及小写字母、数字或下划线，总长不超过 64。建库锁内先检查核心，再检查已有扩展，只为新扩展调用初始化。每次启动必须声明已安装扩展。版本、表清单或物理结构不符均拒绝启动。MySQL DDL 不自动回滚，初始化中断遗留的表需人工核查。
+- `databaseExtensions` 按顺序声明唯一的 `name`、正整数版本 `version`、非空 `tables` 和 `initialize(connection)`。可选的 `beforeProjectDelete(transaction, projectId)` 在项目锁和权限校验完成后、项目删除前执行，使用同一事务清理扩展记录。抛错会回滚本次删除。扩展名以小写字母开头，后接小写字母、数字、下划线或短横线，最多 64 位。表名以 `ext_` 开头，后接小写字母及小写字母、数字或下划线，总长不超过 64。建库锁内先检查核心，再检查已有扩展，只为新扩展调用初始化。每次启动必须声明已安装扩展。版本、表清单或物理结构不符均拒绝启动。MySQL DDL 不自动回滚，初始化中断遗留的表需人工核查。
 
 项目 Code 在空间内唯一。项目记录创建者，Working 和 Revision 记录写入者，归属信息不进入导出 Schema。Agent 会话、运行、候选、模型配置及用量按空间和主体隔离，页面并发限制仍跨主体生效。重启只以原主体核对结果，不重新调用模型。
 

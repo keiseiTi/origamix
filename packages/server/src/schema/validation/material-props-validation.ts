@@ -1,6 +1,5 @@
 import type { ErrorObject, ValidateFunction } from 'ajv';
-import { compileJsonSchema } from '@origamix/shared';
-import { isHyperValue, type ValidationMaterialManifest } from '@origamix/shared';
+import { compileJsonSchema, isHyperValue, type ValidationMaterialManifest } from '@origamix/shared';
 import {
   createMaterialValidationError as error,
   type MaterialValidationError,

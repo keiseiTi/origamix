@@ -4,6 +4,7 @@ import type { MaterialPackage } from '@origamix/shared';
 export const ComponentPreview = ({ item }: { item: MaterialPackage }) => {
   const frame = useRef<HTMLIFrameElement>(null);
   const [open, setOpen] = useState(false);
+
   useEffect(() => {
     if (!open) return;
     const receive = (event: MessageEvent) => {
@@ -21,6 +22,7 @@ export const ComponentPreview = ({ item }: { item: MaterialPackage }) => {
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [open, item]);
+
   return (
     <div>
       <button type='button' onClick={() => setOpen(!open)}>

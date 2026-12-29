@@ -1,7 +1,13 @@
+import type { EditorInstance } from './editor-instance';
 import type { ReactNode } from 'react';
 import type { EditorPlugin } from './plugin';
 import type { Material } from './material';
-import { type MaterialManifestCatalog, type OrigamixPageSchema } from '@origamix/shared';
+import type {
+  MaterialManifestCatalog,
+  OrigamixPageSchema,
+  PageNavigationMetadata,
+  BlockDefinition,
+} from '@origamix/shared';
 
 export type EditorTheme = 'light' | 'dark';
 export type EditorMode = 'view' | 'logic';
@@ -25,7 +31,7 @@ export type EditorTargetSelection = Readonly<{
 
 export interface CreateEditorOptions {
   plugins?: readonly EditorPlugin[];
-  pageNavigation?: import('@origamix/shared').PageNavigationMetadata;
+  pageNavigation?: PageNavigationMetadata;
   beforeViewChange?: (mode: EditorMode) => Promise<void> | void;
   onViewChange?: (mode: EditorMode) => void;
   initialMode?: EditorMode;
@@ -40,7 +46,7 @@ export interface CreateEditorOptions {
 }
 
 export interface EditorProps {
-  editor: import('./editor-instance').EditorInstance;
+  editor: EditorInstance;
   /** Host layout inside the editor context. Omit to render the default surface. */
   children?: ReactNode;
   classNames?: string;
@@ -53,10 +59,10 @@ export type BlockField = {
   optional?: boolean;
   options?: { value: string; label: string }[];
 };
-export type EditorBlock = import('@origamix/shared').BlockDefinition & {
+export type EditorBlock = BlockDefinition & {
   configure?: {
     defaults: Record<string, string>;
     fields: (values: Readonly<Record<string, string>>) => BlockField[];
-    build: (values: Readonly<Record<string, string>>) => import('@origamix/shared').BlockDefinition;
+    build: (values: Readonly<Record<string, string>>) => BlockDefinition;
   };
 };

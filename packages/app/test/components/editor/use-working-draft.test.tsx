@@ -56,6 +56,14 @@ describe('useWorkingDraft', () => {
     const draft = structuredClone(schema);
     draft.elements.element_root!.props = { padding: 12 };
     act(() => hook.result.current.onChange(draft));
+    // A delayed notification for an older version must not interrupt a local edit.
+    const editingKey = hook.result.current.snapshot?.sessionKey;
+    hook.rerender({ version: 4 });
+    expect(hook.result.current.conflict).toBe(false);
+    expect(hook.result.current.refreshing).toBe(false);
+    expect(hook.result.current.snapshot).toEqual({ schema: draft, sessionKey: editingKey });
+    expect(schemaMocks.workingState).toHaveBeenCalledTimes(2);
+
     hook.rerender({ version: 6 });
     expect(hook.result.current.conflict).toBe(true);
     expect(hook.result.current.readLocalDraft()).toEqual(draft);

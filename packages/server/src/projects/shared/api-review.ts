@@ -1,7 +1,8 @@
 import type { ApiReview, ProjectApiDocument, ProjectManifest } from '@origamix/shared';
 import { conflict } from '../../errors';
 import { hashJson } from '../../infrastructure/json-hash';
-import { inspectApiReferences, inspectApiNodes } from '../../schema/schema-service';
+import { inspectApiNodes } from '../../schema/reference-inspection';
+import { inspectApiReferences } from '../../schema/schema-service';
 import type { SchemaPageRef } from '../../schema/schema-contracts';
 import { reviseApiDocument } from './project-assets';
 

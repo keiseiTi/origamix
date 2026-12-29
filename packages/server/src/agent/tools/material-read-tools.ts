@@ -1,10 +1,10 @@
 import { Type } from '@sinclair/typebox';
 import type { AgentEngineTool } from '../model/agent-engine';
-import { assertInput, strictObject, type ReadContext } from './read-context';
+import type { ReadContext } from './read-context';
+import { assertInput, strictObject } from './tool-input';
 import { getFlowNodeManifest, FLOW_NODE_MANIFEST_VERSION } from '@origamix/shared';
 import { invalid, notFound } from '../../errors';
-import { exactReadPagination, exactReadResult } from './logic-tools';
-import { boundedResult } from './read-result';
+import { exactReadPagination, exactReadResult, boundedResult } from './read-result';
 
 const SearchMaterialsInputSchema = strictObject({
   query: Type.String({ minLength: 1, maxLength: 80 }),

@@ -1,7 +1,7 @@
 import type { ProjectApiDocument } from '@origamix/shared';
 import { readApiDocument, reviseApiDocument } from '../shared/project-assets';
-import { currentActor } from '../../actor';
-import { and, eq, inArray, notInArray } from 'drizzle-orm';
+import { currentActor, type ProjectAccessPolicy } from '../../actor';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
   webAgentPageSchema,
@@ -197,3 +197,26 @@ export class WebProjectRepository {
     await this.db.delete(webProjects).where(eq(webProjects.id, projectId));
   }
 }
+
+// Extension reads participate in the same transaction as the protected project operation.
+export const projectPolicyTransaction = (
+  connection: PoolConnection,
+): Parameters<ProjectAccessPolicy>[0]['transaction'] => ({
+  async readForShare(table, column, keys) {
+    const fields = Object.keys(keys);
+    if (
+      !/^ext_[a-z0-9_]+$/.test(table) ||
+      !fields.length ||
+      ![column, ...fields].every((name) => /^[a-z][a-z0-9_]*$/.test(name))
+    )
+      throw new Error('Invalid extension lookup');
+    const predicates = fields.map((field) => sql`${sql.identifier(field)} = ${keys[field]}`);
+    const rows = await webQueries(connection)
+      .select({ value: sql<string>`${sql.identifier(column)}` })
+      .from(sql`${sql.identifier(table)}`)
+      .where(and(...predicates))
+      .limit(1)
+      .for('share');
+    return rows[0]?.value;
+  },
+});

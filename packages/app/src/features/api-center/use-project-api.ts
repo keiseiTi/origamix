@@ -11,6 +11,7 @@ export const useProjectApi = (projectId: string, active = true) => {
     doc?: ProjectApiDocument;
     error?: string;
   }>();
+
   useEffect(() => {
     if (!active) return;
     let generation = 0;
@@ -33,6 +34,7 @@ export const useProjectApi = (projectId: string, active = true) => {
       unsubscribe();
     };
   }, [backend, projectId, active]);
+
   const current =
     result?.backend === backend && result.projectId === projectId ? result : undefined;
   useErrorToast(active ? current?.error : undefined);

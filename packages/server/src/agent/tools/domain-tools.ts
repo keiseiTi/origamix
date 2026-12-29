@@ -1,14 +1,10 @@
-import { Type, type TSchema } from '@sinclair/typebox';
-import { Value } from '@sinclair/typebox/value';
-
-import { invalid, notFound } from '../../errors';
+import { Type } from '@sinclair/typebox';
+import { assertInput, strictObject } from './tool-input';
+import { notFound } from '../../errors';
 import type { ProjectRecord, PageRecord } from '@origamix/shared';
 import type { ProductDocsProvider } from '../context/product-docs-provider';
 import type { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
 import type { AgentEngineTool } from '../model/agent-engine';
-
-const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
-  Type.Object(properties, { additionalProperties: false });
 
 const SearchDocsSchema = strictObject({
   query: Type.String({ minLength: 1, maxLength: 200 }),
@@ -33,11 +29,6 @@ export interface DomainToolDependencies {
   diagnostics: Pick<RuntimeDiagnosticService, 'getState'>;
   maxResultBytes?: number;
 }
-
-const parse = <T>(schema: TSchema, value: unknown): T => {
-  if (!Value.Check(schema, value)) throw invalid('领域工具参数无效');
-  return value as T;
-};
 
 const bounded = (value: unknown, maxBytes: number): unknown => {
   const json = JSON.stringify(value);
@@ -73,7 +64,7 @@ export const createDomainAgentTools = (
       parameters: SearchDocsSchema,
       execute: async (raw, signal) => {
         if (signal.aborted) throw signal.reason;
-        const input = parse<{ query: string; version?: string }>(SearchDocsSchema, raw);
+        const input = assertInput(SearchDocsSchema, raw, '领域工具参数无效');
         await assertPage();
         return bounded(
           dependencies.docs.search({
@@ -93,7 +84,7 @@ export const createDomainAgentTools = (
       parameters: DiagnosticsSchema,
       execute: async (raw, signal) => {
         if (signal.aborted) throw signal.reason;
-        parse<Record<string, never>>(DiagnosticsSchema, raw);
+        assertInput(DiagnosticsSchema, raw, '领域工具参数无效');
         return bounded(
           await dependencies.diagnostics.getState(scope.projectId, scope.pageId!),
           maxBytes,

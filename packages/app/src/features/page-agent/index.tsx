@@ -1,18 +1,18 @@
-import { useAppExtensions } from '@/extensions';
+import { ConversationMessages } from './conversation-messages';
+import { useConversationScroll } from './use-conversation-scroll';
 import { useWorkbench } from '@/store/workbench';
-import { ClarificationContent } from '@/components/chat/clarification-content';
 import { SwitchModelRetry } from '@/components/chat/switch-model-retry';
-import { AgentChangeDialog, type UndoChange } from './agent-change-dialog';
+import type { UndoChange } from './agent-change-dialog';
 import { SchemaChanges } from '@/features/history/schema-changes';
 import { useErrorToast } from '@/hooks/use-error-toast';
-import { ChatComposer } from '../../components/chat/chat-composer';
-import { Button, Spinner } from '@origamix/ui';
+import { ChatComposer } from '@/components/chat/chat-composer';
+import { Button } from '@origamix/ui';
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import { isRunActive, messageText } from './agent-chat-state';
-import { ChatWelcome } from '../../components/chat/chat-welcome';
-import { MessageMarkdown } from '../../components/chat/message-markdown';
+import { isRunActive } from './agent-chat-state';
+import { ChatWelcome } from '@/components/chat/chat-welcome';
+import { MessageMarkdown } from '@/components/chat/message-markdown';
 import type { AgentChatSession } from './use-agent-chat';
 import type { PageApplyStatus } from '@/features/workspace/hooks/use-page-apply-state';
 
@@ -90,7 +90,6 @@ export const ChatWorkspace = ({
   onConfigureModel?: () => void;
   onClarificationHover?: (elementId: string | null) => void;
 }): React.JSX.Element => {
-  const ComponentRequest = useAppExtensions().slots?.componentRequest;
   const { useWorkbenchStore, useModelStatus } = useWorkbench();
   const changePageMode = useWorkbenchStore((state) => state.changePageMode);
   const hasModelApiKey = useModelStatus((state) => state.hasModelApiKey);
@@ -101,7 +100,6 @@ export const ChatWorkspace = ({
     hasRetryableRun,
     hasOlderMessages,
     loadingOlderMessages,
-    loadOlderMessages,
     pendingSubmission,
     clarificationExpired,
     send,
@@ -109,15 +107,6 @@ export const ChatWorkspace = ({
     cancel,
     retry,
   } = session;
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const previousTail = useRef<{ id: string | undefined; conversationId: string | null } | null>(
-    null,
-  );
-  const scrollRestore = useRef<{
-    conversationId: string | null;
-    firstId: string | undefined;
-    bottom: number;
-  } | null>(null);
   const [interactionError, setInteractionError] = useState<string | null>(null);
   const reportError = (error: unknown) =>
     setInteractionError(error instanceof Error ? error.message : '操作失败，请重试');
@@ -137,57 +126,18 @@ export const ChatWorkspace = ({
     </Button>
   );
 
-  const conversationId = session.conversationId;
-  const tailId = state.messages.at(-1)?.messageId;
-  const firstId = state.messages[0]?.messageId;
   const active = Boolean(state.run) && isRunActive(state.stage);
   const modelConfigurationRequired = hasModelApiKey === false;
 
-  useEffect(() => {
-    const container = scrollRef.current;
-    const previous = previousTail.current;
-    previousTail.current = { id: tailId, conversationId };
-    const restore = scrollRestore.current;
-    if (restore && restore.conversationId !== conversationId) scrollRestore.current = null;
-    if (container && restore?.conversationId === conversationId && restore.firstId !== firstId) {
-      scrollRestore.current = null;
-      container.scrollTop = container.scrollHeight - restore.bottom;
-      return;
-    }
-    if (
-      container &&
-      (tailId !== previous?.id ||
-        conversationId !== previous?.conversationId ||
-        (active && container.scrollHeight - container.scrollTop - container.clientHeight < 80))
-    )
-      container.scrollTo({ top: container.scrollHeight });
-  }, [
-    active,
-    conversationId,
-    firstId,
-    state.messages,
-    state.streamedText,
-    state.progressHistory,
-    tailId,
-  ]);
-
+  const { scrollRef, loadEarlier: prependHistory } = useConversationScroll(session, active);
   const loadEarlier = async () => {
-    const container = scrollRef.current;
-    if (!container) return;
-    scrollRestore.current = {
-      conversationId,
-      firstId,
-      bottom: container.scrollHeight - container.scrollTop,
-    };
     setInteractionError(null);
     try {
-      await loadOlderMessages();
+      await prependHistory();
     } catch (error) {
-      scrollRestore.current = null;
       reportError(error);
     }
   };
-
   const currentUserMessageId = [...state.messages]
     .reverse()
     .find((message) => message.runId === state.run?.runId && message.role === 'user')?.messageId;
@@ -228,101 +178,15 @@ export const ChatWorkspace = ({
               {loadingOlderMessages ? '正在加载…' : '加载更早消息'}
             </Button>
           )}
-          {state.connection === 'recovering' && state.messages.length === 0 ? (
-            <div className='flex items-center gap-2 text-zinc-500' role='status'>
-              <Spinner className='size-3.5' />
-              正在恢复对话…
-            </div>
-          ) : state.messages.length === 0 && !state.error ? (
-            <p className='rounded-xl border border-dashed border-zinc-200 p-4 text-center text-zinc-500 dark:border-zinc-700 dark:text-zinc-400'>
-              {'可以从“创建一个表单表格”开始。'}
-            </p>
-          ) : (
-            <ol className='space-y-4' aria-label='对话记录'>
-              {state.messages
-                .filter((message) => message.role !== 'system')
-                .map((message) => (
-                  <Fragment key={message.messageId}>
-                    <li
-                      className={
-                        message.role === 'user' ? 'flex justify-end' : 'flex justify-start'
-                      }
-                    >
-                      <div
-                        className={
-                          message.role === 'user'
-                            ? 'max-w-[82%] rounded-2xl bg-zinc-100 px-4 py-2.5 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
-                            : 'max-w-[88%] min-w-0 text-zinc-700 dark:text-zinc-200'
-                        }
-                      >
-                        {message.role === 'assistant' ? (
-                          <>
-                            {message.runId &&
-                            ((state.run?.retryOfRunId === message.runId &&
-                              state.run.status === 'completed') ||
-                              (state.run?.runId === message.runId &&
-                                state.run.projectTask?.status === 'completed')) ? (
-                              <details>
-                                <summary className='cursor-pointer text-sm text-muted-foreground'>
-                                  上次请求已重试成功
-                                </summary>
-                                <MessageMarkdown content={messageText(message)} />
-                              </details>
-                            ) : state.run?.clarification &&
-                              state.run.runId === message.runId &&
-                              messageText(message).trim() ===
-                                state.run.clarification.question.trim() ? (
-                              <>
-                                <ClarificationContent question={state.run.clarification.question} />
-                                {state.run.clarification.componentRequest &&
-                                  clarificationExpired && (
-                                    <p className='text-muted-foreground'>
-                                      页面已变化，请按当前页面重新提出组件需求。
-                                    </p>
-                                  )}
-                                {ComponentRequest &&
-                                  state.run.clarification.componentRequest &&
-                                  !clarificationExpired &&
-                                  canSend &&
-                                  state.run.conversationId === conversationId && (
-                                    <ComponentRequest
-                                      key={state.run.runId}
-                                      run={state.run}
-                                      refresh={session.refresh}
-                                    />
-                                  )}
-                              </>
-                            ) : (
-                              <MessageMarkdown content={messageText(message)} />
-                            )}
-                            {message.runId &&
-                              session.conversationId &&
-                              message.conversationId === session.conversationId && (
-                                <AgentChangeDialog
-                                  key={session.conversationId + ':' + message.runId}
-                                  scope={{
-                                    projectId,
-                                    pageId,
-                                    runId: message.runId,
-                                    conversationId: session.conversationId,
-                                  }}
-                                  disabled={activity !== 'idle' || !canSend}
-                                  onUndo={onUndo}
-                                />
-                              )}
-                          </>
-                        ) : (
-                          messageText(message)
-                        )}
-                      </div>
-                    </li>
-                    {message.messageId === currentUserMessageId && progress && (
-                      <li className='pt-2'>{progress}</li>
-                    )}
-                  </Fragment>
-                ))}
-            </ol>
-          )}
+
+          <ConversationMessages
+            projectId={projectId}
+            pageId={pageId}
+            onUndo={onUndo}
+            session={session}
+            currentUserMessageId={currentUserMessageId}
+            progress={progress}
+          />
           {session.changes && (
             <div className='mt-3 rounded-lg border border-border p-3'>
               {typeof session.changes === 'string' ? (

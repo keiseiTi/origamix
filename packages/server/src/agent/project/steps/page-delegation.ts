@@ -1,5 +1,4 @@
 import { pageRequestId } from './step-identity';
-import type { AgentRunRecord } from '../../persistence/contracts';
 import { setTimeout } from 'node:timers/promises';
 import { Check } from '@sinclair/typebox/value';
 import {
@@ -7,11 +6,15 @@ import {
   type ProjectAgentPlan,
   type ProjectAgentRun,
   type ProjectSettings,
+  ClarificationResultSchema,
 } from '@origamix/shared';
-import { ClarificationResultSchema } from '@origamix/shared';
 import { conflict, notFound } from '../../../errors';
 import type { AgentService } from '../../page/agent-service';
-import { isTerminalRunStatus, type AgentRunStore } from '../../persistence/contracts';
+import {
+  type AgentRunRecord,
+  isTerminalRunStatus,
+  type AgentRunStore,
+} from '../../persistence/contracts';
 import { getWorkingSchemaState } from '../../../schema/schema-service';
 import type { SchemaPageRef } from '../../../schema/schema-contracts';
 

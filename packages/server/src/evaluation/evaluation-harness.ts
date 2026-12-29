@@ -1,3 +1,4 @@
+import { percentile } from './percentile';
 import type {
   AgentEvaluationCaseResult,
   AgentEvaluationReport,
@@ -193,12 +194,6 @@ export const FIXED_AGENT_EVALUATION_CASES: readonly AgentEvaluationCase[] = [
     expectWorkingUpdate: false,
   },
 ];
-
-const percentile = (values: readonly number[], ratio: number): number => {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.max(0, Math.ceil(sorted.length * ratio) - 1)]!;
-};
 
 const failuresFor = (
   testCase: AgentEvaluationCase,

@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { Toaster } from '@origamix/ui';
 import { toast } from '@/lib/workbench-toast';
-import { afterEach, expect, it, vi } from 'vitest';
+import type { Window as HappyWindow } from 'happy-dom';
+import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { BUILTIN_PROJECT_STACK, SCHEMA_VERSION } from '@origamix/shared';
 
 const mocks = vi.hoisted(() => ({
@@ -38,6 +39,21 @@ const working = (version: number) => ({
     extensions: { origamix: { schemaVersion: SCHEMA_VERSION } },
   },
 });
+// The test drives the iframe through MessagePort. Serve its empty document locally.
+beforeEach(() => {
+  const { fetch } = (window as unknown as HappyWindow).happyDOM.settings;
+  const previous = fetch.interceptor;
+  fetch.interceptor = {
+    beforeAsyncRequest: async ({ request, window: frame }) => {
+      if (new URL(request.url).pathname === '/preview.html')
+        return new frame.Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } });
+    },
+  };
+  return () => {
+    fetch.interceptor = previous;
+  };
+});
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -151,6 +167,20 @@ it('ignores late snapshots, obsolete iframe reports and old report failures afte
   expect(view.queryByText('42 ms')).toBeNull();
   observe(replacementPort, renderObservation);
   expect(view.getByText('42 ms')).toBeTruthy();
+
+  // Neither a replay nor an unrelated runtime can advance this port's sequence.
+  for (const override of [{ sequence: 1 }, { sequence: 2, runtimeSessionId: 'other' }]) {
+    observe(replacementPort, {
+      ...renderObservation,
+      record: { ...renderObservation.record, ...override, durationMs: 91 },
+    });
+  }
+  expect(view.queryByText('91 ms')).toBeNull();
+  observe(replacementPort, {
+    ...renderObservation,
+    record: { ...renderObservation.record, sequence: 2, durationMs: 73 },
+  });
+  expect(view.getByText('73 ms')).toBeTruthy();
 
   await act(async () => report.reject(new Error('obsolete report failure')));
   expect(view.queryByText(/obsolete report failure/)).toBeNull();

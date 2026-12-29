@@ -1,4 +1,9 @@
-import { applicationIssue, type ApplicationConfig, type AppVariable } from '@origamix/shared';
+import {
+  applicationIssue,
+  type ApplicationConfig,
+  type AppVariable,
+  type ProjectApiDocument,
+} from '@origamix/shared';
 import { Button, Field, FieldLabel, Input, Switch, Textarea } from '@origamix/ui';
 import { Plus, Trash2 } from 'lucide-react';
 import { SettingsChoice } from './settings-choice';
@@ -48,7 +53,7 @@ export const ApplicationFields = ({
   pages,
   onChange,
 }: {
-  api?: import('@origamix/shared').ProjectApiDocument;
+  api?: ProjectApiDocument;
   tab: Exclude<keyof ApplicationConfig, 'onInit'>;
   config: ApplicationConfig;
   pages: { pageId: string; name: string }[];

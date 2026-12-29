@@ -1,17 +1,11 @@
+import { WorkbenchPageHeader } from '@/components/workbench/workbench-page-header';
 import { useAppExtensions } from '@/extensions';
 import { isProductionWeb } from '@/services/web-session';
 import { ProfileSettingsPanel } from './profile-settings-panel';
 import { ModelSettingsPanel } from './model-settings-panel';
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  RadioGroup,
-  RadioGroupItem,
-} from '@origamix/ui';
+import { Button, Dialog, DialogContent, RadioGroup, RadioGroupItem } from '@origamix/ui';
 
-import { Activity, Bot, Moon, Palette, Sun, User, X } from 'lucide-react';
+import { Activity, Bot, Moon, Palette, Sun, User } from 'lucide-react';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { usePreferencesStore, type AppTheme } from '@/store/preferences';
@@ -86,20 +80,7 @@ export const SettingsPage = ({
 
   return (
     <section className='flex min-h-0 flex-1 flex-col bg-white dark:bg-zinc-950'>
-      <header className='window-no-drag-region relative flex h-10 min-h-10 items-center border-b border-zinc-200 px-4.5 dark:border-zinc-800'>
-        <div className='relative z-10'>
-          <DialogTitle className='m-0 text-sm font-semibold'>设置</DialogTitle>
-        </div>
-        <Button
-          size='icon'
-          variant='ghost'
-          className='window-no-drag-region ml-auto h-8 min-h-8 w-8 min-w-8'
-          onClick={onClose}
-          aria-label='关闭设置'
-        >
-          <X size={17} />
-        </Button>
-      </header>
+      <WorkbenchPageHeader title='设置' onClose={onClose} />
 
       <div className='flex min-h-0 flex-1 flex-col sm:flex-row'>
         <nav

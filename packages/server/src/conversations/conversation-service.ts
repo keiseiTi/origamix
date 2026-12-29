@@ -4,13 +4,13 @@ import { equalJson, type MessageContent } from '@origamix/shared';
 import type { ApplicationDatabase } from '../database/database';
 import { conflict, notFound } from '../errors';
 import type { AgentRunRecord, StartConversationRunInput } from '../agent/persistence/contracts';
-import { AgentRunRepository } from '../agent/persistence/run-repository';
-import {
+import type { AgentRunRepository } from '../agent/persistence/run-repository';
+import type {
   ConversationRepository,
-  type ConversationRecord,
-  type StoredMessage,
+  ConversationRecord,
+  StoredMessage,
 } from './conversation-repository';
-import { ProjectRepository } from '../projects/desktop/project-repository';
+import type { ProjectRepository } from '../projects/desktop/project-repository';
 
 const now = (): string => new Date().toISOString();
 const id = (prefix: string): string => `${prefix}_${nanoid()}`;

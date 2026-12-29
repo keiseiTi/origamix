@@ -161,6 +161,7 @@ export interface DatabaseExtension {
   readonly name: string;
   readonly version: number;
   readonly tables: readonly string[];
+  beforeProjectDelete?: (transaction: WebTransaction, projectId: string) => Promise<void>;
   initialize: (connection: PoolConnection) => Promise<void>;
 }
 
@@ -175,8 +176,15 @@ const initializeWebDatabase = async (
   connection: PoolConnection,
   extensions: readonly DatabaseExtension[],
 ): Promise<void> => {
-  if (extensions.some((extension) => extension.version !== version))
-    throw new Error('扩展版本必须为 1');
+  if (
+    extensions.some(
+      (extension) =>
+        !Number.isInteger(extension.version) ||
+        extension.version < 1 ||
+        extension.version > 2147483647,
+    )
+  )
+    throw new Error('扩展版本必须为正整数');
   const extra = extensions.flatMap((extension) => extension.tables);
   if (
     new Set(extensions.map((e) => e.name)).size !== extensions.length ||

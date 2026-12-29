@@ -5,6 +5,8 @@ import {
   schemaMaterial,
   MATERIAL_CONTRACT_VERSION,
   type MaterialPackage,
+  MaterialQuerySchema,
+  type MaterialList,
 } from '@origamix/shared';
 import { antdBlocks } from '@origamix/materials/antd/manifest';
 import type { ServerExtensions } from './extensions';
@@ -29,22 +31,10 @@ export const withMaterialRoutes = (
   routes: [
     ({ post }) => {
       const key = Type.String({ minLength: 1, maxLength: 165 });
-      post(
-        'materials/list',
-        Type.Object(
-          {
-            query: Type.Optional(Type.String({ maxLength: 120 })),
-            after: Type.Optional(key),
-            kind: Type.Optional(Type.Union([Type.Literal('umd'), Type.Literal('schema')])),
-            includeBuiltin: Type.Optional(Type.Boolean()),
-          },
-          strict,
-        ),
-        async ({ body }) => ({
-          builtin: body.includeBuiltin ? builtin : [],
-          ...(await library.list(body)),
-        }),
-      );
+      post('materials/list', MaterialQuerySchema, async ({ body }): Promise<MaterialList> => ({
+        builtin: body.includeBuiltin ? builtin : [],
+        ...(await library.list(body)),
+      }));
       post('materials/get', Type.Object({ key }, strict), async ({ body }) => ({
         item: await library.get(body.key),
       }));

@@ -1,4 +1,5 @@
-import { ModelSettingsInputSchema } from '@origamix/shared';
+import type { Actor } from '../actor';
+import { ModelSettingsInputSchema, type ApiResult } from '@origamix/shared';
 import { createServer } from 'node:http';
 import { registerExtensionRoutes, type RequestIdentity } from './extensions';
 import { registerProjectExportRoutes } from './project-export-routes';
@@ -9,7 +10,6 @@ import Fastify, {
   type FastifyServerOptions,
 } from 'fastify';
 import { nanoid } from 'nanoid';
-import type { ApiResult } from '@origamix/shared';
 import { ApiError } from '../errors';
 import { registerAgentUsageRoutes } from './agent-usage-routes';
 import { registerAgentRoutes } from './agent-routes';
@@ -51,10 +51,7 @@ declare module 'fastify' {
     usesModel?: boolean;
   }
 }
-const identities = new WeakMap<
-  FastifyRequest,
-  { identity?: RequestIdentity; actor?: import('../actor').Actor }
->();
+const identities = new WeakMap<FastifyRequest, { identity?: RequestIdentity; actor?: Actor }>();
 
 const installRequestBoundary = (server: FastifyInstance, input: HttpServerInput): void => {
   const errors = new WeakMap<FastifyRequest, number>();
@@ -119,7 +116,7 @@ const installRequestBoundary = (server: FastifyInstance, input: HttpServerInput)
         const identity = await input.identity?.({ requestId, cookie: request.headers.cookie });
         if (input.identity && (typeof identity?.subject !== 'string' || !identity.subject.trim()))
           throw new ApiError('身份验证失败', 401);
-        const proceed = async (actor?: import('../actor').Actor) => {
+        const proceed = async (actor?: Actor) => {
           identities.set(request, { identity, actor });
           if (
             input.accessPolicy &&

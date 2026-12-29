@@ -1,13 +1,8 @@
 import { projectFile, materialFileName, materialLock } from '../../materials/install';
 import { resolvePageDirectory } from './page-directory';
-import { MaterialImportSchema, isMaterialPackage } from '@origamix/shared';
-import { Check } from '@sinclair/typebox/value';
-import { isDeepStrictEqual } from 'node:util';
-import { createProjectManifest, type ProjectManifestInput } from '../shared/project-manifest';
-import { createFileAtomically, writeFileAtomically } from '../../infrastructure/atomic-file';
-import { readFile, lstat } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
+  MaterialImportSchema,
+  isMaterialPackage,
   TEMPLATE_PROJECT_ID,
   isProjectManifest,
   type ProjectManifest,
@@ -15,6 +10,12 @@ import {
   resolveProjectStack,
   validateResolvedProjectStack,
 } from '@origamix/shared';
+import { Check } from '@sinclair/typebox/value';
+import { isDeepStrictEqual } from 'node:util';
+import { createProjectManifest, type ProjectManifestInput } from '../shared/project-manifest';
+import { createFileAtomically, writeFileAtomically } from '../../infrastructure/atomic-file';
+import { readFile, lstat } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { conflict, invalid, notFound, ProjectManifestMissingError } from '../../errors';
 

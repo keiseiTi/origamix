@@ -3,10 +3,10 @@ import { projectStepKey, pageRequestId } from './step-identity';
 import { createPageDelegation } from './page-delegation';
 import { nanoid } from 'nanoid';
 import type { Static } from '@sinclair/typebox';
-import {
-  type ProjectAgentPlan,
-  type ProjectAgentRun,
-  type ProjectSettings,
+import type {
+  ProjectAgentPlan,
+  ProjectAgentRun,
+  ProjectSettings,
   CreatePageSchema,
 } from '@origamix/shared';
 import { ApiError, conflict, invalid, notFound } from '../../../errors';

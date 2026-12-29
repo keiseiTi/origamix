@@ -1,13 +1,14 @@
-import { Type } from '@sinclair/typebox';
-import type { Static } from '@sinclair/typebox';
+import type { ProjectStack } from '../project/project-stack.ts';
+import type { OrigamixPageSchema } from '../page/page-schema.ts';
+import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
 
 export interface PreviewSnapshot {
   workingVersion: number;
   workingHash: string;
   previewId: string;
-  stack: import('../project/project-stack.ts').ProjectStack;
-  schema: import('../page/page-schema.ts').OrigamixPageSchema;
+  stack: ProjectStack;
+  schema: OrigamixPageSchema;
   revisionId: string;
   theme: 'light' | 'dark';
 }

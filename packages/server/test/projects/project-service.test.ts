@@ -152,6 +152,21 @@ describe('Project page persistence and recovery', () => {
     }
   });
 
+  it('checks deletion without archiving files, removing the record or starting a deletion', async () => {
+    const { database, projects, project, page, service } = await deletionFixture();
+    try {
+      const schema = join(project.path, page.relativePath, 'schema.json');
+      const before = await readFile(schema, 'utf8');
+      await service.checkPageDeletion(project.id, page.id);
+      expect(await readFile(schema, 'utf8')).toBe(before);
+      expect(projects.getPage(project.id, page.id)?.id).toBe(page.id);
+      const intent = join(project.path, '.origamix', 'page-deletions', `${page.id}.json`);
+      await expect(access(intent)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      database.close();
+    }
+  });
+
   it('deletes page Agent records and source while preserving the project directory', async () => {
     const { database, projects, project, page, service } = await deletionFixture();
     try {
@@ -494,6 +509,22 @@ describe('Project page persistence and recovery', () => {
     const database = new ApplicationDatabase(join(directory, 'origamix.db'));
     const projects = new ProjectRepository(database);
     const service = new ProjectService(projects, templatePath);
+    service.registerGrant('grant_project', directory);
+    vi.spyOn(projects, 'reconcile').mockImplementationOnce(() => {
+      throw new Error('simulated project index failure');
+    });
+    await expect(
+      service.createProject({
+        name: '项目恢复',
+        code: 'recover-project',
+        directoryGrantId: 'grant_project',
+      }),
+    ).rejects.toThrow('项目已创建，但本地索引更新失败');
+    service.registerGrant('recover', join(directory, 'recover-project'));
+    await expect(service.openProject({ directoryGrantId: 'recover' })).resolves.toMatchObject({
+      status: 'opened',
+      project: { name: '项目恢复' },
+    });
     service.registerGrant('grant_project', directory);
     const project = await service.createProject({
       name: '页面恢复',

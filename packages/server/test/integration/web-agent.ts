@@ -28,7 +28,8 @@ import { DEFAULT_AGENT_RUN_BUDGET } from '../../src/agent/model/run-budget';
 import { AgentRunService } from '../../src/agent/page/run-service';
 import { hashOperations } from '../../src/agent/tools/operation-digest';
 import { WebConversationService } from '../../src/conversations/web-conversation-service';
-import { openWebDatabase, webQueries } from '../../src/database/mysql-web';
+import { projectPolicyTransaction } from '../../src/projects/web/web-project-repository';
+import { inWebTransaction, openWebDatabase, webQueries } from '../../src/database/mysql-web';
 import { mysqlModelRepository } from '../../src/settings/model/repository';
 import { startWebServer } from '../../src/hosts/web/web-server';
 import { WebProjectService } from '../../src/projects/web/web-project-service';
@@ -290,6 +291,27 @@ try {
     try {
       await assert.rejects(projects.createDatabaseProject(input), /项目标识已存在/);
       assert.ok((await projects.listProjects()).some((row) => row.id === second.id));
+      const healthy = await projects.createDatabaseProject({ ...input, code: 'healthy-project' });
+      const db = webQueries(pool);
+      const [original] = await db.select().from(webProjects).where(eq(webProjects.id, second.id));
+      assert.ok(original);
+      try {
+        await db
+          .update(webProjects)
+          .set({ configuration: {} })
+          .where(eq(webProjects.id, second.id));
+        const listed = await projects.listProjects();
+        assert.ok(listed.some((row) => row.id === healthy.id && 'navigation' in row));
+        assert.deepEqual(listed.find((row) => row.id === second.id)?.pages, []);
+        await assert.rejects(projects.getSettings(second.id), /配置无效/);
+        assert.deepEqual(await new WebProjectService(pool, () => false).listProjects(), []);
+      } finally {
+        await db
+          .update(webProjects)
+          .set({ configuration: original.configuration })
+          .where(eq(webProjects.id, second.id));
+        await projects.deleteProject(healthy.id);
+      }
     } finally {
       await projects.deleteProject(second.id);
     }
@@ -504,12 +526,31 @@ try {
     version: 1,
     tables: [table],
     initialize: async (connection: import('mysql2/promise').PoolConnection) => {
-      await connection.query('CREATE TABLE ' + table + ' (id INT PRIMARY KEY) ENGINE=InnoDB');
+      await connection.query(
+        'CREATE TABLE ' + table + ' (id INT PRIMARY KEY, permission VARCHAR(20)) ENGINE=InnoDB',
+      );
     },
   };
   await (await openWebDatabase(mysqlUrl, [extension])).end();
   try {
     await (await openWebDatabase(mysqlUrl, [extension])).end();
+    await inWebTransaction(pool, async (connection) => {
+      await connection.query('INSERT INTO ' + table + ' (id, permission) VALUES (1, ?)', ['read']);
+      const access = projectPolicyTransaction(connection);
+      assert.equal(await access.readForShare(table, 'permission', { id: '1' }), 'read');
+      assert.equal(
+        await access.readForShare(table, 'permission', { id: '1', permission: 'write' }),
+        undefined,
+      );
+      await assert.rejects(
+        access.readForShare(table, 'permission', {}),
+        /Invalid extension lookup/,
+      );
+      await assert.rejects(
+        access.readForShare('projects', 'permission', { id: '1' }),
+        /Invalid extension lookup/,
+      );
+    });
     await assert.rejects(openWebDatabase(mysqlUrl, [{ ...extension, version: 2 }]), /扩展版本/);
     await pool.query('ALTER TABLE ' + table + ' ADD COLUMN drift INT');
     await assert.rejects(openWebDatabase(mysqlUrl, [extension]), /扩展版本/);

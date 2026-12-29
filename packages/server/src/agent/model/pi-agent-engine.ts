@@ -2,9 +2,12 @@ import { canonicalToolName, providerTools } from './page-provider-tools';
 import { createRequestLifetime } from './request-lifetime';
 import { compactToolHistory } from '../context/compact-tool-history';
 import { Agent, type AgentTool } from '@earendil-works/pi-agent-core';
-import type { Model, StreamFunction } from '@earendil-works/pi-ai';
-import type { SimpleStreamOptions } from '@earendil-works/pi-ai';
-import { normalizeContext } from '@earendil-works/pi-ai';
+import {
+  type Model,
+  type StreamFunction,
+  type SimpleStreamOptions,
+  normalizeContext,
+} from '@earendil-works/pi-ai';
 import { measureInputContext } from '../context/input-token-estimate';
 import { subscribeModelEvents } from './pi-agent-events';
 import {

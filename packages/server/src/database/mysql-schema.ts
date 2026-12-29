@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/mysql-core';
-import type { AgentMessage, AgentRunStatus } from '@origamix/shared';
+import type { AgentMessage, AgentRunStatus, ProjectApiDocument } from '@origamix/shared';
 
 // mysql-web.ts owns bootstrapping and the physical DDL checks.
 export const webMaterialLibrary = mysqlTable(
@@ -79,7 +79,7 @@ export const webProjects = mysqlTable(
 
 export const webProjectApi = mysqlTable('project_api', {
   projectId: varchar('project_id', { length: 64 }).primaryKey(),
-  document: json().$type<import('@origamix/shared').ProjectApiDocument>().notNull(),
+  document: json().$type<ProjectApiDocument>().notNull(),
 });
 
 export const webPages = mysqlTable(

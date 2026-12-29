@@ -1,3 +1,5 @@
+import type { ServerExtensions } from './http/extensions';
+import type { TemplateDownload } from './http/types';
 import { withMaterialRoutes } from './http/material-routes';
 import { localLibrary } from './materials/repository';
 import { createProjectAgentTools } from './agent/project/steps/project-agent-tools';
@@ -27,12 +29,12 @@ import { AgentToolAuditRepository } from './agent/persistence/tool-audit-reposit
 import { createServerLifecycle } from './hosts/server-lifecycle';
 
 export const startServer = async (input: {
-  extensions?: import('./http/extensions').ServerExtensions;
+  extensions?: ServerExtensions;
   port?: number;
   logDestination?: DestinationStream;
   databasePath: string;
   templatePath: string;
-  templateDownload?: import('./http/types').TemplateDownload;
+  templateDownload?: TemplateDownload;
   desktopToken: string;
   serviceInstanceId: string;
   projectPath?: string;

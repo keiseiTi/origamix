@@ -1,3 +1,4 @@
+import { useConversationNavigation } from './use-conversation-navigation';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 
@@ -52,7 +53,7 @@ export const useAgentChat = (
   repair: (evidence: RuntimeRepairEvidence, workingVersion: number) => Promise<void>;
 } => {
   const workbench = useWorkbench();
-  const { usePendingOperations, useTaskNavigation, pageTaskUpdates } = workbench;
+  const { usePendingOperations } = workbench;
   const { projectAgentService, schemaService, cancelAgentRun } = useBackendServices();
   const sendingRef = useRef(false);
   const pageKey = pageOperationKey(projectId, pageId);
@@ -60,6 +61,7 @@ export const useAgentChat = (
   const preparing = usePendingOperations((value) => value.agentPreparations[pageKey]);
   const pageActivity = usePageAgentActivity(projectId, pageId, active);
   const { refresh: refreshPageActivity, acceptRun } = pageActivity;
+  const session = useAgentSession(projectId, pageId, pageKey);
   const {
     state,
     dispatch,
@@ -77,97 +79,17 @@ export const useAgentChat = (
     hasOlderMessages,
     loadingOlderMessages,
     loadAuthority,
-  } = useAgentSession(projectId, pageId, pageKey);
-  useEffect(
-    () =>
-      usePendingOperations.subscribe((next, previous) => {
-        if (
-          !sendingRef.current &&
-          !next.agents[pageKey] &&
-          !next.agentPreparations[pageKey] &&
-          (previous.agents[pageKey] || previous.agentPreparations[pageKey])
-        ) {
-          // A request initiated by an unmounted view has settled. Recheck the backend
-          // before releasing the new view's editing lock.
-          selectionRef.current = undefined;
-          clearMessages();
-          setHistoryReady(null);
-          void Promise.all([loadAuthority(), refreshPageActivity()]);
-        }
-      }),
-    [
-      selectionRef,
-      setHistoryReady,
-      clearMessages,
-      pageKey,
-      loadAuthority,
-      refreshPageActivity,
-      usePendingOperations,
-    ],
-  );
-
-  const [updatedConversationId, setUpdatedConversationId] = useState<string>();
-  const target = useTaskNavigation((state) => state.target);
-  const wasActive = useRef(active);
-  useEffect(() => {
-    const returning = active && !wasActive.current;
-    wasActive.current = active;
-    if (!active || sendingRef.current || pending || preparing) return;
-    if (target?.projectId === projectId && target.pageId === pageId) {
-      const timer = window.setTimeout(() => {
-        if (useTaskNavigation.getState().target !== target || sendingRef.current) return;
-        selectionRef.current = target.conversationId;
-        setConversationId(target.conversationId);
-        clearMessages();
-        setHistoryReady(null);
-        dispatch({ type: 'reset' });
-        useTaskNavigation.setState({ target: undefined });
-        void loadAuthority();
-      }, 0);
-      return () => window.clearTimeout(timer);
-    } else if (returning) void loadAuthority();
-  }, [
-    dispatch,
-    selectionRef,
-    setConversationId,
-    setHistoryReady,
-    active,
-    target,
+  } = session;
+  const updatedConversationId = useConversationNavigation({
     projectId,
     pageId,
-    pending,
-    preparing,
-    clearMessages,
-    loadAuthority,
-    useTaskNavigation,
-  ]);
-
-  useEffect(
-    () =>
-      pageTaskUpdates.subscribe(({ update }) => {
-        if (update?.projectId !== projectId || update.pageId !== pageId) return;
-        void refreshPageActivity(true);
-        if (selectionRef.current !== update.conversationId) {
-          setUpdatedConversationId(update.conversationId);
-        } else if (!sendingRef.current && !pending && !preparing) {
-          setHistoryReady(null);
-          void loadAuthority();
-        }
-      }),
-    [
-      selectionRef,
-      setHistoryReady,
-      projectId,
-      pageId,
-      refreshPageActivity,
-      loadAuthority,
-      pending,
-      preparing,
-      pageTaskUpdates,
-    ],
-  );
-  if (updatedConversationId && updatedConversationId === conversationId)
-    setUpdatedConversationId(undefined);
+    pageKey,
+    active,
+    busy: Boolean(pending || preparing),
+    sendingRef,
+    session,
+    refreshPageActivity,
+  });
 
   const task = state.run?.projectTask;
   const pendingProjectRetry = usePendingOperations((store) => {

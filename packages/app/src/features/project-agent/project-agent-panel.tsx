@@ -1,3 +1,5 @@
+import type { ApplicationProposal } from '@origamix/shared';
+import type { PageDestination } from '@/hooks/project-page-task';
 import { useWorkbench } from '@/store/workbench';
 import { formatQuestion } from '@/components/chat/format-question';
 import { useLayoutEffect, useRef } from 'react';
@@ -24,11 +26,8 @@ export const ProjectAgentPanel = ({
   projectAgent: ReturnType<typeof useProjectAgent>;
   onConfigureModel?: () => void;
   onOpenLayout: () => void;
-  onProposal: (proposal: import('@origamix/shared').ApplicationProposal) => void;
-  onSelectPage: (
-    pageId: string,
-    destination?: import('@/hooks/project-page-task').PageDestination,
-  ) => void;
+  onProposal: (proposal: ApplicationProposal) => void;
+  onSelectPage: (pageId: string, destination?: PageDestination) => void;
 }) => {
   const { useWorkspaceStore } = useWorkbench();
   const project = useWorkspaceStore((state) => state.projects.find(({ id }) => id === projectId));
