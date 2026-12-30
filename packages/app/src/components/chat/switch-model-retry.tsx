@@ -87,12 +87,21 @@ const ModelChoice = ({
     config?.providers
       .filter((p) => p.hasApiKey)
       .flatMap((p) =>
-        p.models.map((m) => ({
-          provider: p.id,
-          model: m.id,
-          id: p.id + '/' + m.id,
-          label: p.name + ' / ' + m.name,
-        })),
+        p.models
+          .filter(
+            (m) =>
+              !m.pending &&
+              (m.dedicatedKey ||
+                (p.id === config.settings.provider &&
+                  m.id === config.settings.model &&
+                  config.settings.hasApiKey)),
+          )
+          .map((m) => ({
+            provider: p.id,
+            model: m.id,
+            id: p.id + '/' + m.id,
+            label: p.name + ' / ' + m.name,
+          })),
       ) ?? [];
   const current = options.find(
     (o) => o.provider === config?.settings.provider && o.model === config?.settings.model,
@@ -163,7 +172,7 @@ const ModelChoice = ({
                 </SelectContent>
               </Select>
             ) : (
-              <p className='text-sm'>没有其他可用模型，请前往「设置 → 模型」配置服务商密钥。</p>
+              <p className='text-sm'>没有其他可用模型，请前往「设置 → 模型」配置模型密钥。</p>
             )}
           </div>
         ) : (

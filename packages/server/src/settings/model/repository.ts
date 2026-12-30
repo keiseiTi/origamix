@@ -18,7 +18,7 @@ export type ProviderConfig = {
 };
 export interface ModelRepository {
   get: () => Promise<{ selection?: Selection; configs: ProviderConfig[] }>;
-  save: (selection: Selection, config?: ProviderConfig) => Promise<void>;
+  save: (selection: Selection, config?: ProviderConfig, erase?: string) => Promise<void>;
 }
 
 export const sqliteModelRepository = (database: ApplicationDatabase): ModelRepository => {
@@ -36,7 +36,7 @@ export const sqliteModelRepository = (database: ApplicationDatabase): ModelRepos
         .where(eq(modelProviderConfig.scope, scope))
         .all(),
     }),
-    save: async (selection, config) =>
+    save: async (selection, config, erase) =>
       database.transaction((tx) => {
         const updatedAt = new Date().toISOString();
         if (config) {
@@ -49,6 +49,12 @@ export const sqliteModelRepository = (database: ApplicationDatabase): ModelRepos
             })
             .run();
         }
+        if (erase)
+          tx.delete(modelProviderConfig)
+            .where(
+              and(eq(modelProviderConfig.scope, scope), eq(modelProviderConfig.provider, erase)),
+            )
+            .run();
         const row = { ...selection, scope, updatedAt };
         tx.insert(modelSettings)
           .values(row)
@@ -74,7 +80,7 @@ export const mysqlModelRepository = (pool: Pool, scope: WebModelSettingsScope): 
         .from(webConfig)
         .where(and(eq(webConfig.actorKey, owner), eq(webConfig.scope, scope))),
     }),
-    save: (selection, config) =>
+    save: (selection, config, erase) =>
       inWebTransaction(pool, async (conn) => {
         const tx = webQueries(conn);
         const updatedAt = new Date().toISOString();
@@ -82,6 +88,16 @@ export const mysqlModelRepository = (pool: Pool, scope: WebModelSettingsScope): 
           const row = { ...config, scope, updatedAt, actorKey: owner };
           await tx.insert(webConfig).values(row).onDuplicateKeyUpdate({ set: row });
         }
+        if (erase)
+          await tx
+            .delete(webConfig)
+            .where(
+              and(
+                eq(webConfig.scope, scope),
+                eq(webConfig.actorKey, owner),
+                eq(webConfig.provider, erase),
+              ),
+            );
         const row = { ...selection, scope, updatedAt, actorKey: owner };
         await tx.insert(webModelSettings).values(row).onDuplicateKeyUpdate({ set: row });
       }),

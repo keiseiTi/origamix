@@ -251,7 +251,6 @@ export const Sidebar = ({
 
       <CreateProjectModal
         isOpen={isProjectModalOpen}
-        onSelectPage={onSelectPage}
         onClose={() => setIsProjectModalOpen(false)}
       />
       {pageForm && (

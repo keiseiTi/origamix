@@ -72,7 +72,7 @@ interface HttpServerServices {
   desktopToken: string;
   serviceInstanceId: string;
   modelSettings?: {
-    test: (input: unknown) => Promise<{ ok: boolean }>;
+    test: (input: unknown) => Promise<{ ok: boolean; models?: string[] }>;
     get: () => {
       settings: ModelSettings;
       providers: readonly (ModelProviderOption & { hasApiKey: boolean })[];

@@ -32,20 +32,34 @@ afterEach(() => {
   sessionStorage.clear();
   defaultWorkbench.useWorkspaceStore.getState().setProjects([]);
 });
-it('creates once, reviews selected APIs before saving, and carries the unsent requirement to project chat', async () => {
+it.each(['light', 'dark'])('creates directly in %s mode', async (theme) => {
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  const close = vi.fn();
+  request.mockResolvedValue({ id: 'project_new', name: 'Orders' });
+  render(
+    <TooltipProvider>
+      <CreateProjectModal isOpen onClose={close} />
+    </TooltipProvider>,
+  );
+  await screen.findByText('新建项目');
+  expect(screen.queryByText('从需求创建')).toBeNull();
+  expect(screen.queryByLabelText('应用需求')).toBeNull();
+  fireEvent.change(document.getElementById('projectName')!, { target: { value: 'Orders' } });
+  fireEvent.change(document.getElementById('projectCode')!, { target: { value: 'orders' } });
+  fireEvent.submit(document.querySelector('form')!);
+  await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+  expect(request.mock.calls.map(([path]) => path)).toEqual(['/projects/create']);
+});
+it('reviews a requirement entered in project chat', async () => {
   const projectId = 'project_new';
+  defaultWorkbench.useWorkspaceStore
+    .getState()
+    .setProjects([{ id: projectId, name: 'Orders', path: '', pages: [] }]);
   const message = '创建一个管理订单的应用';
-  const select = vi.fn();
+  defaultWorkbench.useWorkbenchStore
+    .getState()
+    .setConversationDraft('project:' + projectId, null, message);
   request.mockImplementation(async (path: string, body) => {
-    if (path === '/projects/create') return { id: projectId, name: 'Orders' };
-    if (path === '/projects/api/parse')
-      return {
-        operations: [{ method: 'GET', path: '/orders', tags: [], name: '查订单' }],
-        warnings: [],
-        failures: [],
-      };
-    if (path === '/projects/api/review') return { confirmation: 'confirmed', impacts: [] };
-    if (path === '/projects/api/update') return { ...body.document, revision: 1 };
     if (path.endsWith('/conversations/list')) return [];
     if (path.endsWith('/runs/start'))
       return {
@@ -60,35 +74,6 @@ it('creates once, reviews selected APIs before saving, and carries the unsent re
       };
     throw Error(path);
   });
-  const view = render(
-    <TooltipProvider>
-      <CreateProjectModal isOpen onClose={() => {}} onSelectPage={select} />
-    </TooltipProvider>,
-  );
-  fireEvent.click(await screen.findByText('从需求创建'));
-  const fill = (id: string, value: string) =>
-    fireEvent.change(document.getElementById(id)!, { target: { value } });
-  fill('project-requirement', message);
-  fill('projectName', 'Orders');
-  fill('projectCode', 'orders');
-  fireEvent.submit(document.querySelector('form')!);
-  fireEvent.change(await screen.findByLabelText('粘贴文档'), { target: { value: '{}' } });
-  fireEvent.click(screen.getByText('解析文本'));
-  fireEvent.click(await screen.findByLabelText(/查订单/));
-  fireEvent.click(screen.getByText('核对 1 项变更'));
-  const confirm = await screen.findByText('确认导入并进入项目');
-  expect(request.mock.calls.some(([path]) => path.endsWith('/update'))).toBe(false);
-  fireEvent.click(confirm);
-  await waitFor(() => expect(select).toHaveBeenCalledWith('project:' + projectId));
-  expect(request.mock.calls.filter(([path]) => path === '/projects/create')).toHaveLength(1);
-  expect(request).toHaveBeenCalledWith(
-    '/projects/api/update',
-    expect.objectContaining({
-      confirmation: 'confirmed',
-      document: expect.objectContaining({ projectId }),
-    }),
-  );
-  view.unmount();
   const { result } = renderHook(() => useProjectAgent(projectId, true));
   await waitFor(() => expect(result.current.loading).toBe(false));
   expect(result.current.input).toBe(message);

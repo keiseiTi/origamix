@@ -1,3 +1,4 @@
+import { openaiProvider } from '@earendil-works/pi-ai/providers/openai';
 import { withActor, currentActor } from '@/actor';
 import { Type } from '@sinclair/typebox';
 import { desktopServices, httpServices } from './services';
@@ -21,6 +22,142 @@ afterEach(async () => {
 });
 
 describe('HTTP authentication and responses', () => {
+  it('stores independent keys for sibling models and activates only the chosen one', async () => {
+    const database = new ApplicationDatabase(':memory:');
+    try {
+      const repository = sqliteModelRepository(database);
+      const options = { scope: 'local' as const, encryptionKey: Buffer.alloc(32, 19) };
+      const settings = await openModelSettings(repository, options);
+      const first = { provider: 'deepseek', model: 'deepseek-flash' };
+      const second = { ...first, model: 'deepseek-v4-pro' };
+      await settings.save({ ...first, apiKey: 'fake-first', activate: false });
+      expect(settings.get().settings.hasApiKey).toBe(false);
+      await settings.save(first);
+      await expect(settings.save(second)).rejects.toThrow('请填写 API Key');
+      const original = settings.getRunModel();
+      await settings.save({ ...second, apiKey: 'fake-second', activate: false });
+      expect(settings.getRunModel()).toBe(original);
+      const restored = await openModelSettings(repository, options);
+      expect(restored.get().settings).toMatchObject(first);
+      expect(
+        restored
+          .get()
+          .providers.find((p) => p.id === 'deepseek')
+          ?.models.filter((m) => m.hasApiKey),
+      ).toHaveLength(2);
+      expect(JSON.stringify(restored.get())).not.toContain('fake-');
+      await restored.save(second);
+      expect(restored.getRunModel().modelRef).toBe('deepseek/deepseek-v4-pro');
+      await restored.save(first);
+      expect(restored.getRunModel().modelRef).toBe('deepseek/deepseek-flash');
+      expect((await repository.get()).configs).toHaveLength(2);
+    } finally {
+      database.close();
+    }
+  });
+
+  it('copies keys within a site and persists explicit removal without exposing the key', async () => {
+    const db = new ApplicationDatabase(':memory:');
+    try {
+      const repo = sqliteModelRepository(db);
+      const options = { scope: 'local' as const, encryptionKey: Buffer.alloc(32, 7) };
+      const service = await openModelSettings(repo, options);
+      const a = { provider: 'deepseek', model: 'deepseek-flash' };
+      const b = { provider: 'deepseek', model: 'deepseek-v4-pro' };
+      await service.save({ ...a, apiKey: 'fake-a' });
+      await service.save({ ...b, reuse: a.model, activate: false, create: true });
+      await expect(service.save({ ...b, reuse: a.model, create: true })).rejects.toThrow('已添加');
+      await expect(service.save({ ...a, remove: true })).rejects.toThrow('停用');
+      await service.save({ ...a, remove: true, confirmStop: true });
+      const restored = await openModelSettings(repo, options);
+      expect(restored.get().settings.hasApiKey).toBe(false);
+      await restored.save(b);
+      expect(restored.get().settings).toMatchObject(b);
+      expect((await repo.get()).configs).toHaveLength(1);
+      expect(JSON.stringify(restored.get())).not.toContain('fake-a');
+      expect(restored.get().providers.map((p) => p.id)).toEqual(
+        expect.arrayContaining(['moonshotai', 'moonshotai-cn', 'kimi-coding', 'openai', 'google']),
+      );
+      const models = openaiProvider().getModels();
+      expect(
+        restored
+          .get()
+          .providers.find((p) => p.id === 'openai')
+          ?.models.map((m) => m.id),
+      ).toEqual(models.filter((m) => m.reasoning === true).map((m) => m.id));
+      for (const model of models.filter((m) => !m.reasoning))
+        await expect(
+          restored.save({ provider: 'openai', model: model.id, apiKey: 'fake' }),
+        ).rejects.toThrow('不可用');
+    } finally {
+      db.close();
+    }
+  });
+  it('keeps custom drafts inactive until the gateway proves reasoning and tool use', async () => {
+    const db = new ApplicationDatabase(':memory:');
+    try {
+      const options = { scope: 'local' as const, encryptionKey: Buffer.alloc(32, 9) };
+      const repo = sqliteModelRepository(db);
+      const service = await openModelSettings(repo, options);
+      const custom = {
+        name: 'Company',
+        baseUrl: 'https://models.example.com/v1',
+        protocol: 'openai-completions',
+        contextWindow: 64000,
+        maxTokens: 8000,
+        thinkingFormat: 'openai',
+        vision: false,
+      };
+      const input = { provider: 'custom', model: 'demo', apiKey: 'fake-key', custom, create: true };
+      await expect(
+        service.save({ ...input, custom: { ...custom, baseUrl: 'https://127.0.0.1/v1' } }),
+      ).rejects.toThrow('公网');
+      await service.save({ ...input, draft: true, activate: false });
+      const provider = service.get().providers.find((p) => p.name === 'Company')!.id;
+      const choice = { provider, model: 'demo' };
+      await expect(service.save(choice)).rejects.toThrow('验证');
+      const network = vi.spyOn(globalThis, 'fetch');
+      network.mockResolvedValueOnce(
+        Response.json({ data: [{ id: 'demo' }, { id: 'no', reasoning: false }] }),
+      );
+      expect(await service.test({ ...input, discover: true })).toMatchObject({ models: ['demo'] });
+      const reply = (thinking: boolean) => {
+        const delta = {
+          role: 'assistant',
+          ...(thinking ? { reasoning_content: 'calculation' } : {}),
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call_one',
+              type: 'function',
+              function: { name: 'check_result', arguments: '{"answer":323}' },
+            },
+          ],
+        };
+        const chunk = {
+          id: 'test',
+          object: 'chat.completion.chunk',
+          model: 'demo',
+          choices: [{ index: 0, delta, finish_reason: 'tool_calls' }],
+        };
+        return new Response('data: ' + JSON.stringify(chunk) + '\n\ndata: [DONE]\n\n', {
+          headers: { 'Content-Type': 'text/event-stream' },
+        });
+      };
+      network.mockResolvedValueOnce(reply(false));
+      await expect(service.save({ ...choice, custom })).rejects.toThrow('推理');
+      network.mockResolvedValueOnce(reply(true));
+      await service.save({ ...choice, custom });
+      expect(network.mock.calls.at(-1)?.[1]?.redirect).toBe('error');
+      const restored = await openModelSettings(repo, options);
+      expect(restored.get().settings).toMatchObject(choice);
+      expect(restored.getRunModel().modelRef).toBe(provider + '/demo');
+      expect(JSON.stringify(restored.get())).not.toContain('fake-key');
+    } finally {
+      vi.restoreAllMocks();
+      db.close();
+    }
+  });
   it('protects Web model credentials and restores the saved setting without returning the Key', async () => {
     const database = new ApplicationDatabase(':memory:');
     const projects = new ProjectRepository(database);
@@ -129,7 +266,7 @@ describe('HTTP authentication and responses', () => {
       const original = modelSettings.getRunModel();
       const alternative = {
         provider: 'qwen-token-plan-cn',
-        model: 'deepseek-v3.2',
+        model: 'qwen3.6-plus',
         apiKey: 'fake-alternative',
       };
       await expect(
@@ -140,10 +277,13 @@ describe('HTTP authentication and responses', () => {
       await withModel(async () => {
         expect(modelSettings.getRunModel()).toBe(original);
       });
-      expect(modelSettings.getRunModel().modelRef).toBe('qwen-token-plan-cn/deepseek-v3.2');
+      expect(modelSettings.getRunModel().modelRef).toBe('qwen-token-plan-cn/qwen3.6-plus');
       await modelSettings.save({ ...alternative, apiKey: undefined });
       await modelSettings.save({ ...save.payload, apiKey: undefined });
-      const reopened = await openModelSettings(repository, options);
+      const reopened = await openModelSettings(repository, {
+        ...options,
+        fallbackApiKey: 'fake-fallback-key',
+      });
       expect(reopened.get().providers.find((p) => p.id === alternative.provider)?.hasApiKey).toBe(
         true,
       );
@@ -201,7 +341,7 @@ describe('HTTP authentication and responses', () => {
         url: '/api/v1/settings/model/save',
         payload: {
           provider: 'qwen-token-plan-cn',
-          model: 'deepseek-v3.2',
+          model: 'qwen3.6-plus',
           apiKey: 'fake-desktop',
         },
       };

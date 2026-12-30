@@ -19,7 +19,7 @@ export const EmptyWorkspace = ({
         <h1 className='m-0 text-xl font-semibold tracking-tight'>创建你的应用</h1>
         <p className='mt-2 mb-5 text-zinc-500 dark:text-zinc-400'>
           {canCreateProject
-            ? '新建项目时可以描述应用需求、导入接口文档，也可以从空白项目开始。'
+            ? '创建项目后，可以在项目对话中描述需求，也可以手动创建页面。'
             : '当前空间无法创建项目，请从左侧选择已有项目。'}
         </p>
         <Button className='gap-1.5' onClick={onCreateProject} disabled={!canCreateProject}>

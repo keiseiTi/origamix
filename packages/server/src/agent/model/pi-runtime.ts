@@ -1,3 +1,8 @@
+import { kimiCodingProvider } from '@earendil-works/pi-ai/providers/kimi-coding';
+import { moonshotaiProvider } from '@earendil-works/pi-ai/providers/moonshotai';
+import { moonshotaiCnProvider } from '@earendil-works/pi-ai/providers/moonshotai-cn';
+import { googleProvider } from '@earendil-works/pi-ai/providers/google';
+import { openaiProvider } from '@earendil-works/pi-ai/providers/openai';
 import { createModels } from '@earendil-works/pi-ai';
 import { deepseekProvider } from '@earendil-works/pi-ai/providers/deepseek';
 import { minimaxCnProvider } from '@earendil-works/pi-ai/providers/minimax-cn';
@@ -14,6 +19,11 @@ export const defaultModelReference = {
 } as const;
 
 const providers = [
+  { provider: openaiProvider(), name: 'OpenAI' },
+  { provider: googleProvider(), name: 'Google Gemini' },
+  { provider: moonshotaiCnProvider(), name: 'Moonshot AI · 中国站' },
+  { provider: moonshotaiProvider(), name: 'Moonshot AI · 国际站' },
+  { provider: kimiCodingProvider(), name: 'Kimi Coding' },
   { provider: deepseekProvider(), name: 'DeepSeek' },
   { provider: zaiCodingCnProvider(), name: 'Z.AI Coding Plan · 中国站' },
   { provider: zaiProvider(), name: 'Z.AI Coding Plan · 国际站' },
@@ -23,13 +33,16 @@ const providers = [
   { provider: qwenTokenPlanProvider(), name: 'Qwen Token Plan · 国际站' },
 ];
 
-export const modelProviders: readonly ModelProviderOption[] = providers.map(
-  ({ provider, name }) => ({
+export const modelProviders: readonly ModelProviderOption[] = providers
+  .map(({ provider, name }) => ({
     id: provider.id,
     name,
-    models: provider.getModels().map(({ id, name }) => ({ id, name })),
-  }),
-);
+    models: provider
+      .getModels()
+      .filter((m) => m.reasoning === true)
+      .map(({ id, name }) => ({ id, name })),
+  }))
+  .filter((p) => p.models.length > 0);
 
 export const createPiModels = () => {
   const models = createModels();

@@ -2,7 +2,6 @@ import { useWorkbench } from '@/store/workbench';
 import { toast } from '@/lib/workbench-toast';
 import type { AgentUsageScope } from '@origamix/shared';
 import { WebSessionNotice } from '@/components/web-session-notice';
-
 import { Toaster, TooltipProvider } from '@origamix/ui';
 import { useCallback, useRef, useState } from 'react';
 import {
@@ -95,7 +94,6 @@ const App = ({ children }: { children?: React.ReactNode }): React.JSX.Element =>
         <CreateProjectModal
           key={'create:' + key}
           isOpen={isHomeProjectModalOpen}
-          onSelectPage={pages.selectPage}
           onClose={() => setIsHomeProjectModalOpen(false)}
         />
       </TooltipProvider>

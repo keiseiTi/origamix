@@ -73,6 +73,15 @@ const models = new Map<string, AgentModelDefinition>([
 
 export const getAgentModel = (modelId: string): AgentModelDefinition => {
   const model = models.get(modelId);
+  if (!model && /^custom-[a-f0-9]{32}\/[a-zA-Z0-9_][a-zA-Z0-9_.:/@-]{0,127}$/.test(modelId)) {
+    const separator = modelId.indexOf('/');
+    return {
+      id: modelId,
+      provider: modelId.slice(0, separator),
+      model: modelId.slice(separator + 1),
+      capabilities: { streaming: true, tools: true, abort: true },
+    };
+  }
   if (!model) throw new AgentEngineError('MODEL_NOT_FOUND', '所选模型不可用');
   return model;
 };

@@ -13,6 +13,7 @@ import type {
   AgentSchemaPage,
 } from '../persistence/contracts';
 import { PiAgentEngine } from '../model/pi-agent-engine';
+import { customProvider, scopedFetch, type CustomRecord } from '../../settings/model/custom';
 import { createPiModels } from '../model/pi-runtime';
 import { ProductDocsProvider } from '../context/product-docs-provider';
 import { progressPayload } from '../events/progress';
@@ -31,11 +32,20 @@ import type { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-serv
 
 export const createPageAgentEngine = (
   getCredential?: (provider: string) => Promise<string | undefined>,
+  custom?: CustomRecord,
 ) => {
   const pi = createPiModels();
+  if (custom && !custom.pending) pi.models.setProvider(customProvider(custom));
   return new PiAgentEngine({
     resolveModel: (provider, model) => pi.models.getModel(provider, model),
-    stream: pi.models.streamSimple.bind(pi.models),
+    stream: (model, context, options) =>
+      pi.models.streamSimple(
+        model,
+        context,
+        custom
+          ? { ...options, fetch: scopedFetch(custom.custom), reasoning: 'medium', transport: 'sse' }
+          : options,
+      ),
     getCredential: async (provider) => getCredential?.(provider),
   });
 };

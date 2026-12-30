@@ -3,6 +3,7 @@ import type { ModelProviderOption, ModelSettings, ModelSettingsInput } from '@or
 import { type HttpClient } from './request';
 
 type ModelConfiguration = {
+  unavailable?: boolean;
   settings: ModelSettings;
   providers: readonly (ModelProviderOption & { hasApiKey: boolean })[];
 };
@@ -10,8 +11,9 @@ type ModelConfiguration = {
 export const createModelSettingsService = (client: HttpClient) => {
   const { readRequest, request } = client;
   const getModelSettings = (): Promise<ModelConfiguration> => readRequest('/settings/model/get');
-  const testModelSettings = (input: ModelSettingsInput): Promise<{ ok: boolean }> =>
-    request('/settings/model/test', input);
+  const testModelSettings = (
+    input: ModelSettingsInput,
+  ): Promise<{ ok: boolean; models?: string[] }> => request('/settings/model/test', input);
   const saveModelSettings = (input: ModelSettingsInput): Promise<{ hasApiKey: boolean }> =>
     request('/settings/model/save', input);
 
