@@ -23,6 +23,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@origamix/api-core": "workspace:*",
     "@origamix/editor": "workspace:*",
     "@origamix/materials": "workspace:*",
     "@origamix/runtime": "workspace:*",

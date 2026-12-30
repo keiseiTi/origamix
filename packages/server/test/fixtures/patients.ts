@@ -1,6 +1,6 @@
 import type { ProjectApiDocument, ApiRequestReference } from '@origamix/shared';
 // In-process Fetch boundary. A new pair of services owns its data for each test.
-export const patientServices = () => {
+export const patientServices = (contractVersion?: 1 | 2) => {
   const patients = new Map([
     ['p1', '样例甲'],
     ['p2', '样例乙'],
@@ -26,10 +26,15 @@ export const patientServices = () => {
     const { pathname, searchParams } = new URL(request.url);
     const { method } = request;
     if (pathname === '/patients' && method === 'GET') {
-      const start = Math.max(0, Number(searchParams.get('page') ?? 1) - 1);
+      const value = searchParams.get(contractVersion === 2 ? 'pageNumber' : 'page');
+      if (contractVersion && (!value || !/^[1-9]\d*$/.test(value))) return reply(null, 400);
+      const start = Math.max(0, Number(value ?? 1) - 1);
       return reply({
         total: patients.size,
-        records: Array.from(patients, ([id, name]) => ({ id, name })).slice(start, start + 1),
+        [contractVersion === 2 ? 'items' : 'records']: Array.from(patients, ([id, name]) => ({
+          id,
+          name,
+        })).slice(start, start + 1),
       });
     }
     const id = /^\/patients\/([a-z0-9]+)$/.exec(pathname)?.[1];

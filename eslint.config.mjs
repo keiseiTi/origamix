@@ -89,6 +89,18 @@ export default defineConfig([
     },
   },
   {
+    files: ['packages/api-core/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [...builtinModules, 'electron', 'react', 'react-dom', 'fastify'],
+          patterns: ['node:*', '@origamix/*', '!@origamix/shared'],
+        },
+      ],
+    },
+  },
+  {
     files: ['packages/shared/src/**/*.ts'],
     rules: {
       'no-restricted-imports': [

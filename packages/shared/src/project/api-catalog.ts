@@ -181,7 +181,7 @@ export const emptyProjectApi = (projectId: string): ProjectApiDocument => ({
 });
 
 const unique = (values: string[]) => new Set(values).size === values.length;
-const validBase = (base: string) => {
+export const validApiBase = (base: string) => {
   if (
     !/^(?:https?:\/\/[^/]|\/(?!\/))/.test(base) ||
     /[\\?#\s]/.test(base) ||
@@ -227,7 +227,7 @@ export const isProjectApiDocument = (input: unknown): input is ProjectApiDocumen
       return false;
     if (
       !unique(endpoints.map((e) => e.environmentId)) ||
-      endpoints.some((e) => !envIds.has(e.environmentId) || !validBase(e.baseUrl))
+      endpoints.some((e) => !envIds.has(e.environmentId) || !validApiBase(e.baseUrl))
     )
       return false;
   }

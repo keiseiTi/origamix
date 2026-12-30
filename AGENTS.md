@@ -17,6 +17,7 @@ This file is a repository map and durable guardrails, not a product specificatio
 | [Desktop](apps/desktop/AGENTS.md)         | Main/Preload, windows, lifecycle, packaging                   |
 | [Editor](packages/editor/AGENTS.md)       | Canvas, FlowEditor, reusable editing components and contracts |
 | [UI](packages/ui/AGENTS.md)               | Shared base controls, utilities and theme foundations         |
+| [API Core](packages/api-core/AGENTS.md)   | Design-time OpenAPI processing shared by App and Server       |
 | [App](packages/app/AGENTS.md)             | React workbench, editor state, HTTP client                    |
 | [Materials](packages/materials/AGENTS.md) | Origamix page materials and editor manifests                  |
 | [Runtime](packages/runtime/AGENTS.md)     | Framework runtime adapters for independently rendered pages   |

@@ -3,6 +3,7 @@ import { runPnpm } from './run-pnpm.ts';
 
 const prepare = () => {
   runPnpm('--filter', '@origamix/shared', '--filter', '@origamix/runtime', 'build');
+  runPnpm('--filter', '@origamix/api-core', 'build');
   runPnpm('--filter', '@origamix/materials', 'manifest:check');
   runPnpm('--filter', '@origamix/materials', 'build:prepared');
 };

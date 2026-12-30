@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ESLint } from 'eslint';
@@ -22,4 +23,35 @@ test('production imports use declared workspace packages and public entry points
     violations.map(({ line }) => line),
     [4, 5, 6],
   );
+});
+test('API compilation stays private to App and Server, including emitted declarations', () => {
+  const manifest = (name: string) =>
+    JSON.parse(readFileSync('packages/' + name + '/package.json', 'utf8'));
+  const compiler = manifest('api-core');
+  assert.equal(compiler.private, true);
+  assert.deepEqual(
+    Object.keys(compiler.dependencies).filter((key) => key.startsWith('@origamix/')),
+    ['@origamix/shared'],
+  );
+  for (const name of ['app', 'server']) {
+    assert.equal(manifest(name).dependencies['@origamix/api-core'], 'workspace:*');
+  }
+  for (const name of ['shared', 'editor', 'runtime', 'template', 'materials', 'ui']) {
+    const forbidden = name === 'shared' ? /@origamix\// : /@origamix\/api-core/;
+    const pkg = manifest(name);
+    for (const group of [
+      'dependencies',
+      'peerDependencies',
+      'devDependencies',
+      'optionalDependencies',
+    ])
+      assert.doesNotMatch(JSON.stringify(pkg[group] ?? {}), forbidden, name);
+  }
+  for (const name of ['shared', 'runtime', 'materials']) {
+    const dir = 'packages/' + name + '/dist';
+    for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+      if (/\.d\.[cm]?ts$/.test(file))
+        assert.doesNotMatch(readFileSync(dir + '/' + file, 'utf8'), /@origamix\/api-core/, file);
+    }
+  }
 });
