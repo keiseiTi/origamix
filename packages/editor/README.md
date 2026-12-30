@@ -51,8 +51,6 @@ const PageEditor = () => {
 
 ### Core 与 React UI
 
-`src/core/editor-core.ts` 是包内文档引擎。它管理 Schema、选中节点 ID、校验、历史和变更事件，可脱离 React 和画布运行。[会话](src/session/editor-session.ts) 持有公开实例与独立的 [Zustand Store](src/session/editor-store.ts)。Core 与画布共用该 Store。组件通过 selectedId 派生选中元素，文档变更时同步更新历史与浮层。
-
 ### 会话
 
 一次 `useEditor` 调用创建稳定实例，持有一份独立草稿、选中态、模式和历史。初始 Schema、物料和模式只在建立会话时读取。切页、确认重新读取或更换物料集时，宿主更新调用 `useEditor` 的组件的 React `key` 以重建编辑会话。保存回执、权限和主题更新不重建会话。宿主可以使用 `onViewChange` 和 `initialMode` 保留编辑模式。画布宽度通过 `EditorView viewportWidth={width}` 传入，省略时填满可用空间。
@@ -77,8 +75,6 @@ const PageEditor = () => {
 
 ### Origamix 工作台
 
-[PageEditor](../app/src/features/editor/index.tsx) 提供会话 key、工具栏、模式切换前的 flush 和物料注册。App 从接收编辑后的快照派生 Operation Batch，维护 Working 提交队列、Revision 和 Apply，参见 [App 说明](../app/README.md)。
-
 ### 绑定项目接口
 
 在页面和应用初始化流程外层通过 `ProjectApiContext.Provider` 注入项目 API 文档。接口请求节点按服务选择操作，按请求 Schema 生成 HyperInput，后续节点可选择经服务响应策略提取的数据字段。切换请求来源会重置当前节点的旧绑定和模拟契约。
@@ -88,15 +84,6 @@ const PageEditor = () => {
 流程节点的取值字段统一使用 Shared 的 HyperValue。HyperInput 提供字符串、数字、布尔值、空值、上下文、表达式和函数。函数弹窗支持参数绑定、代码编辑、确认、取消和校验；编辑过程不执行代码。请求参数、条件、属性与变量设置、方法参数、显隐和自定义 JS 共用该输入与 Runtime 求值器；元素 ID、事件和连线等结构字段继续使用选择器。只有当前契约版本的 Schema 可以进入编辑会话。
 
 逻辑流表单使用 Shared 定义的值类型与字段方式：请求头、查询参数、请求体使用函数；条件判断使用表达式或函数，不提供 JSON 类型或额外比较器。节点属性、增删、连线及编排变化均提交完整图快照，通过 `onChange(schema, { mode: 'logic' })` 通知宿主，由 App 决定立即进入 Working 队列。函数弹窗确认后才提交配置，取消保留原值。
-
-## 源码阅读路线
-
-| 要追踪的操作   | 入口与后续步骤                                                                                                                                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 插入或移动元素 | 从 [画布拖拽](src/components/canvas/apply-drop.ts) 或 [插件命令](src/session/editor-operations.ts) 进入，共用 [位置解析](src/schema/element-position.ts) 和 [元素修改](src/schema/element-mutations.ts)。同级移动的索引以移除原元素后的列表为准。 |
-| 提交与撤销     | [Core](src/core/editor-core.ts) 在校验后发布文档。[浮层规则](src/session/overlay-state.ts) 根据选中 ID 计算可见浮层，[变更分析](src/core/describe-editor-changes.ts) 区分主动移动与兄弟元素位移。                                                 |
-| 修改属性       | [属性面板](src/components/attribute-panel/use-attribute-panel.ts) 组合插件面板，[属性上下文](src/components/attribute-panel/attribute-context.ts) 计算可见事件、页签和字段。                                                                      |
-| 修改逻辑流     | [画布会话](src/flow-editor/hooks/use-flow-canvas.ts) 连接 LogicFlow。[提交队列](src/flow-editor/flow-commit-queue.ts) 合并同一次操作产生的事件，[图同步](src/flow-editor/flow-graph-sync.ts) 记录实际接受的图。提交失败时会话恢复上一次有效图。   |
 
 ## 检查
 

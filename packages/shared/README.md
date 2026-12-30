@@ -21,18 +21,6 @@ const readPage = (input: unknown): OrigamixPageSchema => {
 };
 ```
 
-## 找代码
-
-| 要查什么                                     | 看哪里                       |
-| -------------------------------------------- | ---------------------------- |
-| 页面 Schema、编辑操作、版本保存与 Apply 请求 | [page/](src/page/)           |
-| 项目清单、布局、菜单和路由配置               | [project/](src/project/)     |
-| 流程节点参数、连线规则和 HyperValue          | [flow/](src/flow/)           |
-| Agent Run、消息、事件和终态                  | [agent/](src/agent/)         |
-| 物料属性、方法和事件声明                     | [material/](src/material/)   |
-| 区块定义和展开操作                           | [block/](src/block/)         |
-| HTTP 响应、桌面桥和预览消息                  | [transport/](src/transport/) |
-
 ## 页面和编辑请求
 
 用 `validatePage` 检查读入的 Schema。它会检查字段、布局引用和流程连线等关系。物料属性是否有效、页面是否归当前项目、Working 版本是否过期，由 Server 检查。
@@ -89,10 +77,6 @@ pnpm --filter @origamix/shared build
 ## 项目应用协议
 
 项目清单的可选 `application` 字段由 [application.ts](src/project/application.ts) 定义。`defaultApplicationConfig()` 创建互相独立的初始配置，`applicationIssue(config, pages, shell)` 检查变量、默认值、认证规则和公开页面引用。可选的 `application.onInit` 保存初始化流程及节点坐标。[初始化校验](src/project/initialization.ts) 限制可用节点、变量作用域及前序结果引用。变量声明和请求配置属于项目，实际变量值与凭证仅属于运行实例。
-
-## 源码阅读入口
-
-[组合模块入口](src/block/block.ts) 先校验参数并分配标识，再通过[引用重写](src/block/block-references.ts)生成独立的元素和流程。只重写结构化引用，脚本内容保持原样。
 
 ## 物料包和锁定版本
 

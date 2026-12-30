@@ -9,10 +9,6 @@ description: Ant Design 物料的运行、编辑和校验入口。
 
 提供 Origamix 页面组件、默认值、编辑器配置和可序列化物料清单。当前物料家族为 Ant Design。
 
-## 关键入口
-
-Ant Design 物料的组件和配置在 `antd/<material>/`。新增 Ant Design 物料时，使用 `antd/definition/define-material.ts`。跨物料的专用编辑控件放在 `antd/property-editors/`，物料栅格和应用外壳分别在 `antd/grid/` 和 `antd/layout/`。通用的 Schema 提取、Manifest 和编辑元数据装配在 `src/`。
-
 ## 协作边界
 
 App 从 `@origamix/materials/antd/editor` 加载编辑注册并注入 Editor；Runtime 与生成项目使用 `@origamix/materials/antd`；Server 读取 `@origamix/materials/antd/manifest` 和 `@origamix/materials/antd/validation`。注册键与 Schema 的 type 必须一致，改名或删除需考虑保留的页面与历史。
@@ -28,20 +24,3 @@ App 从 `@origamix/materials/antd/editor` 加载编辑注册并注入 Editor；R
 只更新前端会使编辑配置与后端校验不一致，因此 Desktop 模式不会提前对 Materials 执行 HMR。未通过桌面开发启动器验证时，先构建 Materials，再构建 Server、Desktop 并重启宿主。已有用户项目仍使用其已安装的物料版本，不会由工作台自动更换。
 
 自动重启的暂停方式和状态限制见[开发与验证](/architecture/development#源码更新与自动重启)。
-
-## 开发与验证
-
-从仓库根目录执行：
-
-```sh
-pnpm --filter @origamix/materials lint
-pnpm --filter @origamix/materials typecheck
-pnpm --filter @origamix/materials test
-pnpm --filter @origamix/materials build
-```
-
-修改后仍需运行根目录检查，并根据变更边界补充集成验证。
-
-源码目录：`packages/materials`。详细接口、维护规则与集成命令见[包 README](https://github.com/keiseiTi/origamix/tree/main/packages/materials)。
-
-返回[整体架构](/architecture/index)。

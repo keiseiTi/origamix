@@ -39,29 +39,6 @@
 | `@origamix/materials/antd/manifest`   | Server、Agent 使用的纯数据物料清单                       |
 | `@origamix/materials/antd/validation` | 物料字段与跨元素语义校验，不加载组件                     |
 
-## 源码目录
-
-| 路径                                      | 内容                                                      |
-| ----------------------------------------- | --------------------------------------------------------- |
-| `src/`                                    | 通用物料类型、属性 Schema 提取、Manifest 和编辑元数据装配 |
-| `src/editor-controls/`                    | 各物料家族可共用的属性编辑控件和 Hook                     |
-| `antd/<material>/`                        | 单个 Ant Design 物料的组件和配置                          |
-| `antd/definition/`                        | 接入 Ant Design 物料版本、表单协议和运行时组件注册        |
-| `antd/property-editors/`、`antd/plugins/` | Ant Design 物料的专用编辑控件和插件                       |
-| `antd/grid/`、`antd/layout/`              | Ant Design 栅格和生成项目外壳                             |
-| `antd/utils/`                             | Ant Design 物料共用的值转换、校验和容器样式计算           |
-| `scripts/`、`antd/generated/`             | 清单生成脚本、纯数据清单和运行组件映射                    |
-
-表格列和选项通过 [useCollectionDraft](antd/property-editors/collection/use-collection-draft.ts) 管理弹窗草稿、排序与提交。分页配置归入 `columns/`，树形数据与页签配置归入 `data-source/`。
-
-新增 Ant Design 物料时，从 `antd/definition/define-material.ts` 使用 `defineMaterial`。通用定义代码通过参数接收物料版本和附加属性。
-
-`antd/editor` 提供 `materialGroups`、`antdMaterialManifest` 和 `editorPlugins`。`antd` 提供运行注册表和 `materialSet`，供加载方核对物料版本。
-
-消费页面需要 Ant Design 样式及 Tailwind；Tailwind v4 应通过 `@source` 显式扫描已安装的 `@origamix/materials/dist`。App 与生成项目模板已配置各自的源码/安装包路径。
-
-物料注册键、Manifest 和 Schema 的 `type` 必须一致。删除物料或改名时同步更新相关契约与调用方，不保留历史别名或旧格式转换。
-
 ## 开发与发布
 
 在仓库根目录：
@@ -152,10 +129,6 @@ Materials 保持一个包，通过 `antd`、`antd/editor`、`antd/manifest` 区�
 支持表单绑定的控件在 `defineMaterial` 中声明 `formField: true`，按需声明 `valueProp`（默认 `value`）。构建时组合公共字段协议，antd.form 插件在 Editor 中提供独立“表单项”面板；仅在最近的表单祖先内展示，允许中间包含布局容器，不修改共享 panels。字段名、标签、提示、必填与校验规则分别存于 `fieldName`、`fieldLabel`、`fieldTooltip`、`fieldRequired`、`fieldRules`。设计态展示 Form.Item 外观，运行态在最近的 Form 上下文中绑定值并校验；表单外的配置保留但不启用。规则支持长度、数值范围、邮箱、网址和正则，使用声明式数据，不保存回调。字段名在同一表单的全部后代中唯一，嵌套表单独立计数。
 
 `/antd/editor` 导出 `createAntdFormPlugin` 与 `editorPlugins`。App 通过 EditorMaterialRegistration.plugins 安装到统一插件宿主。defineMaterial 保留 formField 标记并生成协议，不再隐式注入 Form 面板；插件采用同一 EditorPlugin 契约，元数据工厂仅使用其类型，避免 Node Manifest/注册检查加载 Monaco。面板字段由已安装 Manifest 验证，布局和原子物料配置保持原样。运行时及纯 Manifest 发布入口不引用 Editor。
-
-## 源码阅读入口
-
-[运行时注册](antd/register-material.tsx) 连接物料与表单。[字段组件](antd/form/runtime-field.tsx) 注册时只同步当前字段。批量赋值和重置仍通过 [Form](antd/form/index.tsx) 同步整表。
 
 ## 项目代码物料
 

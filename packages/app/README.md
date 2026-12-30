@@ -8,11 +8,11 @@ React 工作台，负责项目导航、页面编辑、Agent 会话、Apply 状�
 
 ## API 与用法
 
-页面操作经 [services](src/services) 发往 Server。Editor 的变更回调、工作台的版本保存和桌面 Apply 分别对应不同操作。
+页面操作通过 HTTP 发往 Server。Editor 的变更回调、工作台的版本保存和桌面 Apply 分别对应不同操作。
 
-[页面状态](#页面操作与状态) · [失败恢复](#失败与恢复) · [部署](#部署正式-web-宿主) · [开发与验证](#开发与验证)
+[页面状态](#页面操作与状态) · [部署](#部署正式-web-宿主) · [开发与验证](#开发与验证)
 
-每个保留的页面 Tab 持有一个 Agent Hook。页面级活动 Run 决定编辑、保存、Apply 与发送是否可用，选中会话决定消息、进度与澄清。首发创建会话后，按会话归档输入草稿。消息先读最近一页，终态或重连按序号对账，旧消息由用户继续加载。
+运行中的页面任务会限制编辑、保存和应用操作。切换会话会保留各自的输入草稿。
 
 ## 外部工作台
 
@@ -90,48 +90,6 @@ export const createServices = (local: BackendServices, cloud: BackendServices): 
 - `workspaceKey`、`projectKey`、`pageKey` 分别按空间类型与 ID、项目 ID、页面 ID 逐层组合。同一后端的页面 ID 必须唯一，不同空间允许重名和相同 ID。
 - 多空间时可从侧栏或页签切换。切换前先提交当前编辑草稿，失败时留在原空间。每个空间的项目列表、页签、编辑器、待确认操作和 Agent 会话独立保留。窗口会话只保存导航和未发送文本，待确认写入只保存在内存中。
 - 本地项目通过桌面目录授权创建和打开，支持 Apply，移除项目时保留源码目录。自部署及云端项目从后端创建，支持导出已保存的源码 ZIP，删除会移除服务端记录。桌面可打开解压目录，不自动回传本地改动。
-
-## 代码入口
-
-业务模块按职责放在 [features](src/features)。[项目导航](src/features/project)、[项目设置](src/features/project-settings)、[项目助手](src/features/project-agent) 和 [页面助手](src/features/page-agent) 分开维护。两类助手共用 [聊天控件](src/components/chat)。[预览面板](src/features/preview) 运行在工作台内，独立 iframe 从 [preview/main.tsx](src/preview/main.tsx) 启动。
-
-项目助手默认显示最近 20 条对话摘要。打开「对话历史」可加载更多对话。每个对话先显示最近 20 轮，点击「加载更早的消息」可以向前翻阅。切回项目助手时，会刷新已加载记录中尚未确认保存的页面回执。
-
-- [src/app.tsx](src/app.tsx)：工作台装配。
-- [src/services](src/services)：通过 Shared 契约调用 HTTP，统一认证刷新和错误处理。
-- [src/store](src/store)：窗口级导航和偏好投影；导航、页签和未发送草稿使用 `sessionStorage`。
-- [页面会话](src/features/workspace/hooks/use-page-session.ts)：按项目和页面管理 Working 草稿提交、版本操作与预览刷新。
-- [src/features/editor](src/features/editor)：PageEditor 装配与 Working 草稿队列；编辑实现见 [Editor](../editor/README.md)。
-- [src/features/page-agent](src/features/page-agent)：选中会话、历史分页、发送、SSE 恢复与页面级 Run 状态读取。
-- [src/preview](src/preview)：给 Runtime 渲染结果添加工作台反馈；引擎创建归 Runtime。
-- [src/materials](src/materials)：读取 Server 解析的项目技术栈，通过固定导入表按需加载编辑/运行物料；加载失败可重试，旧页面响应不会覆盖当前注册。
-- [dev-server.ts](dev-server.ts)：Vite 开发代理，通过 HTTP 连接独立 Server。
-
-`src/` 依赖 Shared、UI、Editor、Materials、Runtime 及声明的前端依赖，不读取文件系统或导入 Server。页面会话维护 Server Working Schema 的内存投影，窗口导航只保存导航与未发送消息草稿，不能为方便同步而合并成第二个数据库。HTTP 不确定失败不能自动重放写请求。
-
-基础控件通过 `@origamix/ui` 引用，`main.css` 显式引入公共样式；`index.html` 的 `origamix-ui` 类启用主题。App 保留主题偏好、状态色和布局，组件生成规则见 [UI README](../ui/README.md)。
-
-### 跟踪一次项目对话
-
-从 [useProjectAgent](src/features/project-agent/use-project-agent.ts) 进入。工作台只持有界面状态和服务端记录的投影。排查问题时，先区分“请求是否受理”“任务是否完成”和“页面是否保存”。
-
-| 要查的问题                 | 先读哪里                                                                                                                    | 关键判断                                                                                             |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 发送后断线，能否重新发送   | [提交与重试](src/features/project-agent/session/use-project-submission.ts)                                                  | 保留原请求身份，先查询已受理的 Run。未确认前保留原消息。                                             |
-| 切回对话后为什么不能发送   | [历史恢复](src/features/project-agent/session/use-project-history.ts)                                                       | 先确认当前项目的历史与活动任务，恢复失败时允许重新读取。                                             |
-| 旧响应能否覆盖新状态       | [运行同步](src/features/project-agent/session/use-project-run-sync.ts)                                                      | 轮询要求更新的时间戳。操作结果允许相同时间戳。返回标签页时只刷新已加载的相关回执，跳过运行中的记录。 |
-| 在页面侧重试项目步骤       | [retryDelegatedPageRun](src/hooks/project-run-action.ts)                                                                    | 重新读取父任务，核对首个未完成步骤的页面 Run，再提交继续请求。                                       |
-| 项目重试成功后页面如何更新 | [页面同步](src/features/project-agent/session/use-project-pages.ts) → [页面对话](src/features/page-agent/use-agent-chat.ts) | 步骤状态或子 Run 变化会通知对应页面重新读取。通知本身不能证明草稿已写入。                            |
-
-[设置面板](src/features/project-settings/settings-panel.tsx) 持有模式、选中页、配置建议和冲突处理状态。[设置编辑器](src/features/project-settings/settings-editor.tsx) 展示布局和字段，修改同一份配置草稿。切换对话和配置时保留编辑器。
-
-[编辑器草稿](src/features/editor/use-working-draft.ts) 中的 `confirmedWorkingSchema` 是服务端已确认的 Working。写入结果未知时，只有下一版本与候选内容都匹配才能认定成功。普通编辑只更新 Working，用户显式保存版本时才为这些修改创建 Revision。
-
-### 页面会话与写入
-
-[页面会话](src/features/page-agent/use-agent-session.ts) 负责选中对话、恢复消息和校验异步请求是否仍然有效。[页面活动](src/features/page-agent/use-page-agent-activity.ts) 单独确认当前页能否编辑。项目委派的重试需要回到父步骤，不能直接重发页面消息。
-
-[提交队列](src/features/editor/working-draft-sync.ts) 串行处理一次页面会话的写入。等待中的调用在上一次请求结束后重新检查最新草稿。结果不确定时先核对版本和内容，再决定是否继续。[版本操作](src/features/workspace/hooks/page-revision-actions.ts) 处理保存、历史恢复和撤销 Agent 修改。[交付状态](src/features/workspace/hooks/use-page-apply-state.ts) 负责 Apply、外部重新加载和状态刷新。
 
 ## 开发与验证
 
@@ -228,19 +186,6 @@ pnpm start:web
 编辑模式的“逻辑”视图从页面事件树选择事件，再将节点拖入画布。[节点定义适配](../editor/src/flow-editor/nodes/node-catalog.ts) 直接读取 [Shared 的 flowNodeManifests](../shared/src/flow/flow-node-manifest.ts)，复用节点名称、类型、默认配置、执行状态及连线信息。条件判断使用表达式或函数；Editor 拥有各节点的配置表单，支持请求参数、多条属性/方法/变量设置、组件多选显隐、真/假条件及弹窗/抽屉操作。读取选项只来自 context.variables，写入选项只来自 context.writable，方法选项只显示公开的上下文方法。条件的右上、右下锚点分别连接真、假分支；开始节点由事件入口创建。
 
 流程取值使用 Shared 的 HyperValue。表达式、函数和自定义 JS 通过 Runtime 在 sandbox 预览或生成页面中执行，工作台只编辑配置。逻辑修改继续沿用 Working 草稿、保存版本和应用到项目的流程。
-
-## 失败与恢复
-
-- 页面选择、关闭、模式切换和预览统一通过 `useWorkspacePageController` 调用，调用方不自行拼装 `transition`。新建页面后的选择复用同一入口。操作前保存当前页及目标页（同一页面只保存一次），共用并发限制和错误提示；保存失败时保留页面、模式与草稿，等待用户重试。
-- 断线后点击「重试保存草稿」。工作台先读取服务器上的版本与页面内容；若上次写入已完成，会从该版本继续提交后续编辑。遇到其他窗口的修改时会保留本地草稿。选择「重试加载」并确认放弃本地修改后，可载入服务器版本。
-- 应用结果不明确：通过页面状态确认结果，使用原请求身份重试；不要自动生成新请求或重复提交。
-- 目标项目发生外部修改：先比较目标文件和当前草稿；“重新读取项目内容”会放弃未应用修改，操作前确认要保留哪份内容。
-- Agent 断线或后端重启：界面从持久化 Run、消息和 Working 恢复；恢复状态未加载时编辑与提交可能暂时禁用，失败时使用界面重试入口。不会自动恢复模型请求。
-- 预览报未知物料或渲染失败：检查 Schema 类型、物料注册和属性；渲染错误不会证明草稿已损坏，也不会写入目标项目。
-
-这些流程的实现入口见 [页面会话](src/features/workspace/hooks/use-page-session.ts)、[版本操作](src/features/workspace/toolbar/revision-actions.tsx) 和 [历史管理](src/features/history/revision-history-dialog.tsx)。
-
-开发 Server 准备固定 Runtime/Materials npm 版本的模板。单独启动 App 前可先启动开发 Server 或运行根 `pnpm build:libs` 准备工作区依赖。
 
 ## 开发环境配置
 

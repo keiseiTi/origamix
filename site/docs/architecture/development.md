@@ -56,7 +56,7 @@ pnpm start:web
 
 ## 仓库检查
 
-完整检查运行 `pnpm check`。需要单独排查某一步时，可使用下面的入口。
+完整检查运行 `pnpm check`。也可以单独运行下列命令。
 
 ```sh
 pnpm lint
@@ -95,11 +95,3 @@ pnpm site:build
 ```
 
 官网内容位于 `site/docs/`，主题位于 `site/theme/`。
-
-## 阅读与贡献
-
-先阅读根 `AGENTS.md` 与要修改目录的包级指导，保持公开导入边界。业务规则放在 Server 服务，持久化放在 Repository 或文件服务；不要在 UI 或 Main 新增目标 Schema 写入路径。
-
-[仓库 README](https://github.com/keiseiTi/origamix/blob/main/README.md) 是当前命令总览，包 README 提供详细接口与验证说明。
-
-物料的 `antd/manifest` 保持纯数据；`antd/validation` 提供不依赖 React 的物料语义检查，供 Server 和属性控件共用。字段类型、枚举及默认值从物料定义生成；Server 的通用校验测试使用固定测试清单，避免物料配置变更牵动无关用例。

@@ -7,14 +7,6 @@ description: 从工作台到项目文件，主要经过 App、Editor 和 Server�
 
 从工作台到项目文件，主要经过 App、Editor 和 Server。生成项目使用 Runtime 和 Materials 渲染页面。
 
-## 先看一条业务链路
-
-- 改完页面，独立应用为什么没有变化？看[草稿、版本与交付](/architecture/working)。
-- 编辑器与模型同时修改一份页面时，谁能提交？看[操作批次与并发校验](/architecture/operations)。
-- 项目任务怎样调用单页工具？看[项目助手与页面助手](/architecture/agents)。
-- 谁能访问目录、凭据和数据库？看[两种宿主](/architecture/hosts)。
-- 请求超时后能否重试？看[持久化与恢复](/architecture/recovery)。
-
 ## 包的分工
 
 | 包                                   | 目录                 | 职责                                 |

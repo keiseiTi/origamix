@@ -12,15 +12,6 @@ Electron 宿主，负责窗口、目录授权、safeStorage 凭据和后端进�
 
 [命令](#命令) · [模型与本地数据](#模型与本地数据) · [打包](#windows-构建包)
 
-## 接口与组装
-
-- [src/main/index.ts](src/main/index.ts)：应用启动、设置、命名 IPC 和后端恢复。
-- [src/preload/index.ts](src/preload/index.ts)：工作台桥。
-- 页面预览由 App Renderer 在各 Tab 内通过沙箱 iframe 承载；Desktop 不创建独立预览视图，也不向 iframe 暴露桥接能力。
-- [scripts](scripts)：编译、开发监听、资源组装与 Electron 集成测试。
-
-Main/Preload/Server 的自包含 bundle 进入 `app.asar`，打包排除重复的 `node_modules`；Renderer 和干净模板是外部资源。Server 自己编译，Desktop 只复制产物；模板打包使用 Server 的 `template-artifact` 方法，不维护另一份复制规则。图标源位于仓库 `build/`。
-
 ## 命令
 
 以下从仓库根目录执行：
@@ -67,29 +58,9 @@ Main 使用 Electron `safeStorage` 保护本机随机主密钥，通过私有初
 | `user-profile.json`       | 用户资料                                              |
 | 项目目录中的 `.origamix/` | Working、Revision 和恢复回执；不在桌面数据库目录内    |
 
-实现见 [Main](src/main/index.ts)。备份编辑状态需要同时考虑桌面记录和项目 `.origamix/`；停用应用后再复制，避免捕获写入中的状态。启动时会校验数据库版本和表结构，请勿删除已有数据库。
+备份编辑状态需要同时考虑桌面记录和项目 `.origamix/`；停用应用后再复制，避免捕获写入中的状态。启动时会校验数据库版本和表结构，请勿删除已有数据库。
 
 后端意外退出时 Main 会重新启动它，并生成新的认证信息。Renderer 刷新连接后恢复持久化状态；无法确定结果的写请求不会自动重放。Key 无效时在设置中重新配置；加密不可用时检查系统凭据存储，而不是手工写明文 Key。
-
-## 真实 Agent 页面质量验收
-
-先运行 `pnpm build`，并通过正常桌面启动在设置里配置有效模型凭据。在可用图形会话中执行：
-
-```sh
-pnpm --filter @origamix/desktop evaluate:agent
-# 可选：仅运行一个样本。当前供应商为 DeepSeek 时可临时指定模型
-pnpm --filter @origamix/desktop evaluate:agent --case customer-form --model deepseek-flash
-```
-
-此命令会调用当前选择的真实模型并可能产生费用。评估工具只读源库，把当前选择、对应密文和受保护的主密钥复制到临时目录。用 `--settings /absolute/path/to/userData` 指定包含 `origamix.db` 和 `model-key.bin` 的目录。
-
-样本定义在 [agent-quality-cases.ts](test/agent-quality-cases.ts)，覆盖客户表单、表格和详情三个公开合成任务。验收在仓库外临时项目中执行，检查 Agent 修改、通过同一 Operation 管线进行的非 Agent 修改及后续局部修改、后端重启恢复、明暗主题预览中的实际按钮交互、显式保存／历史恢复／幂等 Apply，以及独立安装、类型检查、构建和产物页面实际点击。非 Agent 修改通过 HTTP 管线模拟，不能当作可视化拖拽和属性面板的人工验收。内容检查以实际可见字段与交互结果为准，不强制某种文本组件拆分数量。
-
-预览检查只操作当前可见、非 inert 的页面；点击前先在合法滚动容器中显示按钮，再核对点击命中，报告记录是否需要滚动。样本交互聚焦声明式属性更新，不代表真实业务接口、条件分支或全部流程节点已经通过模型验收。
-
-通过 `--output /absolute/path/to/reports` 显式指定证据目录，保存 `report.json`、合成页面 Working 快照、生成项目源文件和截图。临时数据库、加密凭据副本和依赖目录在退出时清理。报告保留应用提交、未提交变更标记、实际 Main／Server 产物哈希、模型和协议版本、Run／页面／Revision 标识、耗时、持久化用量、工具活动和失败阶段；不保存推理内容或完整工具参数。首次模型事件时间未采集时为 `null`，不填入模拟值；现有持久化 Token 统计不含完整计费信息，失败调用可能缺少用量，`executorCalls` 也不等于每次供应商请求数，不能据此计算真实费用。
-
-缺少凭据、执行失败或样本未完成均不会报告通过，并返回非零退出码。全部自动检查通过后，报告状态仍为 `awaiting-visual-review`，`modelQualityAccepted` 保持 `false`：需要另行检查截图布局、真实需求准确性与人工编辑体验。局部样本通过也不代表三项完整套件或模型普遍质量通过。报告保留每轮失败，修复后应产生新的一轮证据，不覆盖旧结果。
 
 ## macOS 构建包
 
@@ -147,12 +118,3 @@ pnpm --filter @origamix/desktop test:resources "$PWD/release/win-unpacked/resour
 `pnpm dev` 使用代码内置的本机地址和资源路径。端口冲突时可通过进程环境中的 `ORIGAMIX_RENDERER_PORT` 覆盖页面端口。VS Code 的 Desktop 调试入口提供调试开关和默认端口。打包时将 Desktop 和 Web 共用的 `packages/app/dist/` 复制到 resources 下的 `app/`，模板放在 `template/`，用户数据库继续使用 Electron userData。
 
 模板交付使用已发布的固定 npm 依赖版本，不再携带 vendor 归档。源码更新不自动更新已有用户项目；升级完成后由用户重新安装依赖。发布前本地归档验证不等同于 npm registry 已可安装。
-
-仓库根目录的 `scripts/dev-desktop.ts` 统一编排 Desktop 开发。包级 `dev` 复用同一个入口，Electron 启动与资源组装由 Desktop 包执行。`scripts/build-desktop.ts` 按顺序调用 Server、App 和 Desktop 的构建命令。开发依赖更新由根目录的 `scripts/lib/development-libraries.ts` 统一声明：Shared → Runtime → Materials，随后构建 Server；Desktop 与 Web 共用该规则。Web 启动自动准备库，库源码变化在整批构建成功后重启宿主，失败保留原运行实例，保存监听源码可重试。启动工具脚本变化会提示重新运行开发命令。不要同时启动多个会写同一 dist 的开发/构建进程。
-公开包的名单、版本和归档路径由根 `scripts/public-packages.ts` 维护；`ORIGAMIX_PACK_DIR` 对 pack、check 和 publish 一致生效，相对目录以仓库根为基准。归档检查验证包名及版本与当前源码清单一致。
-
-物料开发更新（包括 antd 组件实现、样式和 Manifest）会按顺序生成 Manifest、构建 Materials 与 Server、准备模板资源，再独立重启后端，通过现有状态通知更新 App 凭证，并重启 Vite、刷新 App。Electron 窗口保持不变；App 刷新会重置页面内存及组件临时状态。Shared、Runtime、Main、Preload 等混合变更仍整端重启。
-
-页面预览和工作台内的「预览应用」由 Renderer 使用隔离 iframe 承载。Main 不提供独立项目预览窗口或 projectPreview 桥接能力。
-
-开发监听按源码内容判断变更，忽略重复通知、文件时间戳及生成产物；真正变化时记录来源，再触发对应构建和重启。
