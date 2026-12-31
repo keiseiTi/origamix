@@ -16,14 +16,21 @@ const verifyRequestEditor = async (window: BrowserWindow) => {
   })()`),
     );
   const selectRequest = async () => {
-    const point = await waitFor(() =>
-      run(`(() => {
+    // Undo remounts the graph and recenters the viewport. Wait for the actual hit target.
+    let previous: { x: number; y: number } | undefined;
+    const point = await waitFor(async () => {
+      const current = await run(`(() => {
       const node=[...document.querySelectorAll('.flow-canvas foreignObject')].find(el=>el.textContent.includes('接口请求'));
       if (!node) return;
       const {x,y,width,height}=node.getBoundingClientRect();
-      return {x:Math.round(x+width/2),y:Math.round(y+height/2)};
-    })()`),
-    );
+      const point={x:Math.round(x+width/2),y:Math.round(y+height/2)};
+      if (!node.contains(document.elementFromPoint(point.x,point.y))) return;
+      return point;
+    })()`);
+      const stable = current && previous && current.x === previous.x && current.y === previous.y;
+      previous = current;
+      return stable ? current : undefined;
+    });
     for (const type of ['mouseDown', 'mouseUp'] as const)
       contents.sendInputEvent({ type, ...point, button: 'left', clickCount: 1 });
     await waitFor(() =>

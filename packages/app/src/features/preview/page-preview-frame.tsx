@@ -1,3 +1,5 @@
+import { modeLabel } from '@/preview/request-session';
+import { RequestSetup } from './request-setup';
 import { useWorkbench } from '@/store/workbench';
 import { ToolbarIconButton, ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useErrorToast } from '@/hooks/use-error-toast';
@@ -38,6 +40,8 @@ export const PagePreviewFrame = ({
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const {
     frameKey,
+    setup,
+    start,
     attachFrame,
     previewUrl,
     refresh,
@@ -70,6 +74,20 @@ export const PagePreviewFrame = ({
   );
 
   if (frameKey === null) return null;
+  if (setup)
+    return (
+      <div className='relative size-full'>
+        {active && (
+          <RequestSetup
+            key={setup.snapshotId}
+            snapshot={setup}
+            application={setup.application}
+            start={start}
+            cancel={() => void changePageMode(pageId, previousMode.current)}
+          />
+        )}
+      </div>
+    );
 
   return (
     <div className='relative size-full bg-white dark:bg-zinc-950'>
@@ -87,11 +105,21 @@ export const PagePreviewFrame = ({
           disabled={refreshing}
           onClick={() => void refresh()}
         >
-          刷新只读预览
+          {displayedSnapshot?.requests ? modeLabel(displayedSnapshot) : '刷新只读预览'}
         </Button>
       ) : (
         <>
           <div className='absolute top-3 right-3 z-50 flex items-center gap-2'>
+            {displayedSnapshot?.requests && (
+              <Button
+                size='sm'
+                variant='secondary'
+                aria-label='切换请求模式'
+                onClick={() => void refresh()}
+              >
+                {modeLabel(displayedSnapshot)}
+              </Button>
+            )}
             <ToolbarTooltip
               label={showDiagnostics ? '隐藏运行诊断' : '打开运行诊断'}
               trigger={

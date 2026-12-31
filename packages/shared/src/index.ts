@@ -534,7 +534,10 @@ export {
 } from './api-center/projections.ts';
 export {
   ApiCenterCommands,
+  type ScenarioScope,
+  type ScenarioEdit,
   checkApiCenterResponse,
+  type ApiExportRequest,
   type ApiChangeRequest,
   type ApiCenterResponse,
 } from './api-center/commands.ts';

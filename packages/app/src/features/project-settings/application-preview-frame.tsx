@@ -5,7 +5,9 @@ import { ToolbarTooltip } from '../workspace/toolbar/toolbar-icon-button';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@origamix/ui';
 import { WorkbenchToolbar } from '../workspace/toolbar/workbench-toolbar';
-import { SimulationDialog } from './simulation-dialog';
+import { modeLabel } from '@/preview/request-session';
+import { RequestSetup } from '../preview/request-setup';
+import type { PagePreviewSnapshot } from '@origamix/shared';
 import { EyeOff, House } from 'lucide-react';
 import {
   authenticatedHomePage,
@@ -46,17 +48,22 @@ export const ApplicationPreviewFrame = ({
   const current = useRef<HostToPreviewMessage | undefined>(undefined);
   const activeRequest = useRef(false);
   const busy = result?.pageId !== requestedPageId || result.attempt !== attempt;
-  const [simulation, setSimulation] = useState<Record<string, unknown>>();
+  const [setup, setSetup] = useState<PagePreviewSnapshot>();
+  const [permission, setPermission] = useState<{
+    snapshotId?: string;
+    requests: PagePreviewSnapshot['requests'];
+  }>();
   const issue =
     projectShellIssue(shell, pages) ??
     (settings.application && applicationIssue(settings.application, pages, shell));
-  const restart = (values?: Record<string, unknown>) => {
+  const restart = () => {
     closePreviewPort(port);
     current.current = undefined;
     setPage(undefined);
     setRenderResult(undefined);
     setResult(undefined);
-    setSimulation(values);
+    setSetup(undefined);
+    setPermission(undefined);
     requestPage(initialPageId);
     setAttempt((value) => value + 1);
   };
@@ -141,6 +148,25 @@ export const ApplicationPreviewFrame = ({
           true,
         );
         if (discarded) return;
+        const needsSetup =
+          snapshot.api ||
+          settings.application?.onInit ||
+          Object.values(snapshot.schema.flows).some((flow) =>
+            Object.values(flow.nodes).some((node) => node.type === 'interfaceRequest'),
+          );
+        if (needsSetup && !permission) {
+          closePreviewPort(port);
+          current.current = undefined;
+          setPage(undefined);
+          setSetup(snapshot);
+          return;
+        }
+        if (permission && permission.snapshotId !== snapshot.api?.snapshotId) {
+          closePreviewPort(port);
+          setPage(undefined);
+          throw new Error('应用接口已变化，请重新选择请求模式');
+        }
+        snapshot.requests = permission?.requests;
         const previous = current.current?.snapshot;
         if (
           previous &&
@@ -157,7 +183,6 @@ export const ApplicationPreviewFrame = ({
           layout: {
             title: settings.name,
             application: settings.application,
-            simulation: simulation ? { values: simulation } : undefined,
             shell: settings.application?.auth.enabled
               ? { ...shell, homePageId: authenticatedHomePage(pages, shell) }
               : layout.enabled
@@ -197,7 +222,7 @@ export const ApplicationPreviewFrame = ({
     settings.name,
     shell,
     settings.application,
-    simulation,
+    permission,
     backend,
     flushEditor,
   ]);
@@ -233,12 +258,10 @@ export const ApplicationPreviewFrame = ({
           {settings.name} / 应用预览
         </span>
         <div className='flex shrink-0 items-center gap-1'>
-          {settings.application?.auth.enabled && (
-            <SimulationDialog
-              config={settings.application}
-              active={!!simulation}
-              onStart={restart}
-            />
+          {permission && (
+            <Button size='sm' variant='outline' aria-label='切换请求模式' onClick={restart}>
+              {modeLabel(page?.snapshot)}
+            </Button>
           )}
           <Button size='sm' variant='outline' onClick={() => restart()}>
             重置预览
@@ -271,6 +294,19 @@ export const ApplicationPreviewFrame = ({
         </div>
       </WorkbenchToolbar>
       <div className='relative min-h-0 flex-1 bg-background'>
+        {setup && (
+          <RequestSetup
+            key={setup.snapshotId}
+            scope='application'
+            snapshot={setup}
+            application={settings.application}
+            cancel={onExit}
+            start={(requests) => {
+              setPermission({ snapshotId: setup.api?.snapshotId, requests });
+              setSetup(undefined);
+            }}
+          />
+        )}
         {page && (
           <iframe
             key={attempt}
@@ -281,7 +317,7 @@ export const ApplicationPreviewFrame = ({
             src={previewUrl.toString()}
           />
         )}
-        {(previewError || busy || awaitingRender) && (
+        {!setup && (previewError || busy || awaitingRender) && (
           <div className='absolute inset-0 grid place-content-center gap-3 bg-background/95 p-5 text-center'>
             {previewError ? (
               <>
@@ -289,7 +325,7 @@ export const ApplicationPreviewFrame = ({
                   {previewError}
                 </p>
                 {!issue && (
-                  <Button size='sm' variant='outline' onClick={() => restart(simulation)}>
+                  <Button size='sm' variant='outline' onClick={restart}>
                     重试预览
                   </Button>
                 )}

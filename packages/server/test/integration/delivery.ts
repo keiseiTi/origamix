@@ -1,6 +1,12 @@
+import { checkPageAssets } from '../../src/projects/shared/project-assets';
 import { patientInstallation } from '../fixtures/api-center/delivery';
 import { readDesktopSnapshot } from '../../src/projects/desktop/load-project-api';
-import { bindPatientActions, patientApi, patientServices } from '../fixtures/patients';
+import {
+  bindPatientActions,
+  patientApi,
+  patientServices,
+  patientDetail,
+} from '../fixtures/patients';
 import { measureProject } from './project-baseline';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -167,12 +173,7 @@ try {
   const manifest = await new ProjectManifestStore().readManifest(project.path);
   await measureProject(initial.schema, manifest, widget);
   const capture = () =>
-    captureProjectExport(
-      manifest,
-      (id) => getWorkingSchemaState(references.get(id)!),
-      api,
-      installed,
-    );
+    captureProjectExport(manifest, (id) => getWorkingSchemaState(references.get(id)!), installed);
   await assert.rejects(capture(), /先保存/);
   if (api.revision) {
     const review = await service.reviewProjectApi(project.id, {
@@ -183,6 +184,17 @@ try {
   }
   await saveWorkingRevision(ref, draft.workingVersion);
   const saved = await getWorkingSchemaState(ref);
+  const canvas = structuredClone(initial.schema);
+  const properties = { ...patientDetail, width: 180, height: 80 };
+  const checkCanvas = (props: unknown) => {
+    canvas.extensions.flowGraph = {
+      'root::init': { nodes: [{ type: 'interfaceRequest', properties: props }] },
+    };
+    checkPageAssets(manifest, undefined, canvas, page.slug, new Map());
+  };
+  checkCanvas(properties);
+  assert.throws(() => checkCanvas({ ...properties, apiContract: { mockJson: '[]' } }), /流程画布/);
+  assert.throws(() => checkCanvas({ ...properties, scenarioId: 'preview' }), /流程画布/);
   const restored = await restoreRevisionToWorking(ref, initial.revisionId, saved.workingVersion);
   assert.deepEqual(restored.schema, initial.schema);
   await restoreRevisionToWorking(ref, saved.revisionId, restored.workingVersion);
@@ -197,14 +209,14 @@ try {
   }
   if (api.revision) {
     const broken = {
-      ...api,
-      services: api.services.map((service) =>
+      ...installed!,
+      services: installed!.services.map((service) =>
         service.serviceId === 'clinic' ? { ...service, endpoints: [] } : service,
       ),
     };
     await assert.rejects(
       captureProjectExport(manifest, (id) => getWorkingSchemaState(references.get(id)!), broken),
-      /home.*origamix.api.json.*clinic/,
+      /正式环境|应用接口与已安装/,
     );
   }
   const artifact = await prepareWebTemplate();

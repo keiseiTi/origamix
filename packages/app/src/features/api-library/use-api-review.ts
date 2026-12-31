@@ -77,6 +77,7 @@ export const useApiReview = (onSaved: (scope: ReceiptScope, id: string) => void)
     pending,
     error,
     checkReceipt,
+    save,
     retry: () => pending?.checked && save(pending.scope, pending.send, pending.requestId),
     create: (name: string) => save({ creation: true }, (id) => api.create(name, id)),
     cancel: () => setReview(undefined),

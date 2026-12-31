@@ -10,7 +10,8 @@ import type {
   SchemaReadResult,
   WorkingSchemaReadResult,
 } from './schema-contracts';
-import { validateWritableSchema } from './validation/schema-validation';
+import { readDesktopSnapshot } from '../projects/desktop/load-project-api';
+import { apiDependencies, validateWritableSchema } from './validation/schema-validation';
 import { workingResult } from './working-schema-result';
 import { assertPageNotDeleting } from '../projects/desktop/page-deletion-store';
 import { withProjectActivity } from '../projects/project-activity';
@@ -255,7 +256,14 @@ export const getPageAgentSnapshot = (page: SchemaPageRef) =>
       ? await new ProjectManifestStore().requireEditable(page.projectPath)
       : page.persistence!.manifest;
     const working = await getSchemaUnlocked(page, manifest);
-    return { manifest, working: workingResult(working) };
+    const installed = isFileSchemaPage(page)
+      ? await readDesktopSnapshot(page.projectPath, manifest.projectId)
+      : await page.persistence?.apiSnapshot?.();
+    return {
+      manifest,
+      working: workingResult(working),
+      ...(installed ? { dependencies: apiDependencies(installed) } : {}),
+    };
   });
 
 export const applyWorkingSchemaOperation = async <T>(
@@ -448,7 +456,9 @@ const resolveCommitCandidate = async (
   if (!options.agentCommit || input.operations.length)
     throw invalid('工作区只能通过 Agent 终态提交');
   checkAgentBase(current, source);
-  await validateWritableSchema(page, source.schema, new Set(source.flowIds), options.apiBaseline);
+  await validateWritableSchema(page, source.schema, new Set(source.flowIds), {
+    dependencies: options.apiDependencies,
+  });
   return source.schema;
 };
 

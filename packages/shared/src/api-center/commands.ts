@@ -1,7 +1,9 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import {
+  serviceLayout,
   ApiCenterProjectSchema,
+  ApiScenarioSchema,
   ApiSnapshotSchema,
   ApiBindingDescriptionSchema,
 } from './contracts.ts';
@@ -17,15 +19,43 @@ const target = {
   installedRevision: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
 };
 
+const text = Type.String({ minLength: 1, maxLength: 1048576 });
+const folder = Type.String({ maxLength: 200 });
+const pointer = Type.String({ minLength: 1, maxLength: 2048 });
+const selection = Type.Array(id, { maxItems: 200, uniqueItems: true });
+const match = Type.Object({ pointer, target: Type.Optional(id) }, strict);
 export const ApiChangeSchema = Type.Union([
   Type.Object(
     {
       kind: Type.Literal('import'),
       ...source,
-      text: Type.String({ minLength: 1, maxLength: 1048576 }),
+      serviceId: id,
+      sourceName: name,
+      text,
+      folder: Type.Optional(folder),
+      selections: Type.Optional(Type.Array(match, { maxItems: 200 })),
     },
     strict,
   ),
+  Type.Object(
+    {
+      kind: Type.Literal('edit'),
+      ...source,
+      serviceId: id,
+      name,
+      text,
+      ...serviceLayout,
+      newFolder: Type.Optional(folder),
+      moves: Type.Array(Type.Object({ operationKey: id, folder, pointer }, strict), {
+        maxItems: 200,
+      }),
+      remove: selection,
+    },
+    strict,
+  ),
+  Type.Object({ kind: Type.Literal('addService'), ...source, name }, strict),
+  Type.Object({ kind: Type.Literal('rename'), ...source, name }, strict),
+  Type.Object({ kind: Type.Literal('copy'), ...source, text }, strict),
   Type.Object({ kind: Type.Literal('archive'), ...source }, strict),
   Type.Object(
     {
@@ -50,7 +80,45 @@ const scope = Type.Union([
   Type.Object({ apiProjectId }, strict),
   Type.Object({ projectId }, strict),
 ]);
+const { contractDigest, operationKey, serviceId, scenarioId, outcome } =
+  ApiScenarioSchema.properties;
+const operationScope = { apiProjectId, serviceId, operationKey };
+const scenarioScope = {
+  ...operationScope,
+  application: Type.Optional(Type.Object({ projectId, snapshotId: id, apiId: id }, strict)),
+};
+
+const exportRequest = Type.Object(
+  {
+    ...source,
+    serviceId: Type.Optional(serviceId),
+    operationKeys: Type.Optional(selection),
+    target: Type.Union(
+      (['native', '2.0', '3.0', '3.1', '3.2'] as const).map((v) => Type.Literal(v)),
+    ),
+    format: Type.Union([Type.Literal('json'), Type.Literal('yaml')]),
+    examples: Type.Boolean(),
+    addresses: Type.Boolean(),
+    scenarios: Type.Boolean(),
+    merge: Type.Boolean(),
+  },
+  strict,
+);
+export type ApiExportRequest = Static<typeof exportRequest>;
 export const ApiCenterCommands = {
+  export: exportRequest,
+  scenarios: Type.Object(scenarioScope, strict),
+  scenario: Type.Object({ ...scenarioScope, scenarioId, revision }, strict),
+  editScenario: Type.Object(
+    {
+      ...operationScope,
+      contractDigest,
+      requestId,
+      target: Type.Optional(Type.Object({ scenarioId, revision }, strict)),
+      value: Type.Union([Type.Null(), Type.Object({ name, outcome }, strict)]),
+    },
+    strict,
+  ),
   create: Type.Object({ name, requestId }, strict),
   read: Type.Object({ apiProjectId }, strict),
   installed: Type.Object({ projectId }, strict),
@@ -68,7 +136,20 @@ export const ApiCenterCommands = {
 const summary = { apiProjectId, revision, name, archived: Type.Boolean() };
 const receipt = Type.Object({ requestId, revision, id }, strict);
 const operation = ApiBindingDescriptionSchema.properties.operations.items;
+export type ScenarioScope = Static<typeof ApiCenterCommands.scenarios>;
+export type ScenarioEdit = Static<typeof ApiCenterCommands.editScenario>;
 const responses = {
+  export: Type.Object(
+    {
+      files: Type.Array(Type.Object({ name, text: Type.String() }, strict)),
+      warnings: Type.Array(Type.String()),
+    },
+    strict,
+  ),
+  scenarios: Type.Array(
+    Type.Object({ scenarioId, revision, name, contractDigest, valid: Type.Boolean() }, strict),
+  ),
+  scenario: ApiScenarioSchema,
   list: Type.Array(Type.Object(summary, strict)),
   read: Type.Object({ project: ApiCenterProjectSchema, archived: Type.Boolean() }, strict),
   installed: Type.Union([Type.Null(), ApiSnapshotSchema]),

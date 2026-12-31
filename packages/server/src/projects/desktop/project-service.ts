@@ -74,7 +74,6 @@ const withProjectQueue = <T>(projectId: string, action: () => Promise<T>): Promi
   projectQueue.run(projectId, action);
 export const createProjectApplyService = (projects: ProjectRepository) =>
   new ProjectApplyService(projects, undefined, {
-    publishApi: applyApi,
     publishRequests: applyRequests,
   });
 export type ApiInstallationFile = Awaited<ReturnType<typeof openApiInstallation>>;
@@ -248,7 +247,10 @@ export class ProjectService {
   }
   applyProjectApi = (projectId: string, revision: number) =>
     this.withAssets(projectId, true, async (path, manifest, verify) => {
-      checkApplicationApis(manifest, (await loadApi(path, projectId)).document);
+      checkApplicationApis(
+        manifest,
+        await compileProjectApi(await readDesktopSnapshot(path, projectId)),
+      );
       return applyApi(path, projectId, revision, verify);
     });
   getProjectApi = (projectId: string) =>
@@ -337,8 +339,7 @@ export class ProjectService {
         if (next.changed) {
           checkApplicationApis(
             next.manifest,
-            (await compileProjectApi(await readDesktopSnapshot(project.path, input.projectId))) ??
-              (await loadApi(project.path, input.projectId)).document,
+            await compileProjectApi(await readDesktopSnapshot(project.path, input.projectId)),
           );
           await checkVariableChanges(manifest, next.manifest, async ({ pageId, slug }) => {
             await resolvePageDirectory(project.path, manifest.pageDirectory, slug);

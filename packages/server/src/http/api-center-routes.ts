@@ -23,6 +23,10 @@ export const registerApiCenterRoutes = ({ server, input, route }: RouteRegistrat
       route<Static<S>>((request) => handle(request.body)),
     );
   };
+  post('api-center/scenarios', commands.scenarios, center.scenarios);
+  post('api-center/scenario', commands.scenario, center.scenario);
+  post('api-center/scenario/edit', commands.editScenario, center.editScenario);
+  post('api-center/export', commands.export, center.export);
   post('api-center/list', EmptyBodySchema, center.list);
   post('api-center/create', commands.create, ({ name, requestId }) =>
     center.create(name, requestId),

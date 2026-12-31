@@ -93,7 +93,9 @@ export const patientContracts = (revision: 1 | 2) => {
     name: '门诊',
     version: 1,
     revision,
-    services: [service],
+    services: [
+      { ...service, folders: [], environments: [], operations: [{ ...operation, folder: '' }] },
+    ],
   };
   const baseline = { projectId: 'project_console', snapshotId: 'snapshot_' + revision, revision };
   const target = {
@@ -116,7 +118,14 @@ export const patientContracts = (revision: 1 | 2) => {
       {
         ...structuredClone(service),
         ...structuredClone(target),
-        source: { ...source, revision, serviceId: service.serviceId },
+        source: {
+          ...source,
+          revision,
+          serviceId: service.serviceId,
+          contracts: [
+            { operationKey: operation.operationKey, contractDigest: operation.contractDigest },
+          ],
+        },
         operations: [{ ...operation, apiId: ref.apiId }],
       },
     ],

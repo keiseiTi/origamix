@@ -81,6 +81,7 @@ export interface RunExecutorDependencies extends RunUsageSinks {
       pageId: string;
       baseWorkingVersion: number;
       apiBaseline?: ProjectApiDocument;
+      apiDependencies: ReadonlyMap<string, string>;
       maxSchemaBytes: number;
       maxOperationBytes?: number;
       maxRepairAttempts: number;
@@ -163,6 +164,7 @@ export class RunExecutor {
           projectId: input.projectId,
           pageId: input.pageId,
           baseWorkingVersion: input.baseWorkingVersion,
+          apiDependencies: state.dependencies ?? new Map(),
           apiBaseline: await this.dependencies.getProjectApi?.(input.projectId),
           maxSchemaBytes: input.budget.maxSchemaBytes,
           maxOperationBytes: input.budget.maxOperationBytes,

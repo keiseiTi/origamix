@@ -123,8 +123,11 @@ export const createApiRequest = (
       }
       return { ok: true, status, data: result.data, error: null };
     } catch (error) {
-      if (combined.aborted) {
-        const timeout = deadline.aborted && combined.reason === deadline.reason;
+      const fault = error instanceof DOMException ? error.name : undefined;
+      if (combined.aborted || fault === 'AbortError' || fault === 'TimeoutError') {
+        const timeout = combined.aborted
+          ? deadline.aborted && combined.reason === deadline.reason
+          : fault === 'TimeoutError';
         return {
           ok: false,
           status: 0,

@@ -2,7 +2,11 @@ import { collectDependencies, expansionBudget } from './dependencies.ts';
 import { ApiDocumentError, object, segments, type JsonObject, type Operation } from './document.ts';
 
 // Build an allowlist from the same graph as compilation. Never copy sibling paths or whole components.
-export const selectApiDocument = (document: JsonObject, operations: Operation[]) => {
+export const selectApiDocument = (
+  document: JsonObject,
+  operations: Operation[],
+  preserve = false,
+) => {
   const paths: JsonObject = {};
   const selected: JsonObject = { paths, info: { title: 'Application API', version: '1' } };
   for (const key of ['openapi', 'swagger', 'jsonSchemaDialect', 'consumes', 'produces', 'security'])
@@ -15,6 +19,9 @@ export const selectApiDocument = (document: JsonObject, operations: Operation[])
     const { path, pathItem, pointer, definition } = op;
     const target = object(paths[path]);
     paths[path] = target;
+    if (preserve)
+      for (const key of ['summary', 'description', 'servers'])
+        if (key in pathItem) target[key] = pathItem[key];
     if (pathItem.parameters) target.parameters = pathItem.parameters;
     const [, , method, custom] = segments(pointer);
     if (custom) {
@@ -52,6 +59,11 @@ export const selectApiDocument = (document: JsonObject, operations: Operation[])
     to[name] = from[name];
   }
   const copy = structuredClone(selected);
+  if (preserve) {
+    for (const key of ['info', 'servers', 'schemes', 'host', 'basePath', 'tags', 'externalDocs'])
+      if (key in document) copy[key] = structuredClone(document[key]);
+    return copy;
+  }
   for (const pointer of examples) {
     const keys = segments(pointer);
     let parent: unknown = copy;

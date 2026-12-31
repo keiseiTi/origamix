@@ -155,7 +155,7 @@ import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 
 ### 预览会话
 
-工作台在隔离 iframe 内创建应用。传入 `preview: { workbenchOrigin, simulateLogin }` 后，应用请求拒绝工作台同源地址，强制省略浏览器凭据，且不会用工作台地址补全相对 BaseURL。模拟登录在初始化后清空令牌并标记登录，后续 `auth.clear()` 和失效响应仍可清除登录状态。生成应用不传此选项。
+工作台在隔离 iframe 内创建应用，先向 Runtime 注入本次会话的请求客户端，再执行初始化。真实联调传入 `preview: { workbenchOrigin }`，拒绝工作台同源地址，强制省略浏览器凭据，且不会用工作台地址补全相对 BaseURL。独立应用使用默认 HTTP 客户端。
 
 ### 应用初始化
 

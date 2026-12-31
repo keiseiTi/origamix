@@ -73,6 +73,15 @@ export const apiProjectionIssue = (
     seen.add(service.serviceId);
     const models = new Set(service.models.map((model) => model.modelId));
     if (models.size !== service.models.length) return issue('INVALID_REFERENCE', at + '/models');
+    if (service.source) {
+      const ids = new Set(service.source.contracts.map((item) => item.operationKey));
+      if (
+        ids.size !== service.operations.length ||
+        ids.size !== service.source.contracts.length ||
+        service.operations.some((op) => !ids.has(op.operationKey))
+      )
+        return issue('INVALID_REFERENCE', at + '/source/contracts');
+    }
     const keys = new Set<string>();
     let executable = false;
     for (const [j, op] of service.operations.entries()) {

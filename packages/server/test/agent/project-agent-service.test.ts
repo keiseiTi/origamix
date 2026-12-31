@@ -1,3 +1,4 @@
+import { patientInstallation } from '../fixtures/api-center/delivery';
 import { patientApi } from '../fixtures/patients';
 import { eq, and, sql } from 'drizzle-orm';
 import {
@@ -368,18 +369,10 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
         // Simulate an editor changing the API center after successful preflight.
         const catalog = await projectService.getProjectApi(project.id);
         const operation = catalog.operations.find((o) => o.apiId === changedApi)!;
-        operation.requestSchema = {
-          type: 'object',
-          properties: {
-            query: {
-              type: 'object',
-              required: ['tenant'],
-              properties: { tenant: { type: 'string' } },
-            },
-          },
-        };
+        operation.responseSchema = { type: 'object', properties: { tenant: { type: 'string' } } };
         const reviewed = await projectService.reviewProjectApi(project.id, catalog);
         await projectService.updateProjectApi(project.id, catalog, reviewed.confirmation);
+        await install();
         batch.operations[2]!.set!.padding = 99;
         const input = { outcome: 'apply_changes', validationId, response: '已调整页面容器' };
         await expect(
@@ -468,6 +461,13 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
     code: 'project-plan',
   });
   await projectService.updateProjectApi(project.id, patientApi(project.id));
+  const install = async () => {
+    const snapshot = await patientInstallation(await projectService.getProjectApi(project.id));
+    await projectService.withApiInstallation(project.id, true, async (file) =>
+      file.save(JSON.stringify({ snapshot, history: [] }), () => {}),
+    );
+  };
+  await install();
   const existing = await projectService.createPage(project.id, {
     name: '患者管理',
     slug: 'patients',

@@ -3,7 +3,6 @@ import {
   compileApiSnapshot,
   browserApiHost as host,
   inspectApiDocument,
-  parseApiDocument,
   selectApiDocument,
   type ApiDraft,
 } from '@origamix/api-core';
@@ -13,20 +12,17 @@ import type {
   ApiCenterProject,
   ApiSnapshot,
 } from '@origamix/shared';
-import { hashJson } from '../infrastructure/json-hash';
+import { editService, newService, stableId } from './edit-service';
+import { copyPackage } from './transfer';
 import { conflict, invalid } from '../errors';
 import type { Source, Installation, State } from './storage';
 
-const target = (baseUrl: string) => ({
-  auth: 'none' as const,
-  endpoints: [{ environmentId: 'default', baseUrl }],
-  responsePolicy: {},
-});
-export const stableId = (prefix: string, parts: unknown[]) =>
-  prefix + '_' + hashJson(parts).slice(0, 32);
 type Preview = Omit<ApiCenterResponse['preview'], 'confirmation' | 'revision'>;
 export type Candidate = Preview &
-  ({ project: ApiCenterProject; archived: boolean } | { snapshot: ApiSnapshot });
+  (
+    | { project: ApiCenterProject; archived: boolean; scenarios?: Source['scenarios'] }
+    | { snapshot: ApiSnapshot }
+  );
 
 export const emptyProject = (
   workspaceId: string,
@@ -38,74 +34,8 @@ export const emptyProject = (
   apiProjectId,
   name,
   revision: 1,
-  services: [
-    {
-      serviceId: 'main',
-      name: '默认服务',
-      models: [],
-      operations: [],
-      document: { openapi: '3.2.1', info: { title: name, version: '1' }, paths: {} },
-    },
-  ],
+  services: [newService('main', '默认服务')],
 });
-
-// A whole-document import updates the default service. Never infer deletion from a partial file.
-const importDocument = async (project: ApiCenterProject, text: string): Promise<Candidate> => {
-  const { document, operations, modelPointers, diagnostics } = parseApiDocument(text);
-  if (!operations.size || operations.size > 200) throw invalid('请导入包含 1 到 200 个操作的文档');
-  if (diagnostics.length) throw invalid(diagnostics[0].pointer + ' ' + diagnostics[0].message);
-  const previous = project.services[0];
-  if (previous.operations.some((op) => !operations.has(op.pointer)))
-    throw conflict('文档缺少已有操作，不能自动删除。请补齐文档或新建 API 项目');
-  const revision = project.revision + 1;
-  const models = modelPointers.map((pointer) => ({
-    pointer,
-    revision,
-    modelId: stableId('model', [project.apiProjectId, pointer]),
-  }));
-  const selected = [...operations.keys()].map((pointer) => {
-    const operationKey = stableId('op', [project.apiProjectId, pointer]);
-    return { pointer, revision, operationKey, apiId: operationKey };
-  });
-  const service = { serviceId: previous.serviceId, name: previous.name, models, document };
-  const compiled = await compileApiSnapshot(
-    {
-      version: 1,
-      projectId: 'project_preview',
-      snapshotId: project.apiProjectId,
-      revision,
-      services: [{ ...service, ...target('/'), operations: selected }],
-    },
-    host,
-  );
-  const indexed = compiled.snapshot.services[0].operations.map(
-    ({ pointer, revision, operationKey, contractDigest, modelIds }) => ({
-      pointer,
-      revision,
-      operationKey,
-      contractDigest,
-      modelIds,
-    }),
-  );
-  const prior = new Map(previous.operations.map((op) => [op.operationKey, op.contractDigest]));
-  const changed = indexed.filter(
-    (op) => prior.has(op.operationKey) && prior.get(op.operationKey) !== op.contractDigest,
-  );
-  const warnings = [
-    '新增 ' +
-      (indexed.length - prior.size) +
-      ' 个接口，调用契约变化 ' +
-      changed.length +
-      ' 个。已有应用保留原版本。',
-    ...compiled.diagnostics.map((d) => d.pointer + ' ' + d.message),
-  ];
-  return {
-    project: { ...project, revision, services: [{ ...service, operations: indexed }] },
-    archived: false,
-    operations: compiled.bindings.operations,
-    warnings,
-  };
-};
 
 const install = async (
   project: ApiCenterProject,
@@ -113,7 +43,10 @@ const install = async (
   previous?: ApiSnapshot,
 ): Promise<Candidate> => {
   const { projectId, operationKeys, baseUrl } = change;
-  const service = project.services[0];
+  const service = project.services.find((s) =>
+    s.operations.some((o) => operationKeys.includes(o.operationKey)),
+  );
+  if (!service) throw invalid('请在同一服务中选择操作');
   const selected = service.operations.filter((op) => operationKeys.includes(op.operationKey));
   if (!selected.length || selected.length !== operationKeys.length)
     throw invalid('请选择当前服务中的接口');
@@ -134,7 +67,7 @@ const install = async (
   const serviceId = stableId('service', [projectId, project.apiProjectId, revision]);
   const copy = {
     serviceId,
-    name: project.name,
+    name: service.name,
     document,
     auth: change.auth ?? ('none' as const),
     responsePolicy: change.responsePolicy ?? {},
@@ -147,10 +80,18 @@ const install = async (
       apiProjectId: project.apiProjectId,
       serviceId: service.serviceId,
       revision: project.revision,
+      contracts: selected.map(({ operationKey, contractDigest }) => ({
+        operationKey,
+        contractDigest,
+      })),
     },
-    operations: selected.map((op) => ({
-      ...op,
-      apiId: stableId('api', [serviceId, op.operationKey]),
+    operations: selected.map(({ pointer, revision, operationKey, contractDigest, modelIds }) => ({
+      pointer,
+      revision,
+      operationKey,
+      contractDigest,
+      modelIds,
+      apiId: stableId('api', [serviceId, operationKey]),
     })),
     models: service.models.filter((model) =>
       selected.some((op) => op.modelIds.includes(model.modelId)),
@@ -211,10 +152,42 @@ export const prepareChange = async (
     throw conflict('应用接口版本已变化，请刷新');
   if (change.kind === 'detach') return detach(installation, change.serviceId);
   const project = currentSource(source, change.revision);
+  if (
+    (change.kind === 'import' || change.kind === 'copy') &&
+    Buffer.byteLength(change.text) > 1048576
+  )
+    throw invalid('导入内容超过 1 MiB，请缩小范围');
   try {
     switch (change.kind) {
+      case 'copy':
+        return await copyPackage(project, change.text);
+      case 'rename':
+        return {
+          project: { ...project, name: change.name.trim(), revision: project.revision + 1 },
+          operations: [],
+          warnings: ['项目名称改为 ' + change.name],
+          archived: false,
+        };
+      case 'addService': {
+        if (project.services.length >= 50) throw invalid('每个项目最多 50 个服务');
+        const id = stableId('service', [project.apiProjectId, project.revision]);
+        return {
+          project: {
+            ...project,
+            revision: project.revision + 1,
+            services: [...project.services, newService(id, change.name.trim())],
+          },
+          operations: [],
+          warnings: ['新建服务 ' + change.name],
+          archived: false,
+        };
+      }
+      case 'edit':
+        if (source?.scenarios.some((scene) => change.remove.includes(scene.operationKey)))
+          throw conflict('请先移除所选接口下的场景');
+        return await editService(project, change);
       case 'import':
-        return await importDocument(project, change.text);
+        return await editService(project, change);
       case 'install':
         return await install(project, change, installation?.snapshot);
       case 'archive':

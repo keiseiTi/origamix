@@ -9,7 +9,6 @@ import type { ReactNode } from 'react';
 
 export interface ApplicationPreviewLayout {
   application?: ApplicationConfig;
-  simulation?: { values: Record<string, unknown> };
   title: string;
   enabled: boolean;
   variant: InitialLayoutVariant;
@@ -30,11 +29,7 @@ export const isApplicationPreviewLayout = (value: unknown): value is Application
     ) &&
     projectShellIssue(layout.shell, layout.pages) === null &&
     (layout.application === undefined ||
-      !applicationIssue(layout.application, layout.pages, layout.shell)) &&
-    (layout.simulation === undefined ||
-      (!!layout.simulation?.values &&
-        typeof layout.simulation.values === 'object' &&
-        !Array.isArray(layout.simulation.values)))
+      !applicationIssue(layout.application, layout.pages, layout.shell))
   );
 };
 

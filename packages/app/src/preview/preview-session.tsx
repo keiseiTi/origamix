@@ -6,6 +6,7 @@ import {
 } from '@origamix/runtime';
 import { applicationAccess, type PagePreviewSnapshot } from '@origamix/shared';
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPreviewClient } from './request-session';
 import type { ApplicationPreviewLayout } from './application-layout';
 
 type Props = {
@@ -22,6 +23,7 @@ export const PreviewSession = (props: Props) => {
   const [app, setApp] = useState<OrigamixApp>();
   const [initial] = useState({
     ...props.layout,
+    requests: props.snapshot?.requests,
     api: props.snapshot?.api,
     environmentId: props.snapshot?.environmentId,
   });
@@ -32,13 +34,10 @@ export const PreviewSession = (props: Props) => {
     void (async () => {
       try {
         current = createOrigamixApp(initial.application, {
-          api: initial.api,
-          environmentId: initial.environmentId,
-          preview: { workbenchOrigin: location.origin, simulateLogin: !!initial.simulation },
+          client: createPreviewClient(initial.application, initial, location.origin),
         });
         await current.initialize();
         if (disposed) return;
-        if (initial.simulation) current.store.setMany(initial.simulation.values);
         setApp(current);
       } catch {
         if (!disposed) fail();
@@ -96,18 +95,25 @@ export const PageApiSession = ({
 }) => {
   const [app, setApp] = useState<OrigamixApp>();
   useEffect(() => {
-    const current = createOrigamixApp(
-      snapshot.application ? { ...snapshot.application, onInit: undefined } : undefined,
-      {
-        api: snapshot.api,
-        environmentId: snapshot.environmentId,
-        preview: { workbenchOrigin: location.origin, simulateLogin: false },
-      },
-    );
+    const config = snapshot.application
+      ? { ...snapshot.application, onInit: undefined }
+      : undefined;
+    const current = createOrigamixApp(config, {
+      client: createPreviewClient(
+        config,
+        { api: snapshot.api, environmentId: snapshot.environmentId, requests: snapshot.requests },
+        location.origin,
+      ),
+    });
+    const dispose = () => current.dispose();
+    window.addEventListener('pagehide', dispose);
     queueMicrotask(() => {
       if (current.status !== 'disposed') setApp(current);
     });
-    return () => current.dispose();
-  }, [snapshot.api, snapshot.environmentId, snapshot.application]);
+    return () => {
+      window.removeEventListener('pagehide', dispose);
+      dispose();
+    };
+  }, [snapshot.api, snapshot.environmentId, snapshot.application, snapshot.requests]);
   return app ? <OrigamixAppProvider app={app}>{children}</OrigamixAppProvider> : null;
 };

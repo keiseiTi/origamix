@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, Input } from '@origamix/ui';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useWorkbench } from '@/store/workbench';
 import { useBackendServices } from '@/services/context';
 import { errorMessage } from '@/lib/error-message';
+import { emptyWorkspace, type Workspace } from './workspace';
 import { SourcePanel } from './source-panel';
 import { InstalledPanel } from './installed-panel';
 import { ReviewDialog } from './review-dialog';
@@ -52,7 +53,12 @@ export const ApiLibrary = () => {
   const [name, setName] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [notice, setNotice] = useState('');
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [query, setQuery] = useState('');
+  const [serviceIds, setServiceIds] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, Workspace>>({});
+  const committing = useRef<{ key: string; tab?: string; importing: boolean } | undefined>(
+    undefined,
+  );
 
   const list = useResource(installedTab ? '' : 'library', api.list, refresh);
   const sourceId =
@@ -60,6 +66,13 @@ export const ApiLibrary = () => {
     list.data?.[0]?.apiProjectId ??
     '';
   const source = useResource(sourceId, api.read, refresh);
+  const services = source.data?.project.services;
+  const service = services?.find((s) => s.serviceId === serviceIds[sourceId]) ?? services?.[0];
+  const key = sourceId + ':' + service?.serviceId;
+  const state = drafts[key] ?? emptyWorkspace();
+  const view = { ...state, folder: service?.folders.includes(state.folder) ? state.folder : '' };
+  const patch = (changes: Partial<Workspace>) =>
+    setDrafts((prev) => ({ ...prev, [key]: { ...(prev[key] ?? emptyWorkspace()), ...changes } }));
   const projectId = projects.find((p) => p.id === application)?.id ?? '';
   const installed = useResource(projectId, api.installed, refresh);
   const editable = !!projectId && (workspace.permissions?.project(projectId).edit ?? true);
@@ -72,14 +85,30 @@ export const ApiLibrary = () => {
       notifyProjectPagesChanged(scope.projectId);
       setTab(true);
     }
-    if ('apiProjectId' in scope)
-      setDrafts((previous) => ({ ...previous, [scope.apiProjectId]: '' }));
+    if ('apiProjectId' in scope && committing.current) {
+      const saved = committing.current;
+      setDrafts((prev) => {
+        const view = prev[saved.key];
+        if (!view) return prev;
+        return {
+          ...prev,
+          [saved.key]: {
+            ...view,
+            selected: [],
+            ...(saved.importing ? { text: '', panel: '接口' } : {}),
+            ...(saved.tab
+              ? { tabs: view.tabs.filter((t) => t.key !== saved.tab), active: '' }
+              : {}),
+          },
+        };
+      });
+    }
     setRefresh((v) => v + 1);
     setNotice('已保存');
   });
   const error = actions.error || installed.error || (!installedTab && (source.error || list.error));
   return (
-    <main className='mx-auto max-w-6xl space-y-5 px-4 py-6 text-foreground sm:px-8'>
+    <main className='mx-auto max-w-[1600px] space-y-5 px-4 py-6 text-foreground sm:px-8'>
       <ReviewDialog {...actions} />
       {actions.pending && (
         <div className='flex flex-wrap items-center gap-3 text-sm' role='status'>
@@ -160,6 +189,7 @@ export const ApiLibrary = () => {
             <p className='text-sm text-muted-foreground'>选择应用查看已安装的接口。</p>
           ) : installed.data !== undefined ? (
             <InstalledPanel
+              key={installed.data?.snapshotId}
               snapshot={installed.data}
               editable={editable}
               preview={actions.preview}
@@ -168,7 +198,7 @@ export const ApiLibrary = () => {
             !installed.error && <p>正在读取项目接口…</p>
           )
         ) : (
-          <div className='grid min-w-0 gap-7 md:grid-cols-[16rem_minmax(0,1fr)]'>
+          <div className='grid min-w-0 gap-7 md:grid-cols-[13rem_minmax(0,1fr)]'>
             <aside className='min-w-0 space-y-4'>
               <h1 className='text-base font-semibold'>{workspace.name} · API 项目</h1>
               {workspace.permissions?.create !== false && (
@@ -196,36 +226,58 @@ export const ApiLibrary = () => {
                   </Button>
                 </form>
               )}
+              <Input
+                aria-label='搜索 API 项目'
+                placeholder='搜索项目'
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
               <nav className='space-y-1' aria-label='API 项目列表'>
-                {list.data?.map((item) => (
-                  <Button
-                    className='h-auto w-full justify-between gap-2 px-3 py-2'
-                    key={item.apiProjectId}
-                    variant={sourceId === item.apiProjectId ? 'secondary' : 'ghost'}
-                    aria-pressed={sourceId === item.apiProjectId}
-                    onClick={() => {
-                      setSelected(item.apiProjectId);
-                      setNotice('');
-                    }}
-                  >
-                    <span className='truncate'>{item.name}</span>
-                    <span className='text-xs text-muted-foreground'>
-                      {item.archived ? '已归档' : 'r' + item.revision}
-                    </span>
-                  </Button>
-                ))}
+                {list.data
+                  ?.filter((item) => item.name.toLowerCase().includes(query.toLowerCase()))
+                  .map((item) => (
+                    <Button
+                      className='h-auto w-full justify-between gap-2 px-3 py-2'
+                      key={item.apiProjectId}
+                      variant={sourceId === item.apiProjectId ? 'secondary' : 'ghost'}
+                      aria-pressed={sourceId === item.apiProjectId}
+                      onClick={() => {
+                        setSelected(item.apiProjectId);
+                        setNotice('');
+                      }}
+                    >
+                      <span className='truncate'>{item.name}</span>
+                      <span className='text-xs text-muted-foreground'>
+                        {item.archived ? '已归档' : 'r' + item.revision}
+                      </span>
+                    </Button>
+                  ))}
               </nav>
             </aside>
-            {source.data ? (
+            {source.data && service ? (
               <SourcePanel
-                key={sourceId + ':' + source.data.project.revision + ':' + projectId}
-                source={source.data}
-                text={drafts[sourceId] ?? ''}
-                setText={(text) => setDrafts((previous) => ({ ...previous, [sourceId]: text }))}
+                key={key + ':' + source.data.project.revision}
+                showApplication={(id) => {
+                  setApplication(id);
+                  setTab(true);
+                }}
+                project={source.data.project}
+                service={service}
+                archived={source.data.archived}
+                view={view}
+                patch={patch}
+                selectService={(id) => setServiceIds((prev) => ({ ...prev, [sourceId]: id }))}
                 projectId={projectId}
                 installed={installed.data}
                 editable={editable}
-                preview={actions.preview}
+                preview={(change, tab) => {
+                  committing.current = {
+                    key,
+                    tab,
+                    importing: change.kind === 'import' || change.kind === 'copy',
+                  };
+                  void actions.preview(change);
+                }}
               />
             ) : (
               !error && (

@@ -1,150 +1,270 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { emptyProjectApi, type ProjectApiDocument } from '@origamix/shared';
-import { ApiCenter } from '@/features/api-center';
+import {
+  defaultApplicationConfig,
+  type ApiExecutionManifest,
+  type ApiScenario,
+} from '@origamix/shared';
+import { browserApiHost, compileApiSnapshot } from '@origamix/api-core';
+import { prepareRequestPlan } from '@/preview/request-plan';
+import { createOrigamixApp } from '@origamix/runtime';
+import { createPreviewClient, type RequestPlan } from '@/preview/request-session';
+import { ScenarioEditor } from '@/features/api-library/scenario-editor';
 import { defaultAppServices } from '@/services/backend';
-import { createWorkbench, WorkbenchContext } from '@/store/workbench';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  localStorage.clear();
 });
-const catalog = defaultAppServices.backend.projectsService.apiCatalog;
-const project = { id: 'project_api', name: '诊所', pages: [] };
-const doc = {
-  ...emptyProjectApi(project.id),
-  services: [{ serviceId: 'clinic', name: '患者', endpoints: [] }],
-  environments: [{ environmentId: 'dev', name: '开发' }],
+const contractDigest = 'a'.repeat(64);
+const api: ApiExecutionManifest = {
+  version: 1,
+  projectId: 'project_clinic',
+  snapshotId: 'installed',
+  revision: 1,
+  services: [
+    {
+      serviceId: 'main',
+      auth: 'inherit',
+      responsePolicy: { success: { path: '/code', values: [0] }, dataPath: '/data' },
+      endpoints: [{ environmentId: 'default', baseUrl: 'https://clinic.example.test' }],
+    },
+  ],
+  operations: ['login', 'list', 'save', 'me', 'logout'].map((apiId) => ({
+    apiId,
+    contractDigest,
+    serviceId: 'main',
+    method: apiId === 'list' ? 'GET' : 'POST',
+    path: '/' + apiId,
+    parameters: [],
+    bodies: [],
+    responses: [{ status: '200', mediaType: 'application/json', decoder: 'json' }],
+  })),
 };
-const open = (edit: boolean, key: string, document: ProjectApiDocument = doc) => {
-  vi.spyOn(catalog, 'load').mockResolvedValue({ document, preferenceKey: key });
-  const workbench = createWorkbench({
-    kind: 'cloud',
-    workspaceId: 'same',
-    name: '同空间',
-    permissions: { create: false, project: () => ({ edit, delete: false, label: '成员' }) },
-  });
-  return render(
-    <WorkbenchContext.Provider value={workbench}>
-      <ApiCenter project={project} flushEditor={async () => {}} onClose={() => {}} />
-    </WorkbenchContext.Provider>,
+const config = defaultApplicationConfig();
+Object.assign(config.auth, {
+  enabled: true,
+  loginApiId: 'login',
+  userApiId: 'me',
+  logoutApiId: 'logout',
+});
+const response = (data: unknown, code = 0): ApiScenario['outcome'] => ({
+  kind: 'response',
+  status: 200,
+  mediaType: 'application/json',
+  body: JSON.stringify({ code, data }),
+});
+const make = (
+  mode: RequestPlan['mode'],
+  targets: Record<string, ApiScenario['outcome'] | 'http'>,
+) =>
+  createPreviewClient(
+    config,
+    {
+      api,
+      environmentId: 'preview',
+      requests: {
+        mode,
+        routes: Object.entries(targets).map(([apiId, target]) => ({
+          apiId,
+          contractDigest,
+          target,
+        })),
+      },
+    },
+    'https://workbench.test',
   );
-};
-it('keeps viewer choices personal across reopen without enabling mutations', async () => {
-  const first = open(false, 'alice');
-  const select = await screen.findByLabelText(/我的调试环境/);
-  fireEvent.change(select, { target: { value: 'dev' } });
-  expect(screen.queryByText('新建接口')).toBeNull();
-  expect(screen.queryByText('服务与环境')).toBeNull();
-  first.unmount();
-  const second = open(false, 'bob');
-  expect((await screen.findByLabelText<HTMLSelectElement>(/我的调试环境/)).value).toBe('');
-  second.unmount();
-  open(false, 'alice');
-  expect((await screen.findByLabelText<HTMLSelectElement>(/我的调试环境/)).value).toBe('dev');
-});
-it('reviews before save and retains the editor after a concurrent update', async () => {
-  const preview = vi
-    .spyOn(catalog, 'review')
-    .mockResolvedValue({ confirmation: 'review', impacts: [] });
-  const save = vi.spyOn(catalog, 'save').mockRejectedValue(new Error('修订号已变化'));
-  open(true, 'alice');
-  fireEvent.click(await screen.findByText('新建接口'));
-  fireEvent.change(screen.getByLabelText('接口名称'), { target: { value: '患者信息' } });
-  fireEvent.change(screen.getByLabelText('路径'), { target: { value: '/patients/{id}' } });
-  fireEvent.click(screen.getByText('核对变更'));
-  const confirm = await screen.findByText('确认保存');
-  expect(save).not.toHaveBeenCalled();
-  fireEvent.click(confirm);
-  await screen.findByText('修订号已变化');
-  expect(save).toHaveBeenCalledWith(preview.mock.calls[0]![0], 'review');
-  fireEvent.click(screen.getByText('返回编辑'));
-  await waitFor(() =>
-    expect(screen.getByLabelText<HTMLInputElement>('接口名称').value).toBe('患者信息'),
-  );
-});
 
-it('imports only selected tags and prevents submission when review is blocked', async () => {
-  vi.spyOn(catalog, 'parse').mockResolvedValue({
-    operations: [
-      { method: 'GET', path: '/a', tags: ['患者'], name: '患者列表' },
-      { method: 'POST', path: '/b', tags: ['管理'], name: '管理操作' },
-    ],
-    warnings: [],
-    failures: [],
+it('runs raw replies through authentication, business checks and faults without leaking a request', async () => {
+  const http = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected HTTP'));
+  const client = make('mock', {
+    login: response({ token: 'synthetic-token' }),
+    list: response([]),
+    me: response(null, 1),
+    logout: { kind: 'response', status: 401 },
   });
-  const review = vi.spyOn(catalog, 'review').mockResolvedValue({
-    confirmation: 'review',
-    impacts: [{ apiId: '', blocked: true, location: '活动任务' }],
+  expect((await client.apiRequest('login')).ok).toBe(true);
+  expect(client.auth.isAuthenticated()).toBe(true);
+  expect(await client.apiRequest('list')).toMatchObject({ ok: true, data: [] });
+  expect(await client.apiRequest('me')).toMatchObject({ ok: false, kind: 'business', status: 200 });
+  expect(await client.apiRequest('save')).toMatchObject({
+    ok: false,
+    status: 0,
+    kind: 'configuration',
   });
-  open(true, 'alice');
-  fireEvent.click(await screen.findByText('导入文档'));
-  fireEvent.change(screen.getByLabelText('粘贴文档'), { target: { value: 'spec' } });
-  fireEvent.click(screen.getByText('解析文本'));
-  fireEvent.change(await screen.findByLabelText('筛选导入标签'), { target: { value: '患者' } });
-  fireEvent.click(screen.getByText('选择本组新增与修改'));
-  fireEvent.click(screen.getByText('核对 1 项变更'));
-  const confirm = await screen.findByText('确认保存');
-  expect(review.mock.calls[0]![0].operations).toMatchObject([
-    { name: '患者列表', serviceId: 'clinic' },
-  ]);
-  expect((confirm as HTMLButtonElement).disabled).toBe(true);
+  await expect(client.request('https://other.test/write', { method: 'POST' })).rejects.toThrow();
+  expect(await client.apiRequest('logout')).toMatchObject({ ok: false, status: 401 });
+  expect(client.auth.isAuthenticated()).toBe(false);
+  client.dispose();
+  for (const kind of ['network', 'timeout', 'cancelled'] as const) {
+    const session = make('mock', { list: { kind } });
+    expect(await session.apiRequest('list')).toMatchObject({ ok: false, status: 0, kind });
+    session.dispose();
+  }
+  expect(() => make('mock', { list: 'http' })).toThrow();
+  expect(() => make('mixed', { login: 'http' })).toThrow();
+  expect(http).not.toHaveBeenCalled();
 });
-
-it('sends only on explicit action and keeps debug inputs and responses out of preferences', async () => {
-  const request = vi
+it('allows only selected operations, with a separate live credential store', async () => {
+  const http = vi
     .spyOn(globalThis, 'fetch')
-    .mockResolvedValue(Response.json({ name: 'temporary-result' }));
-  const settings = vi
-    .spyOn(defaultAppServices.backend.projectsService, 'settings')
-    .mockResolvedValue({
-      projectId: project.id,
-      name: project.name,
-      pages: [],
-      manifestHash: 'a'.repeat(64),
-      layout: { enabled: true, initialVariant: 'mix' },
-      routing: { mode: 'browser', basePath: '/' },
-      shell: { title: '', logo: '', standalonePageIds: [] },
-    });
-  const frame = open(true, 'alice', {
-    ...doc,
-    revision: 1,
-    services: [
-      {
-        serviceId: 'clinic',
-        name: '患者',
-        endpoints: [{ environmentId: 'dev', baseUrl: 'https://clinic.example.test/v1' }],
-      },
-    ],
-    operations: [
-      {
-        apiId: 'detail',
-        serviceId: 'clinic',
-        method: 'GET',
-        path: '/patients/{id}',
-        name: '患者详情',
-        tags: [],
-      },
-    ],
-  });
-  fireEvent.change(await screen.findByLabelText(/我的调试环境/), { target: { value: 'dev' } });
-  fireEvent.click(screen.getByText('患者详情'));
-  fireEvent.click(screen.getByText(/接口调试 ·/));
-  fireEvent.change(screen.getByLabelText('临时调试参数'), {
-    target: { value: JSON.stringify({ path: { id: 'temporary-id' } }) },
-  });
-  expect(request).not.toHaveBeenCalled();
-  expect(settings).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByText('发送真实请求'));
-  await screen.findByText(/temporary-result/);
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(request).toHaveBeenCalledWith(
-    'https://clinic.example.test/v1/patients/temporary-id',
-    expect.objectContaining({ credentials: 'omit', method: 'GET' }),
+    .mockResolvedValue(Response.json({ code: 0, data: [] }));
+  const client = make('mixed', { login: response({ token: 'synthetic-token' }), list: 'http' });
+  await client.apiRequest('login');
+  await client.apiRequest('save');
+  await client.apiRequest('list');
+  await expect(client.request('https://other.test/')).rejects.toThrow();
+  expect(http).toHaveBeenCalledTimes(1);
+  expect(http).toHaveBeenCalledWith(
+    'https://clinic.example.test/list',
+    expect.objectContaining({ credentials: 'omit' }),
   );
-  frame.unmount();
-  for (let i = 0; i < localStorage.length; i++)
-    expect(localStorage.getItem(localStorage.key(i)!)).not.toContain('temporary-');
+  expect(new Headers(http.mock.calls[0]![1]?.headers).has('authorization')).toBe(false);
+  client.dispose();
+});
+
+it('generates a local response without a source and rejects a changed endpoint before real traffic', async () => {
+  const { manifest, snapshot } = await compileApiSnapshot(
+    {
+      version: 1,
+      projectId: api.projectId,
+      revision: 1,
+      snapshotId: 'clinic',
+      services: [
+        {
+          ...api.services[0]!,
+          name: '测试服务',
+          operations: [
+            { apiId: 'list', operationKey: 'list', revision: 1, pointer: '/paths/~1list/get' },
+          ],
+          models: [],
+          document: {
+            openapi: '3.2.1',
+            info: { title: 'Test', version: '1' },
+            paths: {
+              '/list': {
+                get: {
+                  responses: {
+                    '200': {
+                      description: '成功',
+                      content: { 'application/json': { schema: { type: 'integer' } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+    browserApiHost,
+  );
+  const library = { installed: async () => snapshot, scenario: vi.fn() };
+  const plan = await prepareRequestPlan(library, {
+    api: manifest,
+    mode: 'mock',
+    choices: {},
+    selected: { list: 'model' },
+  });
+  expect(plan.routes[0]?.target).toMatchObject({ kind: 'response', body: '0' });
+  expect(library.scenario).not.toHaveBeenCalled();
+  const changed = structuredClone(snapshot);
+  changed.services[0]!.endpoints[0]!.baseUrl = 'https://another.example.test';
+  await expect(
+    prepareRequestPlan(
+      { ...library, installed: async () => changed },
+      { api: manifest, mode: 'real', choices: {}, selected: {} },
+    ),
+  ).rejects.toThrow('快照已变化');
+});
+
+it('installs the request session before application initialization', async () => {
+  const http = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected HTTP'));
+  const appConfig = {
+    ...config,
+    onInit: {
+      flow: {
+        startId: 'start',
+        nodes: {
+          start: { id: 'start', type: 'start', prev: [], next: ['load'], props: {} },
+          load: {
+            id: 'load',
+            type: 'interfaceRequest',
+            prev: ['start'],
+            next: [],
+            props: { apiId: 'list' },
+          },
+        },
+      },
+    },
+  };
+  const app = createOrigamixApp(appConfig, { client: make('mock', { list: response([]) }) });
+  await app.initialize();
+  expect(app.status).toBe('ready');
+  app.dispose();
+  expect(http).not.toHaveBeenCalled();
+});
+
+it('generates a draft, preserves it on conflict and never sends a business request', async () => {
+  const library = defaultAppServices.backend.apiLibrary;
+  vi.spyOn(library, 'scenarios').mockResolvedValue([]);
+  const edit = vi.spyOn(library, 'editScenario').mockRejectedValue(new Error('契约已变化'));
+  const http = vi.spyOn(globalThis, 'fetch');
+  const operation = {
+    folder: '',
+    operationKey: 'list',
+    revision: 1,
+    contractDigest,
+    modelIds: [],
+    pointer: '/paths/~1patients/get',
+  };
+  const document = {
+    openapi: '3.2.1',
+    info: { title: 'Example', version: '1' },
+    paths: {
+      '/patients': {
+        get: {
+          responses: {
+            '200': {
+              description: '列表',
+              content: {
+                'application/json': {
+                  schema: { type: 'array', items: { type: 'string' } },
+                  example: ['sample'],
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  render(
+    <ScenarioEditor
+      apiProjectId='clinic'
+      service={{
+        folders: [],
+        environments: [],
+        serviceId: 'main',
+        document,
+        operations: [operation],
+        models: [],
+        name: '服务',
+      }}
+      operation={operation}
+      title='/patients'
+      close={() => {}}
+    />,
+  );
+  fireEvent.change(await screen.findByPlaceholderText('例如 空列表'), {
+    target: { value: '正常' },
+  });
+  fireEvent.click(screen.getByText('使用规范示例'));
+  fireEvent.click(screen.getByText('保存场景'));
+  await waitFor(() => expect(edit).toHaveBeenCalledTimes(1));
+  expect(edit.mock.calls[0]?.[0].value?.outcome).toMatchObject({ body: '["sample"]' });
+  await screen.findByText('契约已变化');
+  expect(screen.getByDisplayValue('正常')).toBeTruthy();
+  expect(http).not.toHaveBeenCalled();
 });

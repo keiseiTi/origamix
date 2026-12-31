@@ -101,7 +101,11 @@ const seedPreviewPage = async (
   });
 };
 
-const verifyPreview = async (contents: WebContents, pageName = 'Home') => {
+const verifyPreview = async (
+  contents: WebContents,
+  pageName = 'Home',
+  prepare?: () => Promise<void>,
+) => {
   await waitFor(() =>
     contents.executeJavaScript(`(() => {
       const page = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === ${JSON.stringify(pageName)});
@@ -116,6 +120,7 @@ const verifyPreview = async (contents: WebContents, pageName = 'Home') => {
   await contents.executeJavaScript(
     `document.querySelector('button[aria-label="预览页面"]')?.click()`,
   );
+  await prepare?.();
   const preview = await waitFor(() =>
     contents.mainFrame.frames.find(
       (frame) => frame.url && new URL(frame.url).pathname.endsWith('/preview.html'),

@@ -88,11 +88,32 @@ it('never mounts a protected page before authorization, retains the app across n
     }, [id, app]);
     return null;
   };
-  const view = (pageId: string, simulation?: ApplicationPreviewLayout['simulation']) => (
+  const view = (pageId: string, mode: 'real' | 'mock' = 'real') => (
     <PreviewSession
-      key={simulation ? 'second' : 'first'}
-      snapshot={{ ...snapshot, pageId }}
-      layout={{ ...layout, simulation }}
+      key={mode}
+      snapshot={{
+        ...snapshot,
+        pageId,
+        requests: {
+          mode,
+          routes: [
+            {
+              apiId: 'login',
+              contractDigest: 'a'.repeat(64),
+              target:
+                mode === 'real'
+                  ? 'http'
+                  : {
+                      kind: 'response',
+                      status: 200,
+                      mediaType: 'application/json',
+                      body: '{"data":{"token":"synthetic-token"}}',
+                    },
+            },
+          ],
+        },
+      }}
+      layout={layout}
       pageId={pageId}
       navigate={navigate}
       fail={fail}
@@ -121,11 +142,16 @@ it('never mounts a protected page before authorization, retains the app across n
   expect(app.store.get('user')).toEqual({ name: 'fixture' });
   act(() => app.auth.clear());
   expect(navigate).toHaveBeenLastCalledWith('page_login');
-  frame.rerender(view('page_home', { values: { user: { name: 'simulation' } } }));
+  frame.rerender(view('page_login', 'mock'));
   expect(app.status).toBe('disposed');
-  await waitFor(() => expect(mounted.mock.calls.at(-1)?.[0]).toBe('page_home'));
+  await waitFor(() => expect(mounted.mock.calls.at(-1)?.[1]).not.toBe(app));
   const second: OrigamixApp = mounted.mock.calls.at(-1)![1];
-  expect(second.store.get('user')).toEqual({ name: 'simulation' });
+  expect(second.auth.isAuthenticated()).toBe(false);
+  await act(async () => {
+    await second.apiRequest('login', { body: { user: 'alice' } });
+  });
+  expect(second.auth.isAuthenticated()).toBe(true);
+  expect(request).toHaveBeenCalledTimes(1);
   expect(fail).not.toHaveBeenCalled();
   frame.unmount();
   expect(second.status).toBe('disposed');

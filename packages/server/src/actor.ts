@@ -22,7 +22,7 @@ export type ProjectAccessPolicy = (input: {
 
 export type ApiAssetPolicy = (input: {
   actor: Actor;
-  action: 'create' | 'read' | 'edit' | 'install' | 'archive' | 'detach';
+  action: 'create' | 'read' | 'edit' | 'install' | 'archive' | 'detach' | 'export';
   asset: { id: string; workspaceId: string; createdBy: string };
   transaction: Parameters<ProjectAccessPolicy>[0]['transaction'];
 }) => boolean | Promise<boolean>;

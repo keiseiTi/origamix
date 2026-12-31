@@ -23,6 +23,18 @@ const index = (snapshot: ApiSnapshot) => {
   return entries;
 };
 
+export const compareFacts = (a: Facts, b: Facts) => {
+  const changes: { impact: Impact; pointer: string }[] = [];
+  for (const impact of ['description', 'call', 'reauthorize'] as const) {
+    const keys = new Set([...a[impact].keys(), ...b[impact].keys()]);
+    for (const pointer of keys) {
+      if (!equalJson(a[impact].get(pointer), b[impact].get(pointer)))
+        changes.push({ impact, pointer });
+    }
+  }
+  return changes;
+};
+
 // Match installed IDs, never a guessed URL. Report all affected locations, including error branches.
 export const compareApiSnapshots = (before: ApiSnapshot, after: ApiSnapshot) => {
   if (before.projectId !== after.projectId)
@@ -37,13 +49,7 @@ export const compareApiSnapshots = (before: ApiSnapshot, after: ApiSnapshot) => 
       changes.push({ apiId, impact: 'call', pointer: '/operations' });
       continue;
     }
-    for (const impact of ['description', 'call', 'reauthorize'] as const) {
-      const keys = new Set([...a[impact].keys(), ...b[impact].keys()]);
-      for (const pointer of keys) {
-        if (!equalJson(a[impact].get(pointer), b[impact].get(pointer)))
-          changes.push({ apiId, impact, pointer });
-      }
-    }
+    for (const change of compareFacts(a, b)) changes.push({ apiId, ...change });
   }
   return changes;
 };

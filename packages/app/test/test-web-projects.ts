@@ -261,6 +261,8 @@ try {
   );
   process.stdout.write(browser.stdout);
   assert.deepEqual(pages, [1, 2]);
+  for (const content of Object.values(unzipSync(await readFile(archive))))
+    assert.ok(!Buffer.from(content).includes('SCENE_ONLY_05'), '场景标记不能进入源码包');
   const extracted = join(stateDirectory, 'extracted');
   await mkdir(extracted);
   await promisify(execFile)('unzip', ['-q', archive, '-d', extracted]);
@@ -328,6 +330,13 @@ try {
   await host.close();
   host = undefined;
   await verifyStandaloneProject(extracted, join(stateDirectory, 'archives'));
+  const assets = join(extracted, 'dist/assets');
+  const scripts = (await readdir(assets)).filter((file) => file.endsWith('.js'));
+  assert.ok(scripts.length > 0);
+  for (const file of scripts) {
+    const script = await readFile(join(assets, file), 'utf8');
+    assert.doesNotMatch(script, /SCENE_ONLY_05|synthetic-token/, file);
+  }
   const deployed = await preview({
     root: extracted,
     configFile: false,

@@ -93,7 +93,6 @@ const pageRef = (
   persistence: {
     manifest: project.manifest,
     apiSnapshot: () => new WebProjectRepository(connection).apiSnapshot(project.row.id),
-    apiDocument: () => new WebProjectRepository(connection).apiDocument(project.row.id),
     store,
   },
 });
@@ -231,7 +230,6 @@ export class WebProjectService {
               );
             return readExportPage(pageRef(connection, project, page, store));
           },
-          await repository.apiDocument(projectId),
           await repository.apiSnapshot(projectId),
         );
       },
@@ -483,8 +481,7 @@ export class WebProjectService {
         if (next.changed) {
           checkApplicationApis(
             next.manifest,
-            (await compileProjectApi(await repository.apiSnapshot(input.projectId))) ??
-              (await repository.apiDocument(input.projectId)),
+            await compileProjectApi(await repository.apiSnapshot(input.projectId)),
           );
           await checkVariableChanges(manifest, next.manifest, ({ pageId }) =>
             pageRef(connection, project, findPage(project, pageId)),

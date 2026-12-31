@@ -4,7 +4,7 @@ import {
   checkPageAssets,
   deliveryEnvironments,
 } from '../projects/shared/project-assets';
-import { readDesktopSnapshot, loadApi } from '../projects/desktop/load-project-api';
+import { readDesktopSnapshot } from '../projects/desktop/load-project-api';
 import { isFileSchemaPage } from './schema-contracts';
 import { ProjectManifestStore } from '../projects/desktop/project-manifest-store';
 import { requireCompatibleSchema } from './schema-compatibility';
@@ -17,7 +17,9 @@ import type { SchemaPageRef } from './schema-contracts';
 import { validateWritableSchema } from './validation/schema-validation';
 
 export const validateDelivery = async (page: SchemaPageRef, schema: OrigamixPageSchema) => {
-  await validateWritableSchema(page, schema, new Set(Object.keys(schema.flows)), undefined, true);
+  await validateWritableSchema(page, schema, new Set(Object.keys(schema.flows)), {
+    delivery: true,
+  });
 };
 
 // Inspect retained data without initializing a draft for an unopened file.
@@ -33,12 +35,8 @@ export const inspectDeliveryState = async (
       isFileSchemaPage(page) && manifest
         ? await readDesktopSnapshot(page.projectPath, manifest.projectId)
         : await page.persistence?.apiSnapshot?.();
-    const api =
-      (await compileProjectApi(snapshot)) ??
-      (isFileSchemaPage(page) && manifest
-        ? (await loadApi(page.projectPath, manifest.projectId)).document
-        : await page.persistence?.apiDocument?.());
-    if (manifest && api) {
+    const api = await compileProjectApi(snapshot);
+    if (manifest) {
       const refs = checkApplicationApis(manifest, api);
       const slug = manifest.pages.find((p) => p.pageId === page.pageId)?.slug ?? page.pageId;
       checkPageAssets(manifest, api, working.schema, slug, refs);

@@ -22,3 +22,13 @@ const issues = checkApiBindings(preview.bindings, usages);
 [引用与摘要](src/dependencies.ts)处理本地引用和递归。[参数](src/parameters.ts)合并路径与操作定义。[正文与响应](src/media.ts)逐个检查媒体类型。[字段](src/fields.ts)只展开对象路径，在数组和递归边界停止。
 
 工作区直接使用 TypeScript 入口。先在仓库根目录执行 `pnpm --filter @origamix/shared build`，再执行 `pnpm --filter @origamix/api-core test`。`pnpm check` 另行验证浏览器构建、依赖边界和两个宿主的一致性。
+
+## 响应样例
+
+`responseSamples(document, pointer)` 按操作定位响应。`generate('example', 200, 'application/json')` 读取规范示例，将来源换成 `'model'` 可按模型生成。调用 `check(outcome)` 复核状态码、媒体类型与常用结构约束。场景存储和敏感值检查由服务端负责，运行应用无需引入这个包。
+
+## 导入与导出
+
+`planImport(service, text, sourceName)` 比较已接受来源、本地编辑和传入内容。`mergeImport(service, change)` 按明确选择合并，复核未选择操作的依赖。服务端负责稳定标识和提交确认。相同方法、路径在不同服务中彼此独立。
+
+`convertDocument(document, options)` 生成目标版本与损失提示。目标无法表达时抛出带位置的错误。`serializeDocument(document, format)` 输出 JSON 或 YAML 并回读核对。服务端另用独立校验器复核，原生资产包的授权、场景和身份重建留在服务端。

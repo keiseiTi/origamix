@@ -1,7 +1,10 @@
 import { it, expect, vi } from 'vitest';
 import { patientApi, patientDetail } from '../../fixtures/patients';
 import { projectApiTools, summarizeApi } from '@/agent/tools/project-api';
-import { assertApiDependencies, assertApiBindings } from '@/schema/validation/schema-validation';
+import { apiCallIssue } from '@origamix/shared';
+import { compileInstallation } from '@origamix/api-core';
+import { patientInstallation } from '../../fixtures/api-center/delivery';
+import { assertApiDependencies, apiDependencies } from '@/schema/validation/schema-validation';
 
 it('searches only the current catalog and reads patient contracts without sending traffic', async () => {
   const catalog = patientApi('project_test');
@@ -39,42 +42,36 @@ it('searches only the current catalog and reads patient contracts without sendin
     network.mockRestore();
   }
 });
-it('checks the final dependency set, ignoring edits to other APIs and catalog metadata', () => {
-  const initial = patientApi('project_test');
-  const next = structuredClone(initial);
-  next.revision++;
-  next.operations.find((o) => o.apiId === 'detail')!.method = 'POST';
-  expect(() => assertApiDependencies(initial, next, ['list'])).not.toThrow();
-  next.operations.find((o) => o.apiId === 'list')!.requestSchema = {
-    type: 'object',
-    required: ['pageSize'],
-  };
-  expect(() => assertApiDependencies(initial, next, ['list'])).toThrow('API_CONTRACT_CHANGED');
-  expect(() => assertApiDependencies(initial, next, ['login'])).not.toThrow();
-  next.services.find((s) => s.serviceId === 'users')!.responsePolicy = { dataPath: 'payload' };
-  expect(() => assertApiDependencies(initial, next, ['login'])).toThrow('API_CONTRACT_CHANGED');
+const installation = () => patientInstallation({ ...patientApi('project_test'), revision: 1 });
+
+it('checks only referenced contracts and their service policies', async () => {
+  const snapshot = await installation();
+  const initial = apiDependencies(snapshot);
+  const check = (id: string) => assertApiDependencies(initial, apiDependencies(snapshot), [id]);
+  snapshot.revision++;
+  snapshot.services
+    .flatMap((s) => s.operations)
+    .find((op) => op.apiId === 'detail')!.contractDigest = 'a'.repeat(64);
+  expect(() => check('list')).not.toThrow();
+  expect(() => check('detail')).toThrow('API_CONTRACT_CHANGED');
+  snapshot.services.find((s) => s.serviceId === 'users')!.responsePolicy = { dataPath: '/payload' };
+  expect(() => check('login')).toThrow('API_CONTRACT_CHANGED');
+  expect(() => check('list')).not.toThrow();
 });
 
-it('checks required path, query and body bindings before an Agent submits its flow', () => {
-  const ops = patientApi('project_test').operations;
-  const detail = ops.find((o) => o.apiId === 'detail')!;
-  expect(() => assertApiBindings(detail, { apiId: 'detail' }, '/detail')).toThrow('path.id');
-  expect(() => assertApiBindings(detail, patientDetail, '/detail')).not.toThrow();
-  const edit = ops.find((o) => o.apiId === 'edit')!;
-  edit.requestSchema = {
-    type: 'object',
-    required: ['body'],
-    properties: { query: { required: ['page'] }, body: { required: ['name'] } },
-  };
+it('checks required path, query and body bindings before an Agent submits its flow', async () => {
+  const { bindings } = await compileInstallation(await installation());
+  const check = (props: unknown) =>
+    apiCallIssue(props, { scope: 'page', flowId: 'flow', nodeId: 'call' }, bindings);
+  expect(check({ apiId: 'detail' })?.pointer).toContain('pathParams');
+  expect(check(patientDetail)).toBeNull();
+  const edit = bindings.operations.find((op) => op.apiId === 'edit')!;
+  edit.parameters.push({ in: 'query', name: 'page', type: 'integer', required: true });
   const request = { ...patientDetail, apiId: 'edit' };
-  expect(() => assertApiBindings(edit, request, '/edit')).toThrow('query.page');
-  const withPage = { ...request, queryParams: { page: { type: 'number' as const, value: 1 } } };
-  expect(() => assertApiBindings(edit, withPage, '/edit')).toThrow('缺少必填参数 body');
-  expect(() =>
-    assertApiBindings(
-      edit,
-      { ...withPage, bodyFields: { name: { type: 'string', value: 'name' } } },
-      '/edit',
-    ),
-  ).not.toThrow();
+  expect(check(request)?.pointer).toContain('queryParams');
+  const withPage = { ...request, queryParams: { page: { type: 'number', value: 1 } } };
+  expect(check(withPage)?.code).toBe('MISSING_INPUT');
+  expect(
+    check({ ...withPage, bodyFields: { name: { type: 'string', value: 'name' } } }),
+  ).toBeNull();
 });

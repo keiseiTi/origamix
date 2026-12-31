@@ -33,13 +33,37 @@ const service = {
   models: Type.Array(model),
 };
 
+export const serviceLayout = {
+  folders: Type.Array(name, { uniqueItems: true, maxItems: 200 }),
+  environments: Type.Array(
+    Type.Object({ name, baseUrl: Type.String({ minLength: 1, maxLength: 2048 }) }, strict),
+    { maxItems: 50 },
+  ),
+};
+const sourceOperation = Type.Object(
+  {
+    ...operation.properties,
+    folder: Type.String({ maxLength: 200 }),
+    origin: Type.Optional(
+      Type.Object({ name, pointer, digest, operationId: Type.Optional(name) }, strict),
+    ),
+  },
+  strict,
+);
+
 export const ApiCenterProjectSchema = Type.Object(
   {
     version: Type.Literal(1),
     ...identity,
     revision,
     name,
-    services: Type.Array(Type.Object(service, strict), { minItems: 1 }),
+    services: Type.Array(
+      Type.Object(
+        { ...service, ...serviceLayout, operations: Type.Array(sourceOperation) },
+        strict,
+      ),
+      { minItems: 1, maxItems: 50 },
+    ),
   },
   strict,
 );
@@ -60,13 +84,34 @@ export const ApiScenarioSchema = Type.Object(
       Type.Object(
         {
           kind: Type.Literal('response'),
-          status: Type.Integer({ minimum: 100, maximum: 599 }),
+          status: Type.Integer({ minimum: 200, maximum: 599 }),
           mediaType: Type.Optional(mediaType),
-          body: Type.Optional(Type.String({ maxLength: 1048576 })),
+          body: Type.Optional(Type.String({ maxLength: 65536 })),
+          headers: Type.Optional(
+            Type.Array(
+              Type.Object(
+                {
+                  name: Type.String({ pattern: '^[A-Za-z][A-Za-z0-9-]{0,63}$' }),
+                  value: Type.String({ maxLength: 512, pattern: '^[ -~]*$' }),
+                },
+                strict,
+              ),
+              { maxItems: 16 },
+            ),
+          ),
         },
         strict,
       ),
-      Type.Object({ kind: Type.Union([Type.Literal('timeout'), Type.Literal('network')]) }, strict),
+      Type.Object(
+        {
+          kind: Type.Union([
+            Type.Literal('timeout'),
+            Type.Literal('network'),
+            Type.Literal('cancelled'),
+          ]),
+        },
+        strict,
+      ),
     ]),
   },
   strict,
@@ -118,7 +163,21 @@ export const ApiSnapshotSchema = Type.Object(
         {
           ...service,
           ...target,
-          source: Type.Optional(Type.Object({ ...identity, serviceId: id, revision }, strict)),
+          // Selection removes source-only metadata, so its digest can differ from the installed operation.
+          source: Type.Optional(
+            Type.Object(
+              {
+                ...identity,
+                serviceId: id,
+                revision,
+                contracts: Type.Array(
+                  Type.Object({ operationKey: id, contractDigest: digest }, strict),
+                  { minItems: 1 },
+                ),
+              },
+              strict,
+            ),
+          ),
           operations: Type.Array(Type.Object({ ...operation.properties, apiId: id }, strict), {
             minItems: 1,
           }),

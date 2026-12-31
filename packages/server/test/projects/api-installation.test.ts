@@ -45,7 +45,14 @@ it('installs different operations in two applications, recovers receipts and det
       '/health': { get: { responses: { '204': { description: '正常' } } } },
     },
   };
-  const change = { kind: 'import', apiProjectId, revision: 1, text: JSON.stringify(spec) } as const;
+  const change = {
+    kind: 'import',
+    serviceId: 'main',
+    sourceName: 'patients',
+    apiProjectId,
+    revision: 1,
+    text: JSON.stringify(spec),
+  } as const;
   const preview = await center.preview(change);
   expect(preview.operations).toHaveLength(2);
   await expect(
@@ -93,7 +100,87 @@ it('installs different operations in two applications, recovers receipts and det
   expect(second.services[0].models).toEqual([]);
   expect(JSON.stringify(second)).not.toContain('Patient');
   expect(first.services[0].operations[0].apiId).not.toBe(second.services[0].operations[0].apiId);
-  await save({ kind: 'archive', apiProjectId, revision: 2 });
+  const scope = {
+    apiProjectId,
+    serviceId: project.services[0].serviceId,
+    operationKey: list.operationKey,
+  };
+  const previewScope = {
+    ...scope,
+    application: {
+      projectId: a.id,
+      snapshotId: first.snapshotId,
+      apiId: first.services[0].operations[0].apiId,
+    },
+  };
+  const edit = {
+    ...scope,
+    contractDigest: list.contractDigest,
+    requestId: randomUUID(),
+    value: {
+      name: '空列表',
+      outcome: {
+        kind: 'response' as const,
+        status: 200,
+        mediaType: 'application/json',
+        body: JSON.stringify({ data: { records: [], total: 0 } }),
+      },
+    },
+  };
+  for (const data of [
+    { records: [], total: 'invalid' },
+    { records: [{ name: '张三', id: 7 }], total: 1 },
+    { records: [], total: 0, token: 'secret' },
+  ]) {
+    await expect(
+      center.editScenario({
+        ...edit,
+        value: {
+          ...edit.value,
+          outcome: { ...edit.value.outcome, body: JSON.stringify({ data }) },
+        },
+      }),
+    ).rejects.toMatchObject({ statusCode: 422 });
+  }
+  const saved = await center.editScenario(edit);
+  expect(await center.editScenario(edit)).toEqual(saved);
+  const target = { scenarioId: saved.id, revision: 1 };
+  expect(await center.scenario({ ...previewScope, ...target })).toMatchObject(edit.value);
+  await expect(
+    center.scenarios({
+      ...previewScope,
+      application: { ...previewScope.application, projectId: b.id },
+    }),
+  ).rejects.toMatchObject({ statusCode: 409 });
+  const update = {
+    ...edit,
+    target,
+    value: { name: '超时', outcome: { kind: 'timeout' as const } },
+  };
+  await center.editScenario({ ...update, requestId: randomUUID() });
+  await expect(center.editScenario({ ...update, requestId: randomUUID() })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  expect(await center.installed(a.id)).toEqual(first);
+  expect((await center.read(apiProjectId)).project.revision).toBe(2);
+  const next = { ...spec, paths: { ...spec.paths, ...patientSpec(2).paths } };
+  await save({ ...change, revision: 2, text: JSON.stringify(next) });
+  expect(await center.scenarios(scope)).toMatchObject([
+    { name: '超时', valid: false, revision: 2 },
+  ]);
+  await expect(center.scenario({ ...previewScope, ...target, revision: 2 })).rejects.toMatchObject({
+    statusCode: 409,
+  });
+  const latest = (await center.read(apiProjectId)).project.services[0].operations[0];
+  await center.editScenario({
+    ...edit,
+    requestId: randomUUID(),
+    contractDigest: latest.contractDigest,
+    target: { ...target, revision: 2 },
+    value: null,
+  });
+  expect(await center.scenarios(scope)).toEqual([]);
+  await save({ kind: 'archive', apiProjectId, revision: 3 });
   await expect(
     center.preview({
       ...install(b.id, list.operationKey),

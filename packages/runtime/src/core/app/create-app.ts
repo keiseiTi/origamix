@@ -7,17 +7,15 @@ import { createEngine } from '../engine';
 import { withFlowEngine } from '../flow';
 import { logicNodes } from '../logic-nodes';
 import { createAppStore } from './store';
-import { createRequestClient, type RequestOptions } from './client';
+import { createRequestClient, type RequestClient, type RequestOptions } from './client';
 
 export const createOrigamixApp = (
   input: ApplicationConfig = defaultApplicationConfig(),
-  options: RequestOptions & {
-    preview?: { workbenchOrigin: string; simulateLogin: boolean };
-  } = {},
+  options: RequestOptions | { client: RequestClient } = {},
 ) => {
   const config = structuredClone(input);
-  const client = createRequestClient(config, options);
-  const { signal, auth, simulateLogin } = client;
+  const client = 'client' in options ? options.client : createRequestClient(config, options);
+  const { signal, auth } = client;
   const store = createAppStore(config.variables, signal);
   let status: 'created' | 'initializing' | 'ready' | 'error' = 'created';
   let pending: Promise<void> | undefined;
@@ -65,7 +63,6 @@ export const createOrigamixApp = (
       .then(run)
       .then(() => {
         signal.throwIfAborted();
-        if (options.preview?.simulateLogin && config.auth.enabled) simulateLogin();
         status = 'ready';
       })
       .catch((error: unknown) => {

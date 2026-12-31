@@ -40,6 +40,7 @@ export const usePreviewChannel = ({
   const [frameKey, setFrameKey] = useState<string | null>(active ? '' : null);
   if (active && frameKey === null) setFrameKey('');
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [setup, setSetup] = useState<PagePreviewSnapshot>();
   const [observation, setObservation] = useState<ObservationLog>({ records: [], dropped: 0 });
   const [renderDiagnostics, setRenderDiagnostics] = useState<PagePreviewReport['diagnostics']>([]);
   const [displayedSnapshot, setDisplayedSnapshot] = useState<PagePreviewSnapshot | null>(null);
@@ -86,6 +87,14 @@ export const usePreviewChannel = ({
   const replaceSnapshot = useCallback(
     (next: PagePreviewSnapshot): void => {
       const hasRetainedSnapshot = currentSnapshot.current !== null;
+      if ((next.api || next.application) && !next.requests) {
+        currentSnapshot.current = null;
+        closePreviewPort(snapshotPort);
+        setDisplayedSnapshot(null);
+        setSetup(next);
+        return;
+      }
+      setSetup(undefined);
       currentSnapshot.current = next;
       reportSequence.current = 0;
       setObservation({ records: [], dropped: 0 });
@@ -150,7 +159,11 @@ export const usePreviewChannel = ({
           equalJson(retained.stack, next.stack)
         ) {
           // Keep the runtime alive while updating the revision used for reports.
-          currentSnapshot.current = { ...next, snapshotId: retained.snapshotId };
+          currentSnapshot.current = {
+            ...next,
+            requests: retained.requests,
+            snapshotId: retained.snapshotId,
+          };
           return;
         }
         replaceSnapshot(next);
@@ -233,7 +246,15 @@ export const usePreviewChannel = ({
   }, [pageId, projectId, publishSnapshot, reportRender]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      if (currentSnapshot.current?.requests) {
+        closePreviewPort(snapshotPort);
+        currentSnapshot.current = null;
+        setFrameKey(null);
+        setDisplayedSnapshot(null);
+      }
+      return;
+    }
     const initial = window.setTimeout(() => void syncPreview(), 0);
     return () => {
       window.clearTimeout(initial);
@@ -261,6 +282,12 @@ export const usePreviewChannel = ({
   };
   return {
     frameKey,
+    setup,
+    start: (requests: NonNullable<PagePreviewSnapshot['requests']>) => {
+      if (!setup) return;
+      setFrameKey(setup.snapshotId);
+      replaceSnapshot({ ...setup, requests });
+    },
     attachFrame,
     previewUrl,
     refresh,

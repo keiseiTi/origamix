@@ -168,7 +168,6 @@ export const createTransport = (
     signal,
     epoch: () => generation,
     auth: session,
-    simulateLogin: () => change('', true),
     resolveURL: (path: string) => resolveRequestURL(path, base),
     timeout: request.timeout,
     send,

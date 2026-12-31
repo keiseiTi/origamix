@@ -1,4 +1,4 @@
-import { ApiExecutionManifestSchema } from '../api-center/contracts.ts';
+import { ApiExecutionManifestSchema, ApiScenarioSchema } from '../api-center/contracts.ts';
 import { isApiExecutionManifest } from '../api-center/projections.ts';
 import { ApplicationConfigSchema } from '../project/application.ts';
 import { MaterialPackageSchema } from '../material/package.ts';
@@ -13,8 +13,28 @@ import { PreviewRenderDiagnosticSchema } from './preview-message.ts';
 const strict = { additionalProperties: false } as const;
 const snapshotId = Type.String({ minLength: 1, maxLength: 128 });
 
+const operation = ApiExecutionManifestSchema.properties.operations.items.properties;
+const previewRequests = Type.Object(
+  {
+    mode: Type.Union([Type.Literal('real'), Type.Literal('mock'), Type.Literal('mixed')]),
+    routes: Type.Array(
+      Type.Object(
+        {
+          apiId: operation.apiId,
+          contractDigest: operation.contractDigest,
+          target: Type.Union([Type.Literal('http'), ApiScenarioSchema.properties.outcome]),
+        },
+        strict,
+      ),
+      { maxItems: 500 },
+    ),
+  },
+  strict,
+);
+
 export const PagePreviewSnapshotSchema = Type.Object(
   {
+    requests: Type.Optional(previewRequests),
     api: Type.Optional(ApiExecutionManifestSchema),
     environmentId: Type.Optional(Type.String({ maxLength: 64 })),
     application: Type.Optional(ApplicationConfigSchema),

@@ -1,10 +1,5 @@
 import type { DiagnosticLogger } from '../logging/logger';
-import type {
-  OrigamixPageSchema,
-  ProjectManifest,
-  ApiSnapshot,
-  ProjectApiDocument,
-} from '@origamix/shared';
+import type { OrigamixPageSchema, ProjectManifest, ApiSnapshot } from '@origamix/shared';
 import type { RevisionCommitOptions } from './revision-commit';
 import type { WorkingSchemaPageRef, SchemaStorage } from './schema-storage';
 
@@ -20,7 +15,7 @@ export interface AgentWorkingCommitInput {
 }
 export interface WorkingDraftWriteOptions extends Pick<SchemaWriteOptions, 'beforeWrite'> {
   validateCandidate?: (schema: OrigamixPageSchema) => void | Promise<void>;
-  apiBaseline?: ProjectApiDocument;
+  apiDependencies?: ReadonlyMap<string, string>;
   agentCommit?: AgentWorkingCommitInput;
   diagnostics?: { logger?: DiagnosticLogger; requestId?: string };
   /** Test hook for deterministic interruption at a durable Agent write boundary. */
@@ -28,7 +23,6 @@ export interface WorkingDraftWriteOptions extends Pick<SchemaWriteOptions, 'befo
 }
 export interface SchemaPersistence {
   apiSnapshot?: () => Promise<ApiSnapshot | undefined>;
-  apiDocument?: () => Promise<ProjectApiDocument>;
   store: SchemaStorage;
   manifest: ProjectManifest;
 }

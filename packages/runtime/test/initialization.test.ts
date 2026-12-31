@@ -126,17 +126,17 @@ it('cancels initialization even when an async handler does not settle', async ()
   expect(app.status).toBe('disposed');
 });
 
-it('isolates simulated sessions and excludes workbench requests and browser credentials', async () => {
+it('isolates preview sessions and excludes workbench requests and browser credentials', async () => {
   const config = defaultApplicationConfig();
   config.auth.enabled = true;
   config.request.baseURL = 'https://api.example.test/';
   config.request.credentials = 'include';
-  const preview = { workbenchOrigin: 'https://workbench.example.test', simulateLogin: true };
+  const preview = { workbenchOrigin: 'https://workbench.example.test' };
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 401 }));
   vi.stubGlobal('fetch', send);
   const app = createOrigamixApp(config, { preview });
   await app.initialize();
-  expect(app.auth.isAuthenticated()).toBe(true);
+  expect(app.auth.isAuthenticated()).toBe(false);
   await expect(app.request(preview.workbenchOrigin + '/data')).rejects.toThrow('工作台');
   expect(send).not.toHaveBeenCalled();
   await app.request('/profile', { credentials: 'include' });
@@ -144,7 +144,7 @@ it('isolates simulated sessions and excludes workbench requests and browser cred
   expect(new Headers(send.mock.calls[0]![1]!.headers).has('Authorization')).toBe(false);
   expect(app.auth.isAuthenticated()).toBe(false);
   app.dispose();
-  const next = createOrigamixApp(config, { preview: { ...preview, simulateLogin: false } });
+  const next = createOrigamixApp(config, { preview });
   await next.initialize();
   expect(next.auth.isAuthenticated()).toBe(false);
   next.dispose();

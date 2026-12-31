@@ -13,7 +13,6 @@ import {
   type ClarificationCandidate,
   type PageAgentOutcome,
   getAgentElementLabel,
-  type ProjectApiDocument,
   type ClarificationResult,
 } from '@origamix/shared';
 
@@ -40,7 +39,7 @@ export interface CompletePageRunToolScope {
   projectId: string;
   pageId?: string;
   baseWorkingVersion: number;
-  apiBaseline?: ProjectApiDocument;
+  apiDependencies?: ReadonlyMap<string, string>;
   maxSchemaBytes: number;
   maxOperationBytes?: number;
   maxRepairAttempts: number;
@@ -316,7 +315,7 @@ export const createCompletePageRunTool = (
         { baseWorkingVersion: scope.baseWorkingVersion, operations: workspace ? [] : operations },
         {
           diagnostics: { logger: dependencies.logger },
-          apiBaseline: scope.apiBaseline,
+          apiDependencies: scope.apiDependencies,
           validateCandidate: (candidate) => {
             if (Buffer.byteLength(JSON.stringify(candidate), 'utf8') > scope.maxSchemaBytes)
               throw new AgentEngineError('BUDGET_EXCEEDED', '最终 Schema 大小超过本次运行预算');

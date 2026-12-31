@@ -84,14 +84,20 @@ export const inspectApiDocument = (document: JsonObject) => {
     if (!path.startsWith('/')) continue;
 
     const at = child('/paths', path);
-    if (!isObject(item)) throw new ApiDocumentError(at, '路径定义必须是对象');
+    if (!isObject(item)) {
+      diagnostics.push(new ApiDocumentError(at, '路径定义必须是对象'));
+      continue;
+    }
     const pathItem = item;
     if ('$ref' in pathItem) {
       diagnostics.push(new ApiDocumentError(at + '/$ref', '当前导入范围需要内联路径定义'));
       continue;
     }
     const add = (method: string, pointer: string, value: unknown) => {
-      if (!isObject(value)) throw new ApiDocumentError(pointer, '操作必须是对象');
+      if (!isObject(value)) {
+        diagnostics.push(new ApiDocumentError(pointer, '操作必须是对象'));
+        return;
+      }
       operations.set(pointer, { method, path, pointer, pathItem, definition: value });
     };
     for (const key of methods) {

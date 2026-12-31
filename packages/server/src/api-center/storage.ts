@@ -1,10 +1,13 @@
 import {
   ApiCenterProjectSchema,
   ApiSnapshotSchema,
+  ApiScenarioSchema,
+  type ApiScenario,
   type ApiCenterProject,
   type ApiCenterResponse,
   type ApiSnapshot,
 } from '@origamix/shared';
+import { checkLayout } from './edit-service';
 import { inspectApiDocument } from '@origamix/api-core';
 import { Type } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
@@ -15,6 +18,7 @@ export type Receipt = ApiCenterResponse['saved'];
 export type HistoryEntry = { actor: string; digest: string; receipt: Receipt };
 export type Source = {
   createdBy: string;
+  scenarios: ApiScenario[];
   project: ApiCenterProject;
   archived: boolean;
   history: HistoryEntry[];
@@ -52,7 +56,13 @@ const history = Type.Array(
   ),
 );
 const sourceSchema = Type.Object(
-  { project: ApiCenterProjectSchema, createdBy: Type.String(), archived: Type.Boolean(), history },
+  {
+    scenarios: Type.Array(ApiScenarioSchema),
+    project: ApiCenterProjectSchema,
+    createdBy: Type.String(),
+    archived: Type.Boolean(),
+    history,
+  },
   strict,
 );
 const installationSchema = Type.Object({ snapshot: ApiSnapshotSchema, history }, strict);
@@ -88,9 +98,20 @@ export const readSource = (text: string, id: string, workspaceId: string): Sourc
   if (
     !Check(sourceSchema, source) ||
     source.project.apiProjectId !== id ||
-    source.project.workspaceId !== workspaceId
+    source.project.workspaceId !== workspaceId ||
+    source.scenarios.some((item) => item.workspaceId !== workspaceId || item.apiProjectId !== id)
   )
     throw invalid('API 项目格式或身份不匹配');
+  const keys = new Set<string>();
+  for (const service of source.project.services) {
+    checkLayout(service);
+    if (keys.has(service.serviceId)) throw invalid('服务标识重复');
+    keys.add(service.serviceId);
+    for (const op of service.operations) {
+      if (keys.has(op.operationKey)) throw invalid('操作标识重复');
+      keys.add(op.operationKey);
+    }
+  }
   checkPointers(source.project);
   return source;
 };

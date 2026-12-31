@@ -5,7 +5,7 @@ import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState, useEffect } from 'react';
 
 import { Link } from 'react-router';
-import { Folder, File, LogIn, Plus, Cable, Braces } from 'lucide-react';
+import { Folder, File, LogIn, Plus, Cable } from 'lucide-react';
 
 import { Button } from '@origamix/ui';
 import { projectTabId, type ProjectItem } from '@/store/workspace';
@@ -17,7 +17,6 @@ interface ProjectNavigationProps {
   onCreatePage: (projectId: string) => void;
   onSelectPage: (pageId: string) => void;
   onLifecycle: (target: LifecycleTarget) => void;
-  onOpenApi: (project: ProjectItem) => void;
   onExport?: (project: ProjectItem) => void;
 }
 
@@ -28,7 +27,6 @@ const ProjectNavigationRow = ({
   onDuplicatePage,
   onSelectPage,
   onLifecycle,
-  onOpenApi,
   onExport,
 }: ProjectNavigationProps & {
   project: ProjectItem;
@@ -150,14 +148,6 @@ const ProjectNavigationRow = ({
             <Cable size={14} />
             项目接口
           </Button>
-          <Button
-            variant='ghost'
-            className='ml-2.5 h-8 justify-start gap-2 text-muted-foreground'
-            aria-label={project.name + ' 接口调试'}
-            onClick={() => onOpenApi(project)}
-          >
-            <Braces size={14} /> 接口调试
-          </Button>
         </>
       )}
       {project.pages.map((page) => {
@@ -217,7 +207,6 @@ export const ProjectNavigation = ({
   onDuplicatePage,
   onSelectPage,
   onLifecycle,
-  onOpenApi,
   onExport,
 }: ProjectNavigationProps): React.JSX.Element => {
   const { useWorkspaceStore, useWorkbenchStore } = useWorkbench();
@@ -234,7 +223,6 @@ export const ProjectNavigation = ({
           onDuplicatePage={onDuplicatePage}
           onSelectPage={onSelectPage}
           onLifecycle={onLifecycle}
-          onOpenApi={onOpenApi}
           onExport={onExport}
         />
       ))}

@@ -1,9 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
+import { useBackendServices } from '@/services/context';
+import { errorMessage } from '@/lib/error-message';
+import { createPreviewClient, modes, type RequestPlan } from '@/preview/request-session';
+import { RequestSetup } from '../preview/request-setup';
+import type {
+  ApiChangeRequest,
+  ApiExecutionManifest,
+  ApiSnapshot,
+  ApplicationConfig,
+} from '@origamix/shared';
 import type { RequestClient } from '@origamix/runtime';
 import { DebugRequest } from '../api-center/debug';
 import { Button } from '@origamix/ui';
-import type { ApiChangeRequest, ApiSnapshot } from '@origamix/shared';
-import { inspectApiDocument } from '@origamix/api-core';
+import { compileInstallation, inspectApiDocument } from '@origamix/api-core';
 
 type Props = {
   snapshot: ApiSnapshot | null;
@@ -11,14 +20,30 @@ type Props = {
   preview: (change: ApiChangeRequest) => void;
 };
 export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
-  const sessionRef = useRef<RequestClient | undefined>(undefined);
-  useEffect(
-    () => () => {
-      sessionRef.current?.dispose();
-      sessionRef.current = undefined;
-    },
-    [snapshot],
-  );
+  const { projectsService } = useBackendServices();
+  const [session, setSession] = useState<{ client: RequestClient; plan: RequestPlan }>();
+  const [setup, setSetup] = useState<{
+    api: ApiExecutionManifest;
+    application?: ApplicationConfig;
+  }>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => session?.client.dispose(), [session]);
+  const configure = async () => {
+    if (!snapshot) return;
+    setSession(undefined);
+    setBusy(true);
+    setError('');
+    try {
+      const { manifest } = await compileInstallation(snapshot);
+      const { application } = await projectsService.settings(snapshot.projectId);
+      setSetup({ api: manifest, application });
+    } catch (reason) {
+      setError(errorMessage(reason, '无法准备调试'));
+    } finally {
+      setBusy(false);
+    }
+  };
   if (!snapshot?.services.length)
     return (
       <p className='py-10 text-center text-sm text-muted-foreground'>
@@ -28,6 +53,33 @@ export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
   return (
     <section className='space-y-4'>
       <h2 className='font-semibold'>已安装的服务 · 修订 {snapshot.revision}</h2>
+      {error && (
+        <p role='alert' className='text-destructive'>
+          {error}
+        </p>
+      )}
+      {setup ? (
+        <RequestSetup
+          scope='debug'
+          snapshot={{ api: setup.api, environmentId: 'preview' }}
+          application={setup.application}
+          start={(plan) => {
+            // Never initialize application code in the trusted workbench.
+            const client = createPreviewClient(
+              setup.application,
+              { api: setup.api, requests: plan, environmentId: 'preview' },
+              location.origin,
+            );
+            setSession({ client, plan });
+            setSetup(undefined);
+          }}
+          cancel={() => setSetup(undefined)}
+        />
+      ) : (
+        <Button variant='outline' disabled={busy} onClick={() => void configure()}>
+          {session ? '切换调试方式 · ' + modes[session.plan.mode] : '配置调试会话'}
+        </Button>
+      )}
       {snapshot.services.map((service) => {
         const { operations } = inspectApiDocument(service.document);
         return (
@@ -66,7 +118,7 @@ export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
                 >
                   <strong>{op?.method}</strong>
                   {op?.path ?? pointer}
-                  {op && (
+                  {op && session && (
                     <div className='w-full font-sans'>
                       <DebugRequest
                         doc={snapshot}
@@ -76,7 +128,10 @@ export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
                           path: op.path,
                           method: op.method,
                         }}
-                        sessionRef={sessionRef}
+                        session={session.client}
+                        real={session.plan.routes.some(
+                          (route) => route.apiId === apiId && route.target === 'http',
+                        )}
                         environmentId='preview'
                       />
                     </div>

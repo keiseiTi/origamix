@@ -1,286 +1,204 @@
-import { useState, useMemo } from 'react';
-import { Button, Input, Textarea } from '@origamix/ui';
+import { useMemo, useState } from 'react';
+import { nanoid } from 'nanoid';
+import { Button, Input } from '@origamix/ui';
+import { Plus } from 'lucide-react';
 import { inspectApiDocument } from '@origamix/api-core';
-import type { ApiCenterResponse, ApiChangeRequest, ApiSnapshot } from '@origamix/shared';
-import { Archive, FileInput, Link2 } from 'lucide-react';
+import type { ApiSnapshot } from '@origamix/shared';
+import { ScenarioEditor } from './scenario-editor';
+import { InstallForm } from './install-form';
+import { DraftEditor } from './draft-editor';
+import { ExportPanel } from './export-panel';
+import { ImportPanel } from './import-panel';
+import { OperationList } from './operation-list';
+import { openTab, type Context, type Tab } from './workspace';
 
-type Props = {
-  text: string;
-  setText: (value: string) => void;
-  source: ApiCenterResponse['read'];
-  preview: (change: ApiChangeRequest) => void;
+type Props = Context & {
+  selectService: (id: string) => void;
   projectId: string;
   installed: ApiSnapshot | null | undefined;
   editable: boolean;
 };
-export const SourcePanel = ({
-  text,
-  setText,
-  source,
-  preview,
-  projectId,
-  installed,
-  editable,
-}: Props) => {
-  const { project, archived } = source;
+
+export const SourcePanel = (context: Props) => {
+  const {
+    project,
+    service,
+    archived,
+    view,
+    patch,
+    preview,
+    selectService,
+    projectId,
+    installed,
+    editable,
+  } = context;
   const { apiProjectId, revision } = project;
-  const service = project.services[0];
   const { operations } = useMemo(() => inspectApiDocument(service.document), [service.document]);
-  const [importing, setImporting] = useState((!!text || !operations.size) && !archived);
-  const [fileError, setFileError] = useState('');
-  const [reading, setReading] = useState(false);
-  const importFile = async (file: File) => {
-    setFileError('');
-    if (file.size > 1024 * 1024) {
-      setFileError('请选择不超过 1 MiB 的规范文件');
-      return;
-    }
-    setReading(true);
-    try {
-      setText(await file.text());
-    } catch {
-      setFileError('无法读取文件，请重新选择');
-    } finally {
-      setReading(false);
-    }
-  };
-  const [selected, setSelected] = useState<string[]>([]);
-  const [baseUrl, setBaseUrl] = useState('/');
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [inherit, setInherit] = useState(false);
-  const [dataPath, setDataPath] = useState('');
-  const [successPath, setSuccessPath] = useState('');
-  const [successValue, setSuccessValue] = useState('0');
-  const [messagePath, setMessagePath] = useState('');
+  const [editing, setEditing] = useState('');
+  const [newName, setNewName] = useState('');
+  const current = service.operations.find((op) => op.operationKey === editing);
+  const active = view.tabs.find((t) => t.key === view.active);
   const linked = new Set(
     installed?.services
       .filter((s) => s.source?.apiProjectId === apiProjectId)
-      .flatMap((s) => s.operations.map((op) => op.operationKey)),
+      .flatMap((s) => s.operations.map((o) => o.operationKey)),
   );
-  const operationKeys = selected.filter((key) => !linked.has(key));
-  const canInstall = editable && !!projectId && installed !== undefined && !archived;
+  const panel = view.panel || (!operations.size && !archived ? '导入规范' : '接口');
+  const show = (panel: string) => patch({ panel, active: '' });
+  const open = (kind: Tab['kind'], key: string) => {
+    const existing = view.tabs.some((t) => t.key === key);
+    patch({
+      panel: kind === 'model' ? '数据模型' : '接口',
+      active: key,
+      tabs: existing ? view.tabs : [...view.tabs, openTab(context, kind, key)],
+    });
+  };
+  const operationKeys = view.selected.filter((k) => !linked.has(k));
   return (
-    <section className='min-w-0 space-y-5'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
+    <section className='min-w-0 space-y-4'>
+      <header className='flex flex-wrap items-center justify-between gap-2'>
         <div className='min-w-0'>
           <h2 className='break-all text-lg font-semibold'>{project.name}</h2>
-          <p className='text-sm text-muted-foreground'>
-            {service.name} · 修订 {revision} · {operations.size} 个接口{archived ? ' · 已归档' : ''}
+          <p className='text-xs text-muted-foreground'>
+            修订 {revision} · {operations.size} 个接口 · {service.models.length} 个模型
+            {archived ? ' · 已归档' : ''}
           </p>
         </div>
-        {!archived && (
-          <div className='flex gap-2'>
-            <Button variant='outline' size='sm' onClick={() => setImporting(!importing)}>
-              <FileInput />
-              {importing ? '收起导入' : '导入规范'}
-            </Button>
+        <select
+          className='max-w-full rounded-lg border bg-background px-3 py-2 text-sm'
+          aria-label='当前服务'
+          value={service.serviceId}
+          onChange={(e) => selectService(e.target.value)}
+        >
+          {project.services.map((s, i) => (
+            <option key={s.serviceId} value={s.serviceId}>
+              {i + 1} · {s.name}
+            </option>
+          ))}
+        </select>
+      </header>
+      <div className='flex flex-wrap gap-1 border-b pb-2'>
+        {['接口', '数据模型', '服务与环境', '导入规范', '导出', '设置']
+          .filter((p) => !archived || !['导入规范', '设置'].includes(p))
+          .map((p) => (
             <Button
-              variant='ghost'
+              key={p}
               size='sm'
-              onClick={() => preview({ kind: 'archive', apiProjectId, revision })}
+              variant={panel === p ? 'secondary' : 'ghost'}
+              onClick={() => (p === '服务与环境' ? open('settings', 'settings') : show(p))}
             >
-              <Archive />
-              归档
+              {p}
             </Button>
-          </div>
-        )}
+          ))}
       </div>
-      {importing && (
-        <div className='space-y-3 rounded-xl border bg-muted/30 p-4'>
-          <label className='block text-sm font-medium' htmlFor='api-text'>
-            OpenAPI 或 Swagger 文档
-          </label>
-          <input
-            type='file'
-            accept='.yaml,.yml,.json'
-            aria-label='选择规范文件'
-            className='block max-w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-2 file:text-foreground'
-            disabled={reading}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) void importFile(file);
-            }}
-          />
-          {fileError && (
-            <p role='alert' className='text-sm text-destructive'>
-              {fileError}
-            </p>
-          )}
-          <Textarea
-            disabled={reading}
-            id='api-text'
-            className='min-h-44 font-mono text-xs'
-            placeholder='粘贴 JSON 或 YAML'
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-          <div className='flex flex-wrap items-center justify-between gap-3'>
-            <p className='text-xs text-muted-foreground'>
-              导入前请移除凭据和真实业务数据。已有应用不会自动更新。
-            </p>
+      {!!view.tabs.length && (
+        <nav aria-label='已打开的标签' className='flex max-w-full gap-1 overflow-x-auto pb-1'>
+          {view.tabs.map((t) => (
             <Button
-              disabled={reading || !text.trim()}
-              onClick={() => preview({ kind: 'import', apiProjectId, revision, text })}
+              size='sm'
+              key={t.key}
+              aria-pressed={t.key === view.active}
+              variant={t.key === view.active ? 'outline' : 'ghost'}
+              onClick={() =>
+                patch({ active: t.key, panel: t.kind === 'model' ? '数据模型' : '接口' })
+              }
             >
-              预览导入
+              <span className='max-w-48 truncate'>
+                {t.dirty ? '● ' : ''}
+                {t.title}
+              </span>
             </Button>
-          </div>
-        </div>
+          ))}
+        </nav>
       )}
-      {!operations.size && !importing && (
-        <p className='text-sm text-muted-foreground'>当前服务还没有接口。</p>
-      )}
-      {!!operations.size && (
-        <div className='divide-y rounded-xl border'>
-          {service.operations.map(({ operationKey, pointer }) => {
-            const op = operations.get(pointer);
-            if (!op)
-              return (
-                <p key={pointer} role='alert'>
-                  找不到操作 {pointer}
-                </p>
-              );
-            const title = op.definition.summary ?? op.definition.operationId;
-            const exists = linked.has(operationKey);
-            return (
-              <label
-                className='flex flex-wrap items-center gap-3 px-4 py-3 text-sm hover:bg-muted/40'
-                key={operationKey}
-              >
-                <input
-                  type='checkbox'
-                  disabled={exists || archived}
-                  checked={exists || selected.includes(operationKey)}
-                  onChange={(e) =>
-                    setSelected(
-                      e.target.checked
-                        ? [...selected, operationKey]
-                        : selected.filter((key) => key !== operationKey),
-                    )
-                  }
-                />
-                <span className='rounded-md bg-muted px-2 py-1 font-mono text-xs font-semibold'>
-                  {op.method}
-                </span>
-                <span className='break-all font-mono'>{op.path}</span>
-                <span className='min-w-0 flex-1 truncate text-muted-foreground'>
-                  {typeof title === 'string' ? title : ''}
-                </span>
-                {exists && <span className='text-xs text-muted-foreground'>已关联</span>}
-              </label>
-            );
-          })}
-        </div>
-      )}
-      {!!operations.size && !archived && (
-        <div className='flex flex-wrap items-end gap-3'>
-          <label className='min-w-0 flex-1 space-y-1 text-sm'>
-            应用服务地址
-            <Input
-              value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
-              placeholder='/api'
-            />
-          </label>
-          <label className='min-w-0 flex-1 space-y-1 text-sm'>
-            预览与调试地址
-            <Input
-              value={previewUrl}
-              placeholder='默认使用构建地址'
-              onChange={(event) => setPreviewUrl(event.target.value)}
-            />
-          </label>
-          <details className='w-full space-y-3 text-sm'>
-            <summary className='cursor-pointer'>响应提取与业务认证</summary>
-            <p className='text-muted-foreground'>
-              字段用 JSON Pointer 表示。留空时使用整个响应，按 HTTP 状态判断成功。
-            </p>
-            <div className='grid gap-3 sm:grid-cols-2'>
-              <label>
-                数据路径
-                <Input
-                  placeholder='/data'
-                  value={dataPath}
-                  onChange={(e) => setDataPath(e.target.value)}
-                />
-              </label>
-              <label>
-                错误信息路径
-                <Input
-                  placeholder='/message'
-                  value={messagePath}
-                  onChange={(e) => setMessagePath(e.target.value)}
-                />
-              </label>
-              <label>
-                业务状态路径
-                <Input
-                  placeholder='/code'
-                  value={successPath}
-                  onChange={(e) => setSuccessPath(e.target.value)}
-                />
-              </label>
-              <label>
-                成功值（数字、布尔值或字符串）
-                <Input
-                  disabled={!successPath}
-                  value={successValue}
-                  onChange={(e) => setSuccessValue(e.target.value)}
-                />
-              </label>
-            </div>
-            <label className='flex items-center gap-2'>
-              <input
-                type='checkbox'
-                checked={inherit}
-                onChange={(e) => setInherit(e.target.checked)}
-              />
-              允许以上地址继承应用业务认证和公共请求头
-            </label>
-          </details>
+      {panel === '设置' && (
+        <div className='flex flex-wrap gap-2 rounded-lg border p-4'>
+          <Input
+            aria-label='新名称'
+            placeholder='项目或服务名称'
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+          />
           <Button
-            disabled={!canInstall || !operationKeys.length || !baseUrl.trim()}
-            onClick={() =>
-              preview({
-                kind: 'install',
-                apiProjectId,
-                revision,
-                operationKeys,
-                projectId,
-                installedRevision: installed?.revision ?? 0,
-                baseUrl: baseUrl.trim(),
-                previewUrl: previewUrl.trim() || undefined,
-                auth: inherit ? 'inherit' : 'none',
-                responsePolicy: {
-                  dataPath: dataPath.trim() || undefined,
-                  messagePath: messagePath.trim() || undefined,
-                  success: successPath.trim()
-                    ? { path: successPath.trim(), values: [parseSuccess(successValue)] }
-                    : undefined,
-                },
-              })
-            }
+            disabled={!newName.trim()}
+            onClick={() => preview({ kind: 'addService', apiProjectId, revision, name: newName })}
           >
-            <Link2 />
-            预览关联（{operationKeys.length}）
+            新建服务
           </Button>
-          {!canInstall && (
-            <p className='w-full text-xs text-muted-foreground'>请选择有编辑权限的应用后再关联。</p>
-          )}
+          <Button
+            variant='outline'
+            disabled={!newName.trim()}
+            onClick={() => preview({ kind: 'rename', apiProjectId, revision, name: newName })}
+          >
+            重命名项目
+          </Button>
+          <Button
+            variant='ghost'
+            onClick={() => preview({ kind: 'archive', apiProjectId, revision })}
+          >
+            归档
+          </Button>
         </div>
+      )}
+      {panel === '导入规范' && !archived && <ImportPanel {...context} />}
+      {panel === '导出' && <ExportPanel {...context} />}
+      {['接口', '数据模型'].includes(panel) && (
+        <div
+          className={active ? 'grid min-w-0 gap-4 xl:grid-cols-[19rem_minmax(0,1fr)]' : 'min-w-0'}
+        >
+          <section className='min-w-0 space-y-3'>
+            {panel === '数据模型' ? (
+              <>
+                {!archived && (
+                  <Button size='sm' onClick={() => open('model', 'new:' + nanoid())}>
+                    <Plus />
+                    新建模型
+                  </Button>
+                )}
+                {service.models.map((m) => (
+                  <Button
+                    key={m.modelId}
+                    size='sm'
+                    className='w-full justify-start'
+                    variant='ghost'
+                    onClick={() => open('model', m.modelId)}
+                  >
+                    <span className='truncate'>{m.pointer.split('/').at(-1)}</span>
+                  </Button>
+                ))}
+              </>
+            ) : (
+              <OperationList
+                context={context}
+                operations={operations}
+                linked={linked}
+                open={open}
+                setEditing={setEditing}
+              />
+            )}
+          </section>
+          {active && <DraftEditor key={active.key} context={context} tab={active} />}
+        </div>
+      )}
+      {current && (
+        <ScenarioEditor
+          apiProjectId={apiProjectId}
+          service={service}
+          operation={current}
+          title={operations.get(current.pointer)?.path ?? current.pointer}
+          close={() => setEditing('')}
+        />
+      )}
+      {panel === '接口' && !!operationKeys.length && !archived && (
+        <InstallForm
+          key={projectId}
+          {...context}
+          projectId={projectId}
+          installed={installed}
+          canInstall={editable && !!projectId && installed !== undefined}
+          operationKeys={operationKeys}
+        />
       )}
     </section>
   );
-};
-
-const parseSuccess = (value: string) => {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (typeof parsed === 'boolean' || typeof parsed === 'string' || typeof parsed === 'number')
-      return parsed;
-  } catch {
-    /* Unquoted text is a string. */
-  }
-  return value;
 };

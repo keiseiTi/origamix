@@ -1,7 +1,16 @@
 import { Button, Dialog, DialogContent, DialogTitle } from '@origamix/ui';
 import type { useApiReview } from './use-api-review';
 
-const actions = { import: '导入', install: '关联', detach: '解除关联', archive: '归档' };
+const actions = {
+  edit: '修改',
+  addService: '新建服务',
+  rename: '重命名',
+  copy: '复制',
+  import: '导入',
+  install: '关联',
+  detach: '解除关联',
+  archive: '归档',
+};
 export const ReviewDialog = ({
   review,
   busy,

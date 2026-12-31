@@ -34,13 +34,17 @@ export const createRequestClient = (
     options.preview?.workbenchOrigin,
     options.transport,
   );
-  const { auth, resolveURL, timeout, send, simulateLogin } = transport;
+  const { auth, resolveURL, timeout, send } = transport;
   const apiRequest = createApiRequest(
     transport,
     config.auth,
     api,
     options.environmentId,
-    options.preview ? undefined : options.origin,
+    options.transport
+      ? (options.origin ?? 'https://transport.invalid')
+      : options.preview
+        ? undefined
+        : options.origin,
   );
   const methods = new Map(api?.operations.map((op) => [op.apiId, op.method]));
   const request = (path: string, options: RequestInit = {}) => {
@@ -59,7 +63,6 @@ export const createRequestClient = (
     apiMethod: (id: string) => methods.get(id),
     resolveURL,
     timeout,
-    simulateLogin,
     dispose: () => controller.abort(),
   });
 };

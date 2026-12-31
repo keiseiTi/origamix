@@ -11,6 +11,8 @@ const { bindPatients, verifyPatients } =
   require('./patient-preview.cts') as typeof import('./patient-preview.cts');
 const { verifyRequestEditor } =
   require('./request-editor.cts') as typeof import('./request-editor.cts');
+const { verifyScenarios } =
+  require('./verify-scenarios.cts') as typeof import('./verify-scenarios.cts');
 const { verifyApiLibrary } = require('./api-library.cts') as typeof import('./api-library.cts');
 const { verifyProjectExport } =
   require('./project-export.cts') as typeof import('./project-export.cts');
@@ -95,7 +97,11 @@ app
       await bindPatients(window.webContents.mainFrame, projectId, fixture.pageId);
     }
     await window.loadURL(password ? new URL('/workspace/direct/', url).href : url.origin);
-    const preview = await verifyPreview(window.webContents, fixture.pageName);
+    const preview = await verifyPreview(
+      window.webContents,
+      fixture.pageName,
+      projectId ? () => verifyScenarios(window.webContents, projectId, fixture.pageId) : undefined,
+    );
     if (projectId) await verifyPatients(preview);
     if (projectId) {
       await window.webContents.executeJavaScript(

@@ -1,12 +1,24 @@
-import type { ApiChangeRequest, ApiCenterResponse } from '@origamix/shared';
+import { scenarioContext, reviseScenarios, checkScenario } from './scenarios';
+import type {
+  ApiExportRequest,
+  ScenarioScope,
+  ScenarioEdit,
+  ApiChangeRequest,
+  ApiCenterResponse,
+} from '@origamix/shared';
 import { actorKey, currentActor } from '../actor';
 import { conflict, notFound } from '../errors';
 import { hashJson } from '../infrastructure/json-hash';
-import { emptyProject, prepareChange, stableId } from './changes';
+import { stableId } from './edit-service';
+import { exportPackage } from './transfer';
+import { emptyProject, prepareChange } from './changes';
 import type { ApiStore, HistoryEntry, Scope, State, Receipt, Update } from './storage';
 
 const scopeOf = (change: ApiChangeRequest): Scope => ({
-  action: change.kind === 'import' ? 'edit' : change.kind,
+  action:
+    change.kind === 'install' || change.kind === 'detach' || change.kind === 'archive'
+      ? change.kind
+      : 'edit',
   apiProjectId: 'apiProjectId' in change ? change.apiProjectId : undefined,
   projectId: 'projectId' in change ? change.projectId : undefined,
 });
@@ -39,6 +51,56 @@ const review = async (change: ApiChangeRequest, state: State) => {
 
 export const createApiCenter = (store: ApiStore) => ({
   list: store.list,
+  export: (request: ApiExportRequest) =>
+    store.run({ apiProjectId: request.apiProjectId, action: 'export' }, async ({ source }) => {
+      if (!source || source.project.revision !== request.revision)
+        throw conflict('项目已变化，请刷新后再导出');
+      return { result: exportPackage(source, request) };
+    }),
+  scenarios: (scope: ScenarioScope) =>
+    store.run(
+      { action: 'read', apiProjectId: scope.apiProjectId, projectId: scope.application?.projectId },
+      async (state) => {
+        const { scenarios, operation } = scenarioContext(state, scope);
+        return {
+          result: scenarios.map(({ scenarioId, revision, name, contractDigest }) => ({
+            scenarioId,
+            revision,
+            name,
+            contractDigest,
+            valid: contractDigest === operation.contractDigest,
+          })),
+        };
+      },
+    ),
+  scenario: (scope: ScenarioScope & { scenarioId: string; revision: number }) =>
+    store.run(
+      { action: 'read', apiProjectId: scope.apiProjectId, projectId: scope.application?.projectId },
+      async (state) => {
+        const { scenarios, operation, service } = scenarioContext(state, scope);
+        const item = scenarios.find((s) => s.scenarioId === scope.scenarioId);
+        if (!item || item.revision !== scope.revision) throw conflict('场景已变化，请重新读取');
+        if (scope.application) {
+          if (item.contractDigest !== operation.contractDigest) throw conflict('场景已失效');
+          checkScenario(service.document, operation.pointer, item);
+        }
+        return { result: item };
+      },
+    ),
+  editScenario: (edit: ScenarioEdit) =>
+    store.run<Receipt>({ action: 'edit', apiProjectId: edit.apiProjectId }, async ({ source }) => {
+      if (!source) throw notFound('API 项目不存在');
+      const { requestId } = edit;
+      const digest = hashJson(edit);
+      const existing = findReceipt(source.history, requestId);
+      if (existing) return replay(existing, digest);
+      const id =
+        edit.target?.scenarioId ?? stableId('scene', [edit.apiProjectId, actorKey(), requestId]);
+      const scenarios = reviseScenarios(source, edit, id);
+      const receipt = { requestId, id, revision: (edit.target?.revision ?? 0) + 1 };
+      const history = [...source.history, { actor: actorKey(), digest, receipt }];
+      return { result: receipt, source: { ...source, scenarios, history } };
+    }),
   read: (apiProjectId: string) =>
     store.run({ action: 'read', apiProjectId }, async ({ source }) => {
       if (!source) throw notFound('API 项目不存在');
@@ -75,6 +137,7 @@ export const createApiCenter = (store: ApiStore) => ({
           project: emptyProject(workspaceId, apiProjectId, name.trim()),
           archived: false,
           createdBy: subject,
+          scenarios: [],
           history: [{ actor: actorKey(), receipt, digest }],
         },
       };
@@ -101,7 +164,13 @@ export const createApiCenter = (store: ApiStore) => ({
       if (!state.source) throw notFound('API 项目不存在');
       return {
         result: receipt,
-        source: { ...state.source, project: next.project, archived: next.archived, history },
+        source: {
+          ...state.source,
+          project: next.project,
+          archived: next.archived,
+          scenarios: next.scenarios ?? state.source.scenarios,
+          history,
+        },
       };
     }),
 });

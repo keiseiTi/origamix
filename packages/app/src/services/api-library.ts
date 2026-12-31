@@ -1,9 +1,33 @@
-import { checkApiCenterResponse as checked, type ApiChangeRequest } from '@origamix/shared';
+import {
+  checkApiCenterResponse as checked,
+  type ApiExportRequest,
+  type ApiChangeRequest,
+  type ScenarioEdit,
+  type ScenarioScope,
+} from '@origamix/shared';
 import type { HttpClient } from './request';
 
 export type ReceiptScope = { projectId: string } | { apiProjectId: string } | { creation: true };
 
 export const createApiLibrary = ({ readRequest, request }: HttpClient) => ({
+  scenarios: async (scope: ScenarioScope) =>
+    checked('scenarios', await readRequest('/api-center/scenarios', scope)),
+  scenario: async (scope: ScenarioScope & { scenarioId: string; revision: number }) => {
+    const item = checked('scenario', await readRequest('/api-center/scenario', scope));
+    if (
+      item.apiProjectId !== scope.apiProjectId ||
+      item.serviceId !== scope.serviceId ||
+      item.operationKey !== scope.operationKey ||
+      item.scenarioId !== scope.scenarioId ||
+      item.revision !== scope.revision
+    )
+      throw new Error('场景版本或归属不符');
+    return item;
+  },
+  editScenario: async (edit: ScenarioEdit) =>
+    checked('saved', await request('/api-center/scenario/edit', edit)),
+  export: async (input: ApiExportRequest) =>
+    checked('export', await readRequest('/api-center/export', input)),
   list: async () => checked('list', await readRequest('/api-center/list')),
   read: async (apiProjectId: string) => {
     const result = checked('read', await readRequest('/api-center/read', { apiProjectId }));

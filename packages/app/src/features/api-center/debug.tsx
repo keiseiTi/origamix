@@ -1,20 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Textarea } from '@origamix/ui';
-import { compileInstallation } from '@origamix/api-core';
-import { debugManifest } from './debug-manifest';
-import { createRequestClient, type RequestClient } from '@origamix/runtime';
-import type { ApiSnapshot, ProjectApiOperation, ProjectApiDocument } from '@origamix/shared';
-import { useBackendServices } from '@/services/context';
+import type { RequestClient } from '@origamix/runtime';
+import type { ApiSnapshot } from '@origamix/shared';
 
 type Props = {
-  doc: ProjectApiDocument | ApiSnapshot;
+  doc: ApiSnapshot;
   environmentId: string;
-  op: Pick<ProjectApiOperation, 'apiId' | 'serviceId' | 'path'> & { method: string };
-  sessionRef: { current?: RequestClient };
+  op: { apiId: string; serviceId: string; path: string; method: string };
+  session: RequestClient;
+  real: boolean;
 };
 
-export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
-  const { projectsService } = useBackendServices();
+export const DebugRequest = ({ doc, op, environmentId, session, real }: Props) => {
   const [text, setText] = useState(() =>
     JSON.stringify(
       {
@@ -33,12 +30,9 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const service = doc.services.find((s) => s.serviceId === op.serviceId);
-  const installed = 'snapshotId' in doc;
   const base =
     service?.endpoints.find((e) => e.environmentId === environmentId)?.baseUrl ??
-    (installed
-      ? service?.endpoints.find((e) => e.environmentId === 'default')?.baseUrl
-      : undefined);
+    service?.endpoints.find((e) => e.environmentId === 'default')?.baseUrl;
 
   useEffect(
     () => () => {
@@ -68,24 +62,7 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
         )
       )
         throw new Error('请检查参数分组');
-      if (!sessionRef.current?.apiMethod(op.apiId)) {
-        sessionRef.current?.dispose();
-        const api = installed
-          ? (await compileInstallation(doc)).manifest
-          : await debugManifest(
-              doc,
-              doc.operations.find((item) => item.apiId === op.apiId)!,
-            );
-        const { application } = await projectsService.settings(doc.projectId);
-        controller.signal.throwIfAborted();
-        // Never initialize project code in the trusted workbench.
-        sessionRef.current = createRequestClient(application, {
-          api,
-          environmentId,
-          preview: { workbenchOrigin: location.origin },
-        });
-      }
-      const response = await sessionRef.current.apiRequest(op.apiId, data, controller.signal);
+      const response = await session.apiRequest(op.apiId, data, controller.signal);
       if (active.current === controller)
         setResult(JSON.stringify(response, null, 2).slice(0, 65536));
     } catch (e) {
@@ -109,18 +86,13 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
 
   return (
     <details className='mb-4 space-y-3 rounded-lg border p-3'>
-      <summary className='cursor-pointer text-sm font-medium'>
-        接口调试 ·{' '}
-        {installed
-          ? '预览环境'
-          : (doc.environments.find((e) => e.environmentId === environmentId)?.name ?? '未选择环境')}
-      </summary>
+      <summary className='cursor-pointer text-sm font-medium'>接口调试 · 预览环境</summary>
       <p className='break-all font-mono text-xs'>
         {op.method} {base?.replace(/\/$/, '') ?? '未配置'}
         {op.path}
       </p>
       <p className='text-xs text-muted-foreground'>
-        仅支持独立 HTTP(S) 服务。参数和响应不保存，最多显示 64K
+        真实请求仅支持独立 HTTP(S) 服务。参数和响应不保存，最多显示 64K
         字符。登录状态仅在当前窗口的调试环境中保留，不发送浏览器 Cookie。真实写请求会修改业务数据。
       </p>
       <Textarea
@@ -136,8 +108,8 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
           取消请求
         </Button>
       ) : (
-        <Button disabled={!base || base.startsWith('/')} onClick={() => void send()}>
-          发送真实请求
+        <Button disabled={real && (!base || base.startsWith('/'))} onClick={() => void send()}>
+          {real ? '发送真实请求' : '运行模拟请求'}
         </Button>
       )}
       {result && (

@@ -699,7 +699,7 @@ it('binds project inputs, applies service policy and isolates login, refresh and
   expect(send).toHaveBeenCalledTimes(5);
   const preview = createOrigamixApp(config, {
     ...options,
-    preview: { workbenchOrigin: options.origin, simulateLogin: false },
+    preview: { workbenchOrigin: options.origin },
   });
   expect(await preview.apiRequest('me')).toMatchObject({
     kind: 'configuration',

@@ -61,27 +61,29 @@ export const resolveProjectAssets = (
 export type ApiReferences = Map<string, string>;
 export const checkApplicationApis = (
   manifest: ProjectManifest,
-  document: ProjectApiDocument | ProjectCalls,
+  document: ProjectCalls | undefined,
 ) => {
   const references: ApiReferences = new Map();
   const application = manifest.application;
   if (!application) return references;
   const { loginApiId, refreshApiId, logoutApiId, userApiId } = application.auth;
-  const ids = new Set(document.operations.map((o) => o.apiId));
+  const ids = new Set(document?.operations.map((o) => o.apiId));
   for (const [field, id] of Object.entries({ loginApiId, refreshApiId, logoutApiId, userApiId })) {
     if (!id) continue;
     if (!ids.has(id)) throw invalid('认证接口不存在：' + id + ' · application.auth.' + field);
-    if ('bindings' in document) {
+    if (document) {
       const op = document.operations.find((o) => o.apiId === id);
       if (!document.services.some((s) => s.serviceId === op?.serviceId && s.auth === 'inherit'))
         throw invalid('认证接口需要明确允许继承应用认证：' + field);
     }
     references.set(id, 'application.auth.' + field);
   }
-  if (application.onInit && 'bindings' in document)
-    checkFlowCalls(document.bindings, application.onInit.flow);
+  if (application.onInit && document) checkFlowCalls(document.bindings, application.onInit.flow);
   for (const node of Object.values(application.onInit?.flow.nodes ?? {})) {
-    if (node.type !== 'interfaceRequest' || typeof node.props.apiId !== 'string') continue;
+    if (node.type !== 'interfaceRequest') continue;
+    if (!isFlowNodeProps('interfaceRequest', node.props))
+      throw invalid('初始化接口节点配置无效：' + node.id);
+    if (!('apiId' in node.props)) continue;
     if (!ids.has(node.props.apiId))
       throw invalid('初始化接口不存在：' + node.props.apiId + ' · ' + node.id);
     references.set(node.props.apiId, 'application.onInit.' + node.id);
@@ -89,48 +91,49 @@ export const checkApplicationApis = (
   return references;
 };
 
-// Only referenced services must share an environment. The catalog can contain unfinished imports.
 export const deliveryEnvironments = (
-  document: ProjectApiDocument | ProjectCalls,
+  document: ProjectCalls | undefined,
   references: ApiReferences,
 ) => {
-  let environments = document.environments.map((e) => e.environmentId);
-  const operations = new Map(document.operations.map((o) => [o.apiId, o]));
-  const services = new Map(document.services.map((s) => [s.serviceId, s]));
-  const required = new Set<string>();
+  if (!document) return [];
   for (const [apiId, location] of references) {
-    const op = operations.get(apiId);
-    const service = op && services.get(op.serviceId);
-    if (!service) throw invalid(location + ' · 项目 API 不存在：' + apiId);
-    if (required.has(service.serviceId)) continue;
-    required.add(service.serviceId);
-    const configured = new Set(service.endpoints.map((e) => e.environmentId));
-    environments = environments.filter((id) => configured.has(id));
-    if (!environments.length)
-      throw invalid(
-        location +
-          ' · ' +
-          apiId +
-          ' · origamix.api.json 中服务缺少共同可用环境：' +
-          [...required].join('、'),
-      );
+    const operation = document.operations.find((item) => item.apiId === apiId);
+    const service = document.services.find((item) => item.serviceId === operation?.serviceId);
+    if (!service?.endpoints.some((endpoint) => endpoint.environmentId === 'default'))
+      throw invalid(location + ' · 正式环境缺少服务地址：' + apiId);
   }
-  if (references.size && !('bindings' in document))
-    throw invalid('请先在项目接口中关联并重新绑定旧接口：' + [...references.keys()].join('、'));
-  return environments;
+  return ['default'];
+};
+
+// The editable canvas also contains node properties. Validate them even when a flow was replaced.
+const checkCanvasRequests = (schema: OrigamixPageSchema, slug: string) => {
+  for (const graph of Object.values(schema.extensions.flowGraph ?? {})) {
+    if (!graph || typeof graph !== 'object' || !('nodes' in graph) || !Array.isArray(graph.nodes))
+      continue;
+    for (const node of graph.nodes) {
+      if (node?.type !== 'interfaceRequest') continue;
+      const props = { ...node.properties };
+      // LogicFlow stores presentation dimensions alongside the executable properties.
+      delete props.width;
+      delete props.height;
+      if (!isFlowNodeProps('interfaceRequest', props))
+        throw invalid('页面 ' + slug + ' 的流程画布含无效的接口配置，请重新保存流程');
+    }
+  }
 };
 
 export const checkPageAssets = (
   manifest: ProjectManifest,
-  document: ProjectApiDocument | ProjectCalls,
+  document: ProjectCalls | undefined,
   schema: OrigamixPageSchema,
   slug: string,
   references: ApiReferences,
 ) => {
-  if (manifest.projectId !== document.projectId) throw invalid('项目资产归属不一致');
-  const available = new Set(document.operations.map((op) => op.apiId));
+  if (document && manifest.projectId !== document.projectId) throw invalid('项目资产归属不一致');
+  checkCanvasRequests(schema, slug);
+  const available = new Set(document?.operations.map((op) => op.apiId));
   for (const [flowId, flow] of Object.entries(schema.flows)) {
-    if ('bindings' in document) checkFlowCalls(document.bindings, flow, flowId);
+    if (document) checkFlowCalls(document.bindings, flow, flowId);
     for (const { id, type, props } of Object.values(flow.nodes)) {
       if (type !== 'interfaceRequest') continue;
       if (!isFlowNodeProps('interfaceRequest', props))
