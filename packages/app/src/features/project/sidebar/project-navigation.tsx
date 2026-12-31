@@ -4,7 +4,8 @@ import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 import { useState, useEffect } from 'react';
 
-import { Folder, File, LogIn, Plus, Cable } from 'lucide-react';
+import { Link } from 'react-router';
+import { Folder, File, LogIn, Plus, Cable, Braces } from 'lucide-react';
 
 import { Button } from '@origamix/ui';
 import { projectTabId, type ProjectItem } from '@/store/workspace';
@@ -138,14 +139,26 @@ const ProjectNavigationRow = ({
         </div>
       )}
       {project.runtime === 'origamix' && !project.manifestMissing && (
-        <Button
-          variant='ghost'
-          className='ml-2.5 h-8 justify-start gap-2 text-muted-foreground'
-          aria-label={project.name + ' API 中心'}
-          onClick={() => onOpenApi(project)}
-        >
-          <Cable size={14} /> API 中心
-        </Button>
+        <>
+          <Button
+            variant='ghost'
+            className='ml-2.5 h-8 justify-start gap-2 text-muted-foreground'
+            nativeButton={false}
+            render={<Link to={'/api-center?project=' + encodeURIComponent(project.id)} />}
+            aria-label={project.name + ' 项目接口'}
+          >
+            <Cable size={14} />
+            项目接口
+          </Button>
+          <Button
+            variant='ghost'
+            className='ml-2.5 h-8 justify-start gap-2 text-muted-foreground'
+            aria-label={project.name + ' 接口调试'}
+            onClick={() => onOpenApi(project)}
+          >
+            <Braces size={14} /> 接口调试
+          </Button>
+        </>
       )}
       {project.pages.map((page) => {
         const isLoginPage = page.id === project.loginPageId;

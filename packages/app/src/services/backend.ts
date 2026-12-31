@@ -1,6 +1,7 @@
 import type { WorkspaceService } from './workspaces';
 import { createMaterialCenter } from './material-center';
 import { createProjectPageEvents } from './project-page-events';
+import { createApiLibrary } from './api-library';
 import { defaultHttpClient, type HttpClient } from './request';
 import { createProjectsService } from './projects';
 import { createSchemaService } from './schema';
@@ -16,6 +17,7 @@ export const createBackendServices = (client: HttpClient) => {
   return {
     ...events,
     client,
+    apiLibrary: createApiLibrary(client),
     materialCenter: createMaterialCenter(client),
     ...createProjectsService(client, events.notifyProjectPagesChanged),
     ...createSchemaService(client),

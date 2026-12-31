@@ -1,5 +1,10 @@
 import type { DiagnosticLogger } from '../logging/logger';
-import type { OrigamixPageSchema, ProjectManifest, ProjectApiDocument } from '@origamix/shared';
+import type {
+  OrigamixPageSchema,
+  ProjectManifest,
+  ApiSnapshot,
+  ProjectApiDocument,
+} from '@origamix/shared';
 import type { RevisionCommitOptions } from './revision-commit';
 import type { WorkingSchemaPageRef, SchemaStorage } from './schema-storage';
 
@@ -22,6 +27,7 @@ export interface WorkingDraftWriteOptions extends Pick<SchemaWriteOptions, 'befo
   afterWorkingStage?: (stage: WorkingDraftWriteStage) => void | Promise<void>;
 }
 export interface SchemaPersistence {
+  apiSnapshot?: () => Promise<ApiSnapshot | undefined>;
   apiDocument?: () => Promise<ProjectApiDocument>;
   store: SchemaStorage;
   manifest: ProjectManifest;

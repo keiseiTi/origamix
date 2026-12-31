@@ -527,4 +527,15 @@ export {
   type ApiCallIssue,
   type ApiCallLocation,
 } from './api-center/call.ts';
-export { apiProjectionIssue, type ApiProjectionIssue } from './api-center/projections.ts';
+export {
+  isApiExecutionManifest,
+  apiProjectionIssue,
+  type ApiProjectionIssue,
+} from './api-center/projections.ts';
+export {
+  ApiCenterCommands,
+  checkApiCenterResponse,
+  type ApiChangeRequest,
+  type ApiCenterResponse,
+} from './api-center/commands.ts';
+export { responseFields, resultUsages } from './api-center/outputs.ts';

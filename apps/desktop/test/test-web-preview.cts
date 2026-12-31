@@ -7,6 +7,11 @@ const { tmpdir } = require('node:os') as typeof import('node:os');
 const { seedPreviewPage, verifyPreview, waitFor } =
   require('./preview-isolation.cts') as typeof import('./preview-isolation.cts');
 
+const { bindPatients, verifyPatients } =
+  require('./patient-preview.cts') as typeof import('./patient-preview.cts');
+const { verifyRequestEditor } =
+  require('./request-editor.cts') as typeof import('./request-editor.cts');
+const { verifyApiLibrary } = require('./api-library.cts') as typeof import('./api-library.cts');
 const { verifyProjectExport } =
   require('./project-export.cts') as typeof import('./project-export.cts');
 
@@ -36,6 +41,12 @@ app
     window.webContents.on('console-message', (event) => {
       if (event.level === 'error') console.error(event.message);
     });
+    if (password === 'standalone') {
+      await window.loadURL(url.href);
+      await verifyPatients(window.webContents.mainFrame);
+      app.exit(0);
+      return;
+    }
     await window.loadURL(url.origin);
     if (password) await login(window);
     if (projectId) {
@@ -79,8 +90,13 @@ app
     await (${seedPreviewPage.toString()})(request, project.id, baseUrl, page.id);
     return { name: project.name, pageName, pageId: page.id };
   })()`);
+    if (projectId) {
+      await verifyApiLibrary(window, projectId, process.argv[6]!);
+      await bindPatients(window.webContents.mainFrame, projectId, fixture.pageId);
+    }
     await window.loadURL(password ? new URL('/workspace/direct/', url).href : url.origin);
-    await verifyPreview(window.webContents, fixture.pageName);
+    const preview = await verifyPreview(window.webContents, fixture.pageName);
+    if (projectId) await verifyPatients(preview);
     if (projectId) {
       await window.webContents.executeJavaScript(
         `document.querySelector('button[aria-label="退出预览"]').click()`,
@@ -116,6 +132,7 @@ app
         })()`),
       );
     }
+    if (projectId) await verifyRequestEditor(window);
     if (projectId)
       await verifyProjectExport(
         window.webContents,

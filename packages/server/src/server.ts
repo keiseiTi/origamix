@@ -1,3 +1,5 @@
+import { createApiCenter } from './api-center/service';
+import { desktopApiStore } from './api-center/desktop-store';
 import type { ServerExtensions } from './http/extensions';
 import type { TemplateDownload } from './http/types';
 import { withMaterialRoutes } from './http/material-routes';
@@ -134,6 +136,7 @@ export const startServer = async (input: {
       allowedOrigins: input.allowedOrigins,
       templateDownload: input.templateDownload,
       host: 'desktop',
+      apiCenter: createApiCenter(desktopApiStore(database, projectService)),
       modelSettings,
       logger,
       projectService,

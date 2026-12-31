@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Input, Textarea, FieldLabel } from '@origamix/ui';
+import { Button, Input, FieldLabel } from '@origamix/ui';
 import { getFlowNodeManifest, isFlowNodeProps } from '@origamix/shared';
 import { FlowSelect } from '../flow-select';
 import { useFlowEditorSession } from '../flow-editor-context';
@@ -17,7 +17,6 @@ export const ApiContractFields = ({
   const [name, setName] = useState(stored?.name ?? '');
   const [response, setResponse] = useState<string>(stored?.response ?? 'any');
   const [required, setRequired] = useState(stored?.required.join(', ') ?? '');
-  const [mock, setMock] = useState(stored?.mockJson ?? '');
   const [error, setError] = useState('');
 
   const [selected, setSelected] = useState<Source>();
@@ -25,8 +24,8 @@ export const ApiContractFields = ({
     Object.values(flow.nodes).flatMap(({ type, props }) =>
       type === 'interfaceRequest' &&
       isFlowNodeProps('interfaceRequest', props) &&
-      props.apiContract &&
       'url' in props &&
+      props.apiContract &&
       props.url.type === 'string'
         ? [{ contract: props.apiContract, method: props.method, url: props.url.value }]
         : [],
@@ -38,7 +37,6 @@ export const ApiContractFields = ({
     setName(source.contract.name);
     setResponse(source.contract.response);
     setRequired(source.contract.required.join(', '));
-    setMock(source.contract.mockJson ?? '');
     setError('');
   };
 
@@ -58,30 +56,11 @@ export const ApiContractFields = ({
       keys.some((k) => k.length > 128)
     )
       return setError('请填写名称（最多 100 字），必填字段最多 64 个，每个不超过 128 字。');
-    if (mock.trim()) {
-      try {
-        const sample: unknown = JSON.parse(mock);
-        const row = (value: unknown) =>
-          !!value &&
-          typeof value === 'object' &&
-          !Array.isArray(value) &&
-          keys.every((k) => Object.hasOwn(value, k));
-        if (
-          response === 'array'
-            ? !Array.isArray(sample) || (keys.length && !sample.every(row))
-            : (response === 'object' || keys.length) && !row(sample)
-        )
-          return setError('模拟响应与契约不符');
-      } catch {
-        return setError('模拟响应必须是有效的 JSON');
-      }
-    }
     onChange({
       apiContract: {
         name: name.trim(),
         response,
         required: keys,
-        ...(mock.trim() ? { mockJson: mock.trim() } : {}),
       },
       ...(selected && !properties.apiId
         ? {
@@ -98,7 +77,7 @@ export const ApiContractFields = ({
   return (
     <details className='rounded-md border border-border p-2 text-xs'>
       <summary className='cursor-pointer break-all font-medium focus-visible:outline-primary'>
-        数据源与契约 · {stored?.name ?? '未设置'} {stored?.mockJson ? '（模拟）' : ''}
+        数据源与契约 · {stored?.name ?? '未设置'}
       </summary>
       <div className='mt-3 space-y-2'>
         <p>可复用本页固定地址。Swagger / OpenAPI 文档请在项目 API 中心导入。</p>
@@ -141,13 +120,7 @@ export const ApiContractFields = ({
           value={required}
           onChange={(e) => setRequired(e.target.value)}
         />
-        <p>数组按每条记录检查。填写模拟 JSON 后不发送请求。仅使用虚构数据，清空后恢复真实请求。</p>
-        <Textarea
-          aria-label='模拟响应 JSON'
-          maxLength={32768}
-          value={mock}
-          onChange={(e) => setMock(e.target.value)}
-        />
+        <p>数组按每条记录检查。</p>
         {error && (
           <p role='alert' className='text-destructive'>
             {error}
@@ -164,7 +137,6 @@ export const ApiContractFields = ({
               onChange({ apiContract: null });
               setSelected(undefined);
               setName('');
-              setMock('');
               setResponse('any');
               setRequired('');
               setError('');

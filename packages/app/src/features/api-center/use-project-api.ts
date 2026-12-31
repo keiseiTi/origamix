@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { ProjectApiDocument } from '@origamix/shared';
+import { compileInstallation } from '@origamix/api-core';
+import type { ApiBindingDescription } from '@origamix/shared';
 import { useBackendServices } from '@/services/context';
 import { useErrorToast } from '@/hooks/use-error-toast';
 
@@ -8,7 +9,7 @@ export const useProjectApi = (projectId: string, active = true) => {
   const [result, setResult] = useState<{
     backend: typeof backend;
     projectId: string;
-    doc?: ProjectApiDocument;
+    doc?: ApiBindingDescription;
     error?: string;
   }>();
 
@@ -17,9 +18,10 @@ export const useProjectApi = (projectId: string, active = true) => {
     let generation = 0;
     const load = () => {
       const request = ++generation;
-      void backend.projectsService.apiCatalog
-        .load(projectId)
-        .then(({ document }) => {
+      void backend.apiLibrary
+        .installed(projectId)
+        .then(async (snapshot) => {
+          const document = snapshot ? (await compileInstallation(snapshot)).bindings : undefined;
           if (request === generation) setResult({ backend, projectId, doc: document });
         })
         .catch(() => {

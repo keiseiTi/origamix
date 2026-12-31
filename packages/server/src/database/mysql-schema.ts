@@ -16,6 +16,19 @@ import {
 import type { AgentMessage, AgentRunStatus, ProjectApiDocument } from '@origamix/shared';
 
 // mysql-web.ts owns bootstrapping and the physical DDL checks.
+export const webApiProjects = mysqlTable(
+  'api_projects',
+  {
+    id: varchar({ length: 64 }).primaryKey(),
+    workspaceId: varchar('workspace_id', { length: 128 }).notNull(),
+    document: longtext().notNull(),
+  },
+  (t) => [index('api_workspace').on(t.workspaceId)],
+);
+export const webApiInstallations = mysqlTable('api_installations', {
+  projectId: varchar('project_id', { length: 64 }).primaryKey(),
+  document: longtext().notNull(),
+});
 export const webMaterialLibrary = mysqlTable(
   'material_library',
   {

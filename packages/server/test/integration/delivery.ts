@@ -1,3 +1,5 @@
+import { patientInstallation } from '../fixtures/api-center/delivery';
+import { readDesktopSnapshot } from '../../src/projects/desktop/load-project-api';
 import { bindPatientActions, patientApi, patientServices } from '../fixtures/patients';
 import { measureProject } from './project-baseline';
 import { createHash } from 'node:crypto';
@@ -94,6 +96,11 @@ try {
   const api = process.argv.includes('--patients')
     ? await service.updateProjectApi(project.id, patientApi(project.id))
     : await service.getProjectApi(project.id);
+  const installed = api.revision ? await patientInstallation(api) : undefined;
+  if (installed)
+    await service.withApiInstallation(project.id, true, async (file) =>
+      file.save(JSON.stringify({ snapshot: installed, history: [] }), () => {}),
+    );
   const references = new Map([[page.id, ref]]);
   if (api.revision) {
     const login = await service.createPage(project.id, { name: 'Login', slug: 'login' });
@@ -160,7 +167,12 @@ try {
   const manifest = await new ProjectManifestStore().readManifest(project.path);
   await measureProject(initial.schema, manifest, widget);
   const capture = () =>
-    captureProjectExport(manifest, (id) => getWorkingSchemaState(references.get(id)!), api);
+    captureProjectExport(
+      manifest,
+      (id) => getWorkingSchemaState(references.get(id)!),
+      api,
+      installed,
+    );
   await assert.rejects(capture(), /先保存/);
   if (api.revision) {
     const review = await service.reviewProjectApi(project.id, {
@@ -181,10 +193,7 @@ try {
       expectedWorkingVersion: working.workingVersion,
       clientRequestId: 'apply_patients',
     });
-    assert.deepEqual(
-      JSON.parse(await readFile(join(project.path, 'origamix.api.json'), 'utf8')),
-      api,
-    );
+    assert.deepEqual(await readDesktopSnapshot(project.path, project.id), installed);
   }
   if (api.revision) {
     const broken = {
@@ -205,7 +214,13 @@ try {
   });
   await assert.rejects(buildProjectZip(snapshot, Buffer.from('invalid')), /校验失败/);
   const files = unzipSync(await buildProjectZip(snapshot, artifact.body));
-  assert.equal(Object.hasOwn(files, 'origamix.api.json'), api.revision > 0);
+  assert.equal(Object.hasOwn(files, 'origamix.requests.json'), !!installed);
+  assert.equal(Object.hasOwn(files, 'origamix.contracts.json'), !!installed);
+  if (installed)
+    assert.equal(
+      Buffer.from(files['origamix.requests.json']!).toString(),
+      await readFile(join(project.path, 'origamix.requests.json'), 'utf8'),
+    );
   const receipt = JSON.parse(Buffer.from(files['origamix.delivery.json']!).toString());
   assert.deepEqual(receipt.template, snapshot.template);
   assert.equal(receipt.apiRevision, api.revision);
@@ -229,7 +244,7 @@ try {
   const opened = await desktop.openProject({ directoryGrantId: 'copy' });
   assert.equal(opened.status, 'opened');
   assert.deepEqual(await desktop.installedMaterials(opened.project.id), items);
-  assert.deepEqual(await desktop.getProjectApi(opened.project.id), api);
+  assert.deepEqual(await readDesktopSnapshot(folder, opened.project.id), installed);
   const copy = desktop.listPages(opened.project.id).find((item) => item.id === page.id);
   assert.ok(copy);
   const copyRef = {
@@ -272,7 +287,23 @@ try {
   await assert.rejects(apply(), /home\/schema.json/);
   assert.deepEqual(JSON.parse(await readFile(targetFile, 'utf8')), initial.schema);
   await writeFile(targetFile, baseline);
+  if (installed) {
+    const requests = join(folder, 'origamix.requests.json');
+    const original = await readFile(requests);
+    await writeFile(requests, '{}');
+    await assert.rejects(apply(), /origamix.requests.json/);
+    assert.equal(await readFile(requests, 'utf8'), '{}');
+    await writeFile(requests, original);
+  }
   await apply();
+  if (installed) {
+    const contracts = join(folder, 'origamix.contracts.json');
+    const original = await readFile(contracts);
+    await writeFile(contracts, '{}');
+    await assert.rejects(apply(), /回执与接口文件不一致/);
+    await writeFile(contracts, original);
+    await apply();
+  }
   assert.deepEqual(JSON.parse(await readFile(targetFile, 'utf8')), revised);
   assert.equal(await readFile(entryPath, 'utf8'), handwritten);
   // Keep TypeScript caches in the temporary project. Resolve only declared dependencies.
@@ -281,7 +312,7 @@ try {
     execFileSync('pnpm', args, {
       cwd: folder,
       stdio: 'inherit',
-      env: { ...process.env, VITE_ORIGAMIX_API_ENV: 'test' },
+      env: { ...process.env, VITE_ORIGAMIX_API_ENV: 'default' },
     });
   if (process.argv.includes('--registry')) run(['install', '--ignore-workspace']);
   else {
@@ -321,8 +352,8 @@ try {
     const delivered = JSON.parse(await readFile(join(folder, 'origamix.project.json'), 'utf8'));
     const app = createOrigamixApp(delivered.application, {
       origin: 'https://delivery.test',
-      environmentId: 'test',
-      api: JSON.parse(await readFile(join(folder, 'origamix.api.json'), 'utf8')),
+      environmentId: 'default',
+      api: JSON.parse(await readFile(join(folder, 'origamix.requests.json'), 'utf8')),
     });
     const endpoints = patientServices();
     const original = globalThis.fetch;

@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Textarea } from '@origamix/ui';
-import { createOrigamixApp, type OrigamixApp } from '@origamix/runtime';
-import type { ProjectApiOperation, ProjectApiDocument } from '@origamix/shared';
+import { compileInstallation } from '@origamix/api-core';
+import { debugManifest } from './debug-manifest';
+import { createRequestClient, type RequestClient } from '@origamix/runtime';
+import type { ApiSnapshot, ProjectApiOperation, ProjectApiDocument } from '@origamix/shared';
 import { useBackendServices } from '@/services/context';
 
 type Props = {
-  doc: ProjectApiDocument;
+  doc: ProjectApiDocument | ApiSnapshot;
   environmentId: string;
-  op: ProjectApiOperation;
-  sessionRef: { current?: OrigamixApp };
+  op: Pick<ProjectApiOperation, 'apiId' | 'serviceId' | 'path'> & { method: string };
+  sessionRef: { current?: RequestClient };
 };
 
 export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
@@ -21,7 +23,7 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
         ),
         query: {},
         header: {},
-        ...(op.method === 'GET' ? {} : { body: {} }),
+        ...(['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(op.method) ? {} : { body: {} }),
       },
       null,
       2,
@@ -30,9 +32,13 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
   const [result, setResult] = useState('');
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
-  const base = doc.services
-    .find((s) => s.serviceId === op.serviceId)
-    ?.endpoints.find((e) => e.environmentId === environmentId)?.baseUrl;
+  const service = doc.services.find((s) => s.serviceId === op.serviceId);
+  const installed = 'snapshotId' in doc;
+  const base =
+    service?.endpoints.find((e) => e.environmentId === environmentId)?.baseUrl ??
+    (installed
+      ? service?.endpoints.find((e) => e.environmentId === 'default')?.baseUrl
+      : undefined);
 
   useEffect(
     () => () => {
@@ -54,20 +60,29 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
         !data ||
         typeof data !== 'object' ||
         Array.isArray(data) ||
-        Object.keys(data).some((k) => !['path', 'query', 'header', 'body'].includes(k)) ||
+        Object.keys(data).some(
+          (k) => !['path', 'query', 'header', 'body', 'mediaType', 'queryString'].includes(k),
+        ) ||
         ['path', 'query', 'header'].some(
           (k) => k in data && (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])),
         )
       )
         throw new Error('请检查参数分组');
-      if (!sessionRef.current) {
+      if (!sessionRef.current?.apiMethod(op.apiId)) {
+        sessionRef.current?.dispose();
+        const api = installed
+          ? (await compileInstallation(doc)).manifest
+          : await debugManifest(
+              doc,
+              doc.operations.find((item) => item.apiId === op.apiId)!,
+            );
         const { application } = await projectsService.settings(doc.projectId);
         controller.signal.throwIfAborted();
         // Never initialize project code in the trusted workbench.
-        sessionRef.current = createOrigamixApp(application, {
-          api: doc,
+        sessionRef.current = createRequestClient(application, {
+          api,
           environmentId,
-          preview: { workbenchOrigin: location.origin, simulateLogin: false },
+          preview: { workbenchOrigin: location.origin },
         });
       }
       const response = await sessionRef.current.apiRequest(op.apiId, data, controller.signal);
@@ -96,7 +111,9 @@ export const DebugRequest = ({ doc, op, environmentId, sessionRef }: Props) => {
     <details className='mb-4 space-y-3 rounded-lg border p-3'>
       <summary className='cursor-pointer text-sm font-medium'>
         接口调试 ·{' '}
-        {doc.environments.find((e) => e.environmentId === environmentId)?.name ?? '未选择环境'}
+        {installed
+          ? '预览环境'
+          : (doc.environments.find((e) => e.environmentId === environmentId)?.name ?? '未选择环境')}
       </summary>
       <p className='break-all font-mono text-xs'>
         {op.method} {base?.replace(/\/$/, '') ?? '未配置'}

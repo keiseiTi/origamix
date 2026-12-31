@@ -26,6 +26,8 @@ const versionDdl = `CREATE TABLE \`${versionTable}\` (
   id TINYINT PRIMARY KEY, version INT NOT NULL, schema_digest CHAR(64) CHARACTER SET ascii NOT NULL
 ) ENGINE=InnoDB`;
 const tables = [
+  'CREATE TABLE api_projects (id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, workspace_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document LONGTEXT NOT NULL, KEY api_workspace(workspace_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
+  'CREATE TABLE api_installations (project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, document LONGTEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
   'CREATE TABLE material_library (owner VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, id VARCHAR(165) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document LONGTEXT NOT NULL, PRIMARY KEY(owner,id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
   'CREATE TABLE extension_versions (name VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY, version INT NOT NULL, digest CHAR(64) CHARACTER SET ascii NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin',
   'CREATE TABLE agent_page_schema (actor_key VARCHAR(257) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, run_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document LONGTEXT NOT NULL, PRIMARY KEY(run_id,actor_key)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin',

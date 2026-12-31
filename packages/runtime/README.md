@@ -165,6 +165,8 @@ import { OrigamixPage, PageNavigationProvider } from '@origamix/runtime';
 
 ## 项目接口请求
 
-`createOrigamixApp(application, { api, environmentId, origin })` 使用指定环境的服务地址。`app.apiRequest(apiId, { path, query, header, body }, signal)` 与项目接口节点共用请求实现。HTTP 或业务失败返回 `{ ok: false, status, data, error }`。参数错误、网络错误和中止会拒绝 Promise，流程节点捕获后返回状态码 0。应用销毁时取消请求并清除内存凭据。
+用 `createRequestClient(application, { api, environmentId, origin })` 独立调试。页面和初始化流程通过 `createOrigamixApp` 使用同一个请求模块。`api` 为执行清单，默认环境为 `default`。可注入 `transport` 替换 HTTP 传输。注入的传输不接收自动附加的 Token 或浏览器 Cookie。
+
+`apiRequest(apiId, { path, query, header, body }, signal)` 返回 `{ ok, status, data, error }`，失败时还有 `kind`。HTTP 200 也可能返回业务失败。没有 HTTP 响应的配置错误、网络错误、取消和超时返回状态码 0。调用 `dispose()` 可取消请求并清除内存凭据。
 
 只有明确设置 `auth: "inherit"` 的服务才继承应用请求头和认证策略。登录和刷新成功时从原始响应的 `tokenPath` 读取凭据，默认取 `data.token`。刷新由流程显式触发，不自动重放写请求。预览使用独立 HTTP(S) 地址，禁止向工作台同源发送请求，始终省略浏览器 Cookie。

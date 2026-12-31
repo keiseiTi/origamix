@@ -1,7 +1,8 @@
 import { createApiCatalog } from '../shared/api-catalog';
 import { reviewApi } from '../shared/api-review';
-import { loadApi } from './load-project-api';
-import { applyApi, saveApi } from './api-document';
+import { readDesktopSnapshot, loadApi } from './load-project-api';
+import { compileProjectApi } from '../../api-center/execution';
+import { applyRequests, applyApi, saveApi, openApiInstallation } from './api-document';
 import {
   checkApplicationApis,
   resolveProjectAssets,
@@ -72,7 +73,11 @@ const projectQueue = new KeyedQueue();
 const withProjectQueue = <T>(projectId: string, action: () => Promise<T>): Promise<T> =>
   projectQueue.run(projectId, action);
 export const createProjectApplyService = (projects: ProjectRepository) =>
-  new ProjectApplyService(projects, undefined, { publishApi: applyApi });
+  new ProjectApplyService(projects, undefined, {
+    publishApi: applyApi,
+    publishRequests: applyRequests,
+  });
+export type ApiInstallationFile = Awaited<ReturnType<typeof openApiInstallation>>;
 export class ProjectService {
   private readonly grants = new DirectoryGrants();
   private readonly manifest = new ProjectManifestStore();
@@ -232,6 +237,15 @@ export class ProjectService {
       });
     });
   }
+  withApiInstallation<T>(
+    projectId: string,
+    write: boolean,
+    action: (file: ApiInstallationFile) => Promise<T>,
+  ) {
+    return this.withAssets(projectId, write, async (root, _manifest, verify) =>
+      action(await openApiInstallation(root, projectId, write, verify)),
+    );
+  }
   applyProjectApi = (projectId: string, revision: number) =>
     this.withAssets(projectId, true, async (path, manifest, verify) => {
       checkApplicationApis(manifest, (await loadApi(path, projectId)).document);
@@ -323,7 +337,8 @@ export class ProjectService {
         if (next.changed) {
           checkApplicationApis(
             next.manifest,
-            (await loadApi(project.path, input.projectId)).document,
+            (await compileProjectApi(await readDesktopSnapshot(project.path, input.projectId))) ??
+              (await loadApi(project.path, input.projectId)).document,
           );
           await checkVariableChanges(manifest, next.manifest, async ({ pageId, slug }) => {
             await resolvePageDirectory(project.path, manifest.pageDirectory, slug);

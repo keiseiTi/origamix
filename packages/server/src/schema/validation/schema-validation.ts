@@ -1,5 +1,6 @@
+import { compileProjectApi, checkFlowCalls } from '../../api-center/execution';
 import { hashJson } from '../../infrastructure/json-hash';
-import { loadApi } from '../../projects/desktop/load-project-api';
+import { readDesktopSnapshot, loadApi } from '../../projects/desktop/load-project-api';
 import { ProjectManifestStore } from '../../projects/desktop/project-manifest-store';
 import {
   validatePage,
@@ -58,7 +59,29 @@ export const validateWritableSchema = async (
         : [],
     ),
   );
-  if (references.length) {
+  const snapshot = references.length
+    ? isFileSchemaPage(page)
+      ? await readDesktopSnapshot(
+          page.projectPath,
+          (await new ProjectManifestStore().readManifest(page.projectPath)).projectId,
+        )
+      : await page.persistence?.apiSnapshot?.()
+    : undefined;
+  if (snapshot) {
+    const compiled = await compileProjectApi(snapshot);
+    if (!compiled) throw new Error('接口快照不可用');
+    for (const [id, flow] of Object.entries(schema.flows)) {
+      if (executableFlowIds && !executableFlowIds.has(id)) continue;
+      if (delivery || executableFlowIds) checkFlowCalls(compiled.bindings, flow, id);
+    }
+    for (const apiId of references)
+      if (!compiled.operations.some((op) => op.apiId === apiId))
+        throw new SchemaValidationError({
+          code: 'MISSING_API',
+          path: '/flows',
+          message: '项目接口不存在：' + apiId,
+        });
+  } else if (references.length) {
     const document = isFileSchemaPage(page)
       ? (
           await loadApi(

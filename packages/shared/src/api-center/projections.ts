@@ -32,8 +32,10 @@ const sameCall = (
   ) &&
   binding.bodies.length === plan.bodies.length &&
   binding.bodies.every(
-    ({ mediaType, required }, i) =>
-      mediaType === plan.bodies[i].mediaType && required === plan.bodies[i].required,
+    ({ mediaType, required, fields }, i) =>
+      mediaType === plan.bodies[i].mediaType &&
+      required === plan.bodies[i].required &&
+      equalJson(fields, plan.bodies[i].fields ?? []),
   ) &&
   binding.responses.length === plan.responses.length &&
   binding.responses.every(
@@ -116,4 +118,24 @@ export const apiProjectionIssue = (
   if (plans.size) return issue('INVALID_REFERENCE', '/manifest/operations');
   if (services.size) return issue('INVALID_REFERENCE', '/manifest/services');
   return null;
+};
+
+export const isApiExecutionManifest = (value: unknown): value is ApiExecutionManifest => {
+  if (!Check(ApiExecutionManifestSchema, value)) return false;
+  const services = new Set<string>();
+  for (const service of value.services) {
+    if (services.has(service.serviceId)) return false;
+    services.add(service.serviceId);
+    const environments = new Set<string>();
+    for (const { environmentId, baseUrl } of service.endpoints) {
+      if (environments.has(environmentId) || !validApiBase(baseUrl)) return false;
+      environments.add(environmentId);
+    }
+  }
+  const ids = new Set<string>();
+  for (const op of value.operations) {
+    if (ids.has(op.apiId) || !services.has(op.serviceId)) return false;
+    ids.add(op.apiId);
+  }
+  return true;
 };

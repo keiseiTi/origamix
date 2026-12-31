@@ -1,3 +1,6 @@
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { preview } from 'vite';
 import { verifyStandaloneProject } from '../../../scripts/verify-standalone-project.ts';
 import type { OpenProjectResult } from '@origamix/shared';
 import { startServer } from '@origamix/server/runtime';
@@ -57,7 +60,54 @@ type Working = {
   };
 };
 
+const pages: number[] = [];
+const clinic = createServer((request, response) => {
+  const match = /^\/patients\?page=([1-5])$/.exec(request.url ?? '');
+  if (
+    !match ||
+    request.method !== 'GET' ||
+    request.headers.cookie ||
+    request.headers.authorization
+  ) {
+    response.writeHead(400).end();
+    return;
+  }
+  const page = Number(match[1]);
+  // The workbench debugger uses these inputs before the two real table queries.
+  response.setHeader('access-control-allow-origin', '*');
+  if (page === 3) {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ code: 1, data: null }));
+    return;
+  }
+  if (page === 4) {
+    response.writeHead(204).end();
+    return;
+  }
+  if (page === 5) {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.flushHeaders();
+    const timer = setTimeout(() => response.end('{"code":0,"data":null}'), 5000);
+    response.on('close', () => clearTimeout(timer));
+    return;
+  }
+  pages.push(page);
+  console.info('Patient fixture request', page);
+  response.writeHead(200, {
+    'content-type': 'application/json',
+  });
+  response.end(
+    JSON.stringify({
+      code: 0,
+      data: { total: 2, records: [{ id: page, name: page === 1 ? '样例甲' : '样例乙' }] },
+    }),
+  );
+});
 try {
+  clinic.listen(0, '127.0.0.1');
+  await once(clinic, 'listening');
+  const address = clinic.address();
+  assert.ok(address && typeof address === 'object');
   host = await startWebTestBackend(mysqlUrl, options);
   await login();
   const project = await post<Project>(
@@ -205,10 +255,12 @@ try {
       password,
       projectId,
       archive,
+      'http://127.0.0.1:' + address.port,
     ],
     { cwd: join(root, '../..'), timeout: 75000 },
   );
   process.stdout.write(browser.stdout);
+  assert.deepEqual(pages, [1, 2]);
   const extracted = join(stateDirectory, 'extracted');
   await mkdir(extracted);
   await promisify(execFile)('unzip', ['-q', archive, '-d', extracted]);
@@ -270,7 +322,39 @@ try {
   } finally {
     await desktop.close();
   }
+  await login();
+  await deleteWebTestProject(origin, cookie, projectId);
+  projectId = undefined;
+  await host.close();
+  host = undefined;
   await verifyStandaloneProject(extracted, join(stateDirectory, 'archives'));
+  const deployed = await preview({
+    root: extracted,
+    configFile: false,
+    preview: { host: '127.0.0.1', port: 0 },
+  });
+  try {
+    const site = deployed.resolvedUrls?.local[0];
+    assert.ok(site);
+    await promisify(execFile)(
+      'pnpm',
+      [
+        '--filter',
+        '@origamix/desktop',
+        'test:main',
+        '--web',
+        new URL('/home', site).href,
+        'standalone',
+      ],
+      { cwd: join(root, '../..'), timeout: 50000 },
+    );
+    assert.deepEqual(pages, [1, 2, 1, 2]);
+    console.info(
+      'Chromium preview and standalone both rendered 样例甲 then 样例乙 via GET /patients?page=1,2 with the center offline during standalone execution.',
+    );
+  } finally {
+    await deployed.close();
+  }
   console.info(
     'MySQL Web test passed: project/page creation, versioned editing, restart recovery, Chromium preview, ZIP export, desktop Apply and standalone build.',
   );
@@ -281,6 +365,7 @@ try {
       await deleteWebTestProject(origin, cookie, projectId);
     }
   } finally {
+    clinic.close();
     await host?.close();
     await rm(stateDirectory, { recursive: true, force: true });
   }

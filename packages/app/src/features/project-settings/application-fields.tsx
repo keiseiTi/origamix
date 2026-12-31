@@ -2,7 +2,7 @@ import {
   applicationIssue,
   type ApplicationConfig,
   type AppVariable,
-  type ProjectApiDocument,
+  type ApiBindingDescription,
 } from '@origamix/shared';
 import { Button, Field, FieldLabel, Input, Switch, Textarea } from '@origamix/ui';
 import { Plus, Trash2 } from 'lucide-react';
@@ -53,7 +53,7 @@ export const ApplicationFields = ({
   pages,
   onChange,
 }: {
-  api?: ProjectApiDocument;
+  api?: ApiBindingDescription;
   tab: Exclude<keyof ApplicationConfig, 'onInit'>;
   config: ApplicationConfig;
   pages: { pageId: string; name: string }[];
@@ -224,7 +224,7 @@ export const ApplicationFields = ({
                 <h3 className='text-sm font-medium'>认证接口</h3>
                 <p className={hint}>
                   在流程中显式调用。登录、刷新成功后更新内存凭证，退出成功后清除。用户信息可在初始化时绑定到应用变量。需携带凭证的服务请在
-                  API 中心开启认证继承。
+                  「API 中心」关联时开启业务认证继承。
                 </p>
                 {(
                   [
@@ -242,10 +242,7 @@ export const ApplicationFields = ({
                       { value: '', label: '未绑定' },
                       ...(api?.operations ?? []).map((op) => ({
                         value: op.apiId,
-                        label:
-                          (api?.services.find((s) => s.serviceId === op.serviceId)?.name ?? '') +
-                          ' · ' +
-                          op.name,
+                        label: op.method + ' ' + op.path + ' · ' + op.name,
                       })),
                     ]}
                     onChange={(id) => setAuth({ [key]: id || undefined })}

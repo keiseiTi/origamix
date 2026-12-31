@@ -1,9 +1,14 @@
+import { compileProjectApi, type ProjectCalls } from '../api-center/execution';
 import {
   checkPageAssets,
   checkApplicationApis,
   deliveryEnvironments,
 } from '../projects/shared/project-assets';
-import { loadApi } from '../projects/desktop/load-project-api';
+import {
+  readDesktopSnapshot,
+  publishedDigest,
+  loadApi,
+} from '../projects/desktop/load-project-api';
 import { withProjectActivity } from '../projects/project-activity';
 import { ProjectManifestStore } from '../projects/desktop/project-manifest-store';
 import { writeJsonAtomically } from '../infrastructure/atomic-file';
@@ -34,9 +39,15 @@ import { TargetSchemaStore } from './target-schema-store';
 
 interface ApplyReceipt extends ApplyPageResult {
   requestHash: string;
+  requestsHash?: string;
 }
 
 export interface ProjectApplyOptions {
+  publishRequests?: (
+    root: string,
+    calls: ProjectCalls,
+    verify: () => Promise<void>,
+  ) => Promise<string>;
   publishApi?: (
     root: string,
     projectId: string,
@@ -155,6 +166,11 @@ export class ProjectApplyService {
           const receipt = await readJsonIfPresent<ApplyReceipt>(receiptPath);
           if (!receipt) return undefined;
           if (receipt.requestHash !== requestHash) throw conflict('请求 ID 已用于其他应用操作');
+          if (
+            receipt.requestsHash &&
+            (await publishedDigest(page.projectPath)) !== receipt.requestsHash
+          )
+            throw conflict('应用回执与接口文件不一致');
           if (hashSchema(await this.readTarget(page)) !== receipt.schemaHash)
             throw conflict('应用回执与项目文件不一致，请检查页面目标文件');
           return {
@@ -180,21 +196,28 @@ export class ProjectApplyService {
                 page.slug +
                 '/schema.json',
             );
-          const api = (await loadApi(page.projectPath, projectId)).document;
+          const api =
+            (await compileProjectApi(await readDesktopSnapshot(page.projectPath, projectId))) ??
+            (await loadApi(page.projectPath, projectId)).document;
           const refs = checkApplicationApis(projectManifest, api);
           checkPageAssets(projectManifest, api, working.schema, page.slug, refs);
           deliveryEnvironments(api, refs);
           await validateDelivery(page, working.schema);
-          if (api.revision) {
+          const verifyProject = async () => {
+            const current = await new ProjectManifestStore().requireEditable(page.projectPath);
+            if (
+              current.projectId !== projectId ||
+              this.resolve(projectId, pageId).projectPath !== page.projectPath
+            )
+              throw conflict('项目路径或标识已变化');
+          };
+          let requestsHash: string | undefined;
+          if ('bindings' in api) {
+            if (!this.options.publishRequests) throw invalid('请通过项目服务应用接口');
+            requestsHash = await this.options.publishRequests(page.projectPath, api, verifyProject);
+          } else if (api.revision) {
             if (!this.options.publishApi) throw invalid('请通过项目服务应用 API');
-            await this.options.publishApi(page.projectPath, projectId, api.revision, async () => {
-              const current = await new ProjectManifestStore().requireEditable(page.projectPath);
-              if (
-                current.projectId !== projectId ||
-                this.resolve(projectId, pageId).projectPath !== page.projectPath
-              )
-                throw conflict('项目路径或标识已变化');
-            });
+            await this.options.publishApi(page.projectPath, projectId, api.revision, verifyProject);
           }
           if (targetHash !== working.schemaHash)
             await this.targets.write(page, working.schema, async () => {
@@ -224,7 +247,13 @@ export class ProjectApplyService {
             `${input.clientRequestId}.json`,
           );
           await mkdir(dirname(receiptPath), { recursive: true });
-          await writeJsonAtomically(receiptPath, { ...result, requestHash } satisfies ApplyReceipt);
+          if (requestsHash && (await publishedDigest(page.projectPath)) !== requestsHash)
+            throw conflict('接口文件已变化，请重新核对');
+          await writeJsonAtomically(receiptPath, {
+            ...result,
+            requestHash,
+            requestsHash,
+          } satisfies ApplyReceipt);
           await this.options.afterStage?.('receipt');
           return { result, baselineHash: working.schemaHash };
         },

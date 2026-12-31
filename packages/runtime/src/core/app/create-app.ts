@@ -1,7 +1,4 @@
 import {
-  type ProjectApiDocument,
-  isProjectApiDocument,
-  applicationIssue,
   initializationDocument,
   defaultApplicationConfig,
   type ApplicationConfig,
@@ -10,41 +7,18 @@ import { createEngine } from '../engine';
 import { withFlowEngine } from '../flow';
 import { logicNodes } from '../logic-nodes';
 import { createAppStore } from './store';
-import { createApiRequest } from './project-request';
-import { createTransport } from './request';
+import { createRequestClient, type RequestOptions } from './client';
 
 export const createOrigamixApp = (
   input: ApplicationConfig = defaultApplicationConfig(),
-  options: {
-    api?: ProjectApiDocument;
-    environmentId?: string;
-    origin?: string;
+  options: RequestOptions & {
     preview?: { workbenchOrigin: string; simulateLogin: boolean };
   } = {},
 ) => {
   const config = structuredClone(input);
-  const issue = applicationIssue(config);
-  if (issue) throw new Error(issue);
-  const controller = new AbortController();
-  const { signal } = controller;
+  const client = createRequestClient(config, options);
+  const { signal, auth, simulateLogin } = client;
   const store = createAppStore(config.variables, signal);
-  const api = structuredClone(options.api);
-  if (api && !isProjectApiDocument(api)) throw new Error('项目 API 文档无效');
-  const transport = createTransport(
-    config,
-    signal,
-    options.preview ? undefined : options.origin,
-    options.preview?.workbenchOrigin,
-  );
-  const { auth, resolveURL, timeout, send, simulateLogin } = transport;
-  const apiRequest = createApiRequest(
-    transport,
-    config.auth,
-    api,
-    options.environmentId,
-    options.preview ? undefined : options.origin,
-  );
-  const methods = new Map(api?.operations.map((op) => [op.apiId, op.method]));
   let status: 'created' | 'initializing' | 'ready' | 'error' = 'created';
   let pending: Promise<void> | undefined;
 
@@ -105,26 +79,20 @@ export const createOrigamixApp = (
       });
     return pending;
   };
-  const request = (path: string, options: RequestInit = {}) => {
-    const deadline = AbortSignal.timeout(timeout);
-    return send(resolveURL(path), {
-      ...options,
-      signal: options.signal ? AbortSignal.any([deadline, options.signal]) : deadline,
-    });
-  };
   const app = Object.freeze({
     store,
+    signal,
     auth,
-    request,
-    apiRequest,
-    apiMethod: (id: string) => methods.get(id),
-    resolveURL,
-    timeout,
+    request: client.request,
+    apiRequest: client.apiRequest,
+    apiMethod: client.apiMethod,
+    resolveURL: client.resolveURL,
+    timeout: client.timeout,
     initialize,
     get status() {
       return signal.aborted ? 'disposed' : status;
     },
-    dispose: () => controller.abort(),
+    dispose: client.dispose,
   });
 
   return app;

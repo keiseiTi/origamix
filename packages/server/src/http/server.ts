@@ -1,3 +1,4 @@
+import { registerApiCenterRoutes } from './api-center-routes';
 import type { Actor } from '../actor';
 import { ModelSettingsInputSchema, type ApiResult } from '@origamix/shared';
 import { createServer } from 'node:http';
@@ -255,6 +256,7 @@ export const createHttpServer = (input: HttpServerInput): FastifyInstance => {
   server.addHook('preClose', input.projectAgent.shutdown);
   registerProjectAgentRoutes(context);
   registerProjectRoutes(context);
+  registerApiCenterRoutes(context);
   registerPageRoutes(context);
   registerProjectExportRoutes(context);
   registerSchemaRoutes(context);

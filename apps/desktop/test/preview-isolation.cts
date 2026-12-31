@@ -101,7 +101,7 @@ const seedPreviewPage = async (
   });
 };
 
-const verifyPreview = async (contents: WebContents, pageName = 'Home'): Promise<void> => {
+const verifyPreview = async (contents: WebContents, pageName = 'Home') => {
   await waitFor(() =>
     contents.executeJavaScript(`(() => {
       const page = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === ${JSON.stringify(pageName)});
@@ -169,6 +169,7 @@ const verifyPreview = async (contents: WebContents, pageName = 'Home'): Promise<
     )?.contentDocument === null`,
   );
   if (!blocked) throw new Error('The workbench can read the preview document');
+  return preview;
 };
 
 export = { waitFor, seedPreviewPage, verifyPreview };

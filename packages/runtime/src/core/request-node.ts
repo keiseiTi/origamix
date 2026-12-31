@@ -1,7 +1,7 @@
 import { readResponse } from './app/project-request';
-import type { FlowNodeProps, HyperValue } from '@origamix/shared';
+import { type ApiCallResult, type FlowNodeProps, type HyperValue } from '@origamix/shared';
 import type { FlowExecuteContext } from './types';
-import { resolveRequestURL } from './app/request';
+import { resolveRequestURL, untilAborted } from './app/request';
 import { executeHyperValue } from './execute';
 
 const requestRecord = (value: unknown, field: string): Record<string, unknown> => {
@@ -11,7 +11,7 @@ const requestRecord = (value: unknown, field: string): Record<string, unknown> =
 };
 
 const matchesContract = (
-  contract: FlowNodeProps<'interfaceRequest'>['apiContract'],
+  contract: Extract<RequestData, { url: unknown }>['apiContract'],
   value: unknown,
 ) => {
   if (!contract) return true;
@@ -38,6 +38,8 @@ const resolveCatalogInput = async (context: RequestContext, data: CatalogRequest
   };
   if (data.bodyParams && data.bodyFields) throw new Error('请求体绑定重复');
   return {
+    mediaType: data.mediaType,
+    queryString: data.queryString ? await executeHyperValue(context, data.queryString) : undefined,
     path: await resolve(data.pathParams),
     query: await resolve(data.queryParams),
     header: await resolve(data.headers),
@@ -59,7 +61,7 @@ const prepareCustomRequest = async (context: RequestContext) => {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw new Error('请求地址必须使用 HTTP 或 HTTPS');
   const method = String(data.method ?? 'get').toUpperCase();
-  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method))
+  if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'].includes(method))
     throw new Error('不支持的请求方法');
   for (const [key, value] of Object.entries(
     requestRecord(await executeHyperValue(context, data.queryParams), 'queryParams'),
@@ -73,27 +75,54 @@ const prepareCustomRequest = async (context: RequestContext) => {
     headers.set(key, value);
   }
   const body = await executeHyperValue(context, data.bodyParams);
-  if (method !== 'GET' && body !== null && body !== undefined && !headers.has('content-type'))
+  if (
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    body !== null &&
+    body !== undefined &&
+    !headers.has('content-type')
+  )
     headers.set('content-type', 'application/json');
   return { app, url, method, headers, body };
 };
+
+const observationStatus = {
+  configuration: 'configuration_error',
+  network: 'network_error',
+  timeout: 'timeout',
+  cancelled: 'cancelled',
+  http: 'http_error',
+  business: 'http_error',
+  decode: 'configuration_error',
+} as const;
 
 // Both transports apply the same contract and report only request metadata.
 const finishRequest = (
   context: RequestContext,
   method: string | undefined,
   started: number,
-  result: { ok: boolean; status: number; data: unknown; error: string | null },
+  result: ApiCallResult,
 ) => {
-  const mismatch = result.ok && !matchesContract(context.data.apiContract, result.data);
+  const mismatch =
+    result.ok && 'url' in context.data && !matchesContract(context.data.apiContract, result.data);
   context.observeRequest?.({
-    status: mismatch ? 'configuration_error' : result.ok ? 'completed' : 'http_error',
+    status: mismatch
+      ? 'configuration_error'
+      : result.ok
+        ? 'completed'
+        : observationStatus[result.kind],
     method,
-    statusCode: result.status,
+    statusCode: result.status || undefined,
     durationMs: performance.now() - started,
   });
   return mismatch
-    ? { ok: false, status: result.status, data: null, error: '响应与 API 契约不匹配' }
+    ? {
+        ok: false,
+        status: result.status,
+        data: null,
+        kind: 'decode',
+        error: '响应与 API 契约不匹配',
+      }
     : result;
 };
 
@@ -120,19 +149,6 @@ export const interfaceRequest = async (context: RequestContext) => {
   const configuredAt = context.observeRequest ? performance.now() : 0;
   try {
     const { data } = context;
-    const contract = data.apiContract;
-    if (contract?.mockJson !== undefined) {
-      const sample: unknown = JSON.parse(contract.mockJson);
-      if (!matchesContract(contract, sample)) throw new Error('模拟响应与 API 契约不匹配');
-      context.observeRequest?.({
-        status: 'completed',
-        statusCode: 200,
-        method:
-          'apiId' in data ? context.engine.app?.apiMethod(data.apiId) : data.method.toUpperCase(),
-        durationMs: performance.now() - configuredAt,
-      });
-      return { ok: true, status: 200, data: sample, error: null };
-    }
     if ('apiId' in data) {
       const app = context.engine.app;
       if (!app) throw new Error('缺少项目接口上下文');
@@ -146,32 +162,38 @@ export const interfaceRequest = async (context: RequestContext) => {
       return finishRequest(context, requestMethod, started, result);
     }
     const { app, url, method, headers, body } = await prepareCustomRequest(context);
-    timeout = app ? undefined : AbortSignal.timeout(10000);
+    timeout = AbortSignal.timeout(app?.timeout ?? 10000);
     const pageSignal = context.signal ?? context.engine.signal;
-    requestSignal = timeout ? AbortSignal.any([pageSignal, timeout]) : pageSignal;
+    requestSignal = AbortSignal.any(
+      app ? [pageSignal, timeout, app.signal] : [pageSignal, timeout],
+    );
+    requestSignal.throwIfAborted();
     requestMethod = method;
     if (context.observeRequest) started = performance.now();
     const options: RequestInit = {
       method,
       headers,
-      credentials: data.credentials ?? (app ? undefined : 'omit'),
+      credentials: app ? data.credentials : 'omit',
       redirect: 'error',
       signal: requestSignal,
-      ...(method !== 'GET' && body !== null && body !== undefined
+      ...(method !== 'GET' && method !== 'HEAD' && body !== null && body !== undefined
         ? { body: JSON.stringify(body) }
         : {}),
     };
     const response = await (app
       ? app.request(url.toString(), options)
       : fetch(url.toString(), options));
-    const result = await readResponse(response);
-
-    return finishRequest(context, method, started ?? configuredAt, {
-      ok: response.ok,
-      status: response.status,
-      data: result,
-      error: response.ok ? null : `HTTP ${response.status}`,
-    });
+    const status = response.status;
+    const result: ApiCallResult = response.ok
+      ? {
+          ok: true,
+          status,
+          data: await untilAborted(readResponse(response), requestSignal),
+          error: null,
+        }
+      : { ok: false, status, data: null, kind: 'http', error: 'HTTP ' + status };
+    requestSignal.throwIfAborted();
+    return finishRequest(context, method, started ?? configuredAt, result);
   } catch (error) {
     const status = failureStatus(error, timeout, requestSignal, context.signal);
     context.observeRequest?.({
@@ -183,7 +205,13 @@ export const interfaceRequest = async (context: RequestContext) => {
       ok: false,
       status: 0,
       data: null,
-      error: error instanceof Error ? error.message : '接口请求失败',
+      kind:
+        status === 'network_error'
+          ? 'network'
+          : status === 'configuration_error'
+            ? 'configuration'
+            : status,
+      error: '接口请求失败',
     };
   }
 };

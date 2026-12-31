@@ -1,7 +1,9 @@
-import { projectKey, type WorkspaceRef } from '@/services/workspaces';
+import { compileInstallation } from '@origamix/api-core';
+import type { WorkspaceRef } from '@/services/workspaces';
 import type { BackendServices } from '@/services/backend';
 import { nanoid } from 'nanoid';
 import {
+  defaultApplicationConfig,
   resolvePageMaterials,
   isPagePreviewSnapshot,
   type PagePreviewSnapshot,
@@ -12,7 +14,7 @@ export const loadPagePreviewSnapshot = async (
   projectId: string,
   pageId: string,
   theme: 'light' | 'dark',
-  workspace: WorkspaceRef,
+  _workspace: WorkspaceRef,
   applicationPreview = false,
 ): Promise<PagePreviewSnapshot> => {
   const [working, stack] = await Promise.all([
@@ -22,24 +24,21 @@ export const loadPagePreviewSnapshot = async (
   const installedMaterials = working.schema.imports?.length
     ? resolvePageMaterials(working.schema, await backend.materialCenter.installed(projectId))
     : undefined;
-  const usesApi = Object.values(working.schema.flows).some((flow) =>
-    Object.values(flow.nodes).some((node) => node.type === 'interfaceRequest' && node.props.apiId),
+  const requests = Object.values(working.schema.flows).flatMap((flow) =>
+    Object.values(flow.nodes).filter((node) => node.type === 'interfaceRequest'),
   );
-  const catalog =
-    applicationPreview || usesApi
-      ? await backend.projectsService.apiCatalog.load(projectId)
-      : undefined;
-  const key = catalog && projectKey({ ...workspace, projectId }) + ':' + catalog.preferenceKey;
-  const selected = key ? localStorage.getItem(key) : null;
-  const environmentId = catalog?.document.environments.find(
-    (env) => env.environmentId === selected,
-  )?.environmentId;
+  const usesApi = requests.some((node) => node.props.apiId);
+  const installed =
+    applicationPreview || usesApi ? await backend.apiLibrary.installed(projectId) : null;
+  if (usesApi && !installed) throw new Error('请先在项目接口中关联并重新绑定接口');
+  const api = installed ? (await compileInstallation(installed)).manifest : undefined;
   const settings =
-    usesApi && !applicationPreview ? await backend.projectsService.settings(projectId) : undefined;
+    requests.length && !applicationPreview
+      ? await backend.projectsService.settings(projectId)
+      : undefined;
   const snapshot = {
-    ...(catalog?.document.revision
-      ? { api: catalog.document, environmentId, application: settings?.application }
-      : {}),
+    ...(api ? { api, environmentId: 'preview' } : {}),
+    ...(settings ? { application: settings.application ?? defaultApplicationConfig() } : {}),
     ...(installedMaterials ? { installedMaterials } : {}),
     snapshotId: nanoid(),
     pageId,

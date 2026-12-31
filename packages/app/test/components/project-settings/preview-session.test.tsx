@@ -46,11 +46,11 @@ it('never mounts a protected page before authorization, retains the app across n
       version: 1,
       projectId: 'project_demo',
       revision: 1,
-      environments: [{ environmentId: 'dev', name: '开发' }],
+      snapshotId: 'demo',
       services: [
         {
           serviceId: 'users',
-          name: '用户',
+          responsePolicy: {},
           auth: 'inherit',
           endpoints: [{ environmentId: 'dev', baseUrl: 'https://users.example.test' }],
         },
@@ -59,10 +59,12 @@ it('never mounts a protected page before authorization, retains the app across n
         {
           apiId: 'login',
           serviceId: 'users',
-          name: '登录',
+          contractDigest: 'a'.repeat(64),
           method: 'POST',
           path: '/login',
-          tags: [],
+          responses: [{ status: '200', mediaType: 'application/json', decoder: 'json' }],
+          parameters: [],
+          bodies: [{ mediaType: 'application/json', encoding: 'json', required: true }],
         },
       ],
     },

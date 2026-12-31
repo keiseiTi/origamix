@@ -1,3 +1,4 @@
+import { ApiCallResultSchema } from '../api-center/call.ts';
 import { ApiRequestReferenceSchema } from '../project/api-catalog.ts';
 import { SCHEMA_VERSION } from '../version.ts';
 import { Type } from '@sinclair/typebox';
@@ -51,7 +52,6 @@ const apiContract = Type.Optional(
           maxItems: 64,
           uniqueItems: true,
         }),
-        mockJson: Type.Optional(Type.String({ minLength: 1, maxLength: 32768 })),
       },
       { additionalProperties: false },
     ),
@@ -73,8 +73,7 @@ export const flowNodeManifests = [
   {
     type: 'interfaceRequest',
     title: '接口请求',
-    description:
-      '发送 HTTP 请求，可声明响应类型与必填字段。mockJson 启用时只使用模拟数据，不发送请求。',
+    description: '选择项目接口并绑定参数，或发送自定义 HTTP 请求。使用 ok 判断成功或失败。',
     executable: true,
     defaultProps: {
       url: { type: 'string', value: '' },
@@ -84,7 +83,7 @@ export const flowNodeManifests = [
       bodyParams: { type: 'function', value: { params: [], body: 'return null;' } },
     },
     propsSchema: Type.Union([
-      props({ ...ApiRequestReferenceSchema.properties, apiContract }),
+      props({ ...ApiRequestReferenceSchema.properties }),
       props({
         apiContract,
         credentials: Type.Optional(
@@ -94,7 +93,7 @@ export const flowNodeManifests = [
         ),
         url: value('HTTP(S) URL, resolved through HyperValue.'),
         method: Type.Union(
-          (['get', 'post', 'put', 'patch', 'delete'] as const).map((method) =>
+          (['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const).map((method) =>
             Type.Literal(method),
           ),
           { description: 'HTTP 请求方法。' },
@@ -104,15 +103,7 @@ export const flowNodeManifests = [
         bodyParams: FunctionValueSchema,
       }),
     ]),
-    returnsSchema: Type.Object(
-      {
-        ok: Type.Boolean(),
-        status: Type.Number(),
-        data: Type.Unknown(),
-        error: Type.Union([Type.String(), Type.Null()]),
-      },
-      { additionalProperties: false },
-    ),
+    returnsSchema: ApiCallResultSchema,
     connections: sequence,
     constraints: [
       '不携带工作台凭据，不自动跟随重定向。',

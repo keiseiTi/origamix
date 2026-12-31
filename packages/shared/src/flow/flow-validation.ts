@@ -1,3 +1,5 @@
+import { isFlowNodeProps } from './flow-node-manifest.ts';
+import { flowPointer } from './pointer.ts';
 import type { PageFlow } from './flow-schema.ts';
 
 export interface FlowSemanticError {
@@ -11,7 +13,7 @@ export interface FlowSemanticError {
   message: string;
 }
 
-export const flowPointer = (key: string): string => key.replaceAll('~', '~0').replaceAll('/', '~1');
+export { flowPointer };
 
 /** Structural graph safety applies to retained drafts too; disconnected nodes are allowed. */
 export const validateFlowSemantics = (flow: PageFlow, path: string): FlowSemanticError[] => {
@@ -34,6 +36,8 @@ export const validateFlowSemantics = (flow: PageFlow, path: string): FlowSemanti
   const incoming = new Map(nodes.map((node) => [node.id, [] as string[]]));
   for (const [id, node] of Object.entries(flow.nodes)) {
     const at = `${path}/nodes/${flowPointer(id)}`;
+    if (node.type === 'interfaceRequest' && !isFlowNodeProps('interfaceRequest', node.props))
+      report('INVALID_FLOW_NODE', at + '/props', '接口节点格式无效，请移除旧模拟配置并重新绑定');
     if (node.id !== id)
       report('INVALID_FLOW_NODE', `${at}/id`, 'Node ID must match its dictionary key');
     if (node.type === 'start' && node.prev.length)

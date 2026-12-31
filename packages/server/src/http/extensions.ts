@@ -1,4 +1,4 @@
-import type { ProjectAccessPolicy, Actor } from '../actor';
+import type { ApiAssetPolicy, ProjectAccessPolicy, Actor } from '../actor';
 import type { WebTransaction } from '../database/mysql-web';
 import type { Static, TObject } from '@sinclair/typebox';
 import type { RouteInput, RouteRegistrationContext } from './types';
@@ -12,10 +12,11 @@ export type IdentityProvider = (input: {
   requestId: string;
   cookie: string | undefined;
 }) => Awaitable<RequestIdentity | undefined>;
-export type { Actor, ProjectAccessPolicy } from '../actor';
+export type { Actor, ApiAssetPolicy, ProjectAccessPolicy } from '../actor';
 export interface WebAccess {
   identity?: IdentityProvider;
   projectAccessPolicy?: ProjectAccessPolicy;
+  apiAssetPolicy?: ApiAssetPolicy;
   accessPolicy?: (input: {
     requestId: string;
     actor?: Actor;

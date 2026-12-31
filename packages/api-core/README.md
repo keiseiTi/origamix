@@ -1,6 +1,6 @@
 # @origamix/api-core
 
-App 和 Server 共用的私有设计期包。只接收数据，不读文件，不发请求。面向 Runtime 的产物是 Shared 定义的执行清单。现行请求链路尚未切换。
+App 和 Server 共用的私有设计期包。只接收数据，不读文件，不发请求。面向 Runtime 的产物是 Shared 定义的执行清单。App 和 Server 调用 `compileInstallation(snapshot)` 复核应用副本，分别取得编辑器绑定和执行清单。Runtime 和独立应用不依赖本包。
 
 ## 从患者分页开始
 

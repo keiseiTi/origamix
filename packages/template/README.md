@@ -79,16 +79,12 @@ pnpm preview
 
 ## 项目 API 环境
 
-如项目根目录有 `origamix.api.json`，模板会在构建时读取并校验项目 ID。只有一个环境时可以省略环境变量。多个环境时，在项目根目录的 `.env.local` 填入目标环境的 ID，例如
+模板从项目根目录读取 `origamix.requests.json`，启动时校验执行清单和项目 ID。交付使用正式环境 `default`，可省略 `VITE_ORIGAMIX_API_ENV`。相对服务地址需要部署站点提供反向代理。浏览器直接访问业务服务，运行时不需要 API 中心。
 
-```dotenv
-VITE_ORIGAMIX_API_ENV=test
-```
-
-使用 API 中心显示的环境 ID，勿填写显示名称。更换后重启 `pnpm dev`，部署前重新运行 `pnpm build`。可用 `pnpm preview` 检查构建产物。相对服务地址由部署站点提供反向代理。接口目录和 Vite 变量会进入客户端产物，不要写入令牌、密码或私钥。
+`origamix.contracts.json` 用于 Desktop 重新打开项目，浏览器不导入它。保留这两个文件，修改接口后在 Desktop 显式应用并重新构建。旧 `origamix.api.json` 不作为执行清单使用。
 
 ## 核对 Web 导出包
 
 解压源码 ZIP 后查看 `origamix.delivery.json`。其中记录导出时的模板版本、页面保存版本、接口修订、物料锁定信息、依赖声明和文件 SHA-256。清单记录导出时的内容，后续手工修改或桌面应用不会更新它。首次安装后保留包管理器生成的锁文件。
 
-导出包的 `.env.example` 列出当前引用的服务共同支持的环境。使用多个环境时，复制为 `.env.local` 并指定 `VITE_ORIGAMIX_API_ENV` 后再构建。不要将密钥写入前端环境变量。若提示服务缺少共同环境，先到 API 中心补齐地址再导出。桌面端可选择解压目录重新打开项目。
+检查导出包的 `.env.example` 和各服务的正式地址。不要将密钥写入前端环境变量或接口文件。桌面端可选择解压目录重新打开项目。

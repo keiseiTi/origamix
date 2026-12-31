@@ -216,6 +216,7 @@ export const ApiExecutionManifestSchema = Type.Object(
             Type.Object(
               {
                 ...body,
+                fields: Type.Optional(Type.Array(field)),
                 encoding: Type.Union([
                   Type.Literal('json'),
                   Type.Literal('form'),

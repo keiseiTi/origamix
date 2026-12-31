@@ -1,4 +1,4 @@
-import { useFlowEditorSession } from './flow-editor-context';
+import { FlowEditorSessionContext, useFlowEditorSession } from './flow-editor-context';
 import { initializationNodeTypes, getElementLabel, getFlowNodeManifest } from '@origamix/shared';
 import { Button } from '@origamix/ui';
 import { Maximize, Minus, Plus, Undo2, Redo2 } from 'lucide-react';
@@ -17,7 +17,8 @@ interface FlowEditorProps {
 }
 
 export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.JSX.Element => {
-  const { application } = useFlowEditorSession();
+  const session = useFlowEditorSession();
+  const { application } = session;
   const {
     schema,
     materials,
@@ -30,6 +31,9 @@ export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.J
     addWithKeyboard,
   } = useFlowCanvas(target);
 
+  const activeFlowId = schema.bindElements.find(
+    (binding) => binding.id === target?.elementId && binding.event === target.event,
+  )?.flowId;
   return (
     <section
       className='flex min-h-0 flex-1 flex-col bg-white text-foreground dark:bg-zinc-950'
@@ -189,12 +193,14 @@ export const FlowEditor = ({ target, onTargetChange }: FlowEditorProps): React.J
           {!selected ? (
             <p className='text-xs text-muted-foreground'>请从左侧画布中选中节点</p>
           ) : (
-            <NodeProperties
-              key={selected.id}
-              node={selected}
-              onChange={update}
-              eventLabel={target?.label}
-            />
+            <FlowEditorSessionContext.Provider value={{ ...session, activeFlowId }}>
+              <NodeProperties
+                key={activeFlowId + ':' + selected.id}
+                node={selected}
+                onChange={update}
+                eventLabel={target?.label}
+              />
+            </FlowEditorSessionContext.Provider>
           )}
         </aside>
       </div>

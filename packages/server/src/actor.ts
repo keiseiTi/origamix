@@ -20,6 +20,13 @@ export type ProjectAccessPolicy = (input: {
   };
 }) => boolean | Promise<boolean>;
 
+export type ApiAssetPolicy = (input: {
+  actor: Actor;
+  action: 'create' | 'read' | 'edit' | 'install' | 'archive' | 'detach';
+  asset: { id: string; workspaceId: string; createdBy: string };
+  transaction: Parameters<ProjectAccessPolicy>[0]['transaction'];
+}) => boolean | Promise<boolean>;
+
 const actors = new AsyncLocalStorage<Actor>();
 const selfHosted = Object.freeze({ subject: 'self-hosted', workspaceId: 'default' });
 export const currentActor = () => actors.getStore() ?? selfHosted;

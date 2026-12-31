@@ -9,6 +9,7 @@ import type { Material } from '../interfaces/material';
 /** Internal view contract; the parent Editor owns the engine and edit session. */
 export interface FlowEditorSession {
   application?: boolean;
+  activeFlowId?: string;
   theme?: 'dark' | 'light';
   pageNavigation?: PageNavigationMetadata;
   schema: Schema;

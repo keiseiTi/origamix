@@ -1,9 +1,11 @@
+import { readInstallation } from '../../api-center/storage';
 import type { ProjectApiDocument } from '@origamix/shared';
 import { readApiDocument, reviseApiDocument } from '../shared/project-assets';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
+  webApiInstallations,
   webAgentPageSchema,
   webAgentRuns,
   webConversations,
@@ -30,6 +32,14 @@ export class WebProjectRepository {
   }
 
   // The caller holds the owning project row lock, including for the first insert.
+  async apiSnapshot(projectId: string) {
+    const [row] = await this.db
+      .select()
+      .from(webApiInstallations)
+      .where(eq(webApiInstallations.projectId, projectId));
+    return row ? readInstallation(row.document, projectId).snapshot : undefined;
+  }
+
   async apiDocument(projectId: string) {
     const [row] = await this.db
       .select()
@@ -193,6 +203,7 @@ export class WebProjectRepository {
     await this.db.delete(webProjectAgentRuns).where(eq(webProjectAgentRuns.projectId, projectId));
     await this.db.delete(webSchemaRecords).where(eq(webSchemaRecords.projectId, projectId));
     await this.db.delete(webPages).where(eq(webPages.project_id, projectId));
+    await this.db.delete(webApiInstallations).where(eq(webApiInstallations.projectId, projectId));
     await this.db.delete(webProjectApi).where(eq(webProjectApi.projectId, projectId));
     await this.db.delete(webProjects).where(eq(webProjects.id, projectId));
   }

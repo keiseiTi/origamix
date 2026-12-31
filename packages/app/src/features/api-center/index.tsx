@@ -1,5 +1,5 @@
 import { DebugRequest } from './debug';
-import type { OrigamixApp } from '@origamix/runtime';
+import type { RequestClient } from '@origamix/runtime';
 import { useRef, useEffect, useState } from 'react';
 import { Button, Dialog, DialogContent, DialogTitle } from '@origamix/ui';
 import { ArrowLeft } from 'lucide-react';
@@ -64,7 +64,7 @@ const ApiCenterSession = ({ project, onClose, flushEditor, scope }: Props & { sc
     };
   }, [apiCatalog, scope, project.id, attempt]);
 
-  const sessionRef = useRef<OrigamixApp | undefined>(undefined);
+  const sessionRef = useRef<RequestClient | undefined>(undefined);
   const [applied, setApplied] = useState<number>();
 
   useEffect(
@@ -145,7 +145,7 @@ const ApiCenterSession = ({ project, onClose, flushEditor, scope }: Props & { sc
               {review ? '返回编辑' : '返回列表'}
             </Button>
           )}
-          <DialogTitle className='truncate'>API 中心 · {project.name}</DialogTitle>
+          <DialogTitle className='truncate'>{project.name} · 接口调试</DialogTitle>
           {doc && (
             <span className='shrink-0 text-xs text-muted-foreground'>
               {editable ? '' : '只读 · '}修订 {doc.revision}

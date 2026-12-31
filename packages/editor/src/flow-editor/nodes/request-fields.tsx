@@ -3,16 +3,39 @@ import type { ApiRequestReference } from '@origamix/shared';
 import { ProjectRequestFields } from './project-request-fields';
 import { ApiContractFields } from './api-contract-fields';
 import type LogicFlow from '@logicflow/core';
-import { FieldLabel } from '@origamix/ui';
+import { useState } from 'react';
+import { useFlowEditorSession } from '../flow-editor-context';
+import { compareRequest } from './request-bindings';
+import { apiCallIssue } from '@origamix/shared';
+import { Button, FieldLabel } from '@origamix/ui';
 import { FlowSelect } from '../flow-select';
 import { getNodePropertyChoices } from './node-catalog';
 import { HyperInput } from './hyper-value-input';
 
 type Fields = { node: LogicFlow.NodeData; onChange: (patch: Record<string, unknown>) => void };
 export const RequestFields = ({ node, onChange }: Fields) => {
-  const properties = node.properties ?? {};
+  const [pending, setPending] = useState<string>();
+  const { schema, activeFlowId } = useFlowEditorSession();
+  const properties = { ...node.properties };
+  delete properties.width;
+  delete properties.height;
   const api = useProjectApi();
   const op = api?.operations.find((o) => o.apiId === properties.apiId);
+  const flow = activeFlowId ? schema.flows[activeFlowId] : undefined;
+  const proposal =
+    pending && (pending === '@custom' || api?.operations.some((op) => op.apiId === pending))
+      ? compareRequest(
+          properties as ApiRequestReference,
+          op,
+          api?.operations.find((o) => o.apiId === pending),
+          node.id,
+          flow,
+        )
+      : undefined;
+  const issue =
+    op && api
+      ? apiCallIssue(properties, { scope: 'page', nodeId: node.id, flowId: '' }, api)
+      : undefined;
   return (
     <>
       <FieldLabel>请求来源</FieldLabel>
@@ -23,27 +46,50 @@ export const RequestFields = ({ node, onChange }: Fields) => {
           { value: '@custom', label: '自定义 HTTP 请求' },
           ...(api?.operations ?? []).map((o) => ({
             value: o.apiId,
-            label:
-              api?.services.find((s) => s.serviceId === o.serviceId)?.name +
-              ' · ' +
-              o.name +
-              ' · ' +
-              o.method,
+            label: o.name + ' · ' + o.method + ' ' + o.path,
           })),
         ]}
-        onChange={(value) => {
-          if (value !== (properties.apiId ?? '@custom'))
-            onChange({ apiId: value === '@custom' ? undefined : value });
-        }}
+        onChange={(value) =>
+          setPending(value === (properties.apiId ?? '@custom') ? undefined : value)
+        }
       />
-      {!api?.operations.length && (
-        <p className='text-xs text-muted-foreground'>可在项目 API 中心添加接口。</p>
+      {proposal && (
+        <div className='space-y-2 rounded-md border p-2 text-xs'>
+          <strong>
+            切换至 {api?.operations.find((o) => o.apiId === pending)?.name ?? '自定义 HTTP'}
+          </strong>
+          {proposal.changes.map((change, i) => (
+            <p key={i}>{change}</p>
+          ))}
+          <Button
+            size='sm'
+            onClick={() => {
+              onChange(proposal.patch);
+              setPending(undefined);
+            }}
+          >
+            确认切换
+          </Button>
+          <Button size='sm' variant='ghost' onClick={() => setPending(undefined)}>
+            取消
+          </Button>
+        </div>
       )}
-      <ApiContractFields
-        key={node.id + JSON.stringify(properties.apiContract)}
-        properties={properties}
-        onChange={onChange}
-      />
+      {issue && (
+        <p role='alert' className='text-xs text-destructive'>
+          {issue.message}
+        </p>
+      )}
+      {!api?.operations.length && (
+        <p className='text-xs text-muted-foreground'>请先在 API 中心为应用关联接口。</p>
+      )}
+      {!properties.apiId && (
+        <ApiContractFields
+          key={node.id + JSON.stringify(properties.apiContract)}
+          properties={properties}
+          onChange={onChange}
+        />
+      )}
       {properties.apiId ? (
         op ? (
           <ProjectRequestFields

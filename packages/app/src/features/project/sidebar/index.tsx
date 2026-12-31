@@ -9,7 +9,7 @@ import { isMacDesktop } from '@/lib/workbench-host';
 import { ProjectExportDialog } from '../dialogs/project-export-dialog';
 import { EditProjectModal } from '../dialogs/edit-project-modal';
 import { Button } from '@origamix/ui';
-import { Boxes, FolderOpen, FolderPlus, LogOut, Settings, User } from 'lucide-react';
+import { Cable, Boxes, FolderOpen, FolderPlus, LogOut, Settings, User } from 'lucide-react';
 import { useState } from 'react';
 import { PageFormModal } from '../dialogs/page-form-modal';
 import { CreateProjectModal } from '../dialogs/create-project-modal';
@@ -131,6 +131,9 @@ export const Sidebar = ({
         <WorkspaceSwitcher />
         {Header && <Header />}
         <div className='mt-2 flex flex-col gap-1'>
+          <SidebarAction to='/api-center'>
+            <Cable size={15} /> API 中心
+          </SidebarAction>
           <SidebarAction to='/materials'>
             <Boxes size={15} />
             物料中心

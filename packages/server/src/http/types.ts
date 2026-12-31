@@ -1,3 +1,4 @@
+import type { createApiCenter } from '../api-center/service';
 import type { ServerExtensions, ExtensionRouter, WebAccess, RequestIdentity } from './extensions';
 import type { withActor, Actor } from '../actor';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -67,6 +68,7 @@ type ProjectCommands = Pick<
 };
 
 interface HttpServerServices {
+  apiCenter?: ReturnType<typeof createApiCenter>;
   extensions?: ServerExtensions;
   logger?: DiagnosticLogger;
   desktopToken: string;

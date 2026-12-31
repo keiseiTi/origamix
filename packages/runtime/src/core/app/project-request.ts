@@ -1,16 +1,14 @@
-import type { ApplicationConfig, ProjectApiDocument } from '@origamix/shared';
-import { resolveRequestURL, type createTransport } from './request';
+import type { ApplicationConfig, ApiExecutionManifest, ApiCallResult } from '@origamix/shared';
+import { encodeRequest, type ApiInput } from './encode';
+import { untilAborted, type createTransport } from './request';
 
-export interface ApiInput {
-  path?: Record<string, unknown>;
-  query?: Record<string, unknown>;
-  header?: Record<string, unknown>;
-  body?: unknown;
-}
+type Operation = ApiExecutionManifest['operations'][number];
+type Service = ApiExecutionManifest['services'][number];
 
-const field = (data: unknown, path?: string) => {
+const field = (data: unknown, path = '') => {
   if (!path) return data;
-  for (const key of path.split('.')) {
+  for (const part of path.slice(1).split('/')) {
+    const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
     if (!data || typeof data !== 'object' || !Object.hasOwn(data, key)) return undefined;
     data = (data as Record<string, unknown>)[key];
   }
@@ -26,146 +24,124 @@ export const readResponse = async (response: Response): Promise<unknown> => {
   }
 };
 
-const validateInput = (schema: unknown, value: unknown, label: string, required = false): void => {
-  if (value === undefined) {
-    if (required) throw new Error('缺少必填参数 ' + label);
-    return;
-  }
-  const type = field(schema, 'type');
-  const types = Array.isArray(type) ? type : [type];
-  const actual = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
-  if (
-    type &&
-    !types.includes(actual) &&
-    !(Number.isInteger(value) && types.includes('integer')) &&
-    !(value === null && field(schema, 'nullable'))
-  )
-    throw new Error('参数类型不符 ' + label);
-  if (Array.isArray(value)) {
-    const items = field(schema, 'items');
-    if (items)
-      value.forEach((item, index) => validateInput(items, item, label + '[' + index + ']'));
-  }
-  if (actual === 'object') {
-    const keys = field(schema, 'required');
-    const properties = field(schema, 'properties');
-    if (properties && typeof properties === 'object')
-      for (const [key, child] of Object.entries(properties))
-        validateInput(
-          child,
-          Object.hasOwn(value as object, key) ? (value as Record<string, unknown>)[key] : undefined,
-          label + '.' + key,
-          Array.isArray(keys) && keys.includes(key),
-        );
-  }
-};
-
-const buildRequest = (
-  baseUrl: string,
-  origin: string | undefined,
-  path: string,
-  input: ApiInput,
-  authHeader: string,
-) => {
-  const base = new URL(baseUrl, origin);
-  if (!base.pathname.endsWith('/')) base.pathname += '/';
-  const route = path.replace(/[{]([^{}]+)[}]/g, (_, key: string) => {
-    const value = input.path && Object.hasOwn(input.path, key) ? input.path[key] : undefined;
-    if (
-      !['string', 'boolean', 'number'].includes(typeof value) ||
-      !String(value).trim() ||
-      /^\.{1,2}$/.test(String(value))
-    )
-      throw new Error('路径参数无效 ' + key);
-    return encodeURIComponent(String(value));
-  });
-  const url = resolveRequestURL(route, base);
-  for (const [key, value] of Object.entries(input.query ?? {})) {
-    if (value === undefined) continue;
-    for (const item of Array.isArray(value) ? value : [value])
-      url.searchParams.append(key, typeof item === 'string' ? item : JSON.stringify(item));
-  }
-  const headers = new Headers();
-  for (const [key, value] of Object.entries(input.header ?? {})) {
-    if (value === undefined) continue;
-    if (
-      !['number', 'boolean', 'string'].includes(typeof value) ||
-      /^(?:cookie2?|authorization|proxy-.*|host|origin|referer|sec-.*)$/i.test(key) ||
-      key.toLowerCase() === authHeader.toLowerCase()
-    )
-      throw new Error('请求头无效或属于认证配置');
-    headers.set(key, String(value));
-  }
-  if (input.body !== undefined && !headers.has('content-type'))
-    headers.set('content-type', 'application/json');
-  return { url, headers };
+const decode = async (response: Response, op: Operation, policy: Service['responsePolicy']) => {
+  const { status } = response;
+  const empty = op.method === 'HEAD' || status === 204 || status === 205;
+  if (empty && response.ok) return { raw: null, data: null };
+  const media = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  const codes = [String(status), Math.floor(status / 100) + 'XX', 'default'];
+  const code = codes.find((c) => op.responses.some((r) => r.status === c));
+  const branch = op.responses.find(
+    (r) => r.status === code && (!r.mediaType || r.mediaType.toLowerCase() === media),
+  );
+  if (!branch) throw new Error('没有匹配的响应格式');
+  if (branch.decoder === 'empty') return { raw: null, data: null };
+  const raw: unknown = branch.decoder === 'json' ? await response.json() : await response.text();
+  if (policy.success && !policy.success.values.some((v) => v === field(raw, policy.success?.path)))
+    return { raw, data: null, failed: true };
+  const data = field(raw, policy.dataPath);
+  if (data === undefined) throw new Error('响应缺少数据字段');
+  return { raw, data };
 };
 
 export const createApiRequest = (
   transport: ReturnType<typeof createTransport>,
   auth: ApplicationConfig['auth'],
-  document?: ProjectApiDocument,
-  environmentId?: string,
+  manifest?: ApiExecutionManifest,
+  environmentId = 'default',
   origin?: string,
 ) => {
-  const operations = new Map(document?.operations.map((op) => [op.apiId, op]));
-  return async (apiId: string, input: ApiInput = {}, signal?: AbortSignal) => {
-    const op = operations.get(apiId);
-    if (!op) throw new Error('项目接口不存在，请重新选择');
-    const service = document?.services.find((s) => s.serviceId === op.serviceId);
-    const endpoint = service?.endpoints.find((e) => e.environmentId === environmentId);
-    if (!endpoint || !service) throw new Error('请先选择环境并配置服务地址');
-    if (!origin && endpoint.baseUrl.startsWith('/'))
-      throw new Error('预览与调试需要独立的 HTTP(S) 服务地址');
-    if (op.method === 'GET' && input.body !== undefined) throw new Error('GET 不支持请求体');
-    validateInput(op.requestSchema, { path: {}, query: {}, header: {}, ...input }, '请求');
-    const { url, headers } = buildRequest(endpoint.baseUrl, origin, op.path, input, auth.header);
-    const login = auth.enabled && apiId === auth.loginApiId;
-    const inherit = service.auth === 'inherit';
-    const epoch = transport.epoch();
+  const operations = new Map(manifest?.operations.map((op) => [op.apiId, op]));
+  return async (
+    apiId: string,
+    input: ApiInput = {},
+    signal?: AbortSignal,
+  ): Promise<ApiCallResult> => {
     const deadline = AbortSignal.timeout(transport.timeout);
-    const combined = signal ? AbortSignal.any([deadline, signal]) : deadline;
-    const response = await transport.send(
-      url,
-      { method: op.method, headers, body: JSON.stringify(input.body), signal: combined },
-      { inherit, login, path: op.path },
-    );
-    const raw = await readResponse(response);
-    combined.throwIfAborted();
-    const policy = service.responsePolicy;
-    const noContent = response.status === 204 || response.status === 205;
-    const ok =
-      response.ok &&
-      (noContent ||
-        !policy?.successPath ||
-        !!policy.successValues?.some((v) => v === field(raw, policy.successPath)));
-    const data = field(raw, policy?.dataPath);
-    if (ok && !noContent && policy?.dataPath && data === undefined)
-      throw new Error('响应缺少配置的数据字段');
-    if (ok && auth.enabled && epoch === transport.epoch()) {
-      if (login || apiId === auth.refreshApiId) {
-        if (auth.mode === 'cookie') transport.auth.setAuthenticated(true);
-        else {
-          const token = field(raw, auth.tokenPath ?? 'data.token');
-          if (typeof token !== 'string') throw new Error('未找到登录凭证，请检查 Token 路径');
-          transport.auth.setToken(token);
-        }
-      } else if (apiId === auth.logoutApiId) transport.auth.clear();
-      else if (apiId === auth.userApiId && auth.mode === 'cookie' && inherit)
-        transport.auth.setAuthenticated(true);
+    const combined = AbortSignal.any([deadline, transport.signal, ...(signal ? [signal] : [])]);
+    let stage: 'configuration' | 'network' | 'decode' = 'configuration';
+    let status = 0;
+    try {
+      combined.throwIfAborted();
+      const op = operations.get(apiId);
+      if (!op) throw new Error('项目接口不存在，请重新选择');
+      const service = manifest?.services.find((s) => s.serviceId === op.serviceId);
+      const endpoint =
+        service?.endpoints.find((e) => e.environmentId === environmentId) ??
+        (environmentId === 'preview'
+          ? service?.endpoints.find((e) => e.environmentId === 'default')
+          : undefined);
+      if (!service || !endpoint) throw new Error('服务地址未配置');
+      if (!origin && endpoint.baseUrl.startsWith('/'))
+        throw new Error('预览与调试需要独立的 HTTP(S) 服务地址');
+      const { url, headers, body } = encodeRequest(
+        op,
+        input,
+        new URL(endpoint.baseUrl, origin),
+        auth.header,
+      );
+      const login = auth.enabled && apiId === auth.loginApiId;
+      const inherit = service.auth === 'inherit';
+      const epoch = transport.epoch();
+      stage = 'network';
+      const response = await transport.send(
+        url,
+        { method: op.method, headers, body, signal: combined },
+        { inherit, login, path: op.path, apiId },
+      );
+      stage = 'decode';
+      status = response.status;
+      if (!response.ok)
+        return { ok: false, status, kind: 'http', data: null, error: 'HTTP ' + status };
+      const { responsePolicy } = service;
+      const result = await untilAborted(decode(response, op, responsePolicy), combined);
+      combined.throwIfAborted();
+      if (result.failed) {
+        const message = responsePolicy.messagePath && field(result.raw, responsePolicy.messagePath);
+        return {
+          ok: false,
+          status,
+          kind: 'business',
+          data: null,
+          error: (typeof message === 'string' && message) || '业务请求失败',
+        };
+      }
+      if (auth.enabled && inherit && epoch === transport.epoch()) {
+        if (login || apiId === auth.refreshApiId) {
+          if (auth.mode === 'cookie') transport.auth.setAuthenticated(true);
+          else {
+            const token = field(
+              result.raw,
+              '/' + (auth.tokenPath ?? 'data.token').split('.').join('/'),
+            );
+            if (typeof token !== 'string') throw new Error('登录凭证无效');
+            transport.auth.setToken(token);
+          }
+        } else if (apiId === auth.logoutApiId) transport.auth.clear();
+        else if (apiId === auth.userApiId && auth.mode === 'cookie')
+          transport.auth.setAuthenticated(true);
+      }
+      return { ok: true, status, data: result.data, error: null };
+    } catch (error) {
+      if (combined.aborted) {
+        const timeout = deadline.aborted && combined.reason === deadline.reason;
+        return {
+          ok: false,
+          status: 0,
+          data: null,
+          kind: timeout ? 'timeout' : 'cancelled',
+          error: timeout ? '请求超时' : '请求已取消',
+        };
+      }
+      if (stage === 'decode')
+        return { ok: false, status, data: null, kind: 'decode', error: '响应与接口配置不匹配' };
+      return {
+        ok: false,
+        status: 0,
+        data: null,
+        kind: stage,
+        error: stage === 'configuration' && error instanceof Error ? error.message : '网络请求失败',
+      };
     }
-    const message = policy?.messagePath && field(raw, policy.messagePath);
-    return {
-      ok,
-      status: response.status,
-      data: data ?? null,
-      error: ok
-        ? null
-        : typeof message === 'string' && message
-          ? message
-          : response.ok
-            ? '业务请求失败'
-            : 'HTTP ' + response.status,
-    };
   };
 };

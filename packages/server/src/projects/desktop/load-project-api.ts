@@ -1,3 +1,5 @@
+import { readInstallation } from '../../api-center/storage';
+import { hashJson } from '../../infrastructure/json-hash';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { metadataPath } from '../../schema/metadata-path';
@@ -27,3 +29,16 @@ export const loadApi = async (root: string, projectId: string) => {
   }
   return { document: readApiDocument(projectId, value), draft, path };
 };
+
+export const readDesktopSnapshot = async (root: string, projectId: string) => {
+  const path = await metadataPath(root, 'api-installation.json');
+  const text =
+    (await readApiFile(path)) ?? (await readApiFile(join(root, 'origamix.contracts.json')));
+  return text === undefined ? undefined : readInstallation(text, projectId).snapshot;
+};
+
+export const publishedDigest = async (root: string) =>
+  hashJson([
+    (await readApiFile(join(root, 'origamix.contracts.json'))) ?? null,
+    (await readApiFile(join(root, 'origamix.requests.json'))) ?? null,
+  ]);

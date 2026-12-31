@@ -1,3 +1,4 @@
+import { ApiLibrary } from './features/api-library';
 import { MaterialCenter } from './features/material-center';
 import { defaultAppServices } from './services/backend';
 import { WorkbenchProvider } from './store/workbench-provider';
@@ -9,6 +10,7 @@ import { workbenchHost } from './lib/workbench-host';
 
 export const createAppRouter = (extensions: AppExtensions = {}, services = defaultAppServices) => {
   const routes = [
+    { path: '/api-center', label: 'API 中心', component: ApiLibrary },
     { path: '/materials', label: '物料中心', component: MaterialCenter },
     ...(extensions.routes ?? []),
   ];

@@ -7,6 +7,15 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+export const apiProjects = sqliteTable('api_projects', {
+  id: text().primaryKey(),
+  document: text().notNull(),
+});
+export const apiInstallationIndex = sqliteTable('api_installation_index', {
+  projectId: text('project_id').primaryKey(),
+  sources: text().notNull(),
+  checkedAt: text('checked_at').notNull(),
+});
 export const materialLibrary = sqliteTable('material_library', {
   id: text().primaryKey(),
   document: text().notNull(),

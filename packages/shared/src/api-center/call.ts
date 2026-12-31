@@ -1,7 +1,7 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { HyperValueSchema, FunctionValueSchema } from '../flow/hyper-value.ts';
-import { flowPointer } from '../flow/flow-validation.ts';
+import { flowPointer } from '../flow/pointer.ts';
 import { ApiRequestReferenceSchema } from '../project/api-catalog.ts';
 import { mediaType, type ApiBindingDescription } from './contracts.ts';
 
@@ -44,8 +44,6 @@ export const ApiCallSchema = Type.Union([
     {
       ...ApiRequestReferenceSchema.properties,
       title,
-      mediaType: Type.Optional(mediaType),
-      queryString: Type.Optional(HyperValueSchema),
     },
     strict,
   ),
@@ -149,6 +147,12 @@ export const apiCallIssue = (
         '缺少参数 ' + param.name,
         '/' + key + '/' + flowPointer(param.name),
       );
+  }
+  for (const [location, key] of Object.entries(groups)) {
+    for (const name of Object.keys(props[key] ?? {})) {
+      if (!op.parameters.some((p) => p.in === location && p.name === name))
+        return issue('INVALID_CALL', '接口没有参数 ' + name, '/' + key + '/' + flowPointer(name));
+    }
   }
   if (props.queryString && !op.parameters.some((p) => p.in === 'querystring'))
     return issue('INVALID_CALL', '该接口不接受整段查询串', '/queryString');

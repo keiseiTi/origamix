@@ -71,8 +71,7 @@ export const initializationIssue = (
       isFlowNodeProps('interfaceRequest', props) &&
       'url' in props &&
       props.url.type === 'string' &&
-      !props.url.value.trim() &&
-      props.apiContract?.mockJson === undefined
+      !props.url.value.trim()
     )
       return label + ' 缺少请求地址';
     const validReference = (reference: string) => {

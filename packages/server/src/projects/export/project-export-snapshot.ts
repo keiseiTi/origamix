@@ -1,3 +1,4 @@
+import { compileProjectApi, deliveryFiles } from '../../api-center/execution';
 import {
   checkApplicationApis,
   checkPageAssets,
@@ -9,6 +10,7 @@ import {
   resolveProjectStack,
   emptyProjectApi,
   type ProjectApiDocument,
+  type ApiSnapshot,
   type ProjectManifest,
   type OrigamixPageSchema,
   type ProjectExportSnapshot,
@@ -27,8 +29,10 @@ const file = (path: string, text: string): ProjectExportFile => ({
 export const captureProjectExport = async (
   manifest: ProjectManifest,
   readPage: (pageId: string, index: number) => Promise<WorkingSchemaReadResult>,
-  api: ProjectApiDocument = emptyProjectApi(manifest.projectId),
+  catalog: ProjectApiDocument = emptyProjectApi(manifest.projectId),
+  snapshot?: ApiSnapshot,
 ) => {
+  const api = (await compileProjectApi(snapshot)) ?? catalog;
   if (api.projectId !== manifest.projectId) throw invalid('项目 API 归属不一致');
   const refs = checkApplicationApis(manifest, api);
   const versions: ProjectExportSnapshot['delivery']['pages'] = [];
@@ -90,7 +94,9 @@ export const buildProjectSnapshot = (
       file(`${directory}/schema.json`, `${JSON.stringify(schema, null, 2)}\n`),
     ];
   });
-  if (api) files.push(file('origamix.api.json', JSON.stringify(api) + '\n'));
+  if (api && 'bindings' in api) {
+    for (const entry of deliveryFiles(api)) files.push(file(entry.path, entry.text));
+  } else if (api) files.push(file('origamix.api.json', JSON.stringify(api) + '\n'));
   for (const item of manifest.installedMaterials ?? [])
     for (const asset of materialFiles(item)) files.push(file(asset.path, asset.text));
   files.push(file('origamix.project.json', `${JSON.stringify(projectFile(manifest), null, 2)}\n`));

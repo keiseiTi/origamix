@@ -392,21 +392,16 @@ describe('declarative event execution', () => {
       .mockResolvedValue(new Response(JSON.stringify({ value: 1 }), { status: 200 }));
     vi.stubGlobal('fetch', request);
     const defaults = getFlowNodeManifest('interfaceRequest')!.defaultProps;
-    const apiContract = {
-      name: '记录',
-      response: 'array',
-      required: ['id'],
-      mockJson: '[{"id":1}]',
-    };
-    expect(
-      await logicNodes.interfaceRequest!({ engine, data: { ...defaults, apiContract } }),
-    ).toMatchObject({ ok: true, data: [{ id: 1 }] });
-    expect(
-      await logicNodes.interfaceRequest!({
+    expect(() =>
+      logicNodes.interfaceRequest!({
         engine,
-        data: { ...defaults, apiContract: { ...apiContract, mockJson: '[{}]' } },
+        data: {
+          ...defaults,
+          url: { type: 'string', value: 'https://example.test' },
+          apiContract: { name: '记录', response: 'array', required: [], mockJson: '[]' },
+        },
       }),
-    ).toMatchObject({ ok: false, data: null });
+    ).toThrow('Invalid flow node properties');
     expect(request).not.toHaveBeenCalled();
     const result = await logicNodes.interfaceRequest!({
       engine,
@@ -608,68 +603,63 @@ it('binds project inputs, applies service policy and isolates login, refresh and
     logoutApiId: 'logout',
     userApiId: 'me',
   });
-  const api: import('@origamix/shared').ProjectApiDocument = {
+  const common = {
+    contractDigest: '0'.repeat(64),
+    parameters: [],
+    bodies: [],
+    responses: [{ status: '200', mediaType: 'application/json', decoder: 'json' as const }],
+  };
+  const api: import('@origamix/shared').ApiExecutionManifest = {
     version: 1,
     projectId: 'project_demo',
     revision: 1,
-    environments: [{ environmentId: 'test', name: 'test' }],
+    snapshotId: 'snapshot',
     services: [
       {
         serviceId: 'users',
-        name: 'users',
-        responsePolicy: { dataPath: 'data' },
         auth: 'inherit',
+        responsePolicy: { dataPath: '/data' },
         endpoints: [{ environmentId: 'test', baseUrl: '/users' }],
       },
       {
         serviceId: 'patients',
-        name: 'patients',
         auth: 'inherit',
         responsePolicy: {
-          successPath: 'code',
-          successValues: [0],
-          dataPath: 'data',
-          messagePath: 'message',
+          success: { path: '/code', values: [0] },
+          dataPath: '/data',
+          messagePath: '/message',
         },
         endpoints: [{ environmentId: 'test', baseUrl: 'https://clinic.test/api' }],
       },
       {
         serviceId: 'public',
-        name: 'public',
+        auth: 'none',
+        responsePolicy: {},
         endpoints: [{ environmentId: 'test', baseUrl: '/public' }],
       },
     ],
     operations: [
       ...['login', 'refresh', 'logout', 'me'].map((apiId) => ({
+        ...common,
         apiId,
-        name: apiId,
-        method: 'POST' as const,
+        method: 'POST',
         serviceId: 'users',
         path: '/' + apiId,
-        tags: [],
       })),
       {
+        ...common,
         apiId: 'edit',
-        name: 'edit',
         method: 'PUT',
         path: '/patients/{id}',
-        tags: [],
         serviceId: 'patients',
-        requestSchema: {
-          properties: {
-            body: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
-          },
-          required: ['body'],
-        },
+        parameters: [
+          { in: 'path', name: 'id', required: true, type: 'string' },
+          { in: 'header', name: 'X-Trace', required: false, type: 'string' },
+          { in: 'query', name: 'page', required: false, type: 'integer' },
+        ],
+        bodies: [{ required: true, mediaType: 'application/json', encoding: 'json' }],
       },
-      {
-        apiId: 'public',
-        name: 'public',
-        method: 'GET',
-        path: '/test',
-        tags: [],
-        serviceId: 'public',
-      },
+      { ...common, apiId: 'public', method: 'GET', path: '/test', serviceId: 'public' },
     ],
   };
   const send = vi.fn<typeof fetch>().mockImplementation(async (url) => {
@@ -711,11 +701,28 @@ it('binds project inputs, applies service policy and isolates login, refresh and
     ...options,
     preview: { workbenchOrigin: options.origin, simulateLogin: false },
   });
-  await expect(preview.apiRequest('me')).rejects.toThrow('独立');
+  expect(await preview.apiRequest('me')).toMatchObject({
+    kind: 'configuration',
+    error: expect.stringContaining('独立'),
+  });
   expect(preview.auth.isAuthenticated()).toBe(false);
   send.mockResolvedValueOnce(new Response(null, { status: 204 }));
   expect(await run({ apiId: 'logout' })).toMatchObject({ ok: true, status: 204, data: null });
   expect(app.auth.isAuthenticated()).toBe(false);
+  let resolveLate!: (response: Response) => void;
+  const late = new Promise<Response>((resolve) => {
+    resolveLate = resolve;
+  });
+  const isolated = createOrigamixApp(config, { ...options, transport: () => late });
+  const pending = isolated.apiRequest('login');
+  isolated.dispose();
+  expect(await pending).toMatchObject({ kind: 'cancelled', status: 0 });
+  resolveLate(Response.json({ data: { token: 'late' } }));
+  expect(isolated.auth.isAuthenticated()).toBe(false);
+  send.mockResolvedValueOnce(
+    new Response('{', { headers: { 'content-type': 'application/json' } }),
+  );
+  expect(await run(edit)).toMatchObject({ kind: 'decode', status: 200 });
   engine.dispose();
   app.dispose();
   preview.dispose();

@@ -15,6 +15,8 @@ const bindings = Type.Record(
 export const ApiRequestReferenceSchema = Type.Object(
   {
     apiId: id,
+    mediaType: Type.Optional(Type.String({ maxLength: 200, pattern: '^[^/;\\s]+/[^/;\\s]+$' })),
+    queryString: Type.Optional(HyperValueSchema),
     pathParams: Type.Optional(bindings),
     queryParams: Type.Optional(bindings),
     headers: Type.Optional(bindings),

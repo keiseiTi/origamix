@@ -57,7 +57,8 @@ export const readMedia = (
       if (!validMedia(mediaType, at, item)) continue;
       const media = resolve(item);
       const required = request.required === true;
-      bodies.push({ mediaType, required, fields: fieldsOf(media.schema, resolve) });
+      const fields = fieldsOf(media.schema, resolve);
+      bodies.push({ mediaType, required, fields });
       const encoding = encodingOf(mediaType);
       if (
         !encoding ||
@@ -67,7 +68,7 @@ export const readMedia = (
         media.itemEncoding
       )
         reject(child(at + '/content', mediaType), '暂不支持该请求体编码');
-      else encoders.push({ mediaType, required, encoding });
+      else encoders.push({ mediaType, required, encoding, ...(fields.length ? { fields } : {}) });
     }
   }
 

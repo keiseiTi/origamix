@@ -2,6 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { deepStrictEqual } from 'node:assert';
 
 export const schemaSql = `
+CREATE TABLE api_projects (id text PRIMARY KEY NOT NULL, document text NOT NULL);
+CREATE TABLE api_installation_index (project_id text PRIMARY KEY NOT NULL, sources text NOT NULL, checked_at text NOT NULL);
 CREATE TABLE material_library (id text PRIMARY KEY NOT NULL,document text NOT NULL);
 CREATE TABLE agent_page_schema (run_id text PRIMARY KEY NOT NULL, document text NOT NULL);
 CREATE TABLE model_settings ( scope text PRIMARY KEY, provider text NOT NULL, model text NOT NULL, updated_at text NOT NULL );

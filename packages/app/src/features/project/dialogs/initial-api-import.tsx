@@ -49,7 +49,8 @@ export const InitialApiImport = ({
         <DialogTitle>选择接口文档（可选）</DialogTitle>
       </DialogHeader>
       <p className='text-sm text-muted-foreground'>
-        项目已创建。接口默认使用同源地址 /，可以在 API 中心调整。进入项目后，发送需求生成计划。
+        项目已创建。接口默认使用同源地址
+        /，可以在项目的「接口调试」中调整。进入项目后，发送需求生成计划。
       </p>
       <fieldset disabled={busy} hidden={!!review} className='min-w-0 text-sm'>
         <ImportForm

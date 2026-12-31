@@ -504,6 +504,12 @@ export const saveWorkingRevision = async (
     if (current.workingVersion !== expectedWorkingVersion)
       throw conflict('页面草稿已更新，请重新保存');
     if (current.workingHash === current.savedSchemaHash) return workingResult(current);
+    if (
+      Object.values(current.schema.flows).some((flow) =>
+        Object.values(flow.nodes).some((node) => node.type === 'interfaceRequest'),
+      )
+    )
+      await validateDelivery(page, current.schema);
     await options.beforeWrite?.();
     await commitsFor(page).commit(
       page,

@@ -9,6 +9,7 @@ import {
   type MaterialImport,
   type OrigamixPageSchema,
 } from '@origamix/shared';
+import { checkFlowCalls, type ProjectCalls } from '../../api-center/execution';
 import { conflict, invalid, notFound } from '../../errors';
 
 export const readApiDocument = (projectId: string, value: unknown) => {
@@ -58,7 +59,10 @@ export const resolveProjectAssets = (
 };
 
 export type ApiReferences = Map<string, string>;
-export const checkApplicationApis = (manifest: ProjectManifest, document: ProjectApiDocument) => {
+export const checkApplicationApis = (
+  manifest: ProjectManifest,
+  document: ProjectApiDocument | ProjectCalls,
+) => {
   const references: ApiReferences = new Map();
   const application = manifest.application;
   if (!application) return references;
@@ -67,8 +71,15 @@ export const checkApplicationApis = (manifest: ProjectManifest, document: Projec
   for (const [field, id] of Object.entries({ loginApiId, refreshApiId, logoutApiId, userApiId })) {
     if (!id) continue;
     if (!ids.has(id)) throw invalid('认证接口不存在：' + id + ' · application.auth.' + field);
+    if ('bindings' in document) {
+      const op = document.operations.find((o) => o.apiId === id);
+      if (!document.services.some((s) => s.serviceId === op?.serviceId && s.auth === 'inherit'))
+        throw invalid('认证接口需要明确允许继承应用认证：' + field);
+    }
     references.set(id, 'application.auth.' + field);
   }
+  if (application.onInit && 'bindings' in document)
+    checkFlowCalls(document.bindings, application.onInit.flow);
   for (const node of Object.values(application.onInit?.flow.nodes ?? {})) {
     if (node.type !== 'interfaceRequest' || typeof node.props.apiId !== 'string') continue;
     if (!ids.has(node.props.apiId))
@@ -79,7 +90,10 @@ export const checkApplicationApis = (manifest: ProjectManifest, document: Projec
 };
 
 // Only referenced services must share an environment. The catalog can contain unfinished imports.
-export const deliveryEnvironments = (document: ProjectApiDocument, references: ApiReferences) => {
+export const deliveryEnvironments = (
+  document: ProjectApiDocument | ProjectCalls,
+  references: ApiReferences,
+) => {
   let environments = document.environments.map((e) => e.environmentId);
   const operations = new Map(document.operations.map((o) => [o.apiId, o]));
   const services = new Map(document.services.map((s) => [s.serviceId, s]));
@@ -101,12 +115,14 @@ export const deliveryEnvironments = (document: ProjectApiDocument, references: A
           [...required].join('、'),
       );
   }
+  if (references.size && !('bindings' in document))
+    throw invalid('请先在项目接口中关联并重新绑定旧接口：' + [...references.keys()].join('、'));
   return environments;
 };
 
 export const checkPageAssets = (
   manifest: ProjectManifest,
-  document: ProjectApiDocument,
+  document: ProjectApiDocument | ProjectCalls,
   schema: OrigamixPageSchema,
   slug: string,
   references: ApiReferences,
@@ -114,10 +130,12 @@ export const checkPageAssets = (
   if (manifest.projectId !== document.projectId) throw invalid('项目资产归属不一致');
   const available = new Set(document.operations.map((op) => op.apiId));
   for (const [flowId, flow] of Object.entries(schema.flows)) {
+    if ('bindings' in document) checkFlowCalls(document.bindings, flow, flowId);
     for (const { id, type, props } of Object.values(flow.nodes)) {
-      if (type !== 'interfaceRequest' || !('apiId' in props)) continue;
-      if (!isFlowNodeProps('interfaceRequest', props) || !('apiId' in props))
+      if (type !== 'interfaceRequest') continue;
+      if (!isFlowNodeProps('interfaceRequest', props))
         throw invalid('页面 ' + slug + ' 的 API 绑定无效');
+      if (!('apiId' in props)) continue;
 
       const location =
         'src/' +

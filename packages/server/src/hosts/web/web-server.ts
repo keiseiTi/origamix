@@ -32,6 +32,8 @@ import {
 } from '../../database/mysql-web';
 import { RuntimeDiagnosticCache } from '../../diagnostics/diagnostic-cache';
 import { RuntimeDiagnosticService } from '../../diagnostics/diagnostic-service';
+import { createApiCenter } from '../../api-center/service';
+import { webApiStore } from '../../api-center/web-store';
 import { createHttpServer } from '../../http/server';
 import type { TemplateDownload } from '../../http/types';
 import { buildProjectZip } from '../../projects/export/project-export-zip';
@@ -169,6 +171,9 @@ export const startWebServer = async (
       identity: input.identity,
       accessPolicy: input.accessPolicy,
       host: 'web',
+      apiCenter: createApiCenter(
+        webApiStore(pool, input.projectAccessPolicy, input.apiAssetPolicy, !!input.identity),
+      ),
       productionWeb,
       transaction: (action) =>
         inWebTransaction(pool, (connection) => action(webQueries(connection))),

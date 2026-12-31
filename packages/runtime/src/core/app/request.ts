@@ -1,5 +1,26 @@
 import type { ApplicationConfig } from '@origamix/shared';
 
+export type RequestTransport = (
+  url: string,
+  options: RequestInit & { signal: AbortSignal },
+  apiId?: string,
+) => Promise<Response>;
+
+// A user-supplied transport can ignore abort. Never wait on it after the session ends.
+export const untilAborted = async <T>(work: Promise<T>, signal: AbortSignal) => {
+  let stop: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    if (signal.aborted) stop();
+  });
+  try {
+    return await Promise.race([work, aborted]);
+  } finally {
+    signal.removeEventListener('abort', stop!);
+  }
+};
+
 const validURL = (url: URL) => {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw new Error('请求地址必须使用 HTTP 或 HTTPS');
@@ -21,6 +42,7 @@ export const createTransport = (
   signal: AbortSignal,
   origin?: string,
   workbenchOrigin?: string,
+  transport?: RequestTransport,
 ) => {
   const base =
     origin || /^https?:/i.test(request.baseURL)
@@ -81,7 +103,7 @@ export const createTransport = (
   const send = async (
     url: URL,
     options: RequestInit = {},
-    service?: { inherit: boolean; login: boolean; path: string },
+    service?: { apiId: string; inherit: boolean; login: boolean; path: string },
   ) => {
     if (workbenchOrigin !== undefined && url.origin === workbenchOrigin)
       throw new Error('应用预览不能访问工作台地址');
@@ -111,23 +133,27 @@ export const createTransport = (
     const headers = new Headers();
     if (trusted) for (const entry of request.headers) headers.set(entry.name, entry.value);
     new Headers(options.headers).forEach((value, key) => headers.set(key, value));
-    if (protectedRequest && auth.mode === 'token' && token)
+    if (!transport && protectedRequest && auth.mode === 'token' && token)
       headers.set(auth.header, auth.prefix ? auth.prefix + ' ' + token : token);
     const epoch = generation;
     const combined = AbortSignal.any([signal, ...(options.signal ? [options.signal] : [])]);
     combined.throwIfAborted();
-    const response = await fetch(url.toString(), {
+    const init: RequestInit & { signal: AbortSignal } = {
       ...options,
       headers,
       method,
       credentials:
-        trusted && workbenchOrigin === undefined
+        !transport && trusted && workbenchOrigin === undefined
           ? (options.credentials ?? request.credentials)
           : 'omit',
       referrerPolicy: 'no-referrer',
       redirect: 'error',
       signal: combined,
-    });
+    };
+    const pending = transport
+      ? transport(url.toString(), init, service?.apiId)
+      : fetch(url.toString(), init);
+    const response = await untilAborted(pending, combined);
     combined.throwIfAborted();
     if (
       epoch === generation &&
@@ -139,6 +165,7 @@ export const createTransport = (
   };
 
   return {
+    signal,
     epoch: () => generation,
     auth: session,
     simulateLogin: () => change('', true),
