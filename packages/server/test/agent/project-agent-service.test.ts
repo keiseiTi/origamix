@@ -1,5 +1,4 @@
 import { patientInstallation } from '../fixtures/api-center/delivery';
-import { patientApi } from '../fixtures/patients';
 import { eq, and, sql } from 'drizzle-orm';
 import {
   projects as projectTable,
@@ -276,7 +275,6 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
   let needsComponent = true;
   const target: { page?: ReturnType<typeof resolvePage> } = {};
   const page = createPageAgentRuntime({
-    getProjectApi: projectService.getProjectApi,
     projects,
     resolvePage,
     runs,
@@ -367,12 +365,7 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
           current.workingVersion,
         );
         // Simulate an editor changing the API center after successful preflight.
-        const catalog = await projectService.getProjectApi(project.id);
-        const operation = catalog.operations.find((o) => o.apiId === changedApi)!;
-        operation.responseSchema = { type: 'object', properties: { tenant: { type: 'string' } } };
-        const reviewed = await projectService.reviewProjectApi(project.id, catalog);
-        await projectService.updateProjectApi(project.id, catalog, reviewed.confirmation);
-        await install();
+        await install(changedApi);
         batch.operations[2]!.set!.padding = 99;
         const input = { outcome: 'apply_changes', validationId, response: '已调整页面容器' };
         await expect(
@@ -399,7 +392,7 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
   const engine: AgentEngine = {
     run: async ({ tools, signal, prompt }) => {
       expect(JSON.parse(prompt).apiServices).toContainEqual(
-        expect.objectContaining({ serviceId: 'clinic', modules: ['患者'] }),
+        expect.objectContaining({ serviceId: 'clinic', count: 5 }),
       );
       expect(prompt).not.toContain('/patients/{id}');
       const submit = tools?.find(({ name }) => name === 'submit_project_plan');
@@ -460,9 +453,8 @@ it.for(['me', 'list'])('resumes a plan during %s edits', async (changedApi, { on
     name: 'Test',
     code: 'project-plan',
   });
-  await projectService.updateProjectApi(project.id, patientApi(project.id));
-  const install = async () => {
-    const snapshot = await patientInstallation(await projectService.getProjectApi(project.id));
+  const install = async (changed?: string) => {
+    const snapshot = await patientInstallation(project.id, changed);
     await projectService.withApiInstallation(project.id, true, async (file) =>
       file.save(JSON.stringify({ snapshot, history: [] }), () => {}),
     );

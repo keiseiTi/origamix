@@ -16,9 +16,13 @@ import type { ApiStore, HistoryEntry, Scope, State, Receipt, Update } from './st
 
 const scopeOf = (change: ApiChangeRequest): Scope => ({
   action:
-    change.kind === 'install' || change.kind === 'detach' || change.kind === 'archive'
-      ? change.kind
-      : 'edit',
+    change.kind === 'upgrade' || change.kind === 'install'
+      ? 'install'
+      : change.kind === 'archive'
+        ? 'archive'
+        : change.kind === 'remove' || change.kind === 'detach'
+          ? 'detach'
+          : 'edit',
   apiProjectId: 'apiProjectId' in change ? change.apiProjectId : undefined,
   projectId: 'projectId' in change ? change.projectId : undefined,
 });
@@ -45,6 +49,7 @@ const review = async (change: ApiChangeRequest, state: State) => {
     confirmation,
     operations: next.operations,
     warnings: next.warnings,
+    blocked: next.blocked,
   };
   return { next, preview };
 };
@@ -106,6 +111,12 @@ export const createApiCenter = (store: ApiStore) => ({
       if (!source) throw notFound('API 项目不存在');
       return { result: { project: source.project, archived: source.archived } };
     }),
+  references: (projectId: string, snapshotId: string) =>
+    store.run({ action: 'read', projectId }, async ({ installation, inspect }) => {
+      if (!inspect || installation?.snapshot.snapshotId !== snapshotId)
+        throw conflict('应用快照已变化，请刷新');
+      return { result: (await inspect()).references };
+    }),
   installed: (projectId: string) =>
     store.run({ action: 'read', projectId }, async ({ installation }) => ({
       result: installation?.snapshot ?? null,
@@ -157,6 +168,7 @@ export const createApiCenter = (store: ApiStore) => ({
       if (existing) return replay(existing, digest);
       const { next, preview } = await review(change, state);
       if (confirmation !== preview.confirmation) throw conflict('预览已变化，请重新确认');
+      if (preview.blocked) throw conflict(preview.blocked);
       const receipt = { id, requestId, revision: preview.revision };
       const history = [...(previous?.history ?? []), { actor: actorKey(), digest, receipt }];
       if ('snapshot' in next)

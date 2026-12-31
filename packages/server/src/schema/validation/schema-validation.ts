@@ -107,9 +107,12 @@ export const validateWritableSchema = async (
 export const apiDependencies = (snapshot?: ApiSnapshot) => {
   const dependencies = new Map<string, string>();
   for (const service of snapshot?.services ?? []) {
-    const { serviceId, auth, responsePolicy } = service;
+    const { serviceId, auth, responsePolicy, endpoints } = service;
     for (const { apiId, contractDigest } of service.operations)
-      dependencies.set(apiId, hashJson({ serviceId, auth, responsePolicy, contractDigest }));
+      dependencies.set(
+        apiId,
+        hashJson({ serviceId, auth, responsePolicy, endpoints, contractDigest }),
+      );
   }
   return dependencies;
 };

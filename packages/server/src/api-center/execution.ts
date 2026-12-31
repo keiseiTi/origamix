@@ -13,12 +13,26 @@ export const compileProjectApi = async (snapshot?: ApiSnapshot) => {
   if (!snapshot) return;
   try {
     const { bindings, manifest } = await compileInstallation(snapshot);
-    return { ...manifest, bindings, snapshot, environments: [{ environmentId: 'default' }] };
+    return { ...manifest, bindings, snapshot };
   } catch {
     throw invalid('应用接口与已安装的契约不一致，请检查快照');
   }
 };
 export type ProjectCalls = NonNullable<Awaited<ReturnType<typeof compileProjectApi>>>;
+
+export const summarizeApi = (api?: ProjectCalls) =>
+  api?.snapshot.services.map(({ name, serviceId, operations }) => ({
+    name,
+    serviceId,
+    count: operations.length,
+  })) ?? [];
+
+// Never expose source documents, credentials, addresses or examples to the model.
+export const agentBindings = async (snapshot: ApiSnapshot) => {
+  const api = await compileProjectApi(snapshot);
+  if (!api) throw invalid('项目接口缺失');
+  return { services: summarizeApi(api), operations: api.bindings.operations };
+};
 
 export const checkFlowCalls = (
   bindings: ApiBindingDescription,
@@ -72,7 +86,7 @@ export const deliveryFiles = (api: ProjectCalls) => {
       return copy;
     }),
   };
-  return [
+  const files = [
     { path: 'origamix.contracts.json', text: JSON.stringify({ snapshot, history: [] }) + '\n' },
     {
       path: 'origamix.requests.json',
@@ -80,4 +94,8 @@ export const deliveryFiles = (api: ProjectCalls) => {
         JSON.stringify({ version, projectId, snapshotId, revision, services, operations }) + '\n',
     },
   ];
+  for (const file of files)
+    if (Buffer.byteLength(file.text) > 2 * 1024 * 1024)
+      throw invalid(file.path + ' 超过 2 MiB，请缩小接口范围');
+  return files;
 };

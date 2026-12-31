@@ -4,7 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { it, expect } from 'vitest';
-import type { ApiChangeRequest } from '@origamix/shared';
+import {
+  defaultApplicationConfig,
+  initializationDocument,
+  type ApiChangeRequest,
+} from '@origamix/shared';
 import { ApplicationDatabase } from '@/database/database';
 import { apiInstallationIndex } from '@/database/schema';
 import { ProjectService } from '@/projects/desktop/project-service';
@@ -98,6 +102,31 @@ it('installs different operations in two applications, recovers receipts and det
   expect(Object.keys(first.services[0].document.paths!)).toEqual(['/patients']);
   expect(first.services[0].models).toHaveLength(1);
   expect(second.services[0].models).toEqual([]);
+
+  const application = defaultApplicationConfig();
+  const flow = initializationDocument().flows.onInit!;
+  const healthApiId = second.services[0].operations[0].apiId;
+  flow.nodes.start.next = ['health'];
+  flow.nodes.health = {
+    id: 'health',
+    type: 'interfaceRequest',
+    prev: ['start'],
+    next: [],
+    props: { apiId: healthApiId },
+  };
+  application.onInit = { flow, positions: [{ id: 'health', x: 540, y: 160 }] };
+  await projects.updateSettings({ projectId: b.id, application });
+  expect(await center.references(b.id, second.snapshotId)).toMatchObject([
+    { scope: 'initialization', apiId: healthApiId, nodeId: 'health' },
+  ]);
+  const inUse = await center.preview({
+    kind: 'remove',
+    projectId: b.id,
+    serviceId: second.services[0].serviceId,
+    installedRevision: 1,
+  });
+  expect(inUse.blocked).toContain('应用配置');
+
   expect(JSON.stringify(second)).not.toContain('Patient');
   expect(first.services[0].operations[0].apiId).not.toBe(second.services[0].operations[0].apiId);
   const scope = {
@@ -205,6 +234,12 @@ it('installs different operations in two applications, recovers receipts and det
   expect(copy?.services[0].source).toBeUndefined();
   expect(copy?.services[0].operations).toEqual(first.services[0].operations);
   expect(await resumed.installed(b.id)).toEqual(second);
+  const remove = { ...detach, kind: 'remove', installedRevision: 2 } as const;
+  const cleanup = await resumed.preview(remove);
+  await resumed.confirm(remove, cleanup.confirmation, randomUUID());
+  expect(await resumed.installed(a.id)).toMatchObject({ services: [], revision: 3 });
+  expect(await resumed.installed(b.id)).toEqual(second);
+
   const path = join(b.path, '.origamix', 'api-installation.json');
   await writeFile(path, '{"version":0}');
   await expect(resumed.installed(b.id)).rejects.toMatchObject({ statusCode: 422 });

@@ -121,7 +121,6 @@ export const startWebServer = async (
         : settings().getRunModel();
     const draft = input.extensions?.componentDraft;
     const agent = createPageAgentRuntime({
-      getProjectApi: projects.getProjectApi,
       componentDraft: draft ? (...args) => draft(currentActor(), ...args) : undefined,
       logger,
       projects: agentProjects,

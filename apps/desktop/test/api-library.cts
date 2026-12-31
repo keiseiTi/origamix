@@ -138,6 +138,21 @@ const verifyApiLibrary = async (window: BrowserWindow, projectId: string, baseUr
       `document.querySelector('#target-project')?.closest('main')?.innerText.includes('来源修订 3')`,
     ),
   );
+  await click('检查引用');
+  await waitFor(() =>
+    run(
+      "document.querySelector('#target-project')?.closest('main')?.textContent.includes('处引用或待核对项')",
+    ),
+  );
+  await click('检查更新');
+  await click('审阅原位升级');
+  await click('确认升级');
+  await waitFor(() =>
+    run(
+      "document.querySelector('#target-project')?.closest('main')?.textContent.includes('已安装的服务 · 修订 2')",
+    ),
+  );
+  console.info('Application references and upgrade review passed');
   await click('配置调试会话');
   await click('真实请求');
   await click('确认真实联调');

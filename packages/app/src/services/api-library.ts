@@ -34,6 +34,8 @@ export const createApiLibrary = ({ readRequest, request }: HttpClient) => ({
     if (result.project.apiProjectId !== apiProjectId) throw new Error('API 项目不匹配');
     return result;
   },
+  references: async (projectId: string, snapshotId: string) =>
+    checked('references', await readRequest('/projects/api/references', { projectId, snapshotId })),
   installed: async (projectId: string) => {
     const snapshot = checked(
       'installed',

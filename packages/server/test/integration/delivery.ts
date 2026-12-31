@@ -1,12 +1,7 @@
 import { checkPageAssets } from '../../src/projects/shared/project-assets';
 import { patientInstallation } from '../fixtures/api-center/delivery';
 import { readDesktopSnapshot } from '../../src/projects/desktop/load-project-api';
-import {
-  bindPatientActions,
-  patientApi,
-  patientServices,
-  patientDetail,
-} from '../fixtures/patients';
+import { bindPatientActions, patientServices, patientDetail } from '../fixtures/patients';
 import { measureProject } from './project-baseline';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -99,16 +94,15 @@ try {
       createElementId: next,
     }).schema;
   }
-  const api = process.argv.includes('--patients')
-    ? await service.updateProjectApi(project.id, patientApi(project.id))
-    : await service.getProjectApi(project.id);
-  const installed = api.revision ? await patientInstallation(api) : undefined;
+  const installed = process.argv.includes('--patients')
+    ? await patientInstallation(project.id)
+    : undefined;
   if (installed)
     await service.withApiInstallation(project.id, true, async (file) =>
       file.save(JSON.stringify({ snapshot: installed, history: [] }), () => {}),
     );
   const references = new Map([[page.id, ref]]);
-  if (api.revision) {
+  if (installed) {
     const login = await service.createPage(project.id, { name: 'Login', slug: 'login' });
     const loginRef = {
       ...ref,
@@ -175,12 +169,11 @@ try {
   const capture = () =>
     captureProjectExport(manifest, (id) => getWorkingSchemaState(references.get(id)!), installed);
   await assert.rejects(capture(), /先保存/);
-  if (api.revision) {
-    const review = await service.reviewProjectApi(project.id, {
-      ...api,
-      operations: api.operations.filter((o) => o.apiId !== 'list'),
-    });
-    assert.ok(review.impacts.some((i) => i.blocked && i.location.includes('query')));
+  if (installed) {
+    const review = await service.withApiInstallation(project.id, false, (file) => file.inspect());
+    assert.ok(review.references.some((i) => i.scope === 'auth' && i.apiId === 'login'));
+    const list = review.references.find((i) => i.apiId === 'list' && i.location.includes('query'));
+    assert.ok(list?.outputs.some((usage) => usage.path === 'records'));
   }
   await saveWorkingRevision(ref, draft.workingVersion);
   const saved = await getWorkingSchemaState(ref);
@@ -198,7 +191,7 @@ try {
   const restored = await restoreRevisionToWorking(ref, initial.revisionId, saved.workingVersion);
   assert.deepEqual(restored.schema, initial.schema);
   await restoreRevisionToWorking(ref, saved.revisionId, restored.workingVersion);
-  if (api.revision) {
+  if (installed) {
     const working = await getWorkingSchemaState(ref);
     await createProjectApplyService(new ProjectRepository(source)).apply(project.id, page.id, {
       expectedRevisionId: working.revisionId,
@@ -207,7 +200,7 @@ try {
     });
     assert.deepEqual(await readDesktopSnapshot(project.path, project.id), installed);
   }
-  if (api.revision) {
+  if (installed) {
     const broken = {
       ...installed!,
       services: installed!.services.map((service) =>
@@ -235,7 +228,7 @@ try {
     );
   const receipt = JSON.parse(Buffer.from(files['origamix.delivery.json']!).toString());
   assert.deepEqual(receipt.template, snapshot.template);
-  assert.equal(receipt.apiRevision, api.revision);
+  assert.equal(receipt.apiRevision, installed?.revision ?? 0);
   assert.equal(receipt.pages[0].revisionId, saved.revisionId);
   assert.equal(receipt.materials.length, items.length);
   assert.equal(receipt.dependencies['@origamix/runtime'], artifact.version);
@@ -353,7 +346,7 @@ try {
     await writeFile(join(folder, 'pnpm-workspace.yaml'), JSON.stringify({ overrides }));
     run(['install', '--offline', '--no-frozen-lockfile']);
   }
-  if (api.revision) {
+  if (installed) {
     // Resolve the package installed in the extracted project, not a Server dependency.
     const entry = execFileSync(
       process.execPath,
@@ -425,7 +418,7 @@ try {
           'tsx',
           'test/integration/render-delivery.ts',
           folder,
-          ...(api.revision ? ['--patients'] : []),
+          ...(installed ? ['--patients'] : []),
         ],
         {
           stdio: 'inherit',

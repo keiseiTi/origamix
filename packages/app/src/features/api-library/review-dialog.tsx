@@ -8,6 +8,8 @@ const actions = {
   copy: '复制',
   import: '导入',
   install: '关联',
+  upgrade: '升级',
+  remove: '移除副本',
   detach: '解除关联',
   archive: '归档',
 };
@@ -49,11 +51,16 @@ export const ReviewDialog = ({
             {message}
           </p>
         ))}
+        {preview.blocked && (
+          <p role='alert' className='text-sm text-destructive'>
+            {preview.blocked}
+          </p>
+        )}
         <div className='flex justify-end gap-2'>
           <Button disabled={busy} variant='outline' onClick={cancel}>
             返回编辑
           </Button>
-          <Button disabled={busy} onClick={confirm}>
+          <Button disabled={busy || !!preview.blocked} onClick={confirm}>
             确认{label}
           </Button>
         </div>

@@ -32,6 +32,9 @@ export const registerApiCenterRoutes = ({ server, input, route }: RouteRegistrat
     center.create(name, requestId),
   );
   post('api-center/read', commands.read, ({ apiProjectId }) => center.read(apiProjectId));
+  post('projects/api/references', commands.references, ({ projectId, snapshotId }) =>
+    center.references(projectId, snapshotId),
+  );
   post('projects/api/installed', commands.installed, ({ projectId }) =>
     center.installed(projectId),
   );

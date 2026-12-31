@@ -65,10 +65,6 @@ const tables = [
     configuration JSON NOT NULL,
     created_at VARCHAR(24) NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE project_api (
-    project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-    document JSON NOT NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE pages (
     id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
     project_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

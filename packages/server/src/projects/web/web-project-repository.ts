@@ -1,6 +1,4 @@
 import { readInstallation } from '../../api-center/storage';
-import type { ProjectApiDocument } from '@origamix/shared';
-import { readApiDocument, reviseApiDocument } from '../shared/project-assets';
 import { currentActor, type ProjectAccessPolicy } from '../../actor';
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
@@ -12,7 +10,6 @@ import {
   webMessages,
   webPages,
   webProjects,
-  webProjectApi,
   webProjectAgentRuns,
   webProjectAgentSteps,
   webSchemaRecords,
@@ -38,25 +35,6 @@ export class WebProjectRepository {
       .from(webApiInstallations)
       .where(eq(webApiInstallations.projectId, projectId));
     return row ? readInstallation(row.document, projectId).snapshot : undefined;
-  }
-
-  async apiDocument(projectId: string) {
-    const [row] = await this.db
-      .select()
-      .from(webProjectApi)
-      .where(eq(webProjectApi.projectId, projectId));
-    return readApiDocument(projectId, row?.document);
-  }
-  async updateApiDocument(projectId: string, input: ProjectApiDocument) {
-    const current = await this.apiDocument(projectId);
-    const document = reviseApiDocument(current, input);
-    if (current.revision)
-      await this.db
-        .update(webProjectApi)
-        .set({ document })
-        .where(eq(webProjectApi.projectId, projectId));
-    else await this.db.insert(webProjectApi).values({ projectId, document });
-    return document;
   }
 
   async lockAgentAdmission(): Promise<void> {
@@ -204,7 +182,6 @@ export class WebProjectRepository {
     await this.db.delete(webSchemaRecords).where(eq(webSchemaRecords.projectId, projectId));
     await this.db.delete(webPages).where(eq(webPages.project_id, projectId));
     await this.db.delete(webApiInstallations).where(eq(webApiInstallations.projectId, projectId));
-    await this.db.delete(webProjectApi).where(eq(webProjectApi.projectId, projectId));
     await this.db.delete(webProjects).where(eq(webProjects.id, projectId));
   }
 }

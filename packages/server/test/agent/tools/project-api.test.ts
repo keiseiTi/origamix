@@ -1,16 +1,17 @@
 import { it, expect, vi } from 'vitest';
-import { patientApi, patientDetail } from '../../fixtures/patients';
-import { projectApiTools, summarizeApi } from '@/agent/tools/project-api';
+import { patientDetail } from '../../fixtures/patients';
+import { projectApiTools } from '@/agent/tools/project-api';
 import { apiCallIssue } from '@origamix/shared';
+import { compileProjectApi, summarizeApi, agentBindings } from '@/api-center/execution';
 import { compileInstallation } from '@origamix/api-core';
 import { patientInstallation } from '../../fixtures/api-center/delivery';
 import { assertApiDependencies, apiDependencies } from '@/schema/validation/schema-validation';
 
 it('searches only the current catalog and reads patient contracts without sending traffic', async () => {
-  const catalog = patientApi('project_test');
-  const list = catalog.operations.find((op) => op.apiId === 'list')!;
-  list.requestSchema!.example = { token: 'private-token' };
-  const [search, read] = projectApiTools(catalog);
+  const snapshot = await installation();
+  snapshot.services[1].document['x-example'] = { token: 'private-token' };
+  const catalog = await compileProjectApi(snapshot);
+  const [search, read] = projectApiTools(await agentBindings(snapshot));
   const signal = new AbortController().signal;
   const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(Error('unexpected network'));
   try {
@@ -26,7 +27,12 @@ it('searches only the current catalog and reads patient contracts without sendin
     expect(contracts).toMatchObject({
       complete: true,
       data: [
-        { request: { properties: { query: { properties: { page: { type: 'integer' } } } } } },
+        {
+          parameters: [{ in: 'query', name: 'page', type: 'integer' }],
+          responses: [
+            { fields: expect.arrayContaining([expect.objectContaining({ path: '/records' })]) },
+          ],
+        },
         { path: '/patients/{id}' },
         { missing: true },
       ],
@@ -42,7 +48,7 @@ it('searches only the current catalog and reads patient contracts without sendin
     network.mockRestore();
   }
 });
-const installation = () => patientInstallation({ ...patientApi('project_test'), revision: 1 });
+const installation = () => patientInstallation('project_test');
 
 it('checks only referenced contracts and their service policies', async () => {
   const snapshot = await installation();

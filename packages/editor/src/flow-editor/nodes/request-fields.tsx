@@ -46,7 +46,7 @@ export const RequestFields = ({ node, onChange }: Fields) => {
           { value: '@custom', label: '自定义 HTTP 请求' },
           ...(api?.operations ?? []).map((o) => ({
             value: o.apiId,
-            label: o.name + ' · ' + o.method + ' ' + o.path,
+            label: o.name + ' · ' + o.method + ' ' + o.path + ' · ' + o.apiId.slice(-8),
           })),
         ]}
         onChange={(value) =>

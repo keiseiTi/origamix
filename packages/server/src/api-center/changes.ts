@@ -1,11 +1,5 @@
-import {
-  ApiDocumentError,
-  compileApiSnapshot,
-  browserApiHost as host,
-  inspectApiDocument,
-  selectApiDocument,
-  type ApiDraft,
-} from '@origamix/api-core';
+import { ApiDocumentError } from '@origamix/api-core';
+import { install, upgrade, removeCopy } from './upgrade';
 import type {
   ApiChangeRequest,
   ApiCenterResponse,
@@ -21,7 +15,7 @@ type Preview = Omit<ApiCenterResponse['preview'], 'confirmation' | 'revision'>;
 export type Candidate = Preview &
   (
     | { project: ApiCenterProject; archived: boolean; scenarios?: Source['scenarios'] }
-    | { snapshot: ApiSnapshot }
+    | { snapshot: ApiSnapshot; digest?: string }
   );
 
 export const emptyProject = (
@@ -36,90 +30,6 @@ export const emptyProject = (
   revision: 1,
   services: [newService('main', '默认服务')],
 });
-
-const install = async (
-  project: ApiCenterProject,
-  change: Extract<ApiChangeRequest, { kind: 'install' }>,
-  previous?: ApiSnapshot,
-): Promise<Candidate> => {
-  const { projectId, operationKeys, baseUrl } = change;
-  const service = project.services.find((s) =>
-    s.operations.some((o) => operationKeys.includes(o.operationKey)),
-  );
-  if (!service) throw invalid('请在同一服务中选择操作');
-  const selected = service.operations.filter((op) => operationKeys.includes(op.operationKey));
-  if (!selected.length || selected.length !== operationKeys.length)
-    throw invalid('请选择当前服务中的接口');
-  const services = previous?.services ?? [];
-  const linked = services.filter((s) => s.source?.apiProjectId === project.apiProjectId);
-  if (linked.some((s) => s.operations.some((op) => operationKeys.includes(op.operationKey))))
-    throw conflict('已有相同来源的接口，请取消重复选择');
-  const { operations } = inspectApiDocument(service.document);
-  const document = selectApiDocument(
-    service.document,
-    selected.map(({ pointer }) => {
-      const op = operations.get(pointer);
-      if (!op) throw invalid('所选操作已不存在');
-      return op;
-    }),
-  );
-  const revision = change.installedRevision + 1;
-  const serviceId = stableId('service', [projectId, project.apiProjectId, revision]);
-  const copy = {
-    serviceId,
-    name: service.name,
-    document,
-    auth: change.auth ?? ('none' as const),
-    responsePolicy: change.responsePolicy ?? {},
-    endpoints: [
-      { environmentId: 'default', baseUrl },
-      ...(change.previewUrl ? [{ environmentId: 'preview', baseUrl: change.previewUrl }] : []),
-    ],
-    source: {
-      workspaceId: project.workspaceId,
-      apiProjectId: project.apiProjectId,
-      serviceId: service.serviceId,
-      revision: project.revision,
-      contracts: selected.map(({ operationKey, contractDigest }) => ({
-        operationKey,
-        contractDigest,
-      })),
-    },
-    operations: selected.map(({ pointer, revision, operationKey, contractDigest, modelIds }) => ({
-      pointer,
-      revision,
-      operationKey,
-      contractDigest,
-      modelIds,
-      apiId: stableId('api', [serviceId, operationKey]),
-    })),
-    models: service.models.filter((model) =>
-      selected.some((op) => op.modelIds.includes(model.modelId)),
-    ),
-  };
-  const draft: ApiDraft = {
-    version: 1,
-    projectId,
-    snapshotId: stableId('snapshot', [projectId, revision]),
-    revision,
-    services: [...services, copy],
-  };
-  const { snapshot, bindings } = await compileApiSnapshot(draft, host);
-  const installed = bindings.operations.filter((op) => op.serviceId === serviceId);
-  const blocked = installed.find((op) => !op.capabilities.execute.supported)?.capabilities.execute;
-  if (blocked && !blocked.supported) throw invalid(blocked.pointer + ' ' + blocked.message);
-  return {
-    snapshot,
-    operations: installed,
-    warnings: [
-      '构建地址 ' + baseUrl,
-      '预览地址 ' + (change.previewUrl ?? baseUrl),
-      change.auth === 'inherit'
-        ? '这些地址将继承应用业务认证，请核对目标服务。'
-        : '不继承应用认证。',
-    ],
-  };
-};
 
 const detach = (installation: Installation | undefined, serviceId: string): Candidate => {
   const snapshot = structuredClone(installation?.snapshot);
@@ -141,15 +51,14 @@ const currentSource = (source: Source | undefined, revision: number) => {
   return source.project;
 };
 
-export const prepareChange = async (
-  change: ApiChangeRequest,
-  { source, installation }: State,
-): Promise<Candidate> => {
+export const prepareChange = async (change: ApiChangeRequest, state: State): Promise<Candidate> => {
+  const { source, installation } = state;
   if (
     'installedRevision' in change &&
     change.installedRevision !== (installation?.snapshot.revision ?? 0)
   )
     throw conflict('应用接口版本已变化，请刷新');
+  if (change.kind === 'remove') return removeCopy(state, change);
   if (change.kind === 'detach') return detach(installation, change.serviceId);
   const project = currentSource(source, change.revision);
   if (
@@ -188,6 +97,8 @@ export const prepareChange = async (
         return await editService(project, change);
       case 'import':
         return await editService(project, change);
+      case 'upgrade':
+        return await upgrade(project, state, change);
       case 'install':
         return await install(project, change, installation?.snapshot);
       case 'archive':

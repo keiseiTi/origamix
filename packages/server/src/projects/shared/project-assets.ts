@@ -1,40 +1,26 @@
 import {
-  emptyProjectApi,
-  isProjectApiDocument,
   isFlowNodeProps,
   materialKey,
   resolvePageMaterials,
-  type ProjectApiDocument,
   type ProjectManifest,
   type MaterialImport,
   type OrigamixPageSchema,
 } from '@origamix/shared';
 import { checkFlowCalls, type ProjectCalls } from '../../api-center/execution';
-import { conflict, invalid, notFound } from '../../errors';
-
-export const readApiDocument = (projectId: string, value: unknown) => {
-  if (value === undefined) return emptyProjectApi(projectId);
-  if (!isProjectApiDocument(value) || value.projectId !== projectId || !value.revision)
-    throw invalid('项目 API 文档无效或归属不一致');
-  return value;
-};
-export const reviseApiDocument = (current: ProjectApiDocument, input: ProjectApiDocument) => {
-  if (!isProjectApiDocument(input) || input.projectId !== current.projectId)
-    throw invalid('请检查项目 API 的归属、重名、路径和服务引用');
-  if (input.revision !== current.revision || input.revision === Number.MAX_SAFE_INTEGER)
-    throw conflict('项目 API 修订号已变化，请重新读取');
-  return { ...input, revision: current.revision + 1 };
-};
+import { invalid, notFound } from '../../errors';
 
 export type AssetRequest = { projectId: string; apiIds: string[]; materials: MaterialImport[] };
 export const resolveProjectAssets = (
   manifest: ProjectManifest,
-  document: ProjectApiDocument,
+  document: ProjectCalls | undefined,
   request: AssetRequest,
 ) => {
-  if (manifest.projectId !== request.projectId || document.projectId !== request.projectId)
+  if (
+    manifest.projectId !== request.projectId ||
+    (document && document.projectId !== request.projectId)
+  )
     throw invalid('项目资产归属不一致');
-  const operations = new Map(document.operations.map((o) => [o.apiId, o]));
+  const operations = new Map(document?.operations.map((o) => [o.apiId, o]));
   const versions = new Map(manifest.installedMaterials?.map((item) => [materialKey(item), item]));
   const apis = request.apiIds.map((id) => {
     const operation = operations.get(id);
@@ -47,11 +33,10 @@ export const resolveProjectAssets = (
     return item;
   });
   const ids = new Set(apis.map((o) => o.serviceId));
-  const services = document.services.filter((s) => ids.has(s.serviceId));
+  const services = document?.services.filter((s) => ids.has(s.serviceId)) ?? [];
   return {
     projectId: manifest.projectId,
-    revision: document.revision,
-    environments: document.environments,
+    revision: document?.revision ?? 0,
     services,
     operations: apis,
     materials,

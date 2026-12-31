@@ -51,7 +51,6 @@ export const createPageAgentEngine = (
 };
 
 export const createPageAgentRuntime = (input: {
-  getProjectApi?: RunExecutorDependencies['getProjectApi'];
   componentDraft?: ComponentDraftProvider;
   logger?: DiagnosticLogger;
   projects: AgentProjects;
@@ -98,7 +97,6 @@ export const createPageAgentRuntime = (input: {
   const docs = new ProductDocsProvider();
   const context = new ContextAssembler(input.history, docs);
   const executor = new RunExecutor({
-    getProjectApi: input.getProjectApi,
     projects,
     resolvePage,
     runs,
@@ -124,7 +122,7 @@ export const createPageAgentRuntime = (input: {
       const complete = createCompletePageRunTool(terminal, scope, ids);
       return createDefaultAgentToolEntries([
         workspace.tool(ids),
-        ...(scope.apiBaseline ? projectApiTools(scope.apiBaseline) : []),
+        ...projectApiTools(scope.apiBaseline ?? { services: [], operations: [] }),
         createComponentDraftTool(input.componentDraft, scope, (description, draftId, signal) => {
           const pause = createCompletePageRunTool(
             {

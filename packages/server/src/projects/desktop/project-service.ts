@@ -1,8 +1,8 @@
-import { createApiCatalog } from '../shared/api-catalog';
-import { reviewApi } from '../shared/api-review';
-import { readDesktopSnapshot, loadApi } from './load-project-api';
+import { readDesktopSnapshot } from './load-project-api';
+import { inspectApplication } from '../../api-center/references';
+import type { Inspection } from '../../api-center/storage';
 import { compileProjectApi } from '../../api-center/execution';
-import { applyRequests, applyApi, saveApi, openApiInstallation } from './api-document';
+import { applyRequests, openApiInstallation } from './api-document';
 import {
   checkApplicationApis,
   resolveProjectAssets,
@@ -38,7 +38,6 @@ import { access, lstat, mkdir, rename, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { nanoid } from 'nanoid';
 import {
-  type ProjectApiDocument,
   type ProjectManifest,
   ProjectSettingsUpdateSchema,
   TEMPLATE_PROJECT_ID,
@@ -46,6 +45,7 @@ import {
   type OpenProjectResult,
   type OrigamixPageSchema,
   type PageRecord,
+  equalJson,
   type ProjectNavigationInfo,
   type ProjectRecord,
   type ProjectSettings,
@@ -76,7 +76,9 @@ export const createProjectApplyService = (projects: ProjectRepository) =>
   new ProjectApplyService(projects, undefined, {
     publishRequests: applyRequests,
   });
-export type ApiInstallationFile = Awaited<ReturnType<typeof openApiInstallation>>;
+export type ApiInstallationFile = Awaited<ReturnType<typeof openApiInstallation>> & {
+  inspect: () => Promise<Inspection>;
+};
 export class ProjectService {
   private readonly grants = new DirectoryGrants();
   private readonly manifest = new ProjectManifestStore();
@@ -230,8 +232,9 @@ export class ProjectService {
             throw conflict('项目标识或运行环境不符');
           return manifest;
         };
-        return action(project.path, await check(), async () => {
-          await check();
+        const manifest = await check();
+        return action(project.path, manifest, async () => {
+          if (!equalJson(manifest, await check())) throw conflict('项目配置已变化，请重新核对');
         });
       });
     });
@@ -241,57 +244,32 @@ export class ProjectService {
     write: boolean,
     action: (file: ApiInstallationFile) => Promise<T>,
   ) {
-    return this.withAssets(projectId, write, async (root, _manifest, verify) =>
-      action(await openApiInstallation(root, projectId, write, verify)),
-    );
-  }
-  applyProjectApi = (projectId: string, revision: number) =>
-    this.withAssets(projectId, true, async (path, manifest, verify) => {
-      checkApplicationApis(
-        manifest,
-        await compileProjectApi(await readDesktopSnapshot(path, projectId)),
-      );
-      return applyApi(path, projectId, revision, verify);
+    return this.withAssets(projectId, write, async (root, manifest, verify) => {
+      const project = this.projects.getProject(projectId);
+      if (!project) throw notFound('项目不可用');
+      const inspect = () =>
+        inspectApplication(manifest, async ({ pageId, slug }) => {
+          await resolvePageDirectory(root, manifest.pageDirectory, slug);
+          const ref = requireFileSchemaPage(project, this.projects.getPage(projectId, pageId));
+          if (ref.relativePath !== join('src', manifest.pageDirectory, slug) || ref.slug !== slug)
+            throw conflict('页面路径已变化，请重新打开项目');
+          return ref;
+        });
+      const file = await openApiInstallation(root, projectId, write, verify);
+      return action({ ...file, inspect });
     });
+  }
   getProjectApi = (projectId: string) =>
-    this.withAssets(projectId, false, async (path) => (await loadApi(path, projectId)).document);
-  readonly apiCatalog = createApiCatalog(this.getProjectApi);
-  private reviewCatalog = (
-    manifest: ProjectManifest,
-    current: ProjectApiDocument,
-    document: ProjectApiDocument,
-    save?: { confirmation?: string },
-  ) => {
-    const { projectId } = manifest;
-    const project = this.projects.getProject(projectId);
-    if (!project) throw notFound('项目不可用');
-    return reviewApi(
-      manifest,
-      current,
-      document,
-      async ({ pageId, slug }) => {
-        await resolvePageDirectory(project.path, manifest.pageDirectory, slug);
-        const ref = requireFileSchemaPage(project, this.projects.getPage(projectId, pageId));
-        if (ref.relativePath !== join('src', manifest.pageDirectory, slug) || ref.slug !== slug)
-          throw conflict('页面路径已变化，请重新打开项目');
-        return ref;
-      },
-      save,
-    );
-  };
-  reviewProjectApi = (projectId: string, document: ProjectApiDocument) =>
-    this.withAssets(projectId, true, async (path, manifest) =>
-      this.reviewCatalog(manifest, (await loadApi(path, projectId)).document, document),
-    );
-  updateProjectApi = (projectId: string, document: ProjectApiDocument, confirmation?: string) =>
-    this.withAssets(projectId, true, (path, manifest, verify) =>
-      saveApi(path, projectId, document, verify, (current) =>
-        this.reviewCatalog(manifest, current, document, { confirmation }),
-      ),
+    this.withAssets(projectId, false, async (root) =>
+      compileProjectApi(await readDesktopSnapshot(root, projectId)),
     );
   resolveAssets = (request: AssetRequest) =>
-    this.withAssets(request.projectId, false, async (path, manifest) =>
-      resolveProjectAssets(manifest, (await loadApi(path, request.projectId)).document, request),
+    this.withAssets(request.projectId, false, async (root, manifest) =>
+      resolveProjectAssets(
+        manifest,
+        await compileProjectApi(await readDesktopSnapshot(root, request.projectId)),
+        request,
+      ),
     );
 
   installedMaterials = (projectId: string) =>

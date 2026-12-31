@@ -29,7 +29,15 @@ export type Scope = {
   projectId?: string;
   action: Parameters<ApiAssetPolicy>[0]['action'];
 };
-export type State = { source?: Source; installation?: Installation };
+export type Inspection = {
+  references: ApiCenterResponse['references'];
+  digest: string;
+};
+export type State = {
+  source?: Source;
+  installation?: Installation;
+  inspect?: () => Promise<Inspection>;
+};
 export type Update<T> = State & { result: T };
 export interface ApiStore {
   list(): Promise<ApiCenterResponse['list']>;

@@ -1,39 +1,11 @@
 import { Type } from '@sinclair/typebox';
-import type { ProjectApiDocument } from '@origamix/shared';
+import type { ProjectCalls, agentBindings } from '../../api-center/execution';
 import { invalid } from '../../errors';
 import type { AgentEngineTool } from '../model/agent-engine';
 import { assertInput, strictObject } from './tool-input';
 
-export type ReadCatalog = (id: string) => Promise<ProjectApiDocument>;
-export const summarizeApi = (doc: ProjectApiDocument) =>
-  doc.services.map(({ name, serviceId }) => {
-    const operations = doc.operations.filter((o) => o.serviceId === serviceId);
-    const modules = [...new Set(operations.flatMap((o) => o.tags))];
-    return {
-      name,
-      serviceId,
-      count: operations.length,
-      modules: modules.slice(0, 10).map((m) => m.slice(0, 40)),
-      moduleCount: modules.length,
-    };
-  });
+export type ReadInstalledApi = (id: string) => Promise<ProjectCalls | undefined>;
 
-// Schemas are untrusted. Exclude example values, defaults, vendor extensions and connection details.
-const shape = (v: unknown): unknown => {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
-  const obj = v as Record<string, unknown>;
-  const properties = obj.properties;
-  return {
-    type: obj.type,
-    required: obj.required,
-    format: obj.format,
-    properties:
-      properties && typeof properties === 'object'
-        ? Object.fromEntries(Object.entries(properties).map(([key, item]) => [key, shape(item)]))
-        : undefined,
-    items: obj.items ? shape(obj.items) : undefined,
-  };
-};
 const offset = Type.Optional(Type.Integer({ minimum: 0 }));
 const search = strictObject({
   query: Type.String({ maxLength: 100 }),
@@ -48,11 +20,11 @@ const contracts = strictObject({
   }),
   offset,
 });
-export const projectApiTools = (doc: ProjectApiDocument): AgentEngineTool[] => [
+type AgentApi = Awaited<ReturnType<typeof agentBindings>>;
+export const projectApiTools = (doc: AgentApi): AgentEngineTool[] => [
   {
     name: 'search_project_apis',
-    description:
-      '按模块、服务、用途、路径或方法检索本项目接口。query 为空时浏览目录。只读，不执行请求。',
+    description: '按服务、用途、路径或方法检索本项目接口。query 为空时浏览目录。只读，不执行请求。',
     parameters: search,
     execute: async (raw, signal) => {
       signal.throwIfAborted();
@@ -60,16 +32,7 @@ export const projectApiTools = (doc: ProjectApiDocument): AgentEngineTool[] => [
       const terms = query.trim().toLowerCase().split(/\s+/);
       const names = new Map(doc.services.map((s) => [s.serviceId, s.name]));
       const matches = doc.operations.filter((o) => {
-        const text = [
-          o.apiId,
-          o.serviceId,
-          names.get(o.serviceId),
-          o.name,
-          o.method,
-          o.operationId,
-          o.path,
-          ...o.tags,
-        ]
+        const text = [o.apiId, o.serviceId, names.get(o.serviceId), o.name, o.method, o.path]
           .join(' ')
           .toLowerCase();
         return (!serviceId || o.serviceId === serviceId) && terms.every((t) => text.includes(t));
@@ -93,23 +56,25 @@ export const projectApiTools = (doc: ProjectApiDocument): AgentEngineTool[] => [
   {
     name: 'get_project_api_contracts',
     description:
-      '按 apiIds 批量读接口契约和响应策略，最多 10 项。按 nextOffset 续读。缺少接口时向用户说明缺口，不虚构请求。',
+      '按 apiIds 读取参数、正文和已提取的响应分支字段，最多 10 项。按 nextOffset 续读。缺少接口时向用户说明缺口，不虚构请求。',
     parameters: contracts,
     execute: async (raw, signal) => {
       signal.throwIfAborted();
       const { apiIds, offset = 0 } = assertInput(contracts, raw);
       const data = apiIds.map((apiId) => {
         const op = doc.operations.find((o) => o.apiId === apiId);
-        if (!op) return { apiId, missing: true };
-        const service = doc.services.find((s) => s.serviceId === op.serviceId);
+        if (!op)
+          return { apiId, missing: true, action: '请用户确认缺失的接口并在 API 中心关联后重试' };
+        const { method, path, name, parameters, bodies, responses, capabilities } = op;
         return {
           apiId,
-          method: op.method,
-          path: op.path,
-          name: op.name,
-          request: shape(op.requestSchema),
-          response: shape(op.responseSchema),
-          responsePolicy: service?.responsePolicy,
+          method,
+          path,
+          name,
+          parameters,
+          bodies,
+          responses,
+          execute: capabilities.execute,
         };
       });
       const text = JSON.stringify(data);

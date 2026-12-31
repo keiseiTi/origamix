@@ -1,4 +1,6 @@
-import { patientApi } from '../fixtures/patients';
+import { patientInstallation } from '../fixtures/api-center/delivery';
+import { createApiCenter } from '@/api-center/service';
+import { desktopApiStore } from '@/api-center/desktop-store';
 import { desktopServices } from './services';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,6 +31,7 @@ describe('Project and Schema HTTP flows', () => {
       serviceInstanceId: 'service-instance',
       ...desktopServices(database, projects),
       projectService: service,
+      apiCenter: createApiCenter(desktopApiStore(database, service)),
       projectAgent: createProjectAgentService({
         authorize: service.getSettings,
         repository: sqliteProjectAgentRepository(database),
@@ -76,15 +79,10 @@ describe('Project and Schema HTTP flows', () => {
     expect(project.path).toBe(join(directory, 'customer-console'));
 
     const projectId = project.id;
-    const updateApi = () =>
-      server.inject({
-        method: 'POST',
-        url: '/api/v1/projects/api/update',
-        headers,
-        payload: { projectId, document: patientApi(projectId) },
-      });
-    expect((await updateApi()).statusCode).toBe(200);
-    expect((await updateApi()).statusCode).toBe(409);
+    const snapshot = await patientInstallation(projectId);
+    await service.withApiInstallation(projectId, true, (file) =>
+      file.save(JSON.stringify({ snapshot, history: [] }), () => {}),
+    );
     const assets = await server.inject({
       method: 'POST',
       url: '/api/v1/projects/assets/resolve',
@@ -108,38 +106,9 @@ describe('Project and Schema HTTP flows', () => {
         headers,
         payload: { projectId, ...fields },
       });
-    const catalog = (await api('catalog')).json().data;
-    expect(catalog.document.revision).toBe(1);
-    const parsed = await api('parse', {
-      text: JSON.stringify({
-        openapi: '3.1.0',
-        paths: {
-          '/users/{id}': {
-            get: {
-              summary: '用户',
-              responses: {
-                200: { content: { 'application/json': { schema: { type: 'string' } } } },
-              },
-            },
-          },
-        },
-      }),
-    });
-    expect(parsed.statusCode).toBe(200);
-    const document = patientApi(projectId);
-    document.revision = 1;
-    document.operations[0] = {
-      ...parsed.json().data.operations[0],
-      apiId: document.operations[0]!.apiId,
-      serviceId: 'users',
-      source: 'test',
-    };
-    const preview = await api('review', { document });
-    expect(preview.statusCode).toBe(200);
-    const { confirmation } = preview.json().data;
-    expect((await api('update', { document })).statusCode).toBe(409);
-    expect((await api('update', { document, confirmation })).statusCode).toBe(200);
-    expect((await api('get')).json().data.operations[0].responseSchema).toEqual({ type: 'string' });
+    expect((await api('installed')).json().data.snapshotId).toBe(snapshot.snapshotId);
+    expect((await api('references', { snapshotId: snapshot.snapshotId })).json().data).toEqual([]);
+    expect((await api('references', { snapshotId: 'stale' })).statusCode).toBe(409);
     const { layout } = await service.getSettings(project.id);
     const chat = await server.inject({
       method: 'POST',

@@ -54,7 +54,7 @@ export const desktopApiStore = (
         const baseline = file?.baseline;
         const installation =
           projectId && baseline !== undefined ? readInstallation(baseline, projectId) : undefined;
-        const update = await action({ source, installation });
+        const update = await action({ source, installation, inspect: file?.inspect });
         if (update.source && apiProjectId) {
           const document = encode(update.source);
           database.transaction((tx) => {

@@ -46,10 +46,6 @@ type ProjectSummary = Omit<ProjectWithPages, 'path'> & {
 
 type ProjectCommands = Pick<
   ProjectService,
-  | 'apiCatalog'
-  | 'getProjectApi'
-  | 'reviewProjectApi'
-  | 'updateProjectApi'
   | 'resolveAssets'
   | 'getSettings'
   | 'updateSettings'
@@ -111,8 +107,7 @@ export type HttpServerInput = HttpServerServices &
   (
     | {
         host: 'desktop';
-        projectService: ProjectCommands &
-          Pick<ProjectService, 'createProject' | 'openProject' | 'applyProjectApi'>;
+        projectService: ProjectCommands & Pick<ProjectService, 'createProject' | 'openProject'>;
         projectApplyService: Pick<ProjectApplyService, 'apply' | 'getState' | 'reloadFromProject'>;
       }
     | {

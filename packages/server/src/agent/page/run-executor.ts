@@ -1,7 +1,6 @@
-import type { ReadCatalog } from '../tools/project-api';
 import { PageWorkspace } from './page-workspace';
 import { RunBudgetController } from '../model/run-budget';
-import type { PageAgentOutcome, RuntimeRepairEvidence, ProjectApiDocument } from '@origamix/shared';
+import type { PageAgentOutcome, RuntimeRepairEvidence } from '@origamix/shared';
 import { getPageAgentSnapshot, requireFileSchemaPage } from '../../schema/schema-service';
 import {
   isTerminalRunStatus,
@@ -69,7 +68,6 @@ export interface RunExecutorDependencies extends RunUsageSinks {
   conversations: AgentConversations;
   runService: AgentRunService;
   context: Pick<ContextAssembler, 'assemble'>;
-  getProjectApi?: ReadCatalog;
   loadSnapshot?: typeof getPageAgentSnapshot;
   engine: AgentEngine;
   createTools: (
@@ -80,7 +78,7 @@ export interface RunExecutorDependencies extends RunUsageSinks {
       projectId: string;
       pageId: string;
       baseWorkingVersion: number;
-      apiBaseline?: ProjectApiDocument;
+      apiBaseline?: Awaited<ReturnType<typeof getPageAgentSnapshot>>['bindings'];
       apiDependencies: ReadonlyMap<string, string>;
       maxSchemaBytes: number;
       maxOperationBytes?: number;
@@ -165,7 +163,7 @@ export class RunExecutor {
           pageId: input.pageId,
           baseWorkingVersion: input.baseWorkingVersion,
           apiDependencies: state.dependencies ?? new Map(),
-          apiBaseline: await this.dependencies.getProjectApi?.(input.projectId),
+          apiBaseline: state.bindings,
           maxSchemaBytes: input.budget.maxSchemaBytes,
           maxOperationBytes: input.budget.maxOperationBytes,
           maxRepairAttempts: input.budget.maxRepairAttempts,

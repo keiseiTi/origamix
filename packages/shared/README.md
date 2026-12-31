@@ -88,12 +88,10 @@ pnpm --filter @origamix/shared build
 
 引用实例的 props 只保留 materialName、materialVersion 和实例配置。传给 OrigamixPage 的 installedMaterials 来自所属项目。resolvePageMaterials 只选取页面所需版本，expandMaterialReferences 在副本上展开 Schema 引用。resolveRuntimePage 生成临时渲染数据，禁止回写 Working 或 Revision。
 
-## API 中心契约（开发中）
+## API 中心契约
 
 从包根导入 [资产和应用协议](src/api-center/contracts.ts)对应的 Schema 与类型。新协议用于设计期的源索引、场景、应用快照、绑定描述和执行清单。传入未知 JSON 时先做结构检查，再调用 [apiProjectionIssue](src/api-center/projections.ts) 对照同一快照的项目、版本、依赖和执行配置。它不解析 OpenAPI，也不验证访问权限。
 
-页面和应用初始化共用 [ApiCallSchema 与 apiCallIssue](src/api-center/call.ts)。后者检查调用参数，成功返回 `null`，失败返回带 JSON Pointer 的问题。接口调用不保存模拟响应。输入和预期错误见[节点测试](test/project/api-center.test.ts)。这些协议尚未切换到现行编辑器与运行时。
+页面和应用初始化共用 [ApiCallSchema 与 apiCallIssue](src/api-center/call.ts)。后者检查调用参数，成功返回 `null`，失败返回带 JSON Pointer 的问题。接口调用不保存模拟响应。输入和预期错误见[节点测试](test/project/api-center.test.ts)。
 
-## 项目 API 目录
-
-[目录与绑定协议](src/project/api-catalog.ts)使用数字版本 1。emptyProjectApi(projectId) 创建修订号为 0 的空目录。isProjectApiDocument 检查服务、环境、操作身份以及方法和路径冲突。isApiRequestReference 验证 apiId 和 HyperValue 绑定。独立契约样例见[患者项目](../server/test/fixtures/patients.ts)。流程节点通过 `apiId` 引用目录。路径、查询、请求头分别绑定 `pathParams`、`queryParams`、`headers`，JSON 使用 `bodyFields` 逐字段绑定或 `bodyParams` 整体绑定。服务可指定 `auth` 和 `responsePolicy`。
+[项目接口引用](src/project/api-catalog.ts)只包含应用接口 ID 和参数绑定。服务、认证和响应策略随应用快照版本固定。[中心命令](src/api-center/commands.ts)定义导入、关联、升级、移除与引用查询。应用与服务端共享严格校验，未知字段直接拒绝。

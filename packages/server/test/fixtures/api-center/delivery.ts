@@ -1,13 +1,35 @@
 import { browserApiHost, compileApiSnapshot } from '@origamix/api-core';
-import type { ProjectApiDocument } from '@origamix/shared';
+const operations = [
+  ['users', 'login', 'POST', '/login', '登录'],
+  ['users', 'me', 'GET', '/me', '当前用户'],
+  ['clinic', 'list', 'GET', '/patients', '分页查询'],
+  ['clinic', 'detail', 'GET', '/patients/{id}', '详情'],
+  ['clinic', 'create', 'POST', '/patients', '新增'],
+  ['clinic', 'edit', 'PUT', '/patients/{id}', '编辑'],
+  ['clinic', 'remove', 'DELETE', '/patients/{id}', '删除'],
+] as const;
 
-// Keep the existing login and CRUD page fixture's stable IDs while exercising the new compiler.
-export const patientInstallation = async (fixture: ProjectApiDocument) => {
-  const services = fixture.services.map((service) => {
+export const patientInstallation = async (projectId: string, changedApi?: string) => {
+  const services = [
+    { serviceId: 'users', name: '用户' },
+    { serviceId: 'clinic', name: '患者' },
+  ].map((service) => {
     const paths: Record<string, Record<string, unknown>> = {};
-    const operations = fixture.operations
-      .filter((op) => op.serviceId === service.serviceId)
-      .map((op) => {
+    const selected = operations
+      .filter(([id]) => id === service.serviceId)
+      .map(([, apiId, verb, path, summary]) => {
+        const op = { apiId, method: verb, path };
+        const data =
+          apiId === changedApi
+            ? { tenant: { type: 'string' } }
+            : apiId === 'list'
+              ? { records: { type: 'array' }, total: { type: 'integer' } }
+              : {};
+        const schema = {
+          type: 'object',
+          properties: { data: { type: 'object', properties: data } },
+        };
+
         const method = op.method.toLowerCase();
         const route = (paths[op.path] ??= {});
         const parameters = op.path.includes('{id}')
@@ -18,6 +40,7 @@ export const patientInstallation = async (fixture: ProjectApiDocument) => {
         const body = method === 'post' || method === 'put';
         route[method] = {
           parameters,
+          summary,
           ...(body
             ? {
                 requestBody: {
@@ -29,7 +52,7 @@ export const patientInstallation = async (fixture: ProjectApiDocument) => {
           responses: {
             '200': {
               description: '成功',
-              content: { 'application/json': { schema: op.responseSchema ?? {} } },
+              content: { 'application/json': { schema } },
             },
           },
         };
@@ -43,7 +66,7 @@ export const patientInstallation = async (fixture: ProjectApiDocument) => {
     return {
       name: service.name,
       serviceId: service.serviceId,
-      operations,
+      operations: selected,
       models: [],
       auth: 'inherit' as const,
       endpoints: [{ environmentId: 'default', baseUrl: '/test/' + service.serviceId }],
@@ -54,9 +77,9 @@ export const patientInstallation = async (fixture: ProjectApiDocument) => {
   const compiled = await compileApiSnapshot(
     {
       version: 1,
-      projectId: fixture.projectId,
-      snapshotId: 'patients',
-      revision: fixture.revision,
+      projectId,
+      snapshotId: changedApi ? 'changed' : 'patients',
+      revision: changedApi ? 2 : 1,
       services,
     },
     browserApiHost,

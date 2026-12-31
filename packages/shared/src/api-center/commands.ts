@@ -24,6 +24,11 @@ const folder = Type.String({ maxLength: 200 });
 const pointer = Type.String({ minLength: 1, maxLength: 2048 });
 const selection = Type.Array(id, { maxItems: 200, uniqueItems: true });
 const match = Type.Object({ pointer, target: Type.Optional(id) }, strict);
+const destination = {
+  baseUrl: Type.String({ minLength: 1, maxLength: 2048 }),
+  previewUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
+  auth: ApiSnapshotSchema.properties.services.items.properties.auth,
+};
 export const ApiChangeSchema = Type.Union([
   Type.Object(
     {
@@ -63,15 +68,26 @@ export const ApiChangeSchema = Type.Union([
       ...source,
       ...target,
       operationKeys: Type.Array(id, { minItems: 1, maxItems: 200, uniqueItems: true }),
-      baseUrl: Type.String({ minLength: 1, maxLength: 2048 }),
-      previewUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
-      auth: Type.Optional(ApiSnapshotSchema.properties.services.items.properties.auth),
+      ...destination,
+      auth: Type.Optional(destination.auth),
       responsePolicy: Type.Optional(
         ApiSnapshotSchema.properties.services.items.properties.responsePolicy,
       ),
     },
     strict,
   ),
+  Type.Object(
+    {
+      kind: Type.Literal('upgrade'),
+      ...target,
+      ...source,
+      ...destination,
+      serviceId: id,
+      mode: Type.Union([Type.Literal('replace'), Type.Literal('parallel')]),
+    },
+    strict,
+  ),
+  Type.Object({ kind: Type.Literal('remove'), ...target, serviceId: id }, strict),
   Type.Object({ kind: Type.Literal('detach'), ...target, serviceId: id }, strict),
 ]);
 export type ApiChangeRequest = Static<typeof ApiChangeSchema>;
@@ -121,6 +137,7 @@ export const ApiCenterCommands = {
   ),
   create: Type.Object({ name, requestId }, strict),
   read: Type.Object({ apiProjectId }, strict),
+  references: Type.Object({ projectId, snapshotId: id }, strict),
   installed: Type.Object({ projectId }, strict),
   preview: Type.Object({ change: ApiChangeSchema }, strict),
   confirm: Type.Object(
@@ -152,10 +169,30 @@ const responses = {
   scenario: ApiScenarioSchema,
   list: Type.Array(Type.Object(summary, strict)),
   read: Type.Object({ project: ApiCenterProjectSchema, archived: Type.Boolean() }, strict),
+  references: Type.Array(
+    Type.Object(
+      {
+        scope: Type.Union(
+          (['working', 'revision', 'applied', 'auth', 'initialization'] as const).map((s) =>
+            Type.Literal(s),
+          ),
+        ),
+        apiId: Type.Optional(id),
+        pageId: Type.Optional(Type.String()),
+        revisionId: Type.Optional(Type.String()),
+        flowId: Type.Optional(Type.String()),
+        nodeId: Type.String(),
+        location: Type.String(),
+        outputs: Type.Array(Type.Object({ nodeId: Type.String(), path: Type.String() }, strict)),
+      },
+      strict,
+    ),
+  ),
   installed: Type.Union([Type.Null(), ApiSnapshotSchema]),
   preview: Type.Object(
     {
       confirmation: Type.String({ pattern: '^[a-f0-9]{64}$' }),
+      blocked: Type.Optional(Type.String()),
       operations: Type.Array(operation),
       warnings: Type.Array(Type.String()),
       revision,

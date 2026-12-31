@@ -1,7 +1,8 @@
+import { agentBindings } from '../api-center/execution';
 import { readRevisionHistory } from './revision-history';
 import { readAgentSnapshots, type CommittedRun } from './agent-change';
 import { inspectDeliveryState, validateDelivery } from './schema-delivery';
-import { inspectApiNodes, findFlowReference, type ReferenceTarget } from './reference-inspection';
+import { findFlowReference, type ReferenceTarget } from './reference-inspection';
 import { isFileSchemaPage } from './schema-contracts';
 import type {
   SchemaWriteOptions,
@@ -173,17 +174,17 @@ export const inspectDelivery = (page: SchemaPageRef) =>
 // a previously unopened file-backed page.
 export const inspectApiReferences = (
   page: SchemaPageRef,
-  visit: (apiId: string, location: string) => void,
+  inspect: (
+    schema: OrigamixPageSchema,
+    scope: 'working' | 'applied' | 'revision',
+    revisionId?: string,
+  ) => void,
 ) =>
   withSchemaPageQueue(page, async (resolved) => {
-    const inspect = (schema: OrigamixPageSchema, source: string) => {
-      for (const [flowId, flow] of Object.entries(schema.flows))
-        inspectApiNodes(flow.nodes, source + ' · 流程 ' + flowId, visit);
-    };
     const recovered = await commitsFor(resolved).recoverWithSnapshot(resolved);
-    if (recovered) inspect(validateWorkingRecord(resolved, recovered.working).schema, '工作副本');
+    if (recovered) inspect(validateWorkingRecord(resolved, recovered.working).schema, 'working');
     if (isFileSchemaPage(resolved))
-      inspect(requireCompatibleSchema(await readTargetSchema(resolved)), '已应用文件');
+      inspect(requireCompatibleSchema(await readTargetSchema(resolved)), 'applied');
     else if (!recovered) throw conflict('无法核对页面工作副本');
     const store = storeFor(resolved);
     for (let offset = 0; ; offset += 100) {
@@ -191,7 +192,7 @@ export const inspectApiReferences = (
       for (const { revisionId } of revisions) {
         const snapshot = await store.readRevision(resolved, revisionId);
         validateSnapshot(snapshot, revisionId);
-        inspect(snapshot.schema, '保留版本 ' + revisionId);
+        inspect(snapshot.schema, 'revision', revisionId);
       }
       if (revisions.length < 100) break;
     }
@@ -262,7 +263,9 @@ export const getPageAgentSnapshot = (page: SchemaPageRef) =>
     return {
       manifest,
       working: workingResult(working),
-      ...(installed ? { dependencies: apiDependencies(installed) } : {}),
+      ...(installed
+        ? { dependencies: apiDependencies(installed), bindings: await agentBindings(installed) }
+        : {}),
     };
   });
 
@@ -544,7 +547,7 @@ export const restoreRevisionToWorking = async (
     const snapshot = await storeFor(page).readRevision(page, revisionId);
     validateSnapshot(snapshot, revisionId);
     const candidate = requireCompatibleSchema(snapshot.schema);
-    await validateWritableSchema(page, candidate);
+    await validateWritableSchema(page, candidate, undefined, { delivery: true });
     return writeWorkingDraft(page, current, candidate);
   });
 };

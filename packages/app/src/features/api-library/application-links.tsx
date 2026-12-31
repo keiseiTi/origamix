@@ -28,7 +28,11 @@ export const ApplicationLinks = ({ context, tab }: { context: Context; tab: Tab 
         .map((op) => op.operationKey);
       for (const app of projects) {
         if (!active) return;
-        if (app.runtime === 'external' || app.manifestMissing) continue;
+        if (app.runtime === 'external') continue;
+        if (app.manifestMissing) {
+          incomplete = true;
+          continue;
+        }
         try {
           const snapshot = await apiLibrary.installed(app.id);
           for (const item of snapshot?.services ?? []) {
@@ -75,6 +79,9 @@ export const ApplicationLinks = ({ context, tab }: { context: Context; tab: Tab 
           </Button>
         </div>
       ))}
+      <p className='text-xs text-muted-foreground'>
+        在副本中选择「检查引用」查看页面节点和历史版本。未打开的离线项目和已解绑副本不在来源查询范围内。
+      </p>
       {!result.links.length && <p>未找到可见的关联副本</p>}
       {result.incomplete && <p>部分应用不可读取，结果可能不完整。</p>}
     </div>

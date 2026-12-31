@@ -10,6 +10,7 @@ import type {
   ApplicationConfig,
 } from '@origamix/shared';
 import type { RequestClient } from '@origamix/runtime';
+import { InstalledReview } from './installed-review';
 import { DebugRequest } from '../api-center/debug';
 import { Button } from '@origamix/ui';
 import { compileInstallation, inspectApiDocument } from '@origamix/api-core';
@@ -109,6 +110,12 @@ export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
                 </Button>
               )}
             </div>
+            <InstalledReview
+              snapshot={snapshot}
+              service={service}
+              editable={editable}
+              preview={preview}
+            />
             {service.operations.map(({ apiId, pointer }) => {
               const op = operations.get(pointer);
               return (
@@ -118,6 +125,7 @@ export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
                 >
                   <strong>{op?.method}</strong>
                   {op?.path ?? pointer}
+                  <span className='text-xs text-muted-foreground'>{apiId}</span>
                   {op && session && (
                     <div className='w-full font-sans'>
                       <DebugRequest

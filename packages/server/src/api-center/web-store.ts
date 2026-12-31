@@ -1,3 +1,5 @@
+import { inspectApplication } from './references';
+import { pageRef } from '../projects/web/web-project-service';
 import { and, eq } from 'drizzle-orm';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { currentActor, type ApiAssetPolicy, type ProjectAccessPolicy } from '../actor';
@@ -16,6 +18,7 @@ import {
   summary,
   type ApiStore,
   type Scope,
+  type State,
 } from './storage';
 
 export const webApiStore = (
@@ -90,6 +93,7 @@ export const webApiStore = (
           ))
         )
           throw notFound('API 项目不存在');
+        let inspect: State['inspect'];
         if (project) {
           const permitted = projectPolicy
             ? await projectPolicy({
@@ -104,7 +108,15 @@ export const webApiStore = (
               })
             : !managed;
           if (permitted !== true) throw notFound('应用不存在');
-          const { manifest } = buildProject(project, await repository.listPages(project.id));
+          const pages = await repository.listPages(project.id);
+          const app = buildProject(project, pages);
+          const { manifest } = app;
+          inspect = () =>
+            inspectApplication(manifest, ({ pageId }) => {
+              const page = pages.find((p) => p.id === pageId);
+              if (!page) throw notFound('页面不存在');
+              return pageRef(connection, app, page);
+            });
           if (manifest.runtime !== 'origamix') throw invalid('当前应用不支持安装接口');
         }
         const [copy] = projectId
@@ -115,7 +127,7 @@ export const webApiStore = (
               .for('update')
           : [];
         const installation = copy ? readInstallation(copy.document, copy.projectId) : undefined;
-        const update = await action({ source, installation });
+        const update = await action({ source, installation, inspect });
         if (update.source && apiProjectId) {
           const document = encode(update.source);
           if (row)

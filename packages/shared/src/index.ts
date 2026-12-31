@@ -482,16 +482,8 @@ export {
 } from './material/package.ts';
 export {
   ApiRequestReferenceSchema,
-  ProjectApiDocumentSchema,
   isApiRequestReference,
-  isProjectApiDocument,
-  emptyProjectApi,
   type ApiRequestReference,
-  type ProjectApiDocument,
-  type ProjectApiOperation,
-  type ApiImportPreview,
-  type ApiReview,
-  isApiSchema,
 } from './project/api-catalog.ts';
 export {
   MaterialInstanceReferenceSchema,

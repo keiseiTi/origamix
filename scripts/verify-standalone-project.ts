@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +14,14 @@ const run = async (command: string, args: string[], cwd: string, env = process.e
 export const verifyStandaloneProject = async (project: string, archives: string) => {
   const packagePath = join(project, 'package.json');
   const manifest = JSON.parse(await readFile(packagePath, 'utf8'));
+  const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
+  for (const [name, version] of Object.entries(dependencies)) {
+    if (
+      /^@origamix\/(api-core|app|editor|server|ui)$/.test(name) ||
+      /^(workspace:|link:|file:)/.test(String(version))
+    )
+      throw new Error('交付依赖无法独立安装 ' + name);
+  }
   manifest.pnpm = { ...manifest.pnpm, overrides: { ...manifest.pnpm?.overrides } };
   const sharedArchives = process.env.ORIGAMIX_TEST_ARCHIVE_DIR;
   const archiveDirectory = sharedArchives ?? archives;
@@ -32,4 +40,12 @@ export const verifyStandaloneProject = async (project: string, archives: string)
   await writeFile(packagePath, JSON.stringify(manifest, null, 2));
   for (const args of [['install', '--ignore-scripts'], ['typecheck'], ['build']])
     await run(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', args, project);
+  const output = join(project, 'dist');
+  for (const path of await readdir(output, { recursive: true })) {
+    if (path.endsWith('origamix.contracts.json')) throw new Error('构建目录包含设计期契约');
+    if (!path.endsWith('.js')) continue;
+    const code = await readFile(join(output, path), 'utf8');
+    if (/origamix\.contracts\.json|@origamix\/api-core|SCENE_ONLY_05/.test(code))
+      throw new Error('运行产物包含设计期依赖或场景');
+  }
 };

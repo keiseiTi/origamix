@@ -14,7 +14,7 @@ import { patientServices } from '../fixtures/patients';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadApi } from '@/projects/desktop/load-project-api';
+import { readDesktopSnapshot } from '@/projects/desktop/load-project-api';
 
 const page = { scope: 'page', flowId: 'query', nodeId: 'list' } as const;
 
@@ -135,12 +135,12 @@ it('rejects a mismatched project API format without rewriting or initializing th
 }) => {
   const dir = await mkdtemp(join(tmpdir(), 'api-center-'));
   onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  const path = join(dir, 'origamix.api.json');
+  const path = join(dir, 'origamix.contracts.json');
   const source = JSON.stringify({ ...patientContracts(1).snapshot, version: 0 });
   await writeFile(path, source);
-  await expect(loadApi(dir, 'project_console')).rejects.toThrow('项目 API 文档无效');
+  await expect(readDesktopSnapshot(dir, 'project_console')).rejects.toThrow('应用接口快照格式');
   expect(await readFile(path, 'utf8')).toBe(source);
-  await expect(readFile(join(dir, '.origamix', 'api.json'))).rejects.toMatchObject({
+  await expect(readFile(join(dir, '.origamix', 'api-installation.json'))).rejects.toMatchObject({
     code: 'ENOENT',
   });
 });

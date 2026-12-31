@@ -1,4 +1,4 @@
-import type { ProjectApiDocument, ApiRequestReference } from '@origamix/shared';
+import type { ApiRequestReference } from '@origamix/shared';
 // In-process Fetch boundary. A new pair of services owns its data for each test.
 export const patientServices = (contractVersion?: 1 | 2) => {
   const patients = new Map([
@@ -53,101 +53,6 @@ export const patientServices = (contractVersion?: 1 | 2) => {
   return { users, clinic };
 };
 
-export const patientApi = (projectId: string): ProjectApiDocument => {
-  const environments = [
-    { environmentId: 'dev', name: '开发' },
-    { environmentId: 'test', name: '测试' },
-  ];
-  return {
-    version: 1,
-    projectId,
-    revision: 0,
-    environments,
-    services: [
-      { serviceId: 'users', name: '用户' },
-      { serviceId: 'clinic', name: '患者' },
-    ].map((service) => ({
-      ...service,
-      auth: 'inherit' as const,
-      responsePolicy: { dataPath: 'data' },
-      endpoints: environments.map(({ environmentId }) => ({
-        environmentId,
-        baseUrl: '/' + environmentId + '/' + service.serviceId,
-      })),
-    })),
-    operations: [
-      {
-        apiId: 'login',
-        serviceId: 'users',
-        method: 'POST',
-        path: '/login',
-        name: '登录',
-        tags: ['认证'],
-      },
-      {
-        apiId: 'me',
-        serviceId: 'users',
-        method: 'GET',
-        path: '/me',
-        name: '当前用户',
-        tags: ['认证'],
-      },
-      {
-        apiId: 'list',
-        requestSchema: {
-          type: 'object',
-          properties: { query: { type: 'object', properties: { page: { type: 'integer' } } } },
-        },
-        responseSchema: {
-          type: 'object',
-          properties: {
-            data: {
-              type: 'object',
-              properties: { records: { type: 'array' }, total: { type: 'integer' } },
-            },
-          },
-        },
-        serviceId: 'clinic',
-        method: 'GET',
-        path: '/patients',
-        name: '分页查询',
-        tags: ['患者'],
-      },
-      {
-        apiId: 'detail',
-        serviceId: 'clinic',
-        method: 'GET',
-        path: '/patients/{id}',
-        name: '详情',
-        tags: ['患者'],
-      },
-      {
-        apiId: 'create',
-        serviceId: 'clinic',
-        method: 'POST',
-        path: '/patients',
-        name: '新增',
-        tags: ['患者'],
-      },
-      {
-        apiId: 'edit',
-        serviceId: 'clinic',
-        method: 'PUT',
-        path: '/patients/{id}',
-        name: '编辑',
-        tags: ['患者'],
-      },
-      {
-        apiId: 'remove',
-        serviceId: 'clinic',
-        method: 'DELETE',
-        path: '/patients/{id}',
-        name: '删除',
-        tags: ['患者'],
-      },
-    ],
-  };
-};
 export const patientDetail: ApiRequestReference = {
   apiId: 'detail',
   pathParams: { id: { type: 'string', value: 'p1' } },

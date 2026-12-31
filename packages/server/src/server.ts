@@ -86,7 +86,6 @@ export const startServer = async (input: {
       fallbackApiKey: input.fallbackApiKey,
     });
     const agent = createPageAgentRuntime({
-      getProjectApi: projectService.getProjectApi,
       logger,
       projects,
       resolvePage: resolveSchemaPage,

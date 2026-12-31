@@ -7,8 +7,6 @@ import {
   toPage,
   type WebProject,
 } from './web-project-mapping';
-import { createApiCatalog } from '../shared/api-catalog';
-import { reviewApi } from '../shared/api-review';
 import {
   checkApplicationApis,
   resolveProjectAssets,
@@ -32,7 +30,6 @@ import {
 import { nanoid } from 'nanoid';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
-  type ProjectApiDocument,
   isProjectManifest,
   resolveProjectStack,
   validateResolvedProjectStack,
@@ -82,7 +79,7 @@ export interface CreateDatabaseProject {
 }
 type CreatePage = { name: string; slug: string };
 
-const pageRef = (
+export const pageRef = (
   connection: PoolConnection,
   project: WebProject,
   page: PageRow,
@@ -412,43 +409,16 @@ export class WebProjectService {
     this.withProject(projectId, (_repository, { manifest }) => projectNavigation(manifest));
 
   getProjectApi = (projectId: string) =>
-    this.withProject(projectId, (repository) => repository.apiDocument(projectId));
-  readonly apiCatalog = createApiCatalog(this.getProjectApi);
-  private reviewCatalog = async (
-    repository: WebProjectRepository,
-    project: WebProject,
-    connection: PoolConnection,
-    document: ProjectApiDocument,
-    save?: { confirmation?: string },
-  ) => {
-    const { projectId } = project.manifest;
-    return reviewApi(
-      project.manifest,
-      await repository.apiDocument(projectId),
-      document,
-      ({ pageId }) => pageRef(connection, project, findPage(project, pageId)),
-      save,
-    );
-  };
-  reviewProjectApi = (projectId: string, document: ProjectApiDocument) =>
-    this.withProject(
-      projectId,
-      (repository, project, connection) =>
-        this.reviewCatalog(repository, project, connection, document),
-      'write',
-    );
-  updateProjectApi = (projectId: string, document: ProjectApiDocument, confirmation?: string) =>
-    this.withProject(
-      projectId,
-      async (repository, project, connection) => {
-        await this.reviewCatalog(repository, project, connection, document, { confirmation });
-        return repository.updateApiDocument(projectId, document);
-      },
-      'write',
+    this.withProject(projectId, async (repository) =>
+      compileProjectApi(await repository.apiSnapshot(projectId)),
     );
   resolveAssets = (request: AssetRequest) =>
     this.withProject(request.projectId, async (repository, { manifest }) =>
-      resolveProjectAssets(manifest, await repository.apiDocument(request.projectId), request),
+      resolveProjectAssets(
+        manifest,
+        await compileProjectApi(await repository.apiSnapshot(request.projectId)),
+        request,
+      ),
     );
   installedMaterials = async (projectId: string) =>
     (await this.readManifest(projectId)).installedMaterials ?? [];

@@ -224,14 +224,17 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 
 ## 项目资产接口
 
-以下 POST 路由沿用现有宿主鉴权。项目归属由已授权的目录和清单或当前空间下加锁的项目记录确定。请求不接收目录路径或用户角色。
+[中心路由](src/http/api-center-routes.ts)使用鉴权 POST。来源规范和应用副本各自检查权限。查看应用副本不要求拥有来源权限。
 
-| 路径                              | 请求体                                                                                           | 响应 data                                                                           |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `/api/v1/projects/api/get`        | `{ projectId }`                                                                                  | v1 目录，未配置时 revision 为 0                                                     |
-| `/api/v1/projects/api/update`     | `{ projectId, document }`                                                                        | document.projectId 必须一致，document.revision 必须是读取值。成功递增，过期返回 409 |
-| `/api/v1/projects/assets/resolve` | `{ projectId, apiIds: ['detail'], materials: [{ name: 'patient-selector', version: '1.0.0' }] }` | 同项目目录修订号、命中的服务、操作和安装副本，缺失时整体失败                        |
+| 路径                              | 请求与返回                                                                                |
+| --------------------------------- | ----------------------------------------------------------------------------------------- |
+| `/api/v1/projects/api/installed`  | 按 `projectId` 读取当前应用快照，无记录返回空值                                           |
+| `/api/v1/projects/api/references` | 按 `projectId` 和 `snapshotId` 检查页面、历史、应用初始化和认证引用                       |
+| `/api/v1/api-center/preview`      | 传入 `change`。返回变更、影响和确认摘要，出现 `blocked` 时无法提交                        |
+| `/api/v1/api-center/confirm`      | 提交原变更、确认摘要和 `requestId`，提交前在锁内复核权限与版本                            |
+| `/api/v1/api-center/receipt`      | 写入结果不明时按原作用域和请求 ID 查询                                                    |
+| `/api/v1/projects/assets/resolve` | 传入 `projectId`、`apiIds`、`materials`。返回已安装的服务、执行操作和物料，缺失时整体失败 |
 
-Desktop 优先读 `.origamix/api.json`，首次可读取交付包中的 `origamix.api.json`。保存只更新内部草稿。桌面端可通过 `POST /api/v1/projects/api/apply` 按修订号应用，页面 Apply 也会同步 API 文件。应用时检查工作副本和上次目标文件摘要，检测到外部改动时停止。API 和页面分别原子写入，发生中断时请核对两份文件后重试。Web 使用独立的 `project_api` 记录，在项目锁内校验权限和修订号，随项目删除。导出在同一事务中读取目录、清单和已保存页面，释放锁后打包。未配置的项目不生成 API 文件。
+[升级审阅](src/api-center/upgrade.ts)按服务副本保留共享依赖。Desktop 使用 `.origamix/api-installation.json`，Apply 分别核对页面、执行清单和离线契约文件。Web 使用专用 MySQL 中的 `api_installations`。空库按当前结构初始化，表结构不一致会拒绝启动。不会升级或清空已有库。
 
-新建空测试库执行 v1 初始化。已有 MySQL 表结构不一致时服务会拒绝启动，不会升级、重建或清空已有库。
+运行 `pnpm --filter @origamix/server exec vitest run api-upgrade.test.ts` 验证两个应用独立升级、页面历史恢复和外部文件保护。
