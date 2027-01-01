@@ -18,9 +18,10 @@ import { compileInstallation, inspectApiDocument } from '@origamix/api-core';
 type Props = {
   snapshot: ApiSnapshot | null;
   editable: boolean;
+  canUpgrade: (id: string) => boolean;
   preview: (change: ApiChangeRequest) => void;
 };
-export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
+export const InstalledPanel = ({ snapshot, editable, preview, canUpgrade }: Props) => {
   const { projectsService } = useBackendServices();
   const [session, setSession] = useState<{ client: RequestClient; plan: RequestPlan }>();
   const [setup, setSetup] = useState<{
@@ -113,6 +114,7 @@ export const InstalledPanel = ({ snapshot, editable, preview }: Props) => {
             <InstalledReview
               snapshot={snapshot}
               service={service}
+              canUpgrade={!!service.source && canUpgrade(service.source.apiProjectId)}
               editable={editable}
               preview={preview}
             />

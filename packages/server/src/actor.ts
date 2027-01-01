@@ -1,3 +1,4 @@
+import type { ApiCenterResponse } from '@origamix/shared';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { ApiError } from './errors';
@@ -20,12 +21,14 @@ export type ProjectAccessPolicy = (input: {
   };
 }) => boolean | Promise<boolean>;
 
+export type ApiAssetAccess = ApiCenterResponse['list'][number]['access'];
+
+// A missing creator is a request to create a new source. Null denies even discovery.
 export type ApiAssetPolicy = (input: {
   actor: Actor;
-  action: 'create' | 'read' | 'edit' | 'install' | 'archive' | 'detach' | 'export';
-  asset: { id: string; workspaceId: string; createdBy: string };
+  asset: { id: string; workspaceId: string; createdBy: string | null };
   transaction: Parameters<ProjectAccessPolicy>[0]['transaction'];
-}) => boolean | Promise<boolean>;
+}) => ApiAssetAccess | null | Promise<ApiAssetAccess | null>;
 
 const actors = new AsyncLocalStorage<Actor>();
 const selfHosted = Object.freeze({ subject: 'self-hosted', workspaceId: 'default' });

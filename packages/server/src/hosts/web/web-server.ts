@@ -278,3 +278,5 @@ export const startWebServer = async (
     throw error;
   }
 };
+
+export { lockApiProject } from '../../api-center/web-store';

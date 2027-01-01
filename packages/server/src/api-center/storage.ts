@@ -12,7 +12,7 @@ import { inspectApiDocument } from '@origamix/api-core';
 import { Type } from '@sinclair/typebox';
 import { Check } from '@sinclair/typebox/value';
 import { invalid } from '../errors';
-import type { ApiAssetPolicy } from '../actor';
+import type { ApiAssetAccess } from '../actor';
 
 export type Receipt = ApiCenterResponse['saved'];
 export type HistoryEntry = { actor: string; digest: string; receipt: Receipt };
@@ -27,7 +27,8 @@ export type Installation = { snapshot: ApiSnapshot; history: HistoryEntry[] };
 export type Scope = {
   apiProjectId?: string;
   projectId?: string;
-  action: Parameters<ApiAssetPolicy>[0]['action'];
+  includeScenarios?: boolean;
+  action: 'create' | 'read' | 'detach' | keyof ApiAssetAccess;
 };
 export type Inspection = {
   references: ApiCenterResponse['references'];
@@ -44,9 +45,17 @@ export interface ApiStore {
   run<T>(scope: Scope, action: (state: State) => Promise<Update<T>>): Promise<T>;
 }
 
-export const summary = ({ project, archived }: Source) => {
+export const fullAccess: ApiAssetAccess = {
+  use: true,
+  edit: true,
+  install: true,
+  manage: true,
+  export: true,
+};
+
+export const summary = ({ project, archived }: Source, access: ApiAssetAccess) => {
   const { name, apiProjectId, revision } = project;
-  return { name, apiProjectId, revision, archived };
+  return { name, apiProjectId, revision, archived, access };
 };
 
 const strict = { additionalProperties: false };

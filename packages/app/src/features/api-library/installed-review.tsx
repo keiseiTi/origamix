@@ -8,10 +8,11 @@ type Props = {
   snapshot: ApiSnapshot;
   service: ApiSnapshot['services'][number];
   editable: boolean;
+  canUpgrade: boolean;
   preview: (change: ApiChangeRequest) => void;
 };
 
-export const InstalledReview = ({ snapshot, service, editable, preview }: Props) => {
+export const InstalledReview = ({ snapshot, service, editable, canUpgrade, preview }: Props) => {
   const { apiLibrary } = useBackendServices();
   const [refs, setRefs] = useState<ApiCenterResponse['references']>();
   const [busy, setBusy] = useState(false);
@@ -69,7 +70,7 @@ export const InstalledReview = ({ snapshot, service, editable, preview }: Props)
         <Button size='sm' variant='outline' disabled={busy} onClick={() => void read('references')}>
           检查引用
         </Button>
-        {editable && source && (
+        {editable && canUpgrade && source && (
           <Button size='sm' variant='outline' disabled={busy} onClick={() => void read('upgrade')}>
             检查更新
           </Button>

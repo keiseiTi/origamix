@@ -19,7 +19,7 @@ const scopeOf = (change: ApiChangeRequest): Scope => ({
     change.kind === 'upgrade' || change.kind === 'install'
       ? 'install'
       : change.kind === 'archive'
-        ? 'archive'
+        ? 'manage'
         : change.kind === 'remove' || change.kind === 'detach'
           ? 'detach'
           : 'edit',
@@ -57,14 +57,17 @@ const review = async (change: ApiChangeRequest, state: State) => {
 export const createApiCenter = (store: ApiStore) => ({
   list: store.list,
   export: (request: ApiExportRequest) =>
-    store.run({ apiProjectId: request.apiProjectId, action: 'export' }, async ({ source }) => {
-      if (!source || source.project.revision !== request.revision)
-        throw conflict('项目已变化，请刷新后再导出');
-      return { result: exportPackage(source, request) };
-    }),
+    store.run(
+      { apiProjectId: request.apiProjectId, action: 'export', includeScenarios: request.scenarios },
+      async ({ source }) => {
+        if (!source || source.project.revision !== request.revision)
+          throw conflict('项目已变化，请刷新后再导出');
+        return { result: exportPackage(source, request) };
+      },
+    ),
   scenarios: (scope: ScenarioScope) =>
     store.run(
-      { action: 'read', apiProjectId: scope.apiProjectId, projectId: scope.application?.projectId },
+      { action: 'use', apiProjectId: scope.apiProjectId, projectId: scope.application?.projectId },
       async (state) => {
         const { scenarios, operation } = scenarioContext(state, scope);
         return {
@@ -80,7 +83,7 @@ export const createApiCenter = (store: ApiStore) => ({
     ),
   scenario: (scope: ScenarioScope & { scenarioId: string; revision: number }) =>
     store.run(
-      { action: 'read', apiProjectId: scope.apiProjectId, projectId: scope.application?.projectId },
+      { action: 'use', apiProjectId: scope.apiProjectId, projectId: scope.application?.projectId },
       async (state) => {
         const { scenarios, operation, service } = scenarioContext(state, scope);
         const item = scenarios.find((s) => s.scenarioId === scope.scenarioId);

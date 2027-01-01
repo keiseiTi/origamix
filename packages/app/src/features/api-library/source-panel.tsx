@@ -24,6 +24,7 @@ export const SourcePanel = (context: Props) => {
     project,
     service,
     archived,
+    access,
     view,
     patch,
     preview,
@@ -43,7 +44,8 @@ export const SourcePanel = (context: Props) => {
       .filter((s) => s.source?.apiProjectId === apiProjectId)
       .flatMap((s) => s.operations.map((o) => o.operationKey)),
   );
-  const panel = view.panel || (!operations.size && !archived ? '导入规范' : '接口');
+  const writable = access.edit && !archived;
+  const panel = view.panel || (!operations.size && writable ? '导入规范' : '接口');
   const show = (panel: string) => patch({ panel, active: '' });
   const open = (kind: Tab['kind'], key: string) => {
     const existing = view.tabs.some((t) => t.key === key);
@@ -61,7 +63,8 @@ export const SourcePanel = (context: Props) => {
           <h2 className='break-all text-lg font-semibold'>{project.name}</h2>
           <p className='text-xs text-muted-foreground'>
             修订 {revision} · {operations.size} 个接口 · {service.models.length} 个模型
-            {archived ? ' · 已归档' : ''}
+            {archived ? ' · 已归档' : !access.edit ? ' · 只读' : ''}
+            {!access.install && ' · 未授权随应用分发'}
           </p>
         </div>
         <select
@@ -79,7 +82,8 @@ export const SourcePanel = (context: Props) => {
       </header>
       <div className='flex flex-wrap gap-1 border-b pb-2'>
         {['接口', '数据模型', '服务与环境', '导入规范', '导出', '设置']
-          .filter((p) => !archived || !['导入规范', '设置'].includes(p))
+          .filter((p) => writable || !['导入规范', '设置'].includes(p))
+          .filter((p) => access.export || p !== '导出')
           .map((p) => (
             <Button
               key={p}
@@ -111,7 +115,7 @@ export const SourcePanel = (context: Props) => {
           ))}
         </nav>
       )}
-      {panel === '设置' && (
+      {panel === '设置' && writable && (
         <div className='flex flex-wrap gap-2 rounded-lg border p-4'>
           <Input
             aria-label='新名称'
@@ -134,14 +138,15 @@ export const SourcePanel = (context: Props) => {
           </Button>
           <Button
             variant='ghost'
+            disabled={!access.manage}
             onClick={() => preview({ kind: 'archive', apiProjectId, revision })}
           >
             归档
           </Button>
         </div>
       )}
-      {panel === '导入规范' && !archived && <ImportPanel {...context} />}
-      {panel === '导出' && <ExportPanel {...context} />}
+      {panel === '导入规范' && writable && <ImportPanel {...context} />}
+      {panel === '导出' && access.export && <ExportPanel {...context} />}
       {['接口', '数据模型'].includes(panel) && (
         <div
           className={active ? 'grid min-w-0 gap-4 xl:grid-cols-[19rem_minmax(0,1fr)]' : 'min-w-0'}
@@ -149,7 +154,7 @@ export const SourcePanel = (context: Props) => {
           <section className='min-w-0 space-y-3'>
             {panel === '数据模型' ? (
               <>
-                {!archived && (
+                {writable && (
                   <Button size='sm' onClick={() => open('model', 'new:' + nanoid())}>
                     <Plus />
                     新建模型
@@ -189,7 +194,7 @@ export const SourcePanel = (context: Props) => {
           close={() => setEditing('')}
         />
       )}
-      {panel === '接口' && !!operationKeys.length && !archived && (
+      {panel === '接口' && !!operationKeys.length && access.install && !archived && (
         <InstallForm
           key={projectId}
           {...context}

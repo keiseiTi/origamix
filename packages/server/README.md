@@ -238,3 +238,9 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 [升级审阅](src/api-center/upgrade.ts)按服务副本保留共享依赖。Desktop 使用 `.origamix/api-installation.json`，Apply 分别核对页面、执行清单和离线契约文件。Web 使用专用 MySQL 中的 `api_installations`。空库按当前结构初始化，表结构不一致会拒绝启动。不会升级或清空已有库。
 
 运行 `pnpm --filter @origamix/server exec vitest run api-upgrade.test.ts` 验证两个应用独立升级、页面历史恢复和外部文件保护。
+
+## API 项目授权扩展
+
+Web 宿主通过 `@origamix/server/extensions` 提供 `apiAssetPolicy`。策略收到当前身份、来源标识、创建者和事务读接口。创建时 `createdBy` 为 null。返回 null 隐藏来源，其他情况显式返回 `use`、`edit`、`manage`、`install`、`export`。带场景的导出同时要求使用权限。托管身份未配置策略时禁止访问来源。
+
+列表仅给出可读的来源摘要和当前权限。关联和升级在确认时复核来源安装权与目标编辑权。共享写入可以在自己的事务中调用 `@origamix/server/web-runtime` 的 `lockApiProject(connection, workspaceId, apiProjectId)`，它在同一连接锁定来源，只向宿主提供创建者。先锁目标应用，再锁来源，最后锁授权记录。只涉及一侧时跳过另一侧。

@@ -70,7 +70,7 @@ export const OperationList = ({ context, operations, linked, open, setEditing }:
           value={view.query}
           onChange={(e) => patch({ query: e.target.value })}
         />
-        {!archived && (
+        {!archived && context.access.edit && (
           <Button size='sm' onClick={() => open('operation', 'new:' + nanoid())}>
             <Plus />
             新建接口
@@ -89,7 +89,7 @@ export const OperationList = ({ context, operations, linked, open, setEditing }:
             <option key={f}>{f}</option>
           ))}
         </select>
-        {!archived && (
+        {!archived && context.access.edit && (
           <details className='min-w-0 flex-1'>
             <summary className='cursor-pointer py-2'>管理目录</summary>
             <Input
@@ -184,7 +184,7 @@ export const OperationList = ({ context, operations, linked, open, setEditing }:
                           {title} {linked.has(key) ? ' · 已关联' : ''}
                         </span>
                       </button>
-                      {!archived && (
+                      {!archived && context.access.edit && (
                         <Button size='sm' variant='ghost' onClick={() => setEditing(key)}>
                           Mock 场景
                         </Button>
@@ -209,7 +209,7 @@ export const OperationList = ({ context, operations, linked, open, setEditing }:
             <Button size='sm' variant='ghost' onClick={() => patch({ selected: [] })}>
               清除 {view.selected.length} 项
             </Button>
-            {!archived && (
+            {!archived && context.access.edit && (
               <>
                 <select
                   aria-label='批量移动到'

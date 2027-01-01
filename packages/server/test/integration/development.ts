@@ -63,6 +63,7 @@ try {
     'server',
     'app',
     'shared',
+    'api-core',
     'materials',
     'runtime',
     'template',

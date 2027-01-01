@@ -14,7 +14,7 @@ const download = (name: string, text: string) => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-export const ExportPanel = ({ project, service, view }: Context) => {
+export const ExportPanel = ({ project, service, view, access }: Context) => {
   const { apiLibrary } = useBackendServices();
   const [scope, setScope] = useState(view.selected.length ? '所选接口' : '当前服务');
   const [target, setTarget] = useState<ApiExportRequest['target']>('3.2');
@@ -117,7 +117,7 @@ export const ExportPanel = ({ project, service, view }: Context) => {
         {(Object.keys(flags) as (keyof typeof flags)[]).map((key) => {
           if (
             (key === 'merge' && (native || scope !== '整个项目')) ||
-            (key === 'scenarios' && !native)
+            (key === 'scenarios' && (!native || !access.use))
           )
             return null;
           return (

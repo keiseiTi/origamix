@@ -78,7 +78,10 @@ export const runDevelopment = ({ entry, args = [] }: { entry: string; args?: str
     await Promise.all([stopChild(builder), stopChild(worker)]);
     process.exitCode = code;
   };
-  const sourceGroups = { ...libraryWatchPaths, server: ['packages/server/src'] };
+  const sourceGroups = {
+    ...libraryWatchPaths,
+    server: ['packages/server/src', 'packages/api-core/src'],
+  };
   watchers.push(
     ...watchSourceGroups(root, sourceGroups, (name) => {
       dirty.add(name);

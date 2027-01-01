@@ -97,6 +97,7 @@ export const DraftEditor = ({ context, tab }: { context: Context; tab: Tab }) =>
               key={item}
               size='sm'
               variant={item === mode ? 'secondary' : 'ghost'}
+              disabled={item === '运行' && !context.access.use}
               onClick={() => setMode(item)}
             >
               {item}
@@ -162,7 +163,7 @@ export const DraftEditor = ({ context, tab }: { context: Context; tab: Tab }) =>
       ) : mode !== '编辑' ? (
         <OperationPreview context={context} tab={tab} run={mode === '运行'} />
       ) : (
-        <fieldset disabled={archived} className='min-w-0 space-y-3'>
+        <fieldset disabled={archived || !context.access.edit} className='min-w-0 space-y-3'>
           {tab.kind === 'operation' && (
             <div className='flex flex-wrap gap-2'>
               <Input

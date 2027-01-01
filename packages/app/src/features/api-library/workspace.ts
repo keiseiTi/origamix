@@ -1,5 +1,5 @@
 import { inspectApiDocument, putOperation, removeOperation } from '@origamix/api-core';
-import type { ApiCenterProject, ApiChangeRequest } from '@origamix/shared';
+import type { ApiCenterResponse, ApiCenterProject, ApiChangeRequest } from '@origamix/shared';
 
 export type Service = ApiCenterProject['services'][number];
 export type Edit = Extract<ApiChangeRequest, { kind: 'edit' }>;
@@ -38,6 +38,7 @@ export type Context = {
   project: ApiCenterProject;
   service: Service;
   archived: boolean;
+  access: ApiCenterResponse['list'][number]['access'];
   view: Workspace;
   patch: (value: Partial<Workspace>) => void;
   showApplication: (id: string) => void;

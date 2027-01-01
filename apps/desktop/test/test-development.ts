@@ -111,6 +111,7 @@ try {
     'app',
     'server',
     'shared',
+    'api-core',
     'runtime',
     'materials',
     'editor',
@@ -173,9 +174,7 @@ try {
   await waitFor(connect);
   await waitFor(() => connection());
   await waitFor(() =>
-    evaluate(
-      `import('/src/store/workspace.ts').then(({useWorkspaceStore:s})=>s.getState().workspaceReady)`,
-    ),
+    evaluate(`Boolean(document.querySelector('button[aria-label="新建项目"]:enabled'))`),
   );
   assert.equal(await evaluate('window.api.development === undefined'), true);
   const first = await connection();
@@ -282,10 +281,7 @@ try {
     await readFile(join(root, 'packages/materials/antd/generated/manifests.ts'), 'utf8'),
     /Development button/,
   );
-  assert.equal(
-    output.slice(fullRebuildStart).match(/Generated \d+ material manifests/g)?.length,
-    1,
-  );
+  assert.equal(output.slice(fullRebuildStart).match(/Prepared \d+ material manifests/g)?.length, 1);
   assert.match(
     await readFile(join(desktop, 'dist/template/README.md'), 'utf8'),
     /Development template refreshed/,

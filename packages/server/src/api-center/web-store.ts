@@ -16,10 +16,29 @@ import {
   readSource,
   readInstallation,
   summary,
+  fullAccess,
   type ApiStore,
-  type Scope,
   type State,
 } from './storage';
+
+const lockSource = async (connection: PoolConnection, workspaceId: string, id: string) => {
+  const [row] = await webQueries(connection)
+    .select()
+    .from(webApiProjects)
+    .where(and(eq(webApiProjects.id, id), eq(webApiProjects.workspaceId, workspaceId)))
+    .for('update');
+  return row && readSource(row.document, row.id, row.workspaceId);
+};
+
+// Sharing mutations must take the same source lock without reading the private document.
+export const lockApiProject = async (
+  connection: PoolConnection,
+  workspaceId: string,
+  id: string,
+) => {
+  const source = await lockSource(connection, workspaceId, id);
+  return source && { createdBy: source.createdBy };
+};
 
 export const webApiStore = (
   pool: Pool,
@@ -27,22 +46,14 @@ export const webApiStore = (
   assetPolicy?: ApiAssetPolicy,
   managed = false,
 ): ApiStore => {
-  const allowed = async (
-    connection: PoolConnection,
-    id: string,
-    createdBy: string,
-    action: Scope['action'],
-  ) => {
-    if (!assetPolicy) return !managed;
+  const accessFor = (connection: PoolConnection, id: string, createdBy: string | null) => {
+    if (!assetPolicy) return managed ? null : fullAccess;
     const actor = currentActor();
-    return (
-      (await assetPolicy({
-        actor,
-        action,
-        asset: { id, createdBy, workspaceId: actor.workspaceId },
-        transaction: projectPolicyTransaction(connection),
-      })) === true
-    );
+    return assetPolicy({
+      actor,
+      asset: { id, createdBy, workspaceId: actor.workspaceId },
+      transaction: projectPolicyTransaction(connection),
+    });
   };
   return {
     list: () =>
@@ -55,8 +66,8 @@ export const webApiStore = (
         const visible = [];
         for (const row of rows) {
           const source = readSource(row.document, row.id, row.workspaceId);
-          if (await allowed(connection, row.id, source.createdBy, 'read'))
-            visible.push(summary(source));
+          const access = await accessFor(connection, row.id, source.createdBy);
+          if (access) visible.push(summary(source, access));
         }
         return visible;
       }),
@@ -69,36 +80,27 @@ export const webApiStore = (
         const repository = new WebProjectRepository(connection);
         const project = projectId ? await repository.lockProject(projectId) : undefined;
         if (projectId && !project) throw notFound('应用不存在');
-        const [row] = apiProjectId
-          ? await db
-              .select()
-              .from(webApiProjects)
-              .where(
-                and(
-                  eq(webApiProjects.id, apiProjectId),
-                  eq(webApiProjects.workspaceId, actor.workspaceId),
-                ),
-              )
-              .for('update')
-          : [];
-        if (apiProjectId && !row && scope.action !== 'create') throw notFound('API 项目不存在');
-        const source = row ? readSource(row.document, row.id, row.workspaceId) : undefined;
-        if (
-          apiProjectId &&
-          !(await allowed(
-            connection,
-            apiProjectId,
-            source?.createdBy ?? actor.subject,
-            scope.action,
-          ))
-        )
-          throw notFound('API 项目不存在');
+        const source = apiProjectId
+          ? await lockSource(connection, actor.workspaceId, apiProjectId)
+          : undefined;
+        if (apiProjectId && !source && scope.action !== 'create') throw notFound('API 项目不存在');
+        if (apiProjectId) {
+          const access = await accessFor(connection, apiProjectId, source?.createdBy ?? null);
+          const { action } = scope;
+          if (
+            !access ||
+            action === 'detach' ||
+            (scope.includeScenarios && !access.use) ||
+            (action !== 'create' && action !== 'read' && access[action] !== true)
+          )
+            throw notFound('API 项目不存在');
+        }
         let inspect: State['inspect'];
         if (project) {
           const permitted = projectPolicy
             ? await projectPolicy({
                 actor,
-                action: scope.action === 'read' ? 'read' : 'write',
+                action: scope.action === 'read' || scope.action === 'use' ? 'read' : 'write',
                 project: {
                   id: project.id,
                   workspaceId: project.workspace_id,
@@ -130,8 +132,11 @@ export const webApiStore = (
         const update = await action({ source, installation, inspect });
         if (update.source && apiProjectId) {
           const document = encode(update.source);
-          if (row)
-            await db.update(webApiProjects).set({ document }).where(eq(webApiProjects.id, row.id));
+          if (source)
+            await db
+              .update(webApiProjects)
+              .set({ document })
+              .where(eq(webApiProjects.id, apiProjectId));
           else
             await db
               .insert(webApiProjects)

@@ -10,6 +10,7 @@ import {
   readInstallation,
   readSource,
   summary,
+  fullAccess,
   type ApiStore,
   type Installation,
 } from './storage';
@@ -40,7 +41,9 @@ export const desktopApiStore = (
         .select()
         .from(apiProjects)
         .all()
-        .map((row) => summary(readSource(row.document, row.id, currentActor().workspaceId))),
+        .map((row) =>
+          summary(readSource(row.document, row.id, currentActor().workspaceId), fullAccess),
+        ),
     run: async (scope, action) => {
       const { apiProjectId, projectId } = scope;
       const apply = async (file?: ApiInstallationFile) => {
@@ -77,7 +80,11 @@ export const desktopApiStore = (
       const withSource = (file?: ApiInstallationFile) =>
         apiProjectId ? queue.run(apiProjectId, () => apply(file)) : apply(file);
       return projectId
-        ? projects.withApiInstallation(projectId, scope.action !== 'read', withSource)
+        ? projects.withApiInstallation(
+            projectId,
+            scope.action !== 'read' && scope.action !== 'use',
+            withSource,
+          )
         : withSource();
     },
   };

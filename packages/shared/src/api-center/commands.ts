@@ -150,7 +150,17 @@ export const ApiCenterCommands = {
   ),
   receipt: Type.Object({ scope, requestId }, strict),
 };
-const summary = { apiProjectId, revision, name, archived: Type.Boolean() };
+const access = Type.Object(
+  {
+    use: Type.Boolean(),
+    edit: Type.Boolean(),
+    install: Type.Boolean(),
+    manage: Type.Boolean(),
+    export: Type.Boolean(),
+  },
+  strict,
+);
+const summary = { apiProjectId, revision, name, archived: Type.Boolean(), access };
 const receipt = Type.Object({ requestId, revision, id }, strict);
 const operation = ApiBindingDescriptionSchema.properties.operations.items;
 export type ScenarioScope = Static<typeof ApiCenterCommands.scenarios>;

@@ -222,6 +222,7 @@ const sourceGroups = {
   ...libraryWatchPaths,
   server: [
     'packages/server/src',
+    'packages/api-core/src',
     'packages/server/package.json',
     'packages/server/scripts/build-options.ts',
     'packages/server/tsconfig.json',

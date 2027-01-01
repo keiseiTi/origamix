@@ -60,12 +60,13 @@ export const ApiLibrary = () => {
     undefined,
   );
 
-  const list = useResource(installedTab ? '' : 'library', api.list, refresh);
+  const list = useResource('library', api.list, refresh);
   const sourceId =
     list.data?.find((p) => p.apiProjectId === selected)?.apiProjectId ??
     list.data?.[0]?.apiProjectId ??
     '';
-  const source = useResource(sourceId, api.read, refresh);
+  const selectedSource = list.data?.find((item) => item.apiProjectId === sourceId);
+  const source = useResource(installedTab ? '' : sourceId, api.read, refresh);
   const services = source.data?.project.services;
   const service = services?.find((s) => s.serviceId === serviceIds[sourceId]) ?? services?.[0];
   const key = sourceId + ':' + service?.serviceId;
@@ -191,6 +192,9 @@ export const ApiLibrary = () => {
             <InstalledPanel
               key={installed.data?.snapshotId}
               snapshot={installed.data}
+              canUpgrade={(id) =>
+                !!list.data?.some((s) => s.apiProjectId === id && s.access.install && !s.archived)
+              }
               editable={editable}
               preview={actions.preview}
             />
@@ -254,7 +258,7 @@ export const ApiLibrary = () => {
                   ))}
               </nav>
             </aside>
-            {source.data && service ? (
+            {source.data && service && selectedSource ? (
               <SourcePanel
                 key={key + ':' + source.data.project.revision}
                 showApplication={(id) => {
@@ -264,6 +268,7 @@ export const ApiLibrary = () => {
                 project={source.data.project}
                 service={service}
                 archived={source.data.archived}
+                access={selectedSource.access}
                 view={view}
                 patch={patch}
                 selectService={(id) => setServiceIds((prev) => ({ ...prev, [sourceId]: id }))}
