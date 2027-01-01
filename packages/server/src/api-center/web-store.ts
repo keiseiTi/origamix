@@ -1,3 +1,4 @@
+import type { ApiSourceObserver } from '../http/extensions';
 import { inspectApplication } from './references';
 import { pageRef } from '../projects/web/web-project-service';
 import { and, eq } from 'drizzle-orm';
@@ -21,7 +22,7 @@ import {
   type State,
 } from './storage';
 
-const lockSource = async (connection: PoolConnection, workspaceId: string, id: string) => {
+export const lockSource = async (connection: PoolConnection, workspaceId: string, id: string) => {
   const [row] = await webQueries(connection)
     .select()
     .from(webApiProjects)
@@ -40,11 +41,19 @@ export const lockApiProject = async (
   return source && { createdBy: source.createdBy };
 };
 
+export const saveSource = async (connection: PoolConnection, id: string, document: string) => {
+  await webQueries(connection)
+    .update(webApiProjects)
+    .set({ document })
+    .where(eq(webApiProjects.id, id));
+};
+
 export const webApiStore = (
   pool: Pool,
   projectPolicy?: ProjectAccessPolicy,
   assetPolicy?: ApiAssetPolicy,
   managed = false,
+  observe?: ApiSourceObserver,
 ): ApiStore => {
   const accessFor = (connection: PoolConnection, id: string, createdBy: string | null) => {
     if (!assetPolicy) return managed ? null : fullAccess;
@@ -132,11 +141,7 @@ export const webApiStore = (
         const update = await action({ source, installation, inspect });
         if (update.source && apiProjectId) {
           const document = encode(update.source);
-          if (source)
-            await db
-              .update(webApiProjects)
-              .set({ document })
-              .where(eq(webApiProjects.id, apiProjectId));
+          if (source) await saveSource(connection, apiProjectId, document);
           else
             await db
               .insert(webApiProjects)
@@ -148,6 +153,19 @@ export const webApiStore = (
             .insert(webApiInstallations)
             .values({ projectId, document })
             .onDuplicateKeyUpdate({ set: { document } });
+        }
+        if (apiProjectId && observe) {
+          if (update.source) {
+            const { project, scenarios } = update.source;
+            await observe(db, {
+              actor,
+              apiProjectId,
+              kind: scope.operation ?? (source ? 'scenario' : 'create'),
+              snapshot: { project, scenarios },
+            });
+          } else if (update.installation || scope.action === 'export') {
+            await observe(db, { actor, apiProjectId, kind: scope.operation ?? 'export' });
+          }
         }
         return update.result;
       }),

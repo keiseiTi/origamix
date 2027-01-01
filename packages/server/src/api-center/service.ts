@@ -15,6 +15,7 @@ import { emptyProject, prepareChange } from './changes';
 import type { ApiStore, HistoryEntry, Scope, State, Receipt, Update } from './storage';
 
 const scopeOf = (change: ApiChangeRequest): Scope => ({
+  operation: change.kind,
   action:
     change.kind === 'upgrade' || change.kind === 'install'
       ? 'install'

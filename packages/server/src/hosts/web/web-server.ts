@@ -171,7 +171,13 @@ export const startWebServer = async (
       accessPolicy: input.accessPolicy,
       host: 'web',
       apiCenter: createApiCenter(
-        webApiStore(pool, input.projectAccessPolicy, input.apiAssetPolicy, !!input.identity),
+        webApiStore(
+          pool,
+          input.projectAccessPolicy,
+          input.apiAssetPolicy,
+          !!input.identity,
+          input.onApiSourceChange,
+        ),
       ),
       productionWeb,
       transaction: (action) =>
@@ -279,4 +285,5 @@ export const startWebServer = async (
   }
 };
 
+export { openApiSource } from '../../api-center/source-session';
 export { lockApiProject } from '../../api-center/web-store';

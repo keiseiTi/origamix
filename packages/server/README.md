@@ -244,3 +244,5 @@ Web 和 Desktop 共用 `POST /api/v1/settings/model/get`、`save` 和 `test`。M
 Web 宿主通过 `@origamix/server/extensions` 提供 `apiAssetPolicy`。策略收到当前身份、来源标识、创建者和事务读接口。创建时 `createdBy` 为 null。返回 null 隐藏来源，其他情况显式返回 `use`、`edit`、`manage`、`install`、`export`。带场景的导出同时要求使用权限。托管身份未配置策略时禁止访问来源。
 
 列表仅给出可读的来源摘要和当前权限。关联和升级在确认时复核来源安装权与目标编辑权。共享写入可以在自己的事务中调用 `@origamix/server/web-runtime` 的 `lockApiProject(connection, workspaceId, apiProjectId)`，它在同一连接锁定来源，只向宿主提供创建者。先锁目标应用，再锁来源，最后锁授权记录。只涉及一侧时跳过另一侧。
+
+Web 宿主可用 `onApiSourceChange` 在同一事务记录来源变更。源写入提供契约和场景快照，导出、安装、升级仅提供操作元数据。回调失败将回滚写入。宿主可在自己的事务内通过 [openApiSource](src/api-center/source-session.ts) 锁定来源并复核权限。仅可发布服务端生成或已验证的历史快照，不能直接传入客户端提交的文档。宿主负责将发布记录与变更放入同一事务，事务结束后不得继续使用会话。

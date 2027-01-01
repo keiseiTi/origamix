@@ -1,3 +1,4 @@
+import type { ApiCenterProject, ApiScenario } from '@origamix/shared';
 import type { ApiAssetPolicy, ProjectAccessPolicy, Actor } from '../actor';
 import type { WebTransaction } from '../database/mysql-web';
 import type { Static, TObject } from '@sinclair/typebox';
@@ -13,7 +14,17 @@ export type IdentityProvider = (input: {
   cookie: string | undefined;
 }) => Awaitable<RequestIdentity | undefined>;
 export type { Actor, ApiAssetPolicy, ProjectAccessPolicy } from '../actor';
+export type ApiSourceSnapshot = {
+  project: ApiCenterProject;
+  scenarios: ApiScenario[];
+};
+export type ApiSourceObserver = (
+  transaction: WebTransaction,
+  event: { actor: Actor; apiProjectId: string; kind: string; snapshot?: ApiSourceSnapshot },
+) => Promise<void>;
+
 export interface WebAccess {
+  onApiSourceChange?: ApiSourceObserver;
   identity?: IdentityProvider;
   projectAccessPolicy?: ProjectAccessPolicy;
   apiAssetPolicy?: ApiAssetPolicy;

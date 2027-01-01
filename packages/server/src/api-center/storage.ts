@@ -3,6 +3,7 @@ import {
   ApiSnapshotSchema,
   ApiScenarioSchema,
   type ApiScenario,
+  type ApiChangeRequest,
   type ApiCenterProject,
   type ApiCenterResponse,
   type ApiSnapshot,
@@ -25,6 +26,7 @@ export type Source = {
 };
 export type Installation = { snapshot: ApiSnapshot; history: HistoryEntry[] };
 export type Scope = {
+  operation?: ApiChangeRequest['kind'];
   apiProjectId?: string;
   projectId?: string;
   includeScenarios?: boolean;

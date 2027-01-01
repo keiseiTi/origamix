@@ -32,7 +32,7 @@ it('loads isolated bundles and keeps host and evaluation exports separate', asyn
       require('./server.cjs');
       const assert = require('node:assert/strict');
       assert.deepEqual(Object.keys(require('./runtime.cjs')), ['startServer']);
-      assert.deepEqual(Object.keys(require('./web-runtime.cjs')), ['lockApiProject', 'startWebServer']);
+      assert.deepEqual(Object.keys(require('./web-runtime.cjs')), ['lockApiProject', 'openApiSource', 'startWebServer']);
       assert.equal(typeof require('./tooling.cjs').probeDeepSeekCapabilities, 'function');
       process.stdout.write('server loaded');
     `,
